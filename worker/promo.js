@@ -1,4 +1,5 @@
 import { hasPromoDevice, hasSession, promoManager, revokeSession, startSession } from './promo-auth.js';
+import { youtubeVideoId, youtubeWatchUrl } from '../src/youtube.js';
 
 const MiB = 1024 * 1024;
 const imageLimit = 8 * MiB;
@@ -14,12 +15,15 @@ function error(message, status = 400) { return json({ error: message }, status);
 
 function record(row) {
   const base = `/api/promo/media/${row.id}`;
+  const youtubeId = row.channel === 'screen' ? youtubeVideoId(row.source_url) : null;
+  const kind = youtubeId ? 'video' : row.kind;
   return {
-    id: row.id, title: row.title, kind: row.kind, seconds: row.seconds,
+    id: row.id, title: row.title, kind, seconds: row.seconds,
     enabled: Boolean(row.enabled), version: row.version, channel: row.channel,
     source: row.source_url ? 'link' : 'file',
-    src: row.source_url || `${base}/asset?v=${row.version}`,
-    poster: row.kind === 'image' ? row.source_url || `${base}/poster?v=${row.version}` : null
+    src: youtubeId ? youtubeWatchUrl(youtubeId) : row.source_url || `${base}/asset?v=${row.version}`,
+    poster: kind === 'image' ? row.source_url || `${base}/poster?v=${row.version}` : null,
+    ...(youtubeId ? { youtubeId } : {})
   };
 }
 
@@ -100,9 +104,12 @@ async function saveMaterial(request, env, previous) {
     if (typeof data.source !== 'string' || data.source.length > 4096) return error('請輸入素材的 HTTPS 連結。');
     try { link = new URL(data.source); } catch { return error('請輸入素材的 HTTPS 連結。'); }
     if (link.protocol !== 'https:' || link.username || link.password) return error('請輸入素材的 HTTPS 連結。');
-    const { kind } = data;
+    const youtubeId = youtubeVideoId(link);
+    if (data.kind === 'youtube' && !youtubeId) return error('請貼上單一 YouTube 影片的連結。');
+    if (youtubeId && channel === 'carousel') return error('YouTube 影片請加入「島上大螢幕」。');
+    const kind = youtubeId ? 'video' : data.kind;
     if (kind !== 'image' && kind !== 'video' || channel === 'carousel' && kind !== 'image') return error('請選擇此播放位置支援的素材類型。');
-    input = { ...input, kind, source: link.href };
+    input = { ...input, kind, source: youtubeId ? youtubeWatchUrl(youtubeId) : link.href };
   }
   let row;
   try {

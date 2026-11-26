@@ -1,4 +1,5 @@
 import { $, announce, escapeHtml as esc } from './ui.js';
+import { youtubeWatchUrl } from './youtube.js';
 
 const defaultPromos = [
   { id: 'guide-campus', title: '東吳人權學程', poster: '/guide/campus.webp', seconds: 8 },
@@ -25,7 +26,7 @@ function rotation(render, canAdvance) {
     if (document.hidden || !canAdvance() || usableCount() < 2) return;
     if (finished) {
       step(1);
-    } else if (item() && item().kind !== 'video') {
+    } else if (item() && (item().kind !== 'video' || item().youtubeId)) {
       started = performance.now();
       timer = setTimeout(() => step(1), Math.max(1, remaining));
     }
@@ -74,13 +75,14 @@ function rotation(render, canAdvance) {
       failed.add(key(entry));
       step(1);
     },
-    paint, step, schedule
+    item, paint, step, schedule
   };
 }
 
 export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
+  let youtubeItems = [];
   let held = false, hovered = false, focused = false;
   let thumbnailRevision = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
@@ -145,7 +147,36 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
     canManage = data.canManage;
     deviceAuthorized = data.deviceAuthorized;
     carousel.load(data.items?.length ? data.items : defaultPromos);
-    screen.load(data.screenItems ?? []);
+    const screenItems = data.screenItems ?? [];
+    youtubeItems = screenItems.filter(item => item.youtubeId);
+    for (const button of document.querySelectorAll('[data-action="promo-watch"]')) button.hidden = !youtubeItems.length;
+    screen.load(screenItems);
+  }
+
+  function watch() {
+    if (!youtubeItems.length) return;
+    const videos = youtubeItems;
+    const current = screen.item();
+    const start = Math.max(0, videos.findIndex(item => item === current));
+    dialog('宣傳看板影片', `<div class="promo-youtube">
+      ${videos.length > 1 ? `<label>選擇影片 <select id="promo-youtube-select">${videos.map((item, index) =>
+        `<option value="${index}">${esc(item.title)}</option>`).join('')}</select></label>` : ''}
+      <iframe id="promo-youtube-player" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen
+        referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <a id="promo-youtube-link" target="_blank" rel="noopener noreferrer">在 YouTube 開啟影片</a>
+    </div>`);
+    const frame = $('#promo-youtube-player', root), link = $('#promo-youtube-link', root);
+    function select({ title, youtubeId }) {
+      frame.title = `YouTube 影片：${title}`;
+      frame.src = `https://www.youtube-nocookie.com/embed/${youtubeId}?playsinline=1&hl=zh-TW`;
+      link.href = youtubeWatchUrl(youtubeId);
+    }
+    const picker = $('#promo-youtube-select', root);
+    if (picker) {
+      picker.value = String(start);
+      picker.addEventListener('change', () => select(videos[Number(picker.value)]));
+    }
+    select(videos[start]);
   }
 
   function managementMessage(text) {
@@ -222,7 +253,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       list.innerHTML = data.items.map((entry, index) => `<li>${entry.kind === 'image'
         ? `<img src="${esc(entry.poster ?? entry.src)}" alt="" loading="lazy">`
         : '<span class="promo-video-preview" aria-hidden="true">影片</span>'}<div>
-        <strong>${esc(entry.title)}</strong><small>${entry.kind === 'video' ? '影片' : '海報'} · ${entry.source === 'link' ? '連結' : '檔案'} · ${entry.enabled ? '播放中' : '已停用'}</small>
+        <strong>${esc(entry.title)}</strong><small>${entry.youtubeId ? 'YouTube 影片' : entry.kind === 'video' ? '影片' : '海報'} · ${entry.source === 'link' ? '連結' : '檔案'} · ${entry.enabled ? '播放中' : '已停用'}</small>
         <div class="action-row">
         <button class="plain" type="button" data-promo="up" data-item="${entry.id}" ${index === 0 ? 'disabled' : ''}>↑ 上移</button>
         <button class="plain" type="button" data-promo="down" data-item="${entry.id}" ${index === data.items.length - 1 ? 'disabled' : ''}>↓ 下移</button>
@@ -247,7 +278,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       <div id="promo-link-fields" class="stack-form" hidden>
         <label>素材網址<input name="source" type="url" placeholder="https://" maxlength="4096"></label>
         <label>素材類型<select name="kind"><option value="image">圖片</option>
-          ${channel === 'screen' ? '<option value="video">MP4 影片</option>' : ''}</select></label>
+          ${channel === 'screen' ? '<option value="video">MP4 影片</option><option value="youtube">YouTube 影片</option>' : ''}</select></label>
       </div>
       <progress class="promo-upload-progress" aria-label="影片上傳進度" value="0" max="100" hidden></progress>
       <div class="action-row"><button type="submit" class="button primary">${id ? '儲存替換' : '加入素材'}</button>
@@ -449,6 +480,9 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
     }
   }
   root.addEventListener('click', handleControl);
+  root.addEventListener('close', () => {
+    if (!root.open) $('#promo-youtube-player', root)?.remove();
+  });
   function advanceCarousel(direction) {
     held = true;
     carousel.step(direction);
@@ -474,7 +508,8 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   function schedule() { carousel.schedule(); screen.schedule(); }
   document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
   return {
-    goToScreen, openManagement, paint,
+    goToScreen, openManagement, paint, watch,
+    get hasYouTube() { return youtubeItems.length > 0; },
     start() {
       void reload().catch(() => {
         if (thumbnailRevision === 0) carousel.load(defaultPromos);

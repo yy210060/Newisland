@@ -3,11 +3,33 @@ import { createHash, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { youtubeVideoId } from '../src/youtube.js';
 import { promotion } from '../worker/promo.js';
 
 const sql = name => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8');
 const id = 'a1000000-a200-a300-a400-a50000000000';
 const token = 'a'.repeat(64);
+
+test('YouTube links resolve to a single video only on supported HTTPS hosts', () => {
+  const video = 'M7lc1UVf-VE';
+  for (const url of [
+    `https://www.youtube.com/watch?v=${video}&list=PLexample`,
+    `https://youtu.be/${video}?si=example`,
+    `https://m.youtube.com/shorts/${video}`,
+    `https://youtube.com/live/${video}`,
+    `https://www.youtube-nocookie.com/embed/${video}`
+  ]) assert.equal(youtubeVideoId(url), video);
+  for (const url of [
+    `http://www.youtube.com/watch?v=${video}`,
+    `https://www.youtube.com.example.test/watch?v=${video}`,
+    `https://www.youtube.com@example.test/watch?v=${video}`,
+    `https://example.test@www.youtube.com/watch?v=${video}`,
+    `https://www.youtube.com:8443/watch?v=${video}`,
+    `https://youtu.be/${video}/extra`,
+    'https://www.youtube.com/playlist?list=PLexample',
+    'https://www.youtube.com/watch?v=invalid'
+  ]) assert.equal(youtubeVideoId(url), null);
+});
 
 test('Pages accepts the simple material password only in a browser enrolled with the private key', async () => {
   const sqlite = new DatabaseSync(':memory:');
@@ -150,6 +172,26 @@ test('legacy poster is kept when its island film is replaced and freed after the
     assert.equal((await request('/api/promo/manage/' + item.id, { method: 'DELETE', headers: { 'if-match': item.version } })).status, 200);
     assert.ok(!(await (await request('/api/promo')).json()).screenItems.some(row => row.id === item.id));
     assert.deepEqual(deleted, ['origin/asset', 'origin/poster']);
+
+    const addLink = (source, kind, channel = 'screen') => request('/api/promo/manage', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'YouTube 測試', channel, source, kind })
+    });
+    const code = 'M7lc1UVf-VE';
+    const youtubeLink = `https://youtu.be/${code}?si=example`;
+    const youtube = await addLink(youtubeLink, 'youtube');
+    assert.equal(youtube.status, 201);
+    const { item: savedVideo } = await youtube.json();
+    assert.equal(savedVideo.kind, 'video');
+    assert.equal(savedVideo.youtubeId, code);
+    assert.equal(savedVideo.src, `https://www.youtube.com/watch?v=${code}`);
+    assert.equal(savedVideo.poster, null);
+    assert.equal((await addLink(youtubeLink, 'image', 'carousel')).status, 400);
+    assert.equal((await addLink('https://example.test/video.mp4', 'youtube')).status, 400);
+    sqlite.prepare('UPDATE promo_items SET source_url=?, kind=? WHERE id=?').run(youtubeLink, 'image', savedVideo.id);
+    const fromLegacyLink = (await (await request('/api/promo')).json()).screenItems.find(row => row.id === savedVideo.id);
+    assert.equal(fromLegacyLink.youtubeId, code);
+    assert.equal(fromLegacyLink.kind, 'video');
   } finally {
     sqlite.close();
   }

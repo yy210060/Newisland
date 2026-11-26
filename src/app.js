@@ -45,7 +45,9 @@ const promo = promoApp({ scene: () => world, dialog: showDialog,
   goToScreen() {
     if ($('#dialog').open) $('#dialog').close();
     goToMap();
-    showMapContext('宣傳看板', '島上螢幕', '<button class="map-button" data-action="promo-question">人權提問</button>');
+    showMapContext('宣傳看板', '島上螢幕',
+      `<button class="map-button" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>播放 YouTube 影片</button>
+       <button class="map-button" data-action="promo-question">人權提問</button>`);
     world?.focusPromo();
   }
 });
@@ -492,7 +494,9 @@ function openPlace(id, floor = null) {
     clearMapSelection();
   }
   if (id === 'promo') {
-    showDialog('宣傳看板', `${facilityLearning(id)}<div class="action-row"><button class="button primary" data-action="promo">前往宣傳看板</button></div>`);
+    showDialog('宣傳看板', `${facilityLearning(id)}<div class="action-row">
+      <button class="button primary" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>播放 YouTube 影片</button>
+      <button class="button secondary" data-action="promo">前往宣傳看板</button></div>`);
     return;
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
@@ -737,6 +741,7 @@ document.addEventListener('click', event => {
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;
     case 'promo': promo.goToScreen(); break;
+    case 'promo-watch': promo.watch(); break;
     case 'promo-question': openPlace('promo'); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;

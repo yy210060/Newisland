@@ -24,17 +24,23 @@ export function createPromoScreen(invalidate, onVideo) {
     box(x, 1.99, 2.5, 1.57, .40, .58, '#9d8b67');
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 416;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#174a4c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#88a9a1'; ctx.strokeRect(28, 28, 712, 360);
-  ctx.fillStyle = '#e9d7a9'; ctx.textAlign = 'center'; ctx.font = 'bold 56px sans-serif';
-  ctx.fillText('東吳人權島', 384, 188);
-  ctx.fillStyle = '#e8ede2'; ctx.font = '32px sans-serif'; ctx.fillText('宣傳看板', 384, 257);
-  const placeholder = new THREE.CanvasTexture(canvas);
-  placeholder.colorSpace = THREE.SRGBColorSpace;
+  function signTexture(title, subtitle) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 768;
+    canvas.height = 416;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#174a4c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#88a9a1'; ctx.strokeRect(28, 28, 712, 360);
+    ctx.fillStyle = '#e9d7a9'; ctx.textAlign = 'center'; ctx.font = 'bold 56px sans-serif';
+    ctx.fillText(title, 384, 188, 640);
+    ctx.fillStyle = '#e8ede2'; ctx.font = '32px sans-serif';
+    ctx.fillText(subtitle, 384, 257);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }
+
+  const placeholder = signTexture('東吳人權島', '宣傳看板');
   const material = new THREE.MeshBasicMaterial({ map: placeholder, color: '#fff', toneMapped: false });
   const display = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   display.position.set(0, promoDisplay.y, .317);
@@ -91,6 +97,11 @@ export function createPromoScreen(invalidate, onVideo) {
     current = key;
     const active = ++revision;
     exitVideo();
+    if (item?.youtubeId) {
+      texture = signTexture(item.title, '▶ 點選看板播放 YouTube 影片');
+      fit(texture, 768 / 416);
+      return;
+    }
     fit(placeholder, 768 / 416);
     if (!item) return;
 
