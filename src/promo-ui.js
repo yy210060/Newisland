@@ -82,19 +82,30 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
   let held = false, hovered = false, focused = false;
+  let thumbnailRevision = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const arrows = [...strip.querySelectorAll('[data-promo]')];
   const carousel = rotation((current, count) => {
-    if (current) {
-      thumb.hidden = false;
-      const src = current.poster ?? current.src;
-      if (thumb.getAttribute('src') !== src) thumb.src = src;
-      thumb.alt = current.title;
-    } else {
+    const src = current?.poster || current?.src || null;
+    thumb.alt = current?.title ?? '';
+    if (thumb.getAttribute('src') !== src) {
+      const revision = ++thumbnailRevision;
       thumb.hidden = true;
+      if (src) {
+        thumb.src = src;
+        void thumb.decode().then(() => {
+          if (revision !== thumbnailRevision) return;
+          thumb.hidden = false;
+          carousel.schedule();
+        }, () => {
+          if (revision === thumbnailRevision) carousel.fail();
+        });
+      } else {
+        thumb.removeAttribute('src');
+      }
     }
     for (const arrow of arrows) arrow.hidden = count < 2;
-  }, () => !held && !hovered && !focused && autoplay());
+  }, () => !thumb.hidden && !held && !hovered && !focused && autoplay());
   const screen = rotation((current, count) => {
     scene()?.setPromotion(current ?? null, {
       playing: autoplay() && !document.hidden,
@@ -441,7 +452,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   function advanceCarousel(direction) {
     held = true;
     carousel.step(direction);
-    if (!thumb.hidden) announce(`宣傳輪播顯示「${thumb.alt}」`);
+    if (thumb.alt) announce(`宣傳輪播切換至「${thumb.alt}」`);
   }
   strip.addEventListener('click', event => {
     const button = event.target.closest('[data-promo]');
@@ -462,12 +473,12 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   });
   function schedule() { carousel.schedule(); screen.schedule(); }
   document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
-  thumb.addEventListener('error', () => carousel.fail());
   return {
     goToScreen, openManagement, paint,
     start() {
-      carousel.load(defaultPromos);
-      void reload().catch(() => {});
+      void reload().catch(() => {
+        if (thumbnailRevision === 0) carousel.load(defaultPromos);
+      });
       setInterval(() => { if (!document.hidden) void reload().catch(() => {}); }, 45_000);
     },
     updateMotion() { paint(); schedule(); }

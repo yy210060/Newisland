@@ -558,6 +558,7 @@ body.full-map-open { overflow: hidden; }
 .promo-arrow[data-promo="next"] { right: 0; }
 .promo-arrow[data-promo="previous"] span { transform: rotate(180deg); }
 .promo-content, .promo-cover { position: absolute; inset: 0; }
+.promo-cover:has(img[hidden]) { background: #000; }
 .promo-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .promo-cover img[hidden] { display: none; }
 .promo-admin-list small { display: block; }
