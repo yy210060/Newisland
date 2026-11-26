@@ -8,8 +8,8 @@ export const historicalNews = {
     '受難者及家屬可從後續公告與典藏查閱平復結果、過往案件及權利回復管道。',
     [['總統府公報', 'https://www.president.gov.tw/Page/294/45686']],
     [
-      ['後續發展', '促進轉型正義委員會於 2022 年 5 月 30 日完成階段任務並依法解散。行政院設立推動轉型正義會報，由相關部會接手。', memorialSources.followUp],
-      ['公共討論', '行政院採跨部會分工，由會報協調。台灣教授協會時任副會長陳俐甫受訪時主張設立相應的常設機構，以支持長期工作。', memorialSources.publicDebate]
+      ['後續發展', '促進轉型正義委員會於 2022 年 5 月 30 日完成階段任務並依法解散。行政院設立推動轉型正義會報，由相關部會接手。', [memorialSources.followUp]],
+      ['公共討論', '時任行政院長蘇貞昌於 2022 年 5 月 27 日說明，行政院成立人權及轉型正義處，並由他召集推動轉型正義會報，讓六個部會接續未完成的任務。台灣教授協會時任副會長陳俐甫於 5 月 30 日受訪時主張設置有法制基礎的專責機構，以支持長期工作。', [memorialSources.governmentHandoff, memorialSources.publicDebate]]
     ]],
   gender: ['2004-06-23', '臺灣', '臺灣公布《性別平等教育法》',
     '當年公布的法律要求校園建立性別平等教育與事件處理制度，並把消除性別歧視列為教育目標。',
@@ -60,7 +60,7 @@ export function newsArticle(id, concise = true) {
   const attributes = concise ? '' : ' ' + textBlockAttributes;
   const label = concise ? '<h3 class="detail-meta">重大歷史新聞</h3>' : `<p class="detail-meta"${attributes}>重大歷史新聞</p>`;
   const preview = `<p${attributes}>${esc(body)}</p><p${attributes}>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>
-    ${(followUp ?? []).map(([heading, text, source]) => `<h4${attributes}>${esc(heading)}</h4><p${attributes}>${esc(text)}</p><p class="news-sources">${externalLink(source, 'source-link')}</p>`).join('')}`;
+    ${(followUp ?? []).map(([heading, text, evidence]) => `<h4${attributes}>${esc(heading)}</h4><p${attributes}>${esc(text)}</p><p class="news-sources">${evidence.map(source => externalLink(source, 'source-link')).join(' ')}</p>`).join('')}`;
   return `<article class="historical-news" aria-label="重大歷史新聞">
     ${label}
     <p class="news-date"${attributes}><time datetime="${date}">${date.replaceAll('-', '.')}</time> · ${esc(place)}</p>

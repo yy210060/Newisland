@@ -63,6 +63,28 @@ async function audit(page) {
   assert.deepEqual(issues, []);
 }
 
+async function mobileHotline(page) {
+  const link = page.locator('#issue-detail .content-notice:visible, #text-transitional-justice .content-notice:visible')
+    .getByRole('link', { name: '1925', exact: true });
+  assert.equal(await link.getAttribute('href'), 'tel:1925');
+  const session = await page.context().newCDPSession(page);
+  await session.send('Page.enable');
+  let timeout;
+  try {
+    const requested = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('The tap did not request a telephone URL')), 5000);
+      session.on('Page.frameRequestedNavigation', event => {
+        if (event.reason === 'anchorClick' && event.url.startsWith('tel:')) resolve(event.url);
+      });
+    });
+    const [url] = await Promise.all([requested, link.tap()]);
+    assert.equal(url, 'tel:1925');
+  } finally {
+    clearTimeout(timeout);
+    await session.detach();
+  }
+}
+
 async function guidedTour(page) {
   const frame = page.viewportSize().width < 600 ? 'mobile' : 'desktop';
   const start = page.getByRole('button', { name: '開始十一島導覽' });
@@ -85,6 +107,7 @@ async function guidedTour(page) {
       await page.locator('#viewport[data-memorial-view]').waitFor();
       assert.match(await page.locator('.content-notice:visible').textContent(), /國家暴力、政治迫害與喪親/);
       assert.match(await next.textContent(), /略過本展/);
+      if (frame === 'mobile') await mobileHotline(page);
       const tracked = await page.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-progress-v1')));
       assert.ok(!tracked.visited.includes(id) && !tracked.saved.includes(id));
       await next.press('Enter');
@@ -273,6 +296,7 @@ try {
   console.log('Mobile fullscreen keyboard path passed.');
   await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(phone);
+  await mobileHotline(phone);
   await memorialTextSkip(phone);
   await portraitPlayback(phone);
   await audit(phone);

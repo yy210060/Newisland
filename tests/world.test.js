@@ -81,6 +81,10 @@ test('the text edition mirrors the tour and labels archival provenance once', ()
   assert.match(html, /本島取材自白色恐怖景美紀念園區，非實景重現。/);
   const exhibit = html.slice(html.indexOf('id="text-' + memorialIsland.id), html.indexOf('id="text-expression"'));
   assert.ok(exhibit.includes('略過本展') && exhibit.includes('第 60/147 號決議'));
+  for (const text of ['1947–1996', '1995.04.07', '1996.01.11', '白色跫音', '限於原平台瀏覽', '蘇貞昌', '陳俐甫']) {
+    assert.ok(exhibit.includes(text), text);
+  }
+  assert.match(exhibit, /href="tel:1925"/);
   assert.doesNotMatch(exhibit, /[0-9,]+\s*(?:萬人|人死亡|人遇難)/);
   assert.equal(classifyLink(403), '可能被擋／限流');
   assert.equal(classifyLink(404), '確認失效');
