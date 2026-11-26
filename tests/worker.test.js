@@ -4,23 +4,24 @@ import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { advance } from '../worker/worker.js';
+import { ledgerDailyBudget } from '../worker/resident-life.js';
 import { dueEvents, residentPhase, villageOpening } from '../src/life-data.js';
 import { originalResidents, residents } from '../src/citizens.js';
 
 const migrationDir = new URL('../migrations/', import.meta.url);
-const SQL = readdirSync(migrationDir).filter(name => name.endsWith('.sql')).sort()
-  .map(name => readFileSync(new URL(name, migrationDir), 'utf8')).join('\n');
+const migrations = readdirSync(migrationDir).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, migrationDir), 'utf8'));
 
-function database() {
+function database(schema = migrations.join('\n')) {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(SQL);
+  sql.exec(schema);
   function prepare(query, args = []) {
     const q = sql.prepare(query);
     return {
       bind: (...values) => prepare(query, values),
       first: async () => q.get(...args) ?? null,
       all: async () => ({ results: q.all(...args) }),
-      run: async () => ({ meta: { changes: q.run(...args).changes } })
+      run: () => q.columns().length ? { results: q.all(...args), meta: {} } : { meta: { changes: q.run(...args).changes } }
     };
   }
   return {
@@ -28,8 +29,10 @@ function database() {
     async batch(queries) {
       sql.exec('BEGIN');
       try {
-        for (const statement of queries) await statement.run();
+        const results = [];
+        for (const statement of queries) results.push(statement.run());
         sql.exec('COMMIT');
+        return results;
       } catch (error) { sql.exec('ROLLBACK'); throw error; }
     }
   };
@@ -248,4 +251,71 @@ test('migration does not grant historic souvenirs and a resident cannot overdraw
   await advance(db, trip.start + displayAt);
   assert.equal(db.sql.prepare("SELECT count(*) AS count FROM ledger WHERE kind='souvenir'").get().count, 0);
   assert.equal(db.sql.prepare('SELECT sum(amount) AS total FROM ledger WHERE resident = ?').get(item.id).total, -118);
+});
+
+test('snapshot migration preserves history, totals and souvenir release times', async t => {
+  const db = database(migrations.slice(0, -1).join('\n'));
+  const epoch = 1_760_000_000_000;
+  db.sql.prepare('INSERT INTO simulation_clock(singleton, epoch, accounted_until, travel_epoch) VALUES (1, ?, ?, ?)').run(epoch, epoch, epoch);
+  const add = db.sql.prepare(`INSERT INTO ledger(event_id, resident, kind, amount, label, place, occurred, item_key, display_at)
+    VALUES (?, 'resident-01', ?, ?, '紀錄', 'tower', ?, ?, ?)`);
+  add.run('wage', 'shift', 32, epoch - 500, null, null);
+  add.run('hobby', 'hobby', 0, epoch - 400, null, null);
+  add.run('first-souvenir', 'souvenir', -10, epoch - 300, 'toy', epoch - 100);
+  add.run('second-souvenir', 'souvenir', -10, epoch - 200, 'toy', epoch + 100);
+  const ledger = () => db.sql.prepare('SELECT * FROM ledger ORDER BY event_id').all();
+  const original = ledger();
+  db.sql.exec(migrations.at(-1));
+  assert.deepEqual(ledger(), original);
+  assert.throws(() => db.sql.exec('UPDATE simulation_clock SET accounted_until=accounted_until'), /Ledger writer must be updated/);
+
+  const clock = t.mock.method(Date, 'now', () => epoch);
+  const seen = [];
+  const tracked = { ...db, prepare(query) { seen.push(query); return db.prepare(query); } };
+  const { states } = await (await call(tracked, '/api/life')).json();
+  assert.equal(states.length, 50);
+  assert.equal(states[0].balance, 132);
+  assert.equal(states[0].expenses, 20);
+  assert.equal(states[0].activities, 1);
+  assert.deepEqual(states[0].souvenirs, [{ item: 'toy', copies: 1 }]);
+  assert.ok(seen.every(query => !/\bledger\b/.test(query) && /^SELECT/.test(query)));
+  clock.mock.mockImplementation(() => epoch + 100);
+  const details = await (await call(db, '/api/life?resident=resident-01')).json();
+  assert.equal(details.entries.length, 4);
+  assert.deepEqual(details.states[0].souvenirs, [{ item: 'toy', copies: 2 }]);
+  const plan = db.sql.prepare('EXPLAIN QUERY PLAN SELECT * FROM ledger WHERE resident = ? ORDER BY occurred DESC, event_id LIMIT 40').all('resident-01');
+  assert.ok(plan.some(row => row.detail.includes('USING PRIMARY KEY')));
+});
+
+test('overlapping settlements preserve a single history and resume when the budget resets', async () => {
+  const db = database(), baseline = database();
+  const epoch = Date.UTC(2026, 10, 26);
+  const latest = epoch + 900_000;
+  await advance(db, epoch);
+  await advance(baseline, epoch);
+  db.sql.prepare('UPDATE simulation_clock SET ledger_write_day=?, ledger_writes=?').run(Math.floor(epoch / 86_400_000), ledgerDailyBudget - 2);
+  await advance(db, latest);
+  const ledger = store => store.sql.prepare('SELECT * FROM ledger ORDER BY event_id').all();
+  assert.deepEqual(ledger(db), []);
+  assert.ok(db.sql.prepare('SELECT ledger_writes FROM simulation_clock').get().ledger_writes <= ledgerDailyBudget);
+  // Move the stored budget to the previous UTC day while keeping the same event interval.
+  db.sql.exec('UPDATE simulation_clock SET ledger_write_day=ledger_write_day-1');
+  await Promise.all([advance(db, epoch + 360_000), advance(db, latest), advance(db, latest)]);
+  await advance(db, latest);
+  await advance(baseline, latest);
+  assert.deepEqual(ledger(db), ledger(baseline));
+  const summaries = store => store.sql.prepare('SELECT * FROM resident_latest ORDER BY resident').all();
+  assert.deepEqual(summaries(db), summaries(baseline));
+});
+
+test('quota errors report the next reset and leave static pages usable', async t => {
+  const now = Date.UTC(2026, 10, 26, 16);
+  t.mock.method(Date, 'now', () => now);
+  const env = { DB: { prepare() { throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."); } },
+    ASSETS: { fetch: () => new Response('Static atlas') } };
+  const blocked = await worker.fetch(new Request(endpoint('/api/life')), env);
+  assert.equal(blocked.status, 503);
+  assert.equal(blocked.headers.get('retry-after'), '28800');
+  assert.equal((await blocked.json()).code, 'daily-limit');
+  assert.equal(await (await worker.fetch(new Request(endpoint('/text.html')), env)).text(), 'Static atlas');
 });

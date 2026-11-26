@@ -86,6 +86,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let youtubeItems = [], youtubeInView = false, screenKey;
   let held = false, hovered = false, focused = false;
   let thumbnailRevision = 0;
+  let retryAt = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const close = $('#promo-close'), reopen = $('#promo-reopen'), tools = $('#collapse-tools');
   function setCarouselClosed(closed) {
@@ -148,6 +149,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
     const response = await fetch(url(path), options);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (data.code === 'daily-limit' && Number.isFinite(data.retryAt)) retryAt = data.retryAt;
       const error = new Error(data.error ?? '宣傳看板暫時無法連線。');
       error.status = response.status;
       throw error;
@@ -544,7 +546,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       void reload().catch(() => {
         if (thumbnailRevision === 0) carousel.load(defaultPromos);
       });
-      setInterval(() => { if (!document.hidden) void reload().catch(() => {}); }, 45_000);
+      setInterval(() => { if (!document.hidden && Date.now() >= retryAt) void reload().catch(() => {}); }, 45_000);
     },
     updateMotion() { paint(); schedule(); }
   };

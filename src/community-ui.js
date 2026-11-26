@@ -27,6 +27,8 @@ const replyCard = entry => `<li data-reply="${entry.id}"><strong>${esc(entry.nic
   ${entry.canDelete ? button('刪除回覆', 'delete-plaza', '', 'secondary plaza-delete') : ''}</li>`;
 const listNames = list => list?.length ? list.map(id => islandById.get(id)?.name ?? id).join('、') : '尚未選擇';
 const formatter = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
+const lifeCacheKey = 'scu-atlas-resident-snapshot-v1';
+const lifeRefreshMs = 120_000;
 
 export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast }) {
   let profiles = new Map(), pets = new Map(), life = new Map(), weather = null;
@@ -36,6 +38,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   let boardPosts = [], boardRevision = 0;
   let synched = readLocal('scu-atlas-weather-sync', true);
   let timer = null, weatherTimer = null;
+  let retryAt = 0, nextLifeAt = 0;
   const root = $('#dialog');
 
   async function api(path, method = 'GET', data = null) {
@@ -47,7 +50,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     });
     let value;
     try { value = await response.json(); } catch { throw new Error('暫時無法連接共享服務。'); }
-    if (!response.ok) throw new Error(value.error ?? '暫時無法連接共享服務。');
+    if (!response.ok) {
+      if (value.code === 'daily-limit' && Number.isFinite(value.retryAt)) retryAt = value.retryAt;
+      throw new Error(value.error ?? '暫時無法連接共享服務。');
+    }
     return value;
   }
 
@@ -56,12 +62,13 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (!scene) return;
     scene.setProfiles([...profiles.values()]);
     scene.setCompanions([...pets.values()]);
-    if (lastLife) scene.setLife(lastLife);
+    if (lastLife) scene.setLife({ ...lastLife, now: Date.now() + lifeSkew });
     scene.setPlazaPosts(boardPosts);
     applyWeather(synched ? weather : null, synched);
   }
 
   async function refreshPlazaBoard() {
+    if (Date.now() < retryAt) return;
     const revision = ++boardRevision;
     try {
       const { entries } = await api('plaza');
@@ -71,20 +78,31 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     } catch { /* Leave the last available public messages on the board. */ }
   }
 
-  let lastLife = null, lifeSkew = 0;
+  const saved = readLocal(lifeCacheKey, null);
+  let lastLife = Array.isArray(saved?.data?.states) && Number.isFinite(saved.data.epoch) && Number.isFinite(saved.skew) ? saved.data : null;
+  let lifeSkew = lastLife ? saved.skew : 0;
+  if (lastLife) {
+    life = new Map(lastLife.states.map(item => [item.id, item]));
+    connectivity = '顯示上次載入的居民狀態，正在同步…';
+  }
   async function refreshShared() {
-    const outcomes = await Promise.allSettled([api('residents'), api('animals'), api('life')]);
+    const now = Date.now();
+    if (now < retryAt) return;
+    const refreshLife = now >= nextLifeAt;
+    if (refreshLife) nextLifeAt = now + lifeRefreshMs;
+    const outcomes = await Promise.allSettled([api('residents'), api('animals'), refreshLife ? api('life') : null]);
     const [people, animals, activity] = outcomes;
     if (people.status === 'fulfilled') profiles = new Map(people.value.records.map(item => [item.id, item]));
     if (animals.status === 'fulfilled') pets = new Map(animals.value.records.map(item => [item.id, item]));
-    if (activity.status === 'fulfilled') {
+    if (activity.status === 'fulfilled' && activity.value) {
       lastLife = activity.value;
       lifeSkew = lastLife.now - Date.now();
       life = new Map(lastLife.states.map(item => [item.id, item]));
+      storeLocal(lifeCacheKey, { data: lastLife, skew: lifeSkew });
     }
-    connectivity = outcomes.every(outcome => outcome.status === 'fulfilled')
+    connectivity = outcomes.every(outcome => outcome.status === 'fulfilled') && lastLife && Date.now() + lifeSkew - lastLife.now < 2 * lifeRefreshMs
       ? '資料已同步，其他訪客也能看見認領與留言。'
-      : '部分共享資料暫時無法更新。可稍後重試。';
+      : lastLife ? '暫時無法同步部分共享資料，居民狀態顯示上次載入的版本。' : '部分共享資料暫時無法更新。可稍後重試。';
     publishWorld();
     if (view === 'people' && root.open) renderDirectory();
     updateServices();

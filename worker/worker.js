@@ -1,13 +1,11 @@
-import { nextTrip } from '../src/travel-schedule.js';
-import { civicServices, serviceState } from '../src/service-clock.js';
-import { animals, animalsById, outfits, residents, originalResidents, residentsById } from '../src/citizens.js';
+import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
 import { islandById } from '../src/islands.js';
-import { dueEvents, residentPhase } from '../src/life-data.js';
+import { advance, residentLife } from './resident-life.js';
 import { cleanPromotion, promotion, promoImageRequestLimit } from './promo.js';
 import { ownerId } from './promo-auth.js';
 import { directForecast, parseWeather } from '../src/weather.js';
 
-const maxCatchup = 7_200_000;
+export { advance };
 const clock = new TextEncoder();
 const ownerCookie = 'atlas-owner';
 const feedSize = 12;
@@ -162,70 +160,10 @@ async function plaza(request, env, url) {
   return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
 }
 
-export async function advance(db, now) {
-  const created = await db.prepare('INSERT OR IGNORE INTO simulation_clock(singleton, epoch, accounted_until, travel_epoch) VALUES (1, ?, ?, ?)')
-    .bind(now, now, now).run();
-  if (created.meta.changes) return { epoch: now, travelEpoch: now, caughtUp: true };
-  let state = await db.prepare('SELECT epoch, accounted_until, travel_epoch FROM simulation_clock WHERE singleton = 1').first();
-  if (state.travel_epoch === null) {
-    await db.prepare('UPDATE simulation_clock SET travel_epoch = ? WHERE singleton = 1 AND travel_epoch IS NULL').bind(now).run();
-    state = await db.prepare('SELECT epoch, accounted_until, travel_epoch FROM simulation_clock WHERE singleton = 1').first();
-  }
-  const cursor = Math.min(now, state.accounted_until + maxCatchup);
-  if (cursor <= state.accounted_until) return { epoch: state.epoch, travelEpoch: state.travel_epoch, caughtUp: true };
-  const events = dueEvents(state.epoch, state.accounted_until, cursor, state.travel_epoch);
-  const writes = [];
-  for (let start = 0; start < events.length; start += 160) {
-    const chunk = events.slice(start, start + 160);
-    writes.push(db.prepare(`INSERT OR IGNORE INTO ledger(event_id, resident, kind, amount, label, place, occurred, item_key, display_at)
-      SELECT json_extract(value, '$.id'), json_extract(value, '$.resident'), json_extract(value, '$.kind'),
-             json_extract(value, '$.amount'), json_extract(value, '$.label'), json_extract(value, '$.place'), json_extract(value, '$.at'),
-             json_extract(value, '$.itemKey'), json_extract(value, '$.displayAt')
-      FROM json_each(?) ORDER BY CAST(key AS INTEGER)`).bind(JSON.stringify(chunk)));
-  }
-  writes.push(db.prepare('UPDATE simulation_clock SET accounted_until = max(accounted_until, ?) WHERE singleton = 1').bind(cursor));
-  await db.batch(writes);
-  return { epoch: state.epoch, travelEpoch: state.travel_epoch, caughtUp: cursor >= now };
-}
-
 async function life(db, url) {
-  const now = Date.now();
   const resident = url.searchParams.get('resident');
   if (resident && !residentsById.has(resident)) return reject('查無居民帳本。', 404);
-  const clock = await db.prepare('SELECT epoch, travel_epoch, accounted_until FROM simulation_clock WHERE singleton = 1').first();
-  if (!clock) return reject('島上活動正在初始化，請稍後再試。', 503);
-  const { epoch, travel_epoch: travelEpoch, accounted_until: accountedThrough } = clock;
-  const totals = new Map();
-  const ledgerTotals = resident ? (await db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger WHERE resident = ? GROUP BY resident, kind').bind(resident).all()).results : [];
-  for (const entry of ledgerTotals) {
-    const value = totals.get(entry.resident) ?? { income: 0, expenses: 0, activities: 0 };
-    if (entry.kind === 'shift') value.income = entry.total;
-    else if (entry.kind === 'shop' || entry.kind === 'souvenir') value.expenses -= entry.total;
-    else value.activities = entry.count;
-    totals.set(entry.resident, value);
-  }
-  const shelfQuery = resident
-    ? db.prepare("SELECT resident, item_key AS item, count(*) AS copies FROM ledger WHERE kind = 'souvenir' AND display_at <= ? AND resident = ? GROUP BY resident, item_key").bind(now, resident)
-    : db.prepare("SELECT resident, item_key AS item, count(*) AS copies FROM ledger WHERE kind = 'souvenir' AND display_at <= ? GROUP BY resident, item_key").bind(now);
-  const collections = new Map();
-  for (const { resident: id, item, copies } of (await shelfQuery.all()).results) {
-    const items = collections.get(id) ?? [];
-    items.push({ item, copies });
-    collections.set(id, items);
-  }
-  const states = residents.flatMap((person, index) => {
-    if (resident && resident !== person.id) return [];
-    const totalsForPerson = totals.get(person.id) ?? { income: 0, expenses: 0, activities: 0 };
-    const balance = person.balance + totalsForPerson.income - totalsForPerson.expenses;
-    return [{ ...residentPhase(person, index, epoch, now, travelEpoch),
-      ...(resident ? { balance, ...totalsForPerson } : {}), souvenirs: collections.get(person.id) ?? [] }];
-  });
-  const entries = resident ? (await db.prepare('SELECT event_id, kind, amount, label, place, occurred, item_key, display_at FROM ledger WHERE resident = ? ORDER BY occurred DESC LIMIT 40')
-    .bind(resident).all()).results : [];
-  const services = civicServices.map(id => serviceState(id, epoch, now));
-  const trip = nextTrip(epoch, travelEpoch, originalResidents.length, now);
-  const departure = trip ? { at: trip.start + 60_000, resident: residents[trip.index].id } : null;
-  return json({ states, services, entries, now, epoch, travelEpoch, departure, continuous: true, accountedThrough, caughtUp: accountedThrough >= now });
+  return json(await residentLife(db, resident, Date.now()));
 }
 
 let weatherCache;
@@ -269,6 +207,12 @@ export default {
       return reject('查無此服務。', 404);
     } catch (error) {
       if (error instanceof SyntaxError) return reject('資料格式有誤。');
+      if (/D1.*daily.*(?:read|write).*limit|free tier daily row (?:read|write) limit/i.test(error.message)) {
+        const reset = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000;
+        const seconds = Math.ceil((reset - Date.now()) / 1000);
+        return json({ code: 'daily-limit', retryAt: reset, error: '共享資料已達今日免費額度，台灣時間上午 8 點會重新開放。' },
+          503, { 'retry-after': String(seconds) });
+      }
       console.error('Atlas API request failed', url.pathname, error.message);
       return reject('共享服務暫時無法連線，請稍後再試。', 503);
     }
