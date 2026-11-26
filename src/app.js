@@ -11,6 +11,7 @@ import { civicServices } from './service-clock.js';
 import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
+import { addTextSelection, readableText } from './text-selection.js';
 import { setupMapDock } from './map-dock.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
@@ -33,11 +34,13 @@ let skySynced = readLocal('scu-atlas-weather-sync', true);
 const community = communityApp({ dialog: showDialog, world: () => world, openPlace, openIsland, goToMap, showMapContext, resetMap,
   applyWeather(data, synced = true) { sceneWeather = data; skySynced = synced; world?.setWeather(data, synced); }, toast: showToast });
 
-const promo = promoApp({ scene: () => world, dialog: showDialog, reduced: reduceMotion,
+const promo = promoApp({ scene: () => world, dialog: showDialog,
+  autoplay: () => !reduceMotion() && !activityPaused && settings.autoMedia !== false && !$('#main').hidden && !$('#dialog').open,
+  muted: () => audioMuted,
   goToScreen() {
-    $('#dialog').close();
+    if ($('#dialog').open) $('#dialog').close();
     goToMap();
-    showMapContext('宣傳看板', '島上螢幕');
+    showMapContext('宣傳看板', '島上螢幕', '<button class="map-button" data-action="promo-list">查看宣傳素材</button>');
     world?.focusPromo();
   }
 });
@@ -51,11 +54,12 @@ const initWorld = async () => {
     world = createWorld($('#viewport'), islands, { onSelect: openIsland, onPlace: openPlace, onNode: openNode,
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
-      onOverview: clearMapSelection,
+      onOverview: clearMapSelection, onReset: resetMap,
       onZoom: level => { $('#zoom-level').textContent = level + '%'; } });
     world.night(night);
     world.pause(activityPaused);
     world.labels(labelsOn);
+    world.pinKeyboard(indexPanel.hidden);
     world.setWeather(sceneWeather, skySynced);
     world.audio.setMuted(audioMuted);
     world.audio.setVisible(mapVisible);
@@ -79,9 +83,11 @@ const initWorld = async () => {
 installIcons();
 setupMapDock();
 applyAccess();
-watchReadingPreferences(({ size, contrast }) => {
-  Object.assign(settings, { size, contrast });
-  applyReadingPreferences(settings);
+watchReadingPreferences(({ size, contrast, reduceMotion: preference, autoMedia }) => {
+  const wasReduced = reduceMotion();
+  Object.assign(settings, { size, contrast, reduceMotion: preference, autoMedia });
+  if (reduceMotion() !== wasReduced) activityPaused = reduceMotion();
+  applyAccess();
 });
 updatePressed($('[data-action="night"]'), night);
 
@@ -100,7 +106,6 @@ let mapVisible = false;
 
 function updateSoundButton() {
   const label = audioMuted ? '取消靜音' : '靜音';
-  soundButton.setAttribute('aria-label', label);
   soundButton.title = label;
   updatePressed(soundButton, audioMuted);
   soundButton.firstElementChild.innerHTML = icon(audioMuted ? 'silent' : 'speaker', 17);
@@ -118,6 +123,7 @@ for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) map.addEven
 const indexPanel = $('#index');
 const fullscreenButton = $('[data-action="full-map"]');
 const fullscreenElements = [$('#dialog'), $('#announcement')];
+const outsideMap = document.querySelectorAll('.skip, .site-header, #main > .intro, .site-footer');
 let nativeFullscreen = false, fullscreenScroll = 0;
 
 function restoreFullscreenElements() {
@@ -134,9 +140,9 @@ function setFullMap(expanded, focus = true) {
   }
   map.classList.toggle('is-full-map', expanded);
   document.body.classList.toggle('full-map-open', expanded);
+  for (const region of outsideMap) region.inert = expanded;
   const label = expanded ? '離開全螢幕地圖' : '全螢幕地圖';
   fullscreenButton.setAttribute('aria-label', label);
-  updatePressed(fullscreenButton, expanded);
   fullscreenButton.title = label;
   fullscreenButton.firstElementChild.innerHTML = icon(expanded ? 'minimize' : 'maximize', 17);
   if (!expanded) {
@@ -188,6 +194,7 @@ function setIndexOpen(open) {
   const moreTools = $('#collapse-tools');
   if (open && portraitPanel.matches && moreTools.getAttribute('aria-expanded') === 'true') moreTools.click();
   indexPanel.hidden = !open;
+  world?.pinKeyboard(!open);
   $('[data-action="index"]').setAttribute('aria-expanded', String(open));
   if (open) measureMapPanels();
 }
@@ -196,7 +203,7 @@ function showIndex() {
   setIndexOpen(true);
   $('#index-home').hidden = false;
   $('#issue-detail').hidden = true;
-  $('#index-home').scrollTop = 0;
+  $('.index-content').scrollTop = 0;
   (portraitPanel.matches ? $('.index-header') : $('#search')).focus({ preventScroll: true });
 }
 
@@ -212,6 +219,7 @@ function goToMap() {
   clearMapSelection();
   closePanel(false);
   if (!map.classList.contains('is-full-map')) map.scrollIntoView({ block: 'nearest' });
+  $('.map-overview').focus({ preventScroll: true });
 }
 
 function showMapContext(title, description, actions = '') {
@@ -221,6 +229,9 @@ function showMapContext(title, description, actions = '') {
   $('#model-controls').innerHTML = actions + '<button class="map-button" data-action="reset">返回全景</button>';
   syncActivity();
   measureMapPanels();
+  if (document.activeElement === $('.map-overview')) {
+    $('#model-controls button').focus({ preventScroll: true });
+  }
 }
 
 function persistProgress() {
@@ -232,11 +243,12 @@ function renderList() {
   const list = islands.filter(item =>
     (filter === 'all' || (filter === 'saved' ? saved.has(item.id) : !visited.has(item.id))) &&
     [item.name, item.category, item.summary, content[item.id].keywords, content[item.id].nodes.flat().filter(part => typeof part === 'string').join(' '), eventArchive[item.id]?.flat(2).join(' ') ?? '', historicalNews[item.id]?.slice(0, 5).join(' ') ?? ''].some(value => value.toLowerCase().includes(query)));
-  $('#island-count').textContent = `${list.length} 座島嶼`;
+  const count = `${list.length} 座島嶼`;
+  if ($('#island-count').textContent !== count) $('#island-count').textContent = count;
   $('#issue-list').innerHTML = list.map(island => `<button type="button" class="issue-row ${island.id === 'soochow' ? 'hub-row' : ''} ${selected === island.id ? 'selected' : ''}" data-island="${island.id}">
-    <span class="island-swatch" style="--swatch:${island.color}">${island.symbol}</span>
+    <span class="island-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
     <span class="row-info"><strong>${island.name}</strong><small>${island.category}</small></span>
-    <span class="row-arrow">${icon(visited.has(island.id) ? 'check' : 'chevron', 17)}</span>
+    <span class="row-arrow">${icon(visited.has(island.id) ? 'check' : 'chevron', 17)}</span>${visited.has(island.id) ? '<span class="visually-hidden">已探索</span>' : ''}
   </button>`).join('') || '<p class="empty">找不到符合條件的島嶼。</p>';
   $('#progress-count').textContent = `${visited.size} / ${islands.length}`;
   $('#progress-bar').value = visited.size;
@@ -248,7 +260,9 @@ function currentHash(hash) {
 }
 
 function focusDetail() {
-  requestAnimationFrame(() => $('#issue-title')?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    if (!indexPanel.hidden && !$('#issue-detail').hidden) $('#issue-title')?.focus();
+  });
 }
 
 function openIsland(id, { guided = false, focus = true } = {}) {
@@ -308,7 +322,7 @@ function renderDetail() {
     <button class="icon-button" data-action="close-detail" aria-label="關閉議題">${icon('close', 18)}</button></div>
     <div class="detail-scroll">
       ${tourIndex >= 0 ? `<p class="detail-meta">五站導覽　第 ${tourIndex + 1} / ${tour.length} 站</p>` : ''}
-      <span class="island-swatch detail-swatch" style="--swatch:${island.color}">${island.symbol}</span>
+      <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
       <p class="detail-meta">${escapeHtml(island.category)}</p>
       <h2 id="issue-title" tabindex="-1">${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
       ${activeNode ? detailNode(activeNode, false) : `<p class="detail-lead">${escapeHtml(data.lead)}</p><p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
@@ -338,6 +352,15 @@ function openNode(index) {
   nodeIndex = index;
   renderDetail();
   focusDetail();
+}
+
+function backToIsland() {
+  const node = nodeIndex;
+  nodeIndex = undefined;
+  renderDetail();
+  const target = $(`#issue-detail [data-node="${node}"]`);
+  if (target) target.focus();
+  else focusDetail();
 }
 
 function clearMapSelection() {
@@ -379,7 +402,7 @@ function openModel(id = selected, focus = true) {
   renderDetail();
   renderModelBar();
   world?.enterModel(id, content[id].nodes, readingFrame());
-  if (focus) focusDetail();
+  if (focus) $('#model-picker').focus({ preventScroll: true });
 }
 
 function renderModelBar() {
@@ -389,15 +412,22 @@ function renderModelBar() {
     measureMapPanels();
     return;
   }
+  const currentPicker = $('#model-picker');
+  if (currentPicker) {
+    currentPicker.value = modelId;
+    $('#map-subheading').textContent = islandById.get(modelId).name;
+    measureMapPanels();
+    return;
+  }
   showMapContext('單島模型', islandById.get(modelId).name,
     `<label><span class="visually-hidden">切換島嶼模型</span><select id="model-picker">${islands.map(island => `<option value="${island.id}" ${island.id === modelId ? 'selected' : ''}>${island.name}</option>`).join('')}</select></label>
     <button class="map-button" data-action="orbit" aria-pressed="false">環繞</button>`);
-  $('#model-picker').addEventListener('change', event => openModel(event.target.value));
+  $('#model-picker').addEventListener('change', event => openModel(event.target.value, false));
 }
 
 function moveTour(direction) {
   const index = tourIndex + direction;
-  if (index >= tour.length) { resetMap(); return; }
+  if (index >= tour.length) { resetMap(); $('[data-action="tour"]').focus(); return; }
   tourIndex = Math.max(0, index);
   openIsland(tour[tourIndex], { guided: true });
 }
@@ -410,7 +440,9 @@ export function showDialog(title, body) {
     dialogFocus = document.activeElement;
     dialog.showModal();
   }
-  $('#dialog-body').scrollTop = 0;
+  dialog.scrollTop = 0;
+  $('#dialog-title').focus({ preventScroll: true });
+  promo.updateMotion();
 }
 
 function openPlace(id, floor = null) {
@@ -441,12 +473,16 @@ function showText(id = null) {
   const view = $('#text-view');
   $('#main').hidden = true;
   view.hidden = false;
-  world?.pause(true);
-  if (!view.childElementCount) view.innerHTML = `
-    <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
-    <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html">靜態文字版</a></div>
-    <article id="text-content">${textArticle()}</article>`;
-  $('.skip').href = '#text-title';
+  if (!view.childElementCount) {
+    view.innerHTML = `
+      <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
+      <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html">靜態文字版</a></div>
+      <article id="text-content">${textArticle()}</article>`;
+    addTextSelection($('#text-content'));
+  }
+  $('#skip-main').href = '#text-title';
+  $('#skip-index').hidden = true;
+  syncActivity();
   currentHash(id ? `#text-${id}` : '#text');
   if (id) focusText(id);
   else $('#text-title').focus();
@@ -463,30 +499,33 @@ function returnMap() {
   storeLocal(accessSettingsKey, settings);
   $('#text-view').hidden = true;
   $('#main').hidden = false;
-  $('.skip').href = '#index';
+  $('#skip-main').href = '#page-title';
+  $('#skip-index').hidden = false;
   currentHash(modelId ? '#model-' + modelId : selected ? '#' + selected : '');
-  world?.pause(activityPaused);
+  syncActivity();
   void initWorld();
   $('[data-action="map"]').focus();
 }
 
 function syncActivity() {
   for (const pauseButton of document.querySelectorAll('[data-action="pause"]')) {
-    updatePressed(pauseButton, activityPaused);
     pauseButton.textContent = activityPaused ? '繼續活動' : '暫停活動';
   }
   for (const button of document.querySelectorAll('[data-action="orbit"]')) {
     button.disabled = reduceMotion();
     updatePressed(button, orbiting);
   }
-  world?.pause(activityPaused || !$('#text-view').hidden);
+  const paused = activityPaused || !$('#text-view').hidden;
+  world?.pause(paused);
+  world?.orbit(orbiting && !paused);
+  promo.updateMotion();
 }
 
 function applyAccess() {
   applyReadingPreferences(settings);
+  document.documentElement.toggleAttribute('data-full-motion', settings.reduceMotion === false);
   document.body.classList.toggle('reduce-motion', reduceMotion());
   world?.reduce(reduceMotion());
-  promo.updateMotion();
   if (reduceMotion()) orbiting = false;
   syncActivity();
 }
@@ -494,18 +533,27 @@ function applyAccess() {
 function accessDialog() {
   showDialog('無障礙與閱讀設定', `<form class="stack-form" id="access-form">
     <label class="checkbox"><input name="textMode" type="checkbox" ${!$('#text-view').hidden ? 'checked' : ''}> 開啟純文字探索</label>
-    <label class="checkbox"><input name="reduceMotion" type="checkbox" ${reduceMotion() ? 'checked' : ''}> 減少動態效果</label>
+    <label><span id="motion-label">動態效果</span><select name="motion" aria-labelledby="motion-label">
+      <option value="system">依裝置設定</option><option value="reduced">減少動態效果</option><option value="full">完整動態效果</option>
+    </select></label>
+    <label class="checkbox"><input name="autoMedia" type="checkbox" ${settings.autoMedia !== false ? 'checked' : ''}> 允許宣傳素材自動播放</label>
+    <p class="profile-note">減少動態效果會暫停自動運鏡、輪播和影片。可用箭頭切換圖片，或從宣傳素材清單手動播放影片。</p>
     ${readingPreferenceFields(settings)}
-    <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。地圖取得焦點後可用方向鍵旋轉。</p>
-    <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
+    <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。地圖取得焦點後可用方向鍵旋轉、＋／－縮放，按 Home 返回全景。</p>
+    <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="promo-list" type="button">查看宣傳素材</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
     </form>`);
-  $('#access-form').onsubmit = event => {
+  const form = $('#access-form');
+  form.elements.motion.value = typeof settings.reduceMotion !== 'boolean' ? 'system' : (settings.reduceMotion ? 'reduced' : 'full');
+  form.onsubmit = event => {
     event.preventDefault();
     const form = event.currentTarget;
     const wasReduced = reduceMotion();
     const wasText = !$('#text-view').hidden;
     settings.textMode = form.elements.textMode.checked;
-    settings.reduceMotion = form.elements.reduceMotion.checked;
+    const motionMode = form.elements.motion.value;
+    if (motionMode === 'system') delete settings.reduceMotion;
+    else settings.reduceMotion = motionMode === 'reduced';
+    settings.autoMedia = form.elements.autoMedia.checked;
     settings.contrast = form.elements.contrast.checked;
     settings.size = form.elements.size.value;
     if (wasReduced !== reduceMotion()) activityPaused = reduceMotion();
@@ -553,6 +601,7 @@ export function showToast(message) {
 export function handleLocation() {
   const hash = location.hash.slice(1);
   if (hash === 'text' || hash.startsWith('text-')) showText(hash === 'text' ? null : hash.slice(5));
+  else if (hash === 'map') returnMap();
   else if (settings.textMode && $('#text-view').hidden) {
     const id = hash.startsWith('model-') ? hash.slice(6) : hash;
     showText(islandById.has(id) ? id : null);
@@ -562,24 +611,30 @@ export function handleLocation() {
 }
 
 $('#search').addEventListener('input', renderList);
-$('.skip').addEventListener('click', event => {
-  if (!$('#text-view').hidden) return;
+$('#skip-main').addEventListener('click', event => {
+  event.preventDefault();
+  $(event.currentTarget.hash)?.focus();
+});
+$('#skip-index').addEventListener('click', event => {
   event.preventDefault();
   map.scrollIntoView({ block: 'nearest' });
   showIndex();
 });
-$('#dialog').addEventListener('close', () => {
+$('#dialog').addEventListener('close', event => {
+  if (event.currentTarget.open) return;
   if (!map.classList.contains('is-full-map')) restoreFullscreenElements();
-  if (dialogFocus?.isConnected) dialogFocus.focus({ preventScroll: true });
+  if (document.activeElement === document.body) {
+    const target = dialogFocus?.isConnected && dialogFocus.getClientRects().length ? dialogFocus : $('[data-action="access"]');
+    target.focus({ preventScroll: true });
+  }
+  promo.updateMotion();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || $('#dialog').open || event.defaultPrevented) return;
-  if (!indexPanel.hidden) {
+  if (!indexPanel.hidden && map.contains(event.target)) {
     event.preventDefault();
     if (!$('#issue-detail').hidden && nodeIndex !== undefined) {
-      nodeIndex = undefined;
-      renderDetail();
-      focusDetail();
+      backToIsland();
     } else closePanel();
   } else if (map.classList.contains('is-full-map') && document.fullscreenElement !== map) {
     setFullMap(false);
@@ -611,8 +666,10 @@ document.addEventListener('click', event => {
           <p class="service-hud" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));
       const picker = $('#floor-picker');
       if (picker) picker.onchange = event => world?.focusPlace(id, Number(event.target.value));
+      (picker ?? $('#model-controls button')).focus();
     } else {
       renderModelBar();
+      $('.map-overview').focus();
     }
     world?.focusPlace(id, inside ? 0 : null);
   }
@@ -622,6 +679,7 @@ document.addEventListener('click', event => {
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;
     case 'promo': promo.goToScreen(); break;
+    case 'promo-list': promo.openMediaList(); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
     case 'rail': community.transport('rail'); break;
@@ -660,15 +718,14 @@ document.addEventListener('click', event => {
       break;
     case 'orbit': {
       orbiting = !orbiting;
-      world?.orbit(orbiting);
       syncActivity();
       break;
     }
     case 'clear-progress': undoVisits = [...visited]; visited.clear(); persistProgress(); renderList(); announce('已清除足跡，可復原。'); break;
-    case 'undo-progress': for (const id of undoVisits ?? []) visited.add(id); undoVisits = null; persistProgress(); renderList(); announce('已復原足跡。'); break;
+    case 'undo-progress': for (const id of undoVisits ?? []) visited.add(id); undoVisits = null; persistProgress(); renderList(); $('[data-action="clear-progress"]').focus(); announce('已復原足跡。'); break;
     case 'close-dialog': $('#dialog').close(); break;
     case 'close-detail': closePanel(); break;
-    case 'back-node': nodeIndex = undefined; renderDetail(); focusDetail(); break;
+    case 'back-node': backToIsland(); break;
     case 'model': openModel(); break;
     case 'replay': world?.replay(); announce('已重新展開議題節點。'); break;
     case 'save': {
@@ -684,7 +741,7 @@ document.addEventListener('click', event => {
     case 'tour-prev': moveTour(-1); break;
     case 'tour-next': moveTour(1); break;
     case 'text': showText(); break;
-    case 'copy-text': void copy($('#text-content').innerText, '全文已複製'); break;
+    case 'copy-text': void copy(readableText($('#text-content')), '全文已複製'); break;
     case 'return-map': returnMap(); break;
     case 'about': showDialog('關於東吳人權島', `<p>這座群島是自主製作的人權教育網站。中央學程主島連到十座議題島，橋梁表示可以一起討論的問題。島的位置為台灣群島意象，地標經過微縮與重新設計。</p><p>可用鍵盤、議題索引或純文字頁探索。事件檔案附日期、地區及資料來源，生活情境為教學練習。</p><p>${externalLink(officialProgram, 'source-link')}　${externalLink(['3D 素材來源', '/art/character-attribution.html'], 'source-link')}</p>`); break;
   }

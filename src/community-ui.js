@@ -568,7 +568,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (view !== 'rail' || !root.open) return;
     const rail = world()?.rail;
     const text = rail ? (rail.stopped ? `停靠 ${rail.station.name}` : `行駛中 · 下一站 ${rail.next.name}`) : '環線共九站';
-    $('#rail-now').textContent = text;
+    if ($('#rail-now').textContent !== text) $('#rail-now').textContent = text;
     $('#rail-riders').textContent = rail?.passengers.length
       ? `同行島民　${rail.passengers.map(id => profiles.get(id)?.nickname ?? residentsById.get(id)?.name ?? figuresById.get(id)?.name).filter(Boolean).join('、')}`
       : '這一段目前未觀察到同行島民。';

@@ -1,5 +1,6 @@
 import { $, storeLocal } from './ui.js';
 import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
+import { addTextSelection } from './text-selection.js';
 
 const form = $('#text-access-form');
 const fields = $('#text-access-fields');
@@ -10,6 +11,7 @@ function refresh(settings) {
 }
 
 refresh(readAccessSettings());
+addTextSelection($('#text-content'));
 $('#text-access').hidden = false;
 watchReadingPreferences(refresh);
 form.addEventListener('submit', event => {

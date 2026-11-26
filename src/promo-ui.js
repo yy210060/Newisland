@@ -1,4 +1,4 @@
-import { $, escapeHtml as esc } from './ui.js';
+import { $, announce, escapeHtml as esc } from './ui.js';
 
 const defaultPromos = [
   { id: 'guide-campus', title: '東吳人權學程', poster: '/guide/campus.webp', seconds: 8 },
@@ -78,10 +78,11 @@ function rotation(render, canAdvance) {
   };
 }
 
-export function promoApp({ scene, dialog, goToScreen, reduced }) {
+export function promoApp({ scene, dialog, goToScreen, autoplay, muted }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
   let held = false, hovered = false, focused = false;
+  let carouselItems = defaultPromos, screenItems = [];
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const arrows = [...strip.querySelectorAll('[data-promo]')];
   const carousel = rotation((current, count) => {
@@ -94,15 +95,15 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
       thumb.hidden = true;
     }
     for (const arrow of arrows) arrow.hidden = count < 2;
-  }, () => !held && !hovered && !focused && !reduced());
+  }, () => !held && !hovered && !focused && autoplay());
   const screen = rotation((current, count) => {
     scene()?.setPromotion(current ?? null, {
-      playing: !reduced() && !document.hidden,
+      playing: autoplay() && !document.hidden,
       loop: count < 2,
       onEnd: () => screen.finish(current),
       onError: () => screen.fail(current)
     });
-  }, () => !reduced());
+  }, autoplay);
 
   function paint() {
     carousel.paint();
@@ -133,8 +134,21 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
     canSignIn = data.canSignIn;
     canManage = data.canManage;
     deviceAuthorized = data.deviceAuthorized;
-    carousel.load(data.items?.length ? data.items : defaultPromos);
-    screen.load(data.screenItems ?? []);
+    carouselItems = data.items?.length ? data.items : defaultPromos;
+    screenItems = data.screenItems ?? [];
+    carousel.load(carouselItems);
+    screen.load(screenItems);
+  }
+
+  function openMediaList() {
+    const entries = (title, items) => `<section><h3>${title}</h3>${items.length ? `<ul class="promo-media-list">${items.map(item => {
+      const name = esc(item.title);
+      const src = esc(item.src ?? item.poster);
+      return `<li><h4>${name}</h4>${item.kind === 'video'
+        ? `<video src="${src}" controls playsinline preload="none" ${muted() ? 'muted' : ''} aria-label="${name}"></video>`
+        : `<a href="${src}" target="_blank" rel="noopener noreferrer" aria-label="查看原圖（${name}，在新分頁開啟）"><img alt="" src="${src}" loading="lazy"><span>查看原圖</span></a>`}</li>`;
+    }).join('')}</ul>` : '<p>目前沒有已發布的素材。</p>'}</section>`;
+    dialog('宣傳看板內容', entries('頁面輪播', carouselItems) + entries('島上大螢幕', screenItems));
   }
 
   function managementMessage(text) {
@@ -438,18 +452,22 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
     }
   }
   root.addEventListener('click', handleControl);
+  root.addEventListener('close', () => {
+    for (const video of root.querySelectorAll('.promo-media-list video')) video.pause();
+  });
+  function advanceCarousel(direction) {
+    held = true;
+    carousel.step(direction);
+    if (!thumb.hidden) announce(`宣傳輪播顯示「${thumb.alt}」`);
+  }
   strip.addEventListener('click', event => {
     const button = event.target.closest('[data-promo]');
-    if (button) {
-      held = true;
-      carousel.step(button.dataset.promo === 'previous' ? -1 : 1);
-    }
+    if (button) advanceCarousel(button.dataset.promo === 'previous' ? -1 : 1);
   });
   strip.addEventListener('keydown', event => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
-    held = true;
-    carousel.step(event.key === 'ArrowLeft' ? -1 : 1);
+    advanceCarousel(event.key === 'ArrowLeft' ? -1 : 1);
   });
   strip.addEventListener('mouseenter', () => { hovered = true; carousel.schedule(); });
   strip.addEventListener('mouseleave', () => { hovered = false; carousel.schedule(); });
@@ -463,7 +481,7 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
   document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
   thumb.addEventListener('error', () => carousel.fail());
   return {
-    goToScreen, openManagement, paint,
+    goToScreen, openManagement, openMediaList, paint,
     start() {
       carousel.load(defaultPromos);
       void reload().catch(() => {});

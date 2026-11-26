@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
+
+const require = createRequire(import.meta.url);
+const base = process.env.ATLAS_QA_URL ?? 'http://127.0.0.1:4173';
+const proxy = new URL(base).protocol === 'https:' && process.env.HTTPS_PROXY
+  ? { server: new URL(process.env.HTTPS_PROXY).origin }
+  : undefined;
+const screenshots = process.env.ATLAS_QA_SCREENSHOTS;
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE ?? '/usr/bin/chromium',
+  proxy,
+  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+});
+
+const promo = {
+  items: [
+    { id: 'campus', title: '校園海報', src: '/guide/campus.webp', kind: 'image', seconds: 1 },
+    { id: 'plaza', title: '廣場海報', src: '/guide/plaza.webp', kind: 'image', seconds: 1 }
+  ],
+  screenItems: [{ id: 'video', title: '宣傳影片', src: '/qa/fixture.mp4', kind: 'video' }]
+};
+const weather = { city: '台北', temp: 24, code: 2, isDay: true, cloud: 25, rain: 0, wind: 8, fetchedAt: Date.now() };
+
+async function open({ width, height, mobile = false }) {
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile,
+    reducedMotion: 'reduce', ignoreHTTPSErrors: Boolean(proxy) });
+  await context.route('**/qa/fixture.mp4', route => route.abort());
+  await context.route('**/api/**', route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: {
+      '/api/promo': promo, '/api/weather': weather, '/api/plaza': { entries: [] },
+      '/api/residents': { records: [] }, '/api/animals': { records: [] },
+      '/api/life': { states: [], now: Date.now(), epoch: Date.now(), travelEpoch: Date.now() }
+    }[path] ?? {} });
+  });
+  return context;
+}
+
+async function focused(page, selector) {
+  await page.locator(selector + ':focus').waitFor({ timeout: 8_000 });
+}
+
+async function save(page, name) {
+  if (!screenshots) return;
+  await mkdir(screenshots, { recursive: true });
+  await page.screenshot({ path: screenshots + '/' + name + '.png' });
+}
+
+async function audit(page) {
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  const issues = await page.evaluate(async () => {
+    const result = await globalThis.axe.run({ runOnly: { type: 'tag', values: [
+      'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'
+    ] } });
+    return result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]);
+  });
+  assert.deepEqual(issues, []);
+}
+
+async function textSelection(page) {
+  const field = page.getByRole('textbox', { name: '純文字正文' });
+  const section = page.locator('#text-gender');
+  await section.locator('h2').focus();
+  await page.keyboard.press('Tab');
+  await focused(page, '#text-gender > p:first-of-type');
+  await page.getByText('用鍵盤選取正文', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await focused(page, '#selectable-text');
+  await field.press('Control+Home');
+  await field.press('Shift+ArrowRight');
+  const selected = await field.evaluate(element => element.value.slice(element.selectionStart, element.selectionEnd));
+  assert.ok(selected.length > 0);
+  const original = await field.inputValue();
+  await page.keyboard.type('X');
+  assert.equal(await field.inputValue(), original);
+  assert.ok((await field.inputValue()).includes('台灣同性婚姻法施行'));
+  assert.ok((await field.inputValue()).includes(await section.locator('p').first().textContent()));
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.equal(await field.evaluate(element => element.selectionEnd - element.selectionStart), (await field.inputValue()).length);
+}
+
+try {
+  const desktop = await open({ width: 1440, height: 960 });
+  const page = await desktop.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.locator('#viewport canvas').waitFor({ timeout: 30_000 });
+  await page.keyboard.press('Tab');
+  await focused(page, '#skip-main');
+  await page.keyboard.press('Tab');
+  await focused(page, '#skip-index');
+  await page.keyboard.press('Enter');
+  await focused(page, '#search');
+  await page.keyboard.type('同性婚姻');
+  assert.equal(await page.locator('#island-count').textContent(), '1 座島嶼');
+  for (let step = 0; step < 4; step++) await page.keyboard.press('Tab');
+  await focused(page, '.issue-row[data-island="gender"]');
+  await page.keyboard.press('Enter');
+  await focused(page, '#issue-title');
+  await page.getByRole('button', { name: '展開島嶼模型' }).press('Enter');
+  await focused(page, '#model-picker');
+  const picker = await page.locator('#model-picker').elementHandle();
+  await page.keyboard.press('End');
+  await focused(page, '#model-picker');
+  assert.equal(await picker.evaluate(element => element === document.activeElement), true);
+  console.log('Desktop skip links, index and model focus passed.');
+  await page.locator('#world-status').waitFor({ state: 'hidden', timeout: 50_000 });
+  await save(page, 'desktop-keyboard-model');
+  await audit(page);
+  await page.locator('#issue-detail [data-node="0"]').press('Enter');
+  await focused(page, '#issue-title');
+  await page.keyboard.press('Escape');
+  await focused(page, '#issue-detail [data-node="0"]');
+  await page.keyboard.press('Escape');
+  await focused(page, '.index-jump');
+  const canvas = page.locator('#viewport canvas');
+  await canvas.press('Home');
+  await page.waitForFunction(() => location.hash === '' && document.querySelector('.map-context-bar').hidden);
+  const zoom = page.locator('#zoom-level');
+  await page.locator('#collapse-tools').press('Enter');
+  await page.waitForFunction(() => parseInt(document.querySelector('#zoom-level').textContent, 10) < 100);
+  const originalZoom = parseInt(await zoom.textContent(), 10);
+  await canvas.press('Shift+Equal');
+  await page.waitForFunction(previous => parseInt(document.querySelector('#zoom-level').textContent, 10) > previous, originalZoom);
+  await page.keyboard.press('Tab');
+  assert.equal(await canvas.evaluate(element => element === document.activeElement), false);
+
+  const access = page.getByRole('button', { name: '無障礙', exact: true });
+  await access.press('Enter');
+  await focused(page, '#dialog-title');
+  await page.keyboard.press('Escape');
+  await focused(page, '[data-action="access"]');
+  await access.press('Enter');
+  await focused(page, '#dialog-title');
+  const motion = page.getByLabel('動態效果', { exact: true });
+  assert.equal(await motion.inputValue(), 'system');
+  await audit(page);
+  await page.getByLabel('允許宣傳素材自動播放').uncheck();
+  await page.getByRole('button', { name: '套用設定' }).press('Enter');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => !document.body.classList.contains('reduce-motion'));
+  const title = await page.locator('#promo-thumb').getAttribute('alt');
+  await page.waitForTimeout(1300);
+  assert.equal(await page.locator('#promo-thumb').getAttribute('alt'), title);
+  await page.getByRole('button', { name: '下一張', exact: true }).press('ArrowRight');
+  assert.notEqual(await page.locator('#promo-thumb').getAttribute('alt'), title);
+  assert.match(await page.locator('#announcement').textContent(), /宣傳輪播/);
+  await access.press('Enter');
+  await page.getByRole('button', { name: '查看宣傳素材' }).press('Enter');
+  await focused(page, '#dialog-title');
+  await page.getByRole('heading', { name: '宣傳看板內容' }).waitFor();
+  await page.getByRole('link', { name: /查看原圖.*校園海報/ }).waitFor();
+  await page.locator('video[controls][aria-label="宣傳影片"]').waitFor();
+  await page.keyboard.press('Escape');
+  await focused(page, '[data-action="access"]');
+  console.log('Desktop map shortcuts, motion and manually accessible media passed.');
+
+  await page.goto(new URL('/#text', base).href, { waitUntil: 'domcontentloaded' });
+  await textSelection(page);
+  await audit(page);
+  assert.deepEqual(errors, []);
+  await desktop.close();
+
+  const mobile = await open({ width: 390, height: 844, mobile: true });
+  const phone = await mobile.newPage();
+  await phone.goto(base, { waitUntil: 'domcontentloaded' });
+  await phone.locator('#viewport canvas').waitFor({ timeout: 30_000 });
+  await phone.getByRole('button', { name: '全螢幕地圖' }).press('Enter');
+  assert.equal(await phone.locator('.site-header').evaluate(element => element.inert), true);
+  await phone.getByRole('button', { name: '議題索引', exact: true }).press('Enter');
+  await focused(phone, '.index-header');
+  await phone.locator('#world-status').waitFor({ state: 'hidden', timeout: 50_000 });
+  await phone.locator('.hub-pin').waitFor({ state: 'attached' });
+  assert.equal(await phone.locator('.map-labels button[tabindex="0"]').count(), 0);
+  await save(phone, 'mobile-keyboard-fullscreen-index');
+  await phone.keyboard.press('Escape');
+  await focused(phone, '.index-jump');
+  await phone.keyboard.press('Escape');
+  await focused(phone, '.map-full-toggle');
+  assert.equal(await phone.locator('.site-header').evaluate(element => element.inert), false);
+  console.log('Mobile fullscreen keyboard path passed.');
+  await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
+  await textSelection(phone);
+  await audit(phone);
+  await save(phone, 'mobile-selectable-text');
+  await mobile.close();
+  console.log('In-app and standalone text keyboard selection and axe checks passed.');
+} finally {
+  await browser.close();
+}

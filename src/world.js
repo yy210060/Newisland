@@ -41,7 +41,7 @@ import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onDaylight, onOverview, reduced = false } = {}) {
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onDaylight, onOverview, onReset, reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -50,11 +50,27 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.domElement.tabIndex = 0;
-  renderer.domElement.setAttribute('aria-label', '三維群島。使用方向鍵旋轉，點選地圖居民，或從議題索引和居民名冊探索。');
+  renderer.domElement.setAttribute('aria-label', '三維群島地圖');
+  renderer.domElement.setAttribute('aria-describedby', 'map-keyboard-help');
   root.append(renderer.domElement);
   const labelRenderer = new CSS2DRenderer();
   labelRenderer.domElement.className = 'map-labels';
   root.append(labelRenderer.domElement);
+  const visiblePins = new Set();
+  let pinTabs = true;
+  const pinVisibility = new IntersectionObserver(entries => {
+    for (const { target, intersectionRatio } of entries) {
+      const visible = intersectionRatio >= .98;
+      if (visible) visiblePins.add(target);
+      else visiblePins.delete(target);
+      target.tabIndex = pinTabs && visible ? 0 : -1;
+    }
+  }, { root, threshold: .98 });
+  function pinLabel(button) {
+    button.tabIndex = -1;
+    pinVisibility.observe(button);
+    return new CSS2DObject(button);
+  }
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#154356');
@@ -148,7 +164,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.dataset.placePin = place.id;
     button.textContent = place.name;
     button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
-    const label = new CSS2DObject(button);
+    const label = pinLabel(button);
     const height = { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1;
     label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
     label.userData.villageName = place.id === village.id;
@@ -167,7 +183,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.type = 'button';
     button.textContent = bridgeDesigns[to].name;
     button.addEventListener('click', () => onBridge?.(to));
-    const label = new CSS2DObject(button);
+    const label = pinLabel(button);
     label.position.copy(mid);
     label.visible = false;
     labelGroup.add(label);
@@ -310,7 +326,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.title = island.name;
     button.innerHTML = `<span class="pin-dot"></span><span data-island-name>${island.name}</span>`;
     button.addEventListener('click', () => island.id === inset.id ? onPlace?.(inset.id) : onSelect(island.id));
-    const label = new CSS2DObject(button);
+    const label = pinLabel(button);
     label.position.set(island.x + (island.labelX ?? 0), 3.7, island.z + (island.labelZ ?? island.radius * .18));
     Object.assign(label.userData, { permanent: true, islandId: island.id });
     label.visible = false;
@@ -467,6 +483,19 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       .addScaledVector(up, ((view.top ?? 0) - (view.bottom ?? 0)) * scale / 2);
   }
 
+  function zoomBy(step) {
+    islandLabelLayout.clear();
+    if (step < 1) beginManualZoom();
+    const zoom = THREE.MathUtils.clamp(camera.zoom * step, controls.minZoom, controls.maxZoom);
+    if (zoom === controls.minZoom && !model && !interior) {
+      followed = null;
+      move(mapTarget.clone(), zoom, false);
+    } else {
+      move(controls.target.clone(), zoom, false);
+      finishManualZoom();
+    }
+  }
+
   function focus(id, view) {
     const item = islands.find(island => island.id === id);
     if (!item) return;
@@ -497,7 +526,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (!satellites) return;
     scene.remove(satellites);
     satellites.traverse(part => {
-      if (part.isCSS2DObject) part.element.remove();
+      if (part.isCSS2DObject) {
+        visiblePins.delete(part.element);
+        pinVisibility.unobserve(part.element);
+        part.element.remove();
+      }
       if (part.userData.satelliteLand) { part.geometry.dispose(); part.material.dispose(); }
       if (part.isInstancedMesh) part.dispose();
     });
@@ -547,7 +580,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       button.textContent = name;
       button.setAttribute('aria-label', nodes[i][0] + '・' + name);
       button.addEventListener('click', () => onNode?.(i));
-      const label = new CSS2DObject(button);
+      const label = pinLabel(button);
       label.position.set(0, 4.20, 0);
       item.add(label);
       satellites.add(item);
@@ -810,6 +843,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   });
 
   renderer.domElement.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Home' || ['+', '=', '-'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === 'Home') onReset?.();
+      else zoomBy(event.key === '-' ? 1 / 1.24 : 1.24);
+      return;
+    }
     if (!event.key.startsWith('Arrow')) return;
     event.preventDefault();
     const axis = new THREE.Vector3(0, 1, 0);
@@ -1052,7 +1092,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       weatherNow = data; followsClock = synced;
       weather.configure(data);
       walkers.setRain(wetWeather(data));
-      weather.update(activitySeconds);
+      weather.update(isReduced ? 0 : activitySeconds);
       ocean.weather(data, wetWeather(data));
       marine.weather(data);
       flags.weather(data);
@@ -1076,28 +1116,43 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       followed = null;
       move(transit.tunnel.clone(), 3.2 * focusScale, true, offset.clone());
     },
-    zoom(step) {
-      islandLabelLayout.clear();
-      if (step < 1) beginManualZoom();
-      const before = camera.zoom;
-      const zoom = THREE.MathUtils.clamp(before * step, controls.minZoom, controls.maxZoom);
-      if (zoom === controls.minZoom && !model && !interior) {
-        followed = null;
-        move(mapTarget.clone(), zoom, false);
-      } else {
-        move(controls.target.clone(), zoom, false);
-        finishManualZoom();
-      }
-    },
+    zoom: zoomBy,
     night(on) {
       followsClock = false;
       applyNight(on);
       updateSky(Date.now());
     },
     pause(on) { paused = on; invalidate(); },
-    orbit(on) { controls.autoRotate = on && !isReduced; scheduleLabelLayout(); },
-    reduce(on) { isReduced = on; offshore.update(activitySeconds, on); marine.update(activitySeconds, on); primeLife = true; paused = on; controls.enableDamping = !on; if (on) controls.autoRotate = false; scheduleLabelLayout(); },
-    labels(on) { labelVisible = on; labelRenderer.domElement.hidden = !labelVisible; invalidateView(); },
+    orbit(on) {
+      const next = on && !isReduced;
+      if (controls.autoRotate === next) return;
+      controls.autoRotate = next;
+      scheduleLabelLayout();
+    },
+    reduce(on) {
+      if (isReduced === on) return;
+      isReduced = on;
+      offshore.update(activitySeconds, on);
+      marine.update(activitySeconds, on);
+      primeLife = true;
+      controls.enableDamping = !on;
+      if (on) {
+        controls.autoRotate = false;
+        if (satellites) for (const item of satellites.children) item.scale.setScalar(1);
+        if (animation) move(animation.targetTo, animation.zoomTo, false, animation.to.clone().sub(animation.targetTo));
+      }
+      scheduleLabelLayout();
+    },
+    labels(on) {
+      labelVisible = on;
+      if (!on && labelRenderer.domElement.contains(document.activeElement)) renderer.domElement.focus({ preventScroll: true });
+      labelRenderer.domElement.hidden = !labelVisible;
+      invalidateView();
+    },
+    pinKeyboard(on) {
+      pinTabs = on;
+      for (const button of visiblePins) button.tabIndex = on ? 0 : -1;
+    },
     get active() { return active; }
   };
 }

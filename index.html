@@ -15,12 +15,13 @@
   <title>東吳人權島｜台灣人權探索圖冊</title>
 </head>
 <body>
-  <a class="skip" href="#index">跳到議題目錄</a>
+  <a id="skip-main" class="skip" href="#page-title">跳到主要內容</a>
+  <a id="skip-index" class="skip" href="#index">跳到議題索引</a>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="./" aria-label="東吳人權島首頁">
+      <a class="brand" href="./">
         <img src="/mark.svg" width="42" height="42" alt="">
-        <span><strong>東吳人權島</strong><small>SOOCHOW HUMAN RIGHTS ISLAND</small></span>
+        <span><strong>東吳人權島</strong><small lang="en">SOOCHOW HUMAN RIGHTS ISLAND</small><span class="visually-hidden">首頁</span></span>
       </a>
       <nav aria-label="主要選單" class="main-nav">
         <button class="tab active" data-action="map"><span data-icon="map"></span>探索地圖</button>
@@ -40,7 +41,7 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <p class="kicker"><span></span>台灣人權探索圖冊</p>
-        <h1 id="page-title">從一座島，<em>看見人權。</em></h1>
+        <h1 id="page-title" tabindex="-1">從一座島，<em>看見人權。</em></h1>
       </div>
       <div class="intro-actions">
         <p>從東吳人權學程出發，循著台灣群島的地景，<br class="desktop-only">探索十個和日常生活相連的人權議題。</p>
@@ -50,7 +51,7 @@
 
     <div class="atlas">
       <section id="map" class="map" aria-label="台灣人權群島三維地圖">
-        <div id="viewport" class="viewport"></div>
+        <p id="map-keyboard-help" class="visually-hidden">地圖取得焦點後，用方向鍵旋轉，＋和－縮放，Home 返回全景。用 Tab 離開地圖，從議題索引或島民名冊閱讀地圖內容。</p>
         <div class="map-header">
           <div class="map-hud-left">
             <button type="button" class="map-button map-overview" data-action="reset">群島全景</button>
@@ -61,11 +62,11 @@
                 <button id="collapse-tools" class="map-button icon-only" type="button" aria-label="更多地圖工具" title="更多地圖工具" aria-expanded="false" aria-controls="tool-panel"><span data-icon="settings"></span></button>
               </div>
               <div id="tool-panel" class="tool-panel" hidden>
-                <button class="map-button" data-action="pause" aria-pressed="false">暫停活動</button>
+                <button class="map-button" data-action="pause">暫停活動</button>
                 <button class="map-button" data-action="orbit" aria-pressed="false">環繞</button>
                 <button class="map-button" data-action="labels" aria-pressed="true">島名</button>
                 <button class="map-button" data-action="people">島民</button>
-                <output id="zoom-level" class="map-button zoom-level" aria-label="地圖縮放">100%</output>
+                <div class="map-button zoom-level"><span class="visually-hidden">地圖縮放</span> <span id="zoom-level">100%</span></div>
               </div>
             </div>
           </div>
@@ -80,7 +81,7 @@
             <button class="map-button sky-button" data-action="weather" title="台北天氣"><span data-icon="sun"></span><span id="weather-label">台北天氣</span></button>
             <div class="map-quick-actions">
               <button class="map-button icon-only" data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="moon"></span></button>
-              <button class="map-button icon-only map-full-toggle" type="button" data-action="full-map" aria-label="全螢幕地圖" aria-pressed="false" title="全螢幕地圖"><span data-icon="maximize"></span></button>
+              <button class="map-button icon-only map-full-toggle" type="button" data-action="full-map" aria-label="全螢幕地圖" title="全螢幕地圖"><span data-icon="maximize"></span></button>
             </div>
             <div class="map-quick-actions">
               <button class="map-button icon-only" type="button" data-action="sound" aria-label="靜音" aria-pressed="false" title="靜音"><span data-icon="speaker"></span></button>
@@ -103,9 +104,10 @@
         <div id="index-home" class="index-home">
         <div class="index-header" tabindex="-1">
           <p><span data-icon="book"></span> 議題索引</p>
-          <span id="island-count">11 座島嶼</span>
+          <span id="island-count" role="status">11 座島嶼</span>
           <button class="icon-button" type="button" data-action="close-detail" aria-label="關閉議題索引"><span data-icon="close"></span></button>
         </div>
+        <div class="index-content">
         <div class="index-body">
           <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜尋議題、關鍵字" aria-label="搜尋議題、關鍵字"></label>
           <div class="filters" role="group" aria-label="議題篩選">
@@ -121,8 +123,10 @@
           <div class="progress-meta"><small>探索紀錄存在此瀏覽器</small><span><button data-action="undo-progress" hidden>復原</button> <button data-action="clear-progress">清除</button></span></div>
         </div>
         </div>
+        </div>
         <section id="issue-detail" class="issue-detail" aria-labelledby="issue-title" hidden></section>
       </aside>
+        <div id="viewport" class="viewport"></div>
       </section>
     </div>
 
@@ -135,7 +139,7 @@
   <main id="text-view" class="layout text-view" aria-labelledby="text-title" hidden></main>
 
   <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-heading"><h2 id="dialog-title"></h2><button class="icon-button" data-action="close-dialog" aria-label="關閉"><span data-icon="close"></span></button></div>
+    <div class="dialog-heading"><h2 id="dialog-title" tabindex="-1" autofocus></h2><button class="icon-button" data-action="close-dialog" aria-label="關閉"><span data-icon="close"></span></button></div>
     <div id="dialog-body" class="dialog-body"></div>
   </dialog>
   <div id="announcement" class="visually-hidden" role="status"></div>
