@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "newisland",
+  "account_id": "edcb5bc7f7ec4d71651bba8e2ac0c6a0",
+  "pages_build_output_dir": "../../artifacts/cloudflare-pages",
+  "compatibility_date": "2026-11-24",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "newisland", "database_id": "2f3ce9ae-406e-4c73-bcad-f1def4e76f5f" }
+  ],
+  "r2_buckets": [{ "binding": "PROMO_MEDIA", "bucket_name": "newisland-promo" }]
+}

@@ -28,9 +28,9 @@ node scripts/check-journeys.mjs
 
 ## Cloudflare
 
-本儲存庫以 Cloudflare Workers 為部署目標，並啟用 `workers.dev` 網址。部署使用設定檔綁定的 D1 資料庫 `newisland` 與 R2 儲存桶 `newisland-promo`。如果換用其他 Cloudflare 帳戶，請先在該帳戶建立對應資源，再更新 `wrangler.jsonc` 中的帳戶與資料庫 ID。
+正式網站發布到 Cloudflare Pages，使用專案的 `pages.dev` 網址。Pages 與定期維護服務共用 D1 資料庫 `newisland` 及 R2 素材桶 `newisland-promo`。部署設定分別在 `deploy/pages/wrangler.jsonc` 與根目錄 `wrangler.jsonc`。
 
-執行 `npm run deploy:cloudflare` 可建置靜態檔、套用 D1 遷移並部署 Worker。若使用 Workers Builds 連接 GitHub，選擇這個儲存庫的 `main` 分支，並將部署指令設為 `npm run deploy:cloudflare`。Cloudflare 會提供實際的 `workers.dev` 網址。
+執行 `npm run deploy:cloudflare` 可建置網頁與 API、套用 D1 遷移並發布到 Pages 的正式分支 `main`。居民活動與素材清理的定期維護服務可用 `npm run deploy:cron` 更新。
 
 議題、事件、人物與公共設施的資料來源附在內容旁，純文字頁位於 `/text.html`。3D 場景、版面、程式和普通居民資料均為本專案新作。
 
