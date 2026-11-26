@@ -7,5 +7,6 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "newisland", "database_id": "2f3ce9ae-406e-4c73-bcad-f1def4e76f5f" }
   ],
-  "r2_buckets": [{ "binding": "PROMO_MEDIA", "bucket_name": "newisland-promo" }]
+  "r2_buckets": [{ "binding": "PROMO_MEDIA", "bucket_name": "newisland-promo" }],
+  "durable_objects": { "bindings": [{ "name": "RESIDENT_LEDGER", "class_name": "ResidentLedger", "script_name": "newisland" }] }
 }

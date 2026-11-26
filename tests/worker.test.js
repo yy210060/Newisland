@@ -319,3 +319,33 @@ test('quota errors report the next reset and leave static pages usable', async t
   assert.equal((await blocked.json()).code, 'daily-limit');
   assert.equal(await (await worker.fetch(new Request(endpoint('/text.html')), env)).text(), 'Static atlas');
 });
+
+test('resident gameplay and the interactive D1 features use independent storage', async t => {
+  const db = database();
+  const calls = [];
+  const env = {
+    DB: db,
+    RESIDENT_LEDGER: {
+      idFromName: name => name,
+      get: () => ({ fetch: async url => {
+        calls.push(url.pathname);
+        throw new Error('Resident ledger limit reached');
+      } })
+    }
+  };
+  const read = path => worker.fetch(new Request(endpoint(path)), env);
+  assert.equal((await read('/api/health')).status, 200);
+  t.mock.method(console, 'error', () => {});
+  assert.equal((await read('/api/life')).status, 503);
+  assert.equal((await read('/api/plaza')).status, 200);
+  assert.equal((await read('/api/residents')).status, 200);
+  assert.equal((await read('/api/promo')).status, 200);
+  assert.deepEqual(calls, ['/life']);
+
+  const isolated = { DB: { prepare() { throw new Error('Unexpected D1 query'); } }, RESIDENT_LEDGER: {
+    idFromName: name => name,
+    get: () => ({ fetch: async url => Response.json({ resident: url.searchParams.get('resident') }) })
+  } };
+  const response = await worker.fetch(new Request(endpoint('/api/life?resident=resident-01')), isolated);
+  assert.deepEqual(await response.json(), { resident: 'resident-01' });
+});

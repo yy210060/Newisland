@@ -4,13 +4,15 @@
   "account_id": "edcb5bc7f7ec4d71651bba8e2ac0c6a0",
   "workers_dev": false,
   "preview_urls": false,
-  "main": "worker/worker.js",
+  "main": "worker/cron.js",
   "compatibility_date": "2026-11-24",
   "assets": { "directory": "./dist", "binding": "ASSETS" },
   "d1_databases": [
     { "binding": "DB", "database_name": "newisland", "database_id": "2f3ce9ae-406e-4c73-bcad-f1def4e76f5f", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "PROMO_MEDIA", "bucket_name": "newisland-promo" }],
+  "durable_objects": { "bindings": [{ "name": "RESIDENT_LEDGER", "class_name": "ResidentLedger" }] },
+  "migrations": [{ "tag": "resident-ledger-v1", "new_sqlite_classes": ["ResidentLedger"] }],
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

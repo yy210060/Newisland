@@ -8,6 +8,10 @@ const dayMs = 86_400_000;
 const initialEpoch = Date.UTC(2026, 10, 26);
 export const ledgerDailyBudget = 85_000;
 
+export function residentLedger(env) {
+  return env.RESIDENT_LEDGER.get(env.RESIDENT_LEDGER.idFromName('atlas'));
+}
+
 const readClock = db => db.prepare('SELECT * FROM simulation_clock WHERE singleton = 1');
 const pendingBefore = "(SELECT 1 FROM json_each(pending_souvenirs) WHERE json_extract(value, '$[1]') <= ?)";
 // The ledger row and unique event index plus the resident row. Souvenirs also update their partial index.

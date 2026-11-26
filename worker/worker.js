@@ -1,7 +1,7 @@
 import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
 import { islandById } from '../src/islands.js';
-import { advance, residentLife } from './resident-life.js';
-import { cleanPromotion, promotion, promoImageRequestLimit } from './promo.js';
+import { advance, residentLedger, residentLife } from './resident-life.js';
+import { promotion, promoImageRequestLimit } from './promo.js';
 import { ownerId } from './promo-auth.js';
 import { directForecast, parseWeather } from '../src/weather.js';
 
@@ -160,10 +160,17 @@ async function plaza(request, env, url) {
   return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
 }
 
-async function life(db, url) {
+async function life(env, url) {
   const resident = url.searchParams.get('resident');
   if (resident && !residentsById.has(resident)) return reject('查無居民帳本。', 404);
-  return json(await residentLife(db, resident, Date.now()));
+  if (env.RESIDENT_LEDGER) {
+    const target = new URL('https://ledger.internal/life');
+    if (resident) target.searchParams.set('resident', resident);
+    const response = await residentLedger(env).fetch(target);
+    if (response.status !== 425) return response;
+  }
+  if (!env.DB) return reject('居民帳本暫時無法連線。', 503);
+  return json(await residentLife(env.DB, resident, Date.now()));
 }
 
 let weatherCache;
@@ -192,8 +199,9 @@ export default {
     const videoPart = request.method === 'PUT' && /^\/api\/promo\/manage\/uploads\/[0-9a-f-]{36}\/parts\/\d{1,5}$/.test(url.pathname);
     if (mutating && !videoPart && Number(request.headers.get('content-length')) > (imageUpload ? promoImageRequestLimit : 10_000)) return reject('資料超出長度限制。', 413);
     if (url.pathname === '/api/weather' && !mutating) return weather();
-    if (!env.DB) return reject('共享服務暫時無法連線。', 503);
     try {
+      if (url.pathname === '/api/life' && !mutating) return await life(env, url);
+      if (!env.DB) return reject('共享服務暫時無法連線。', 503);
       if (promoPath) return await promotion(request, env, url);
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
@@ -202,7 +210,6 @@ export default {
       const thread = url.pathname.match(/^\/api\/plaza\/(\d+)\/replies$/);
       if (thread) return await replies(request, env, url, Number(thread[1]));
       if (url.pathname === '/api/plaza') return await plaza(request, env, url);
-      if (url.pathname === '/api/life' && !mutating) return await life(env.DB, url);
       if (url.pathname === '/api/health' && !mutating) return json({ ok: true, residents: residents.length, animals: animals.length });
       return reject('查無此服務。', 404);
     } catch (error) {
@@ -216,9 +223,5 @@ export default {
       console.error('Atlas API request failed', url.pathname, error.message);
       return reject('共享服務暫時無法連線，請稍後再試。', 503);
     }
-  },
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil(advance(env.DB, Date.now()));
-    ctx.waitUntil(cleanPromotion(env));
   }
 };
