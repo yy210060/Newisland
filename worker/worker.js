@@ -190,13 +190,14 @@ export async function advance(db, now) {
 
 async function life(db, url) {
   const now = Date.now();
-  const { epoch, travelEpoch, caughtUp } = await advance(db, now);
   const resident = url.searchParams.get('resident');
   if (resident && !residentsById.has(resident)) return reject('查無居民帳本。', 404);
-  const where = resident ? db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger WHERE resident = ? GROUP BY resident, kind').bind(resident)
-    : db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger GROUP BY resident, kind');
+  const clock = await db.prepare('SELECT epoch, travel_epoch, accounted_until FROM simulation_clock WHERE singleton = 1').first();
+  if (!clock) return reject('島上活動正在初始化，請稍後再試。', 503);
+  const { epoch, travel_epoch: travelEpoch, accounted_until: accountedThrough } = clock;
   const totals = new Map();
-  for (const entry of (await where.all()).results) {
+  const ledgerTotals = resident ? (await db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger WHERE resident = ? GROUP BY resident, kind').bind(resident).all()).results : [];
+  for (const entry of ledgerTotals) {
     const value = totals.get(entry.resident) ?? { income: 0, expenses: 0, activities: 0 };
     if (entry.kind === 'shift') value.income = entry.total;
     else if (entry.kind === 'shop' || entry.kind === 'souvenir') value.expenses -= entry.total;
@@ -216,14 +217,15 @@ async function life(db, url) {
     if (resident && resident !== person.id) return [];
     const totalsForPerson = totals.get(person.id) ?? { income: 0, expenses: 0, activities: 0 };
     const balance = person.balance + totalsForPerson.income - totalsForPerson.expenses;
-    return [{ ...residentPhase(person, index, epoch, now, travelEpoch), balance, ...totalsForPerson, souvenirs: collections.get(person.id) ?? [] }];
+    return [{ ...residentPhase(person, index, epoch, now, travelEpoch),
+      ...(resident ? { balance, ...totalsForPerson } : {}), souvenirs: collections.get(person.id) ?? [] }];
   });
   const entries = resident ? (await db.prepare('SELECT event_id, kind, amount, label, place, occurred, item_key, display_at FROM ledger WHERE resident = ? ORDER BY occurred DESC LIMIT 40')
     .bind(resident).all()).results : [];
   const services = civicServices.map(id => serviceState(id, epoch, now));
   const trip = nextTrip(epoch, travelEpoch, originalResidents.length, now);
   const departure = trip ? { at: trip.start + 60_000, resident: residents[trip.index].id } : null;
-  return json({ states, services, entries, now, epoch, travelEpoch, departure, continuous: true, caughtUp });
+  return json({ states, services, entries, now, epoch, travelEpoch, departure, continuous: true, accountedThrough, caughtUp: accountedThrough >= now });
 }
 
 let weatherCache;

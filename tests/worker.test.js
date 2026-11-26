@@ -217,7 +217,10 @@ test('an overseas purchase appears at checkout and reaches the public shelf only
   const earlier = await read(trip.start + checkoutAt - 1);
   assert.equal(earlier.states[0].tripStep, 'souvenir-shop');
   assert.equal(earlier.states[0].balance, 120);
-  const checkout = await read(trip.start + checkoutAt);
+  const checkoutTime = trip.start + checkoutAt;
+  assert.equal((await read(checkoutTime)).states[0].balance, 120);
+  await advance(db, checkoutTime);
+  const checkout = await read(checkoutTime);
   assert.equal(checkout.states[0].balance, 120 - purchase.price);
   assert.equal(checkout.entries.filter(event => event.kind === 'souvenir').length, 1);
   assert.deepEqual(checkout.states[0].souvenirs, []);

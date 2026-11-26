@@ -166,7 +166,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
           return { id: item.id, title: nameFor(claim) ?? item.name, caption: `${species} · ${claim?.mine ? '由你認領' : claim ? '已認領' : '等待認領'}${companion ? ` · 與${companion}同住` : ''}`, action: 'animal', color: item.color, symbol: species };
         }); break;
       case 'economy':
-        list = residents.map(item => ({ id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: `${life.get(item.id)?.phaseLabel ?? '居民活動'} · ${life.get(item.id)?.balance ?? item.balance} 島幣`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
+        list = residents.map(item => {
+          const current = life.get(item.id);
+          const balance = Number.isFinite(current?.balance) ? `${current.balance} 島幣` : '餘額待同步';
+          return { id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: `${current?.phaseLabel ?? '居民活動'} · ${balance}`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color };
+        }); break;
       case 'wishes':
         list = residents.filter(item => profiles.get(item.id)?.wishes).map(item => ({ id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: profiles.get(item.id).wishes, action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
       default: list = [];
