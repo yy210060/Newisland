@@ -3,6 +3,7 @@
   "name": "newisland",
   "pages_build_output_dir": "../../artifacts/cloudflare-pages",
   "compatibility_date": "2026-11-24",
+  "vars": { "PROMO_PAGES_HOST": "newisland.pages.dev" },
   "d1_databases": [
     { "binding": "DB", "database_name": "newisland", "database_id": "2f3ce9ae-406e-4c73-bcad-f1def4e76f5f" }
   ],

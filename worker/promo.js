@@ -1,4 +1,4 @@
-import { hasSession, ownerId, revokeSession, startSession } from './promo-auth.js';
+import { hasSession, promoManager, revokeSession, startSession } from './promo-auth.js';
 
 const MiB = 1024 * 1024;
 const imageLimit = 8 * MiB;
@@ -271,12 +271,13 @@ async function media(request, bucket, row, field) {
 
 export async function promotion(request, env, url) {
   const key = url.pathname;
-  const owner = ownerId(request, env, url);
+  const manager = promoManager(request, env, url);
+  const owner = manager?.id;
   const read = ['GET', 'HEAD'].includes(request.method);
   if (key === '/api/promo/login' && request.method === 'POST') {
     if (!owner) return error('只有島嶼管理者可以登入。', 403);
-    if (!env.PROMO_ADMIN_PASSWORD_HASH) return error('素材登入暫時無法使用。', 503);
-    const cookie = await startSession(request, env, owner, url);
+    if (!manager.hash) return error('素材登入暫時無法使用。', 503);
+    const cookie = await startSession(request, env, manager, url);
     return cookie ? json({ canManage: true }, 200, { 'set-cookie': cookie }) : error('帳號或密碼不正確。', 401);
   }
   if (key === '/api/promo/logout' && request.method === 'POST') {

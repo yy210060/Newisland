@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -8,6 +8,56 @@ import { promotion } from '../worker/promo.js';
 const sql = name => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8');
 const id = 'a1000000-a200-a300-a400-a50000000000';
 const token = 'a'.repeat(64);
+
+test('Pages material management requires its own key and a session on the production origin', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(['0003_promo.sql', '0004_promo_sessions.sql', '0007_promo_channels.sql', '0008_promo_video_uploads.sql'].map(sql).join('\n'));
+    const password = randomBytes(32).toString('base64url');
+    const hash = value => createHash('sha256').update(value).digest('hex');
+    const env = {
+      PROMO_PAGES_HOST: 'newisland.pages.dev', PROMO_PAGES_ACCESS_HASH: hash(password),
+      DB: {
+        prepare(query) {
+          const statement = sqlite.prepare(query);
+          function bind(...args) {
+            return { first: async () => statement.get(...args), all: async () => ({ results: statement.all(...args) }), run: async () => statement.run(...args) };
+          }
+          return { bind, ...bind() };
+        },
+        async batch(statements) { for (const statement of statements) await statement.run(); }
+      }
+    };
+    const request = (path, init, origin = 'https://newisland.pages.dev') => {
+      const url = new URL('/api/promo' + path, origin);
+      return promotion(new Request(url, init), env, url);
+    };
+    const login = (key, origin) => request('/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: key }) }, origin);
+
+    assert.equal((await (await request('')).json()).canSignIn, true);
+    assert.equal((await request('/manage')).status, 401);
+    assert.equal((await login('admin')).status, 401);
+    assert.equal((await login(password, 'https://preview.newisland.pages.dev')).status, 403);
+    assert.equal((await login(password, 'http://newisland.pages.dev')).status, 403);
+    const signedIn = await login(password);
+    assert.equal(signedIn.status, 200);
+    const header = signedIn.headers.get('set-cookie');
+    assert.match(header, /Path=\/api\/promo; HttpOnly; SameSite=Strict; Secure$/);
+    const headers = { cookie: header.split(';')[0] };
+    assert.equal((await request('/manage', { headers })).status, 200);
+    assert.equal((await (await request('', { headers })).json()).canManage, true);
+    assert.equal((await request('/logout', { headers, method: 'POST' })).status, 200);
+    assert.equal((await request('/manage', { headers })).status, 401);
+
+    const session = (await login(password)).headers.get('set-cookie').split(';')[0];
+    env.PROMO_PAGES_ACCESS_HASH = hash(randomBytes(32));
+    assert.equal((await request('/manage', { headers: { cookie: session } })).status, 401);
+    delete env.PROMO_PAGES_ACCESS_HASH;
+    assert.equal((await (await request('')).json()).canSignIn, false);
+  } finally {
+    sqlite.close();
+  }
+});
 
 test('legacy poster is kept when its island film is replaced and freed after the last reference changes', async () => {
   const sqlite = new DatabaseSync(':memory:');

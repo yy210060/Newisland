@@ -20,6 +20,15 @@ export function ownerId(request, env, url) {
   return (hosted || local) && owner && owner === email && identity ? identity : null;
 }
 
+export function promoManager(request, env, url) {
+  const owner = ownerId(request, env, url);
+  if (owner) return { id: owner, hash: env.PROMO_ADMIN_PASSWORD_HASH, standalone: false };
+  const hash = env.PROMO_PAGES_ACCESS_HASH;
+  if (url.protocol !== 'https:' || url.hostname !== env.PROMO_PAGES_HOST || !/^[0-9a-f]{64}$/.test(hash ?? '')) return null;
+  // A new access key invalidates sessions issued under the previous key.
+  return { id: `pages-promo:${hash.slice(0, 32)}`, hash, standalone: true };
+}
+
 function tokenFrom(request) {
   return request.headers.get('cookie')?.match(/(?:^|;\s*)__atlas_promo=([0-9a-f]{64})(?:;|$)/)?.[1];
 }
@@ -29,15 +38,19 @@ function sessionCookie(url, token, duration) {
   return `${cookieName}=${token}; Max-Age=${duration}; Path=/api/promo; HttpOnly; SameSite=Strict${secure}`;
 }
 
+function matchesHex(actual, expected) {
+  let different = 0;
+  for (let i = 0; i < actual.length; i++) different |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+  return different === 0;
+}
+
 async function matchesPassword(password, configured) {
   if (typeof password !== 'string' || !password.length || password.length > 128 || !/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(configured ?? '')) return false;
   const [salt, expected] = configured.split(':');
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
   const saltBytes = Uint8Array.from(salt.match(/../g), code => Number.parseInt(code, 16));
   const actual = hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: rounds }, key, 256)));
-  let different = 0;
-  for (let i = 0; i < actual.length; i++) different |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
-  return different === 0;
+  return matchesHex(actual, expected);
 }
 
 export async function hasSession(request, env, owner) {
@@ -54,10 +67,14 @@ export async function revokeSession(request, env, owner, url) {
   return sessionCookie(url, '', 0);
 }
 
-export async function startSession(request, env, owner, url) {
+export async function startSession(request, env, manager, url) {
   const value = await request.json();
-  const passwordOk = await matchesPassword(value?.password, env.PROMO_ADMIN_PASSWORD_HASH);
+  const password = value?.password;
+  const passwordOk = manager.standalone
+    ? typeof password === 'string' && /^[A-Za-z0-9_-]{43}$/.test(password) && matchesHex(await digest(password), manager.hash)
+    : await matchesPassword(password, manager.hash);
   if (!passwordOk || value?.username !== (env.PROMO_ADMIN_USERNAME ?? 'admin')) return null;
+  const owner = manager.id;
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const now = Date.now();
   const existing = tokenFrom(request);
