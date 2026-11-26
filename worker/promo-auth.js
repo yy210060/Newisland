@@ -1,5 +1,7 @@
 const cookieName = '__atlas_promo';
+const deviceCookieName = '__Host-atlas_promo_device';
 const sessionAge = 8 * 60 * 60;
+const deviceAge = 365 * 24 * 60 * 60;
 const rounds = 100_000;
 const encoder = new TextEncoder();
 
@@ -29,13 +31,15 @@ export function promoManager(request, env, url) {
   return { id: `pages-promo:${hash.slice(0, 32)}`, hash, standalone: true };
 }
 
-function tokenFrom(request) {
-  return request.headers.get('cookie')?.match(/(?:^|;\s*)__atlas_promo=([0-9a-f]{64})(?:;|$)/)?.[1];
+function tokenFrom(request, name = cookieName) {
+  const pattern = new RegExp(`(?:^|;\\s*)${name}=([0-9a-f]{64})(?:;|$)`);
+  return request.headers.get('cookie')?.match(pattern)?.[1];
 }
 
-function sessionCookie(url, token, duration) {
+function sessionCookie(url, token, duration, name = cookieName) {
   const secure = url.protocol === 'https:' ? '; Secure' : '';
-  return `${cookieName}=${token}; Max-Age=${duration}; Path=/api/promo; HttpOnly; SameSite=Strict${secure}`;
+  const path = name === deviceCookieName ? '/' : '/api/promo';
+  return `${name}=${token}; Max-Age=${duration}; Path=${path}; HttpOnly; SameSite=Strict${secure}`;
 }
 
 function matchesHex(actual, expected) {
@@ -53,11 +57,19 @@ async function matchesPassword(password, configured) {
   return matchesHex(actual, expected);
 }
 
-export async function hasSession(request, env, owner) {
-  const token = owner && tokenFrom(request);
+async function validToken(request, env, owner, name) {
+  const token = owner && tokenFrom(request, name);
   if (!token) return false;
   return Boolean(await env.DB.prepare('SELECT 1 FROM promo_sessions WHERE token_hash = ? AND owner_id = ? AND expires > ?')
     .bind(await digest(token), owner, Date.now()).first());
+}
+
+export function hasSession(request, env, owner) {
+  return validToken(request, env, owner, cookieName);
+}
+
+export function hasPromoDevice(request, env, manager) {
+  return validToken(request, env, manager.id + ':device', deviceCookieName);
 }
 
 export async function revokeSession(request, env, owner, url) {
@@ -70,10 +82,13 @@ export async function revokeSession(request, env, owner, url) {
 export async function startSession(request, env, manager, url) {
   const value = await request.json();
   const password = value?.password;
-  const passwordOk = manager.standalone
-    ? typeof password === 'string' && /^[A-Za-z0-9_-]{43}$/.test(password) && matchesHex(await digest(password), manager.hash)
-    : await matchesPassword(password, manager.hash);
-  if (!passwordOk || value?.username !== (env.PROMO_ADMIN_USERNAME ?? 'admin')) return null;
+  if (value?.username !== (env.PROMO_ADMIN_USERNAME ?? 'admin')) return null;
+  const usingRegisteredBrowser = manager.standalone && password === 'admin';
+  if (usingRegisteredBrowser) {
+    if (!await hasPromoDevice(request, env, manager)) return null;
+  } else if (manager.standalone) {
+    if (typeof password !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(password) || !matchesHex(await digest(password), manager.hash)) return null;
+  } else if (!await matchesPassword(password, manager.hash)) return null;
   const owner = manager.id;
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const now = Date.now();
@@ -82,6 +97,13 @@ export async function startSession(request, env, manager, url) {
   if (existing) statements.push(env.DB.prepare('DELETE FROM promo_sessions WHERE token_hash = ? AND owner_id = ?').bind(await digest(existing), owner));
   statements.push(env.DB.prepare('INSERT INTO promo_sessions (token_hash, owner_id, expires) VALUES (?, ?, ?)')
     .bind(await digest(token), owner, now + sessionAge * 1000));
+  const cookies = [sessionCookie(url, token, sessionAge)];
+  if (manager.standalone && !usingRegisteredBrowser && !await hasPromoDevice(request, env, manager)) {
+    const device = hex(crypto.getRandomValues(new Uint8Array(32)));
+    statements.push(env.DB.prepare('INSERT INTO promo_sessions (token_hash, owner_id, expires) VALUES (?, ?, ?)')
+      .bind(await digest(device), owner + ':device', now + deviceAge * 1000));
+    cookies.push(sessionCookie(url, device, deviceAge, deviceCookieName));
+  }
   await env.DB.batch(statements);
-  return sessionCookie(url, token, sessionAge);
+  return cookies;
 }

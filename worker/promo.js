@@ -1,4 +1,4 @@
-import { hasSession, promoManager, revokeSession, startSession } from './promo-auth.js';
+import { hasPromoDevice, hasSession, promoManager, revokeSession, startSession } from './promo-auth.js';
 
 const MiB = 1024 * 1024;
 const imageLimit = 8 * MiB;
@@ -277,8 +277,11 @@ export async function promotion(request, env, url) {
   if (key === '/api/promo/login' && request.method === 'POST') {
     if (!owner) return error('只有島嶼管理者可以登入。', 403);
     if (!manager.hash) return error('素材登入暫時無法使用。', 503);
-    const cookie = await startSession(request, env, manager, url);
-    return cookie ? json({ canManage: true }, 200, { 'set-cookie': cookie }) : error('帳號或密碼不正確。', 401);
+    const cookies = await startSession(request, env, manager, url);
+    if (!cookies) return error('帳號或密碼不正確。', 401);
+    const response = json({ canManage: true, deviceAuthorized: manager.standalone || undefined });
+    for (const cookie of cookies) response.headers.append('set-cookie', cookie);
+    return response;
   }
   if (key === '/api/promo/logout' && request.method === 'POST') {
     return json({ canManage: false }, 200, { 'set-cookie': await revokeSession(request, env, owner, url) });
@@ -288,7 +291,8 @@ export async function promotion(request, env, url) {
     return json({
       items: rows.results.filter(row => row.channel === 'carousel').map(record),
       screenItems: rows.results.filter(row => row.channel === 'screen').map(record),
-      canSignIn: Boolean(owner), canManage: await hasSession(request, env, owner)
+      canSignIn: Boolean(owner), canManage: await hasSession(request, env, owner),
+      ...(manager?.standalone ? { deviceAuthorized: await hasPromoDevice(request, env, manager) } : {})
     });
   }
   if (key.startsWith('/api/promo/manage') && (!owner || !await hasSession(request, env, owner))) {

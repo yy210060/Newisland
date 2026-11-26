@@ -38,7 +38,7 @@ node scripts/check-journeys.mjs
 
 想法廣場的每則貼文有獨立回覆串。資料以附加的 D1 遷移建立，保留既有主貼文、認領與帳本。
 
-宣傳素材放在獨立的 `PROMO_MEDIA` 儲存桶。島上看板顯示設定的圖像或影片，介面輪播條顯示宣傳圖。Cloudflare 正式站的素材管理使用 `admin` 帳號和 32 隨機位元組所編成的 Base64URL 密碼。Cloudflare 只儲存密碼的 SHA-256 十六進位摘要，放在正式環境的 `PROMO_PAGES_ACCESS_HASH` secret。管理登入只在 `PROMO_PAGES_HOST` 設定的正式網域接受，更新 secret 後舊工作階段失效。訪客可用發文時的瀏覽器刪除自己在此站新增的留言及回覆。
+宣傳素材放在獨立的 `PROMO_MEDIA` 儲存桶。島上看板顯示設定的圖像或影片，介面輪播條顯示宣傳圖。Cloudflare 正式站第一次使用 `admin` 帳號和專用密碼登入會授權該瀏覽器一年，之後可使用 `admin` 當登入密碼。專用密碼使用 32 個隨機位元組編成 Base64URL，Cloudflare 僅保留 SHA-256 十六進位摘要於 `PROMO_PAGES_ACCESS_HASH` secret。登入限於 `PROMO_PAGES_HOST` 設定的正式網域。更換 secret 會撤銷既有瀏覽器授權及登入。訪客可用發文時的瀏覽器刪除自己在此站新增的留言及回覆。
 
 本機媒體測試以 Wrangler 的獨立 D1、R2 和測試登入資料進行，建置及截圖報告位於 `artifacts/revision/`。
 

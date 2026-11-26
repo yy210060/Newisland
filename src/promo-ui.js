@@ -80,6 +80,7 @@ function rotation(render, canAdvance) {
 
 export function promoApp({ scene, dialog, goToScreen, reduced }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
+  let deviceAuthorized;
   let held = false, hovered = false, focused = false;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const arrows = [...strip.querySelectorAll('[data-promo]')];
@@ -131,6 +132,7 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
     const data = await request();
     canSignIn = data.canSignIn;
     canManage = data.canManage;
+    deviceAuthorized = data.deviceAuthorized;
     carousel.load(data.items?.length ? data.items : defaultPromos);
     screen.load(data.screenItems ?? []);
   }
@@ -155,6 +157,7 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
 
   function signIn() {
     dialog('登入宣傳素材管理', `<form class="stack-form" id="promo-login">
+      ${deviceAuthorized === false ? '<p class="profile-note">第一次請使用專用密碼登入，授權這個瀏覽器。下次即可用 admin 當密碼。</p>' : ''}
       <label>帳號<input name="username" required autocomplete="username" maxlength="80"></label>
       <label>密碼<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
       <p class="form-status" role="status"></p>
@@ -168,8 +171,9 @@ export function promoApp({ scene, dialog, goToScreen, reduced }) {
     submit.disabled = true;
     try {
       const { username, password } = form.elements;
-      await request('/login', 'POST', { username: username.value, password: password.value });
+      const data = await request('/login', 'POST', { username: username.value, password: password.value });
       canManage = true;
+      deviceAuthorized = data.deviceAuthorized;
       form.reset();
       if (form.isConnected && root.open) await manage();
     } catch (error) {

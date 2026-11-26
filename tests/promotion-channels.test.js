@@ -9,7 +9,7 @@ const sql = name => readFileSync(new URL('../migrations/' + name, import.meta.ur
 const id = 'a1000000-a200-a300-a400-a50000000000';
 const token = 'a'.repeat(64);
 
-test('Pages material management requires its own key and a session on the production origin', async () => {
+test('Pages accepts the simple material password only in a browser enrolled with the private key', async () => {
   const sqlite = new DatabaseSync(':memory:');
   try {
     sqlite.exec(['0003_promo.sql', '0004_promo_sessions.sql', '0007_promo_channels.sql', '0008_promo_video_uploads.sql'].map(sql).join('\n'));
@@ -41,17 +41,27 @@ test('Pages material management requires its own key and a session on the produc
     assert.equal((await login(password, 'http://newisland.pages.dev')).status, 403);
     const signedIn = await login(password);
     assert.equal(signedIn.status, 200);
-    const header = signedIn.headers.get('set-cookie');
-    assert.match(header, /Path=\/api\/promo; HttpOnly; SameSite=Strict; Secure$/);
-    const headers = { cookie: header.split(';')[0] };
+    const [session, device] = signedIn.headers.getSetCookie();
+    assert.match(session, /Path=\/api\/promo; HttpOnly; SameSite=Strict; Secure$/);
+    assert.match(device, /^__Host-atlas_promo_device=\w+; Max-Age=\d+; Path=\/; HttpOnly; SameSite=Strict; Secure$/);
+    const deviceHeaders = { cookie: device.split(';')[0] };
+    const headers = { cookie: session.split(';')[0] + '; ' + deviceHeaders.cookie };
     assert.equal((await request('/manage', { headers })).status, 200);
+    assert.equal((await request('/manage', { headers: deviceHeaders })).status, 401);
     assert.equal((await (await request('', { headers })).json()).canManage, true);
     assert.equal((await request('/logout', { headers, method: 'POST' })).status, 200);
     assert.equal((await request('/manage', { headers })).status, 401);
+    assert.equal((await (await request('', { headers: deviceHeaders })).json()).deviceAuthorized, true);
 
-    const session = (await login(password)).headers.get('set-cookie').split(';')[0];
+    const shortLogin = () => request('/login', { method: 'POST', headers: deviceHeaders,
+      body: JSON.stringify({ username: 'admin', password: 'admin' }) });
+    const signedInAgain = await shortLogin();
+    assert.equal(signedInAgain.status, 200);
+    const renewedSession = signedInAgain.headers.getSetCookie()[0].split(';')[0];
+    assert.equal((await request('/manage', { headers: { cookie: renewedSession } })).status, 200);
     env.PROMO_PAGES_ACCESS_HASH = hash(randomBytes(32));
-    assert.equal((await request('/manage', { headers: { cookie: session } })).status, 401);
+    assert.equal((await shortLogin()).status, 401);
+    assert.equal((await request('/manage', { headers: { cookie: renewedSession } })).status, 401);
     delete env.PROMO_PAGES_ACCESS_HASH;
     assert.equal((await (await request('')).json()).canSignIn, false);
   } finally {
