@@ -107,7 +107,6 @@ async function guidedTour(page) {
       await page.locator('#viewport[data-memorial-view]').waitFor();
       assert.match(await page.locator('.content-notice:visible').textContent(), /國家暴力、政治迫害與喪親/);
       assert.match(await next.textContent(), /略過本展/);
-      if (frame === 'mobile') await mobileHotline(page);
       const tracked = await page.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-progress-v1')));
       assert.ok(!tracked.visited.includes(id) && !tracked.saved.includes(id));
       await next.press('Enter');
@@ -296,13 +295,21 @@ try {
   console.log('Mobile fullscreen keyboard path passed.');
   await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(phone);
-  await mobileHotline(phone);
   await memorialTextSkip(phone);
   await portraitPlayback(phone);
   await audit(phone);
   await save(phone, 'mobile-selectable-text');
+  for (const path of ['/#transitional-justice', '/text.html#text-transitional-justice']) {
+    const hotline = await mobile.newPage();
+    try {
+      await hotline.goto(new URL(path, base).href, { waitUntil: 'domcontentloaded' });
+      await mobileHotline(hotline);
+    } finally {
+      await hotline.close();
+    }
+  }
   await mobile.close();
-  console.log('In-app and standalone text keyboard selection and axe checks passed.');
+  console.log('In-app and standalone text keyboard selection, axe checks and mobile hotline taps passed.');
 } finally {
   await browser.close();
 }
