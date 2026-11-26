@@ -1,17 +1,9 @@
-export const facilityExhibits = {
-  promo: { name: '宣傳看板', action: 'promo', label: '前往宣傳看板' },
-  magician: { name: '黑魔導士雕像', action: 'magician', label: '觀看黑魔導士' },
-  'memorial-courtyard': { name: '紀念庭院' },
-  'memorial-archive': { name: '檔案閱覽館' }
-};
-
 export const transportLabels = {
   rail: '人權海岸線', plane: '往返潮港的 CityJet 航班', duck: '黃色小鴨船', shuttle: '潮港接駁車',
   ferry: '海岸接駁渡輪', sail: '群島帆船', wheel: '海風摩天輪'
 };
 
 export const facilityQuestions = {
-  campus: ['如果校園的人權課程開放旁聽，哪些安排能讓白天上班、晚上照顧家人或需要手語服務的人也能參加？', ['disability']],
   school: ['如果學校要重畫放學動線，怎麼邀請不同年齡的學生提出意見，並讓他們知道校方最後採納了什麼？', ['children']],
   hospital: ['掛號和看診都需要溝通。如果病人聽不懂現場使用的語言，醫院怎麼讓他能理解選項、自己決定是否接受治療？', ['migration']],
   market: ['夜市改造後攤租可能上升。誰應參與決定租金和攤位分配，才能保障小攤商的生計？', ['labor']],
@@ -19,75 +11,62 @@ export const facilityQuestions = {
   fire: ['停電時電梯不能用。消防隊和住戶如何一起規劃疏散，讓需要協助的人也能選擇安全的撤離方式？', ['disability']],
   park: ['有的孩子想和同伴一起玩，有的需要安靜。公園可以如何安排遊戲器材和休息角落，讓兩種需求都被照顧？', ['children', 'disability']],
   court: ['尖峰時段怎麼分配場地，才能讓不同年齡、經驗和能力的人都能上場？請先看看共用半場的入口和候場空間。', ['children'], ['《兒童權利公約》第 31 條', 'https://www.ohchr.org/en/instruments-mechanisms/instruments/convention-rights-child']],
-  garden: ['如果閱讀園只有紙本小字或只能坐在沒有靠背的椅子上，哪些人會較難使用？你會從哪一項改起？', ['disability']],
-  lookout: ['如果登不上觀景平台，步道入口能提供哪些方式，讓訪客也能自行了解眼前的風景？', ['disability']],
   airport: ['班機臨時停飛時，候機室應如何把改票、住宿和求助資訊傳達給聽不到廣播或剛抵達的旅客？', ['migration', 'disability']],
   villa: ['如果住宅名額有限，怎麼訂定公開的入住條件和申覆程序，才能讓經濟處境不同的人都有公平機會？', ['housing']],
-  tower: ['如果商場只准消費的人使用座椅與廁所，對誰影響最大？你會如何訂定這些空間的使用規則？', ['disability']],
   harbor: ['漁港同時供人工作、搭船和散步。漁工、旅客與居民該如何協商卸貨區和通行時段？', ['labor']],
   wheel: ['從排隊、登乘到緊急撤離，輪椅使用者在哪一步可能遇到障礙？看看入口和車廂的高差，再想一項能讓更多人自主參與的改法。', ['disability'], ['《身心障礙者權利公約》第 30 條', 'https://www.un.org/development/desa/disabilities/convention-on-the-rights-of-persons-with-disabilities/article-30-participation-in-cultural-life-recreation-leisure-and-sport.html']],
   beach: ['如果沙灘只留一條路通往海邊，怎麼安排硬質通道和下水區，才能兼顧行動需求與海岸生態？', ['disability', 'environment']],
   office: ['如果團隊把重要會議都排在下班後，哪些同事比較難參與？怎麼讓照顧家人的人也能公平參與決策？', ['labor', 'gender']],
   'villa-east': ['住戶需要電梯才能回家。如果電梯要停用一週，管理方該和住戶訂出哪些臨時支援？', ['housing', 'disability']],
   plaza: ['當留言意見相反時，想法廣場應該如何保護每個人表達的空間，也處理人身攻擊或個資曝光？', ['expression']],
-  'naha-airport': ['沖繩縣公文書館記錄了移居夏威夷、南美等地的歷史。從航空站想想，離開故鄉的人到新地方後，會需要哪些語言、工作與家庭支持？', ['migration'], ['沖繩縣公文書館：土地與移民', 'https://www.archives.pref.okinawa.jp/event_information/past_exhibitions/6246']],
   kokusai: ['走過商街時，留意交通指引、店家招牌和求助資訊。如果你剛抵達、看不懂本地文字，哪些圖示或多語資訊能幫你找到路？', ['migration']],
   makishi: ['公設市場整修期間，怎麼安排臨時攤位，才能讓小商家維持收入，也讓居民買得到負擔得起的食材？', ['labor']],
   'souvenir-shop': ['如果商家把社區代代相傳的陶藝紋樣用在商品上，誰應參與決定授權方式，收益又該如何分配？', ['labor']],
   shureimon: ['1879 年，日本政府廢除琉球藩並設置沖繩縣。若由今天的社區策劃守禮門展覽，哪些人應該能用自己的語言說這段歷史？', ['migration'], ['沖繩縣公文書館：沖繩縣設置', 'https://www.archives.pref.okinawa.jp/news/that_day/4631']],
-  yanbaru: ['若步道封閉能讓山林復育，管理者應如何和長期使用山林的居民討論封閉範圍與例外安排？', ['environment']],
-  'red-tile-home-1': ['朝光宅的入口如果要加斜坡，誰應和住戶一起決定做法，費用又該怎麼分擔？', ['housing', 'disability']],
-  'red-tile-home-2': ['如果石榴宅兩位住戶的工作時段不同，怎麼安排共用空間的安靜時段，讓彼此都能休息？', ['housing']],
   'red-tile-home-3': ['如果保留福木宅的傳統門檻會妨礙住戶自由出入，怎麼讓住戶參與決定改造方式？', ['housing', 'disability']],
   'red-tile-home-4': ['當參觀者在紅花宅外拍照時，住戶可以怎麼保有庭院和窗內的隱私？', ['housing']],
-  'red-tile-home-5': ['如果長巷宅前的白砂路在下雨後很難推輪椅，維修方案應由誰決定？日常使用者怎麼參與？', ['disability']],
-  'red-tile-home-6': ['如果石井宅房東想漲租整修，怎麼通知住戶並安排過渡時間，讓住戶有機會保障自己的居住權？', ['housing']],
-  'red-tile-home-7': ['如果月見宅的共用廚房有使用公約，怎麼讓需要不同語言或讀不懂公告的住戶也能參與訂定？', ['migration']],
-  'red-tile-home-8': ['如果有人申請租青雨宅時，只因家庭型態而被拒絕，申請人應如何知道理由並提出申訴？', ['gender', 'housing']],
-  'red-tile-home-9': ['若南風宅庭院的樹能替鄰居遮蔭，修剪前該如何協商，才能同時照顧住戶安全與巷道降溫？', ['environment']],
-  'red-tile-home-10': ['如果夕潮宅住戶因長期淹水而必須暫時搬遷，補助和臨時住所應優先照顧哪些需要？', ['housing', 'environment']],
   'village-store': ['如果村店是附近唯一能買到日用品的地方，如何服務走不遠、讀不清標價或付不起運費的人？', ['disability']],
   'village-hall': ['公民館討論村規時，怎樣才能聽見孩童、租客和當天上班者的意見？', ['children', 'housing']],
   'village-workshop': ['在修車棚學徒可以如何提出安全疑慮，又能避免因開口而失去工作或受訓的機會？', ['labor']],
-  'village-garden': ['共用菜圃收成有限時，怎麼分配才兼顧照料作物的人和沒有體力種菜的鄰居？', ['disability']],
   promo: ['如果宣傳影片只有旁白，聽不到的觀眾會漏掉什麼？主辦方應用哪些方式讓更多人取得同樣的資訊？', ['disability']],
-  magician: ['如果公共雕像只允許特定類型的流行文化登場，誰的故事可能被排除？展示作品的規則該怎麼公開決定？', ['expression']],
-  'memorial-courtyard': ['紀念庭院在呈現受難者姓名前，應如何與家屬溝通並尊重希望保留隱私的人？', [], null],
-  'memorial-archive': ['檔案閱覽館如何讓公眾查證史料，又保護檔案中當事人與家屬的個人資料？', [], null],
-  'landmark-gender': ['如果婦女館規劃就業服務，如何讓有照顧責任、不同語言需求或行動障礙的人一起設計服務？', ['gender']],
-  'landmark-justice': ['收到法院通知卻看不懂用語時，當事人需要哪些資訊與支援，才能準備陳述和保障自己的程序權利？', ['justice']],
-  'landmark-migration': ['如果移民會館下班後就關門，輪班工作的人可以透過哪些管道平等取得諮詢？', ['migration']],
-  'landmark-disability': ['同一份館藏要如何提供點字、可讀電子檔或有聲版本，讓讀者能依自己的需求選擇？', ['disability']],
-  'landmark-children': ['遊客服務中心更新園區規則前，可以用什麼方式讓孩子實際表達意見？', ['children']],
-  'landmark-expression': ['紀念館如果收到對展覽的批評，如何保留提出異議的空間，也保障參觀者免受威脅？', ['expression']],
-  'landmark-labor': ['勞工博物館要收錄外包工和移工的故事時，怎麼讓當事人同意、核對及撤回自己的口述？', ['labor', 'migration']],
-  'landmark-indigenous': ['展出具有文化意義的物件前，博物館應如何讓部落決定哪些物件可以公開、又應如何說明？', ['indigenous']],
-  'landmark-housing': ['如果社會住宅底層要增設公共空間，附近居民和租戶的使用需求要怎麼一起納入規劃？', ['housing']],
-  'landmark-environment': ['自然中心如何讓附近住戶取得濕地水質資料，並參與決定復育與使用方式？', ['environment']],
-  'bridge-red-tile-village': ['如果步行和騎車都要經過紅瓦連絡橋，怎麼分配空間才能讓行人安心、自行車也能通行？', ['disability']],
-  'bridge-airport-island': ['如果淡江大橋是旅客抵達候機室的主要路線，升降設備停用時需要哪些指引與替代交通？', ['migration', 'disability']],
-  'bridge-care-island': ['如果有人行動慢或中途需要休息，新月橋該在哪裡設座位與遮蔭，才能支持他們一路走到醫院？', ['disability']],
-  'bridge-learning-island': ['共學學校的學生每天走西螺大橋，學校可以怎麼邀請孩子指出最不安全的路段並回應？', ['children']],
-  'bridge-leisure-island': ['如果有人只能在清晨或晚上經過金門大橋，照明和指引要怎麼設計，讓不同作息的人都能使用？', ['labor']],
-  'bridge-civic-services-island': ['倫敦塔橋因事故暫時封閉時，怎麼同時保留居民的疏散路線與消防救援動線？', ['disability']],
-  'bridge-mall-island': ['如果米約高架橋提高了通行費，收入有限的員工怎麼繼續到商業島上班？誰應參與決定收費方式？', ['labor']],
-  'bridge-housing-services-island': ['對居民來說，關渡大橋通往家門。施工期間，誰需要接駁或無階差的替代路線，管理方該怎麼安排？', ['housing', 'disability']],
-  'bridge-beach-island': ['碧潭吊橋可否在入口清楚說明坡度和橋面寬度，讓每位訪客自己判斷能否安全通往海灘？', ['disability']],
-  'bridge-harbor-island': ['魚貨推車和旅客同時經過澎湖跨海大橋時，怎麼安排通行才能兼顧工作安全與行人的空間？', ['labor']],
-  rail: ['列車只有固定停靠站。規劃班次時，要如何照顧夜班族、照顧者和住在離車站較遠的居民？', ['labor', 'disability']],
   plane: ['如果旅客使用輪椅或需服務犬陪同，航空公司怎麼在訂位前提供足夠資訊，讓旅客能自行安排行程？', ['disability']],
   duck: ['想踏進想法廣場卻不能安全上下小鴨船的人，可以怎麼取得同樣的交流機會？', ['disability', 'expression']],
-  shuttle: ['當接駁車的站名只以本地語言播報，有哪些替代方式能讓初到潮港的旅客自己確認下車站？', ['migration']],
-  ferry: ['落雨或海象不穩時，渡輪業者該怎麼告知停航、退款和替代航班，讓無法上網的旅客也收得到？', ['disability']],
-  sail: ['如果帆船活動的費用太高，主辦方可以怎麼讓不同收入的居民都有機會接觸海洋？', ['environment']],
-  'station-expression': ['自由廣場站附近若有人舉辦集會，車站怎麼維持進出動線，也尊重大家和平表達意見的權利？', ['expression']],
-  'station-housing': ['安居站周邊交通變方便後，租金可能上升。規劃車站時如何納入附近租戶的居住需求？', ['housing']],
   'station-indigenous': ['土地之聲站若以族語與中文標示站名，哪些族人應參與決定用字和發音？', ['indigenous']],
   'station-labor': ['夜市站的末班車應如何配合收攤時間，讓清潔和餐飲工作者下班後也有交通選擇？', ['labor']],
-  'station-children': ['孩子找不到同行的大人時，童年站可以設計哪些一看就懂、走得到的求助點？', ['children']],
   'station-disability': ['共融公園站的月台和車廂之間有高差時，怎樣的設備能讓旅客自主上車？', ['disability']],
-  'station-gender': ['平等花園站如果接到騷擾申訴，如何提供安全的通報管道，並交代後續會怎麼處理？', ['gender']],
   'station-migration': ['港灣站的轉乘指引要怎麼呈現，才能讓剛抵達群島又不識本地文字的人順利搭車？', ['migration']],
-  'station-justice': ['如果旅客認為正義庭站的驗票處置有誤，車站該如何提供可以查詢和申訴的流程？', ['justice']],
-  'rail-tunnel': ['如果列車在隧道內停駛，緊急資訊與引導如何照顧看不到告示、聽不到廣播或需要協助移動的人？', ['disability']]
+};
+
+export const facilityCases = {
+  rail: {
+    title: '觀光列車的無障礙設計',
+    context: '2025 年 5 月 · 臺灣',
+    summary: '監察院調查指出，阿里山林鐵的福森號、栩悅號及臺鐵的鳴日號等觀光列車，在調查時未設置無障礙設施，規劃過程也未與身心障礙者團體代表研商。監察院因此糾正相關機關，指出無障礙與使用者參與應在規劃階段一併納入。',
+    sources: [['監察院 · 觀光列車無障礙設施糾正案', 'https://www.cy.gov.tw/News_Content.aspx?n=125&s=34050']],
+    topics: ['disability']
+  },
+  'naha-airport': {
+    title: '電動輪椅旅客在那霸機場被拒登機',
+    context: '2024 年 4 月 · 日本沖繩',
+    summary: '一名使用電動輪椅的旅客表示，她在出發前已提交輪椅與電池資料，返臺時仍在那霸機場的登機門遭樂桃航空拒絕登機。航空公司當時表示，基於飛航安全，除了文件還須現場目視確認電池。這起事件讓旅客行前收到的資訊與登機現場的查驗流程受到關注。',
+    sources: [['公視新聞網 · 那霸機場電動輪椅登機事件', 'https://news.pts.org.tw/article/690469']],
+    topics: ['disability']
+  },
+  shuttle: {
+    title: '使用電動代步車的乘客連續三班公車上不去',
+    context: '2016 年 1 月 · 新北市蘆洲',
+    summary: '據公視報導，一名使用電動代步車的乘客在蘆洲捷運站外等公車。第一班遇到司機拒載，第二班的斜坡板故障，第三班則因車廂擁擠而未能上車。客運業者表示已修復故障車輛，並承諾加強司機訓練。',
+    sources: [['公視新聞網 · 蘆洲公車搭乘事件', 'https://news.pts.org.tw/article/314758']],
+    topics: ['disability']
+  },
+  ferry: {
+    title: '澎湖輪從設計階段納入無障礙',
+    context: '2023 年 9 月 · 高雄至馬公',
+    summary: '澎湖輪由高雄首航馬公。台灣航業在規劃時委託無障礙團體協助設計，船上配置電梯與無障礙房間。房間裡的開關高度考量輪椅使用者的伸手範圍，床鋪和衛浴也設有求助按鈕。',
+    sources: [
+      ['澎湖輪 · 首航與船舶設計', 'https://tnc-kao.com.tw/about/office'],
+      ['台灣航業 · 2023 永續報告書', 'https://www.taiwanline.com.tw/DATA/ESG/2023%E5%8F%B0%E8%88%AAESG%E5%A0%B1%E5%91%8A%E6%9B%B8.pdf']
+    ],
+    topics: ['disability']
+  }
 };

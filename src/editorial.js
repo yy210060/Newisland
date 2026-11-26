@@ -1,5 +1,5 @@
 import { islandById } from './islands.js';
-import { facilityQuestions } from './facility-questions.js';
+import { facilityCases, facilityQuestions } from './facility-questions.js';
 import { memorialId, memorialNotice, memorialSetting, memorialSources } from './memorial.js';
 import { textBlockAttributes } from './text-selection.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
@@ -35,6 +35,16 @@ export const villageSource = 'https://kunishitei.bunka.go.jp/bsys/maindetails/10
 export const harborOverview = '潮港海外島取材自沖繩那霸。從琉球王國的歷史到跨海移居的故事，這些港口街區讓人看見人的移動如何改變語言、工作與社區生活。島上的設施與人物活動是教學情境。';
 
 export function facilityLearning(id, selectable = false) {
+  const study = facilityCases[id];
+  if (study) {
+    const links = [topicLinks(study.topics, selectable), editorialLinks(study.sources)].filter(Boolean).join(' ');
+    return `<div class="facility-learning" data-rights-case="${esc(id)}">
+      <p${block(selectable)}><strong>真實案例</strong>　${esc(study.title)}</p>
+      <p class="detail-meta"${block(selectable)}>${esc(study.context)}</p>
+      <p${block(selectable)}>${esc(study.summary)}</p>
+      <p class="detail-meta">${links}</p>
+    </div>`;
+  }
   const entry = facilityQuestions[id];
   if (!entry) return '';
   const [body, topics, source] = entry;

@@ -7,8 +7,7 @@ import { buildingAccess, places, placesById } from '../src/places.js';
 import { residents, representatives, animals } from '../src/citizens.js';
 import { footPath, residencePath, residenceSleepPosition, walkwayOpen, walkPosition } from '../src/routes.js';
 import { stations } from '../src/rail-data.js';
-import { bridgeDesigns } from '../src/bridge-references.js';
-import { facilityExhibits, facilityQuestions, transportLabels } from '../src/facility-questions.js';
+import { facilityCases, facilityQuestions, transportLabels } from '../src/facility-questions.js';
 import { railPoint, trainState } from '../src/transport.js';
 import { bikeCornerSpeed, bikeProfile, bikeTopSpeed, requiredCommute } from '../src/commute.js';
 import { residentSchedule } from '../src/life-data.js';
@@ -75,20 +74,36 @@ test('the memorial stays outside the railway, flight and simulated resident rout
   assert.deepEqual(representatives.filter(person => person.island === id).map(person => person.staticExhibit), [true]);
 });
 
-test('facilities have distinct, keyboard-selectable questions in the text edition', () => {
-  const expected = [...places.map(place => place.id), ...Object.keys(facilityExhibits),
-    ...Object.keys(bridgeDesigns).map(id => 'bridge-' + id), ...stations.map(station => 'station-' + station.island),
-    ...Object.keys(transportLabels).filter(id => id !== 'wheel'), 'rail-tunnel',
-    ...islands.filter(island => island.id !== 'soochow' && island.id !== memorialIsland.id).map(island => 'landmark-' + island.id)];
+test('selected facilities have keyboard-selectable questions or sourced cases, with bridges and issue islands exempt', () => {
+  const locations = new Set([...places.map(place => place.id), 'promo',
+    ...stations.map(station => 'station-' + station.island), ...Object.keys(transportLabels)]);
   const html = textArticle();
-  const rendered = [...html.matchAll(/data-rights-question="([^"]+)"><p tabindex="0" data-text-block>/g)].map(([, id]) => id);
-  assert.deepEqual(rendered.sort(), expected.sort());
-  assert.equal(new Set(rendered.map(id => facilityQuestions[id][0])).size, expected.length);
-  for (const id of rendered) {
+  const questions = [...html.matchAll(/data-rights-question="([^"]+)"><p tabindex="0" data-text-block>/g)].map(([, id]) => id);
+  assert.deepEqual(questions.sort(), Object.keys(facilityQuestions).sort());
+  assert.equal(new Set(questions.map(id => facilityQuestions[id][0])).size, questions.length);
+  for (const id of questions) {
     const [question, topics] = facilityQuestions[id];
+    assert.ok(locations.has(id) && id !== 'campus', id);
     assert.match(question, /？/);
     assert.ok(topics.every(topic => islandById.has(topic)), id);
   }
+  const cases = [...html.matchAll(/data-rights-case="([^"]+)">\s*<p tabindex="0" data-text-block>/g)].map(([, id]) => id);
+  assert.deepEqual(cases.sort(), ['ferry', 'naha-airport', 'rail', 'shuttle']);
+  for (const id of cases) {
+    const study = facilityCases[id];
+    const card = html.split(`data-rights-case="${id}"`)[1].split('</div>')[0];
+    assert.ok(!questions.includes(id) && locations.has(id));
+    assert.match(study.context, /\d{4} 年/);
+    assert.match(card, /<p tabindex="0" data-text-block>[^<]+<\/p>/);
+    for (const [, url] of study.sources) {
+      assert.match(url, /^https:\/\//);
+      assert.ok(card.includes(url.replaceAll('&', '&amp;')), id);
+    }
+  }
+  const chapters = html.slice(html.indexOf('<section id="text-' + tour[0]), html.indexOf('<section id="text-people"'));
+  const bridges = html.slice(html.indexOf('<section id="text-bridges"'), html.indexOf('<section id="text-transport"'));
+  assert.doesNotMatch(chapters + bridges, /data-rights-(?:question|case)/);
+  assert.match(bridges, /造型參考/);
 });
 
 test('the text edition mirrors the tour and labels archival provenance once', () => {

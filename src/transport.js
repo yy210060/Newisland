@@ -148,7 +148,6 @@ function track(parent, invalidate) {
 function makeTunnel(parent) {
   const group = new THREE.Group();
   group.userData.transport = 'rail';
-  group.userData.railFacility = 'rail-tunnel';
   const bands = [[], [], []], segments = 23, columns = 12;
   function profile(step, edge) {
     const turn = THREE.MathUtils.lerp(tunnel.start, tunnel.end, step / segments);

@@ -1,7 +1,7 @@
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
 import { contentNotice, facilityLearning } from './editorial.js';
-import { facilityExhibits, transportLabels } from './facility-questions.js';
+import { transportLabels } from './facility-questions.js';
 import { memorialId } from './memorial.js';
 import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
@@ -151,8 +151,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         })); break;
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
-          Object.entries(facilityExhibits).map(([id, exhibit]) => ({ id, title: exhibit.name,
-            caption: exhibit.action ? '島上展品' : '轉型正義島', action: 'place', color: '#b9c6bd' })),
+          ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: '轉型正義島', action: 'island', color: '#b9c6bd' })),
+          [{ id: 'promo', title: '宣傳看板', caption: '島上展品', action: 'place', color: '#b9c6bd' },
+            { id: 'magician', title: '黑魔導士雕像', caption: '島上展品', action: 'place', color: '#b9c6bd' }],
           Object.entries(bridgeDesigns).map(([id, item]) => ({
             id, title: item.name, caption: `${item.form} · ${groundById.get(id).name}`, action: 'bridge', color: item.color
           }))
@@ -531,7 +532,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function showTransport(id = 'rail', railFacility) {
     if (id === 'rail') {
-      const facilityName = railFacility === 'rail-tunnel' ? '穿山隧道' : stations.find(station => 'station-' + station.island === railFacility)?.name;
+      const facilityName = stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail')}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
@@ -556,7 +557,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   function bridge(id) {
     const item = bridgeDesigns[id];
     if (!item) return;
-    present(item.name, `<p class="detail-meta">${esc(item.form)} · ${esc(groundById.get(id).name)}</p><p>${esc(item.note)}</p>${facilityLearning('bridge-' + id)}
+    present(item.name, `<p class="detail-meta">${esc(item.form)} · ${esc(groundById.get(id).name)}</p><p>${esc(item.note)}</p>
       <div class="action-row">${button('去現場看看', 'bridge-map', id, 'primary')}</div>
       ${externalLink(['橋梁造型參考', item.url], 'source-link')}`, 'bridge');
   }
