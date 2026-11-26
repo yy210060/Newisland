@@ -4,6 +4,8 @@ const sessionAge = 8 * 60 * 60;
 const deviceAge = 365 * 24 * 60 * 60;
 const rounds = 100_000;
 const encoder = new TextEncoder();
+const legacyAccessHash = /^[0-9a-f]{64}$/;
+const saltedPasswordHash = /^[0-9a-f]{32}:[0-9a-f]{64}$/;
 
 function hex(bytes) {
   return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
@@ -26,9 +28,11 @@ export function promoManager(request, env, url) {
   const owner = ownerId(request, env, url);
   if (owner) return { id: owner, hash: env.PROMO_ADMIN_PASSWORD_HASH, standalone: false };
   const hash = env.PROMO_PAGES_ACCESS_HASH;
-  if (url.protocol !== 'https:' || url.hostname !== env.PROMO_PAGES_HOST || !/^[0-9a-f]{64}$/.test(hash ?? '')) return null;
+  if (url.protocol !== 'https:' || url.hostname !== env.PROMO_PAGES_HOST) return null;
+  if (!legacyAccessHash.test(hash ?? '') && !saltedPasswordHash.test(hash ?? '')) return null;
   // A new access key invalidates sessions issued under the previous key.
-  return { id: `pages-promo:${hash.slice(0, 32)}`, hash, standalone: true };
+  const fingerprint = hash.split(':').at(-1).slice(0, 32);
+  return { id: `pages-promo:${fingerprint}`, hash, standalone: true };
 }
 
 function tokenFrom(request, name = cookieName) {
@@ -49,7 +53,7 @@ function matchesHex(actual, expected) {
 }
 
 async function matchesPassword(password, configured) {
-  if (typeof password !== 'string' || !password.length || password.length > 128 || !/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(configured ?? '')) return false;
+  if (typeof password !== 'string' || !password.length || password.length > 128 || !saltedPasswordHash.test(configured ?? '')) return false;
   const [salt, expected] = configured.split(':');
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
   const saltBytes = Uint8Array.from(salt.match(/../g), code => Number.parseInt(code, 16));
@@ -86,7 +90,7 @@ export async function startSession(request, env, manager, url) {
   const usingRegisteredBrowser = manager.standalone && password === 'admin';
   if (usingRegisteredBrowser) {
     if (!await hasPromoDevice(request, env, manager)) return null;
-  } else if (manager.standalone) {
+  } else if (manager.standalone && legacyAccessHash.test(manager.hash)) {
     if (typeof password !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(password) || !matchesHex(await digest(password), manager.hash)) return null;
   } else if (!await matchesPassword(password, manager.hash)) return null;
   const owner = manager.id;

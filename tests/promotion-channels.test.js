@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -59,9 +59,16 @@ test('Pages accepts the simple material password only in a browser enrolled with
     assert.equal(signedInAgain.status, 200);
     const renewedSession = signedInAgain.headers.getSetCookie()[0].split(';')[0];
     assert.equal((await request('/manage', { headers: { cookie: renewedSession } })).status, 200);
-    env.PROMO_PAGES_ACCESS_HASH = hash(randomBytes(32));
+    const replacement = 'test-password-42';
+    const salt = randomBytes(16);
+    const digest = pbkdf2Sync(replacement, salt, 100_000, 32, 'sha256').toString('hex');
+    env.PROMO_PAGES_ACCESS_HASH = `${salt.toString('hex')}:${digest}`;
     assert.equal((await shortLogin()).status, 401);
     assert.equal((await request('/manage', { headers: { cookie: renewedSession } })).status, 401);
+    assert.equal((await login(password)).status, 401);
+    assert.equal((await login(replacement.toUpperCase())).status, 401);
+    assert.equal((await login(replacement, 'https://preview.newisland.pages.dev')).status, 403);
+    assert.equal((await login(replacement)).status, 200);
     delete env.PROMO_PAGES_ACCESS_HASH;
     assert.equal((await (await request('')).json()).canSignIn, false);
   } finally {
