@@ -119,5 +119,6 @@ const fieldNotes = {
 };
 
 export const content = fieldNotes;
-export const tour = ['children', 'disability', 'labor', 'housing', 'environment'];
+export const tour = ['soochow', 'gender', 'migration', 'justice', 'expression', 'housing',
+  'indigenous', 'environment', 'labor', 'children', 'disability'];
 export { officialProgram };

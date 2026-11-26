@@ -313,6 +313,8 @@ function renderDetail() {
   const data = content[island.id];
   const activeNode = data.nodes[nodeIndex];
   const [buildingName, buildingSource, features] = landmarks[island.id];
+  const guided = tourIndex >= 0;
+  const tourProgress = tourIndex === 0 ? '出發點' : `第 ${tourIndex} / ${tour.length - 1} 站`;
   $('#index-home').hidden = true;
   setIndexOpen(true);
   const region = $('#issue-detail');
@@ -321,10 +323,10 @@ function renderDetail() {
     <div class="detail-top"><button class="plain" data-action="${activeNode ? 'back-node' : 'index'}">${icon('chevron', 15)} ${activeNode ? '回到島嶼' : '議題索引'}</button>
     <button class="icon-button" data-action="close-detail" aria-label="關閉議題">${icon('close', 18)}</button></div>
     <div class="detail-scroll">
-      ${tourIndex >= 0 ? `<p class="detail-meta">五站導覽　第 ${tourIndex + 1} / ${tour.length} 站</p>` : ''}
+      ${guided ? `<p id="tour-progress" class="detail-meta">十島導覽　${tourProgress}</p>` : ''}
       <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
       <p class="detail-meta">${escapeHtml(island.category)}</p>
-      <h2 id="issue-title" tabindex="-1">${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
+      <h2 id="issue-title" tabindex="-1"${guided ? ' aria-describedby="tour-progress"' : ''}>${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
       ${activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p><p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         <div class="detail-actions">
           <button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : '展開島嶼模型'}</button>
@@ -335,7 +337,7 @@ function renderDetail() {
         <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
         <div class="related">${island.id === 'soochow' ? externalLink(officialProgram, 'source-link') : relatedLinks(island.id)}</div>`}
     </div>
-    ${tourIndex >= 0 ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>上一站</button><button class="button primary" data-action="tour-next">${tourIndex === tour.length - 1 ? '結束導覽' : '前往下一站'} ${icon('arrow', 16)}</button></div>` : ''}
+    ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>上一站</button><button class="button primary" data-action="tour-next">${tourIndex === tour.length - 1 ? '結束導覽' : '前往下一站'} ${icon('arrow', 16)}</button></div>` : ''}
   `;
 }
 
@@ -392,6 +394,7 @@ function resetMap() {
 function openModel(id = selected, focus = true) {
   if (!id || !islandById.has(id)) return;
   if (id !== selected) {
+    tourIndex = -1;
     selected = id;
     visited.add(id);
     persistProgress();

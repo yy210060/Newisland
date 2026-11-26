@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
+import { tour } from '../src/content.js';
+import { islandById } from '../src/islands.js';
 
 const require = createRequire(import.meta.url);
 const base = process.env.ATLAS_QA_URL ?? 'http://127.0.0.1:4173';
@@ -59,6 +61,29 @@ async function audit(page) {
     return result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]);
   });
   assert.deepEqual(issues, []);
+}
+
+async function guidedTour(page) {
+  const start = page.getByRole('button', { name: '開始十島導覽' });
+  const progress = page.locator('#tour-progress');
+  const previous = page.getByRole('button', { name: '上一站', exact: true });
+  const next = page.getByRole('button', { name: '前往下一站' });
+  await start.press('Enter');
+  assert.match(await progress.textContent(), /出發點/);
+  assert.equal(await page.locator('#issue-title').textContent(), '東吳人權學程');
+  assert.equal(await previous.isDisabled(), true);
+  await next.press('Enter');
+  await previous.press('Enter');
+  assert.match(await progress.textContent(), /出發點/);
+  for (const [index, id] of tour.slice(1).entries()) {
+    await next.press('Enter');
+    assert.match(await progress.textContent(), new RegExp(`第 ${index + 1} / 10 站`));
+    assert.equal(await page.locator('#issue-title').textContent(), islandById.get(id).name);
+  }
+  await page.getByRole('button', { name: '結束導覽' }).press('Enter');
+  await progress.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#issue-detail').isVisible(), false);
+  await focused(page, '[data-action="tour"]');
 }
 
 async function textSelection(page) {
@@ -148,6 +173,8 @@ try {
   await page.waitForFunction(previous => parseInt(document.querySelector('#zoom-level').textContent, 10) > previous, originalZoom);
   await page.keyboard.press('Tab');
   assert.equal(await canvas.evaluate(element => element === document.activeElement), false);
+
+  await guidedTour(page);
 
   const access = page.getByRole('button', { name: '無障礙', exact: true });
   await access.press('Enter');

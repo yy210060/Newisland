@@ -24,7 +24,6 @@ import { villageHomeOpening, villageHomes, villageRoom } from '../src/village-la
 test('each island has a unique deep link, four entries and valid bridges', () => {
   assert.equal(islands.length, 11);
   assert.equal(islandById.size, 11);
-  assert.equal(tour.length, 5);
   for (const island of islands) {
     assert.equal(content[island.id].nodes.length, 4);
     if (island.id !== 'soochow') {
@@ -36,6 +35,16 @@ test('each island has a unique deep link, four entries and valid bridges', () =>
   assert.equal(representatives.length, 26);
   assert.equal(residents.length, 50);
   assert.ok(animals.some(animal => animal.kind === 'cat') && animals.some(animal => animal.kind === 'dog'));
+});
+
+test('the guide starts at campus and visits each of the ten other islands by connected bridges', () => {
+  assert.equal(tour[0], 'soochow');
+  assert.equal(tour.length, 11);
+  assert.deepEqual(new Set(tour.slice(1)), new Set(islands.filter(island => island.id !== 'soochow').map(island => island.id)));
+  for (let i = 1; i < tour.length; i++) {
+    const [from, to] = [tour[i - 1], tour[i]];
+    assert.ok(links.some(([a, b]) => (a === from && b === to) || (a === to && b === from)), `${from} to ${to}`);
+  }
 });
 
 test('work, shopping, homes and each recreation site are connected by a walkable route', () => {
