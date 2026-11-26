@@ -74,7 +74,10 @@ const initWorld = async () => {
     await world.ready;
     $('#world-status').hidden = true;
     if (modelId) world.enterModel(modelId, content[modelId].nodes, readingFrame());
-    else if (selected) world.focus(selected, readingFrame());
+    else if (selected) {
+      world.setMemorial(selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden);
+      if (selected !== memorialId || !indexPanel.hidden && !$('#issue-detail').hidden) world.focus(selected, readingFrame());
+    }
     return world;
   } catch (error) {
     $('#world-status').textContent = '3D 地圖目前無法顯示，請從議題索引繼續探索。';
@@ -299,7 +302,10 @@ function openIsland(id, { guided = false, focus = true } = {}) {
   currentHash(`#${id}`);
   renderList();
   renderDetail();
-  if (!modelId) world?.focus(id, readingFrame());
+  if (!modelId && world) {
+    world.setMemorial(id === memorialId);
+    world.focus(id, readingFrame());
+  }
   promo.updateMotion();
   if (focus) focusDetail();
 }

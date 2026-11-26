@@ -309,7 +309,7 @@ dialog::backdrop { background: #132e38a8; }
 .directory-tabs .selected { background: #e1ebe0; border-color: #aebfaf; }
 .form-status, .profile-note { color: var(--muted); font-size: .84em; margin: 6px 0; }
 .content-notice { border-inline-start: 3px solid currentColor; padding-inline-start: .8em; }
-#map:has(#viewport[data-memorial-view]) .promo-strip { visibility: hidden; }
+#map:has(#viewport[data-memorial-view]) .promo-strip { visibility: hidden; opacity: 0; pointer-events: none; }
 .directory-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .directory-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 7px; align-items: center; text-align: start; padding: 6px; min-height: 51px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
 .directory-row:hover { background: #e9efe6; }
@@ -603,6 +603,9 @@ body.full-map-open { overflow: hidden; }
     inset: auto max(7px, env(safe-area-inset-right)) var(--panel-bottom, 53px) max(7px, env(safe-area-inset-left));
     width: auto;
     height: min(42cqh, 42dvh, 410px, calc(100cqh - var(--panel-top, 170px) - var(--panel-bottom, 53px)));
+  }
+  #map:has(#viewport[data-memorial-view]) .index {
+    height: min(56cqh, 53dvh, 410px, calc(100cqh - var(--panel-top, 170px) - var(--panel-bottom, 53px)));
   }
   .map-footer .index-jump, .map-footer .rail-button { min-height: 36px; }
   .index-header { min-height: 44px; padding-block: 3px; }
