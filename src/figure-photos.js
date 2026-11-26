@@ -203,7 +203,8 @@ export function figurePortrait(person, { selectable = false } = {}) {
     <p id="${descriptionId}"${textBlock}>${esc(description)}</p>
   </div>` : ''}`;
   if (!childhood) return portrait;
-  return `<p class="profile-note"${textBlock}>${externalLink(['查看鄭南榕成年影像與刊物典藏', 'https://www.drnh.gov.tw/p/405-1003-16400%2Cc183.php?Lang=zh-tw'], 'source-link')}</p>
+  return `<p class="profile-note"${textBlock}>${externalLink(['觀看鄭南榕成年肖像（總統府追思會影像）', 'https://www.flickr.com/photos/presidentialoffice/27420024678/'], 'source-link')}
+    ${externalLink(['查閱鄭南榕與《自由時代》典藏', 'https://www.drnh.gov.tw/p/405-1003-16400%2Cc183.php?Lang=zh-tw'], 'source-link')}</p>
     <details><summary>補充資料　鄭南榕初中時期的照片</summary>${portrait}</details>`;
 }
 
