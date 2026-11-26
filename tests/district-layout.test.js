@@ -20,7 +20,8 @@ import { towerCenter, towerElevation, towerFacadeDepth, towerTop } from '../src/
 import { coastalCarTurn } from '../src/transport.js';
 import { railFrame, railPoint, trainState, tunnel } from '../src/rail-geometry.js';
 import { lap, stations } from '../src/rail-data.js';
-import { addShallows, elevation, shore } from '../src/terrain.js';
+import { addShallows, coastOutline, elevation, shore } from '../src/terrain.js';
+import { volcanoWaterline } from '../src/volcano-shore.js';
 
 async function bundledModel(name) {
   const data = await readFile(new URL('../public/art/' + name + '.glb', import.meta.url));
@@ -156,6 +157,10 @@ test('mountain scenery follows graded terraces and has working night geometry', 
 
 test('the school-side volcano uses the supplied shoreline and a lit LOVE terrace', async () => {
   const model = await bundledModel('atlas-volcano-island');
+  const { modelScale, modelOffsetY } = volcanoIsland;
+  model.scale.setScalar(modelScale);
+  model.position.y = modelOffsetY;
+  assert.ok(Math.abs(volcanoWaterline * modelScale + modelOffsetY - volcanoWaterline) < 1e-6);
   for (const name of ['Volcano_Base', 'Volacano_Sand', 'Volcanic_lava', 'Pyramid', 'Palm_tree_1']) {
     assert.ok(model.getObjectByName(name), name);
   }
@@ -163,6 +168,7 @@ test('the school-side volcano uses the supplied shoreline and a lit LOVE terrace
   const bounds = new Box3().setFromObject(model);
   assert.ok(bounds.min.distanceTo(new Vector3(...volcanoIsland.modelBounds[0])) < .02);
   assert.ok(bounds.max.distanceTo(new Vector3(...volcanoIsland.modelBounds[1])) < .02);
+  assert.ok(bounds.getSize(new Vector3()).x > 70);
   const school = placesById.get('school'), ground = groundById.get(school.island);
   const facing = new Vector3(ground.x + school.local[0], 0, ground.z + school.local[1]);
   const volcano = makeVolcanoIsland(volcanoIsland, facing);
@@ -177,11 +183,18 @@ test('the school-side volcano uses the supplied shoreline and a lit LOVE terrace
   volcano.group.updateMatrixWorld(true);
   const from = deck.getWorldPosition(new Vector3());
   assert.ok(facing.sub(from).normalize().dot(deck.getWorldDirection(new Vector3())) > .999);
+  assert.equal(deck.scale.x, modelScale);
   const ray = new Raycaster(new Vector3(deck.position.x, 30, deck.position.z), new Vector3(0, -1, 0));
   assert.ok(ray.intersectObject(model.getObjectByName('Volacano_Sand'))[0]?.point.y > 0);
   addShallows(volcano.group, volcanoIsland, undefined, -.5);
   const foam = volcano.group.getObjectByName('coastal-shallows').geometry.getAttribute('position');
   assert.ok(volcanoIsland.shoreline.every((radius, i) => Math.abs(Math.hypot(foam.getX(i), foam.getZ(i)) - radius * .95) < 1e-5));
+  const schoolCoast = coastOutline(ground);
+  assert.ok(volcanoIsland.shoreline.every((radius, i, shoreline) => {
+    const angle = i * Math.PI * 2 / shoreline.length;
+    const x = volcanoIsland.x + radius * Math.cos(angle), z = volcanoIsland.z + radius * Math.sin(angle);
+    return schoolCoast.every(point => Math.hypot(point.x - x, point.z - z) > 7);
+  }));
 });
 
 test('Alishan railway stays on land and both cars move across the loop seam twice', () => {

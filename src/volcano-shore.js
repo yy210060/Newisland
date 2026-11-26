@@ -1,4 +1,5 @@
 // Waterline radii sampled from the supplied GLB at equal angles.
+export const volcanoWaterline = -.52;
 export const volcanoShore = [
   14.64, 14.28, 13.96, 13.56, 13.2, 13.04, 13.16, 20.68, 21.96, 22.72, 23.36, 23.56,
   23.48, 23.52, 22.84, 22.16, 22.44, 22.68, 22.12, 22.92, 23.84, 23.28, 21.92, 15.2,

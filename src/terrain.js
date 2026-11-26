@@ -54,9 +54,10 @@ const mountainRock = new THREE.Color('#8b8d7a');
 export function elevation(x, z, island) {
   if (island.biome === 'beach') return beachHeight(z);
   if (island.biome === 'volcano') {
-    const radius = Math.hypot(x - 1.8, z - .5);
+    const scale = island.modelScale;
+    const radius = Math.hypot(x / scale - 1.8, z / scale - .5);
     const foothill = 1 - THREE.MathUtils.smoothstep(radius, 4.2, 12.8);
-    const crater = 2.8 * (1 - THREE.MathUtils.smoothstep(radius, .9, 3.6));
+    const crater = 2.8 * scale * (1 - THREE.MathUtils.smoothstep(radius, .9, 3.6));
     return island.height + foothill * (island.peak - island.height - crater);
   }
   if (island.id === 'soochow') {

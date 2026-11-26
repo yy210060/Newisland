@@ -369,6 +369,7 @@ function meshGround(island) {
 }
 
 export function makeVolcanoIsland(island, school, invalidate) {
+  const scale = island.modelScale;
   const group = new THREE.Group();
   group.position.set(island.x, 0, island.z);
   const fallback = makeTerrain(island);
@@ -376,11 +377,15 @@ export function makeVolcanoIsland(island, school, invalidate) {
 
   const mount = new THREE.Group();
   mount.name = 'volcano-love-terrace';
-  mount.position.set(9.5, 0, -6);
+  mount.position.set(9.5 * scale, 0, -6 * scale);
+  mount.scale.setScalar(scale);
   mount.rotation.y = Math.atan2(school.x - island.x - mount.position.x, school.z - island.z - mount.position.z);
   const sign = loveSign();
   sign.scale.setScalar(.50);
   sign.position.y = .12;
+  const lamp = sign.children.find(part => part.isPointLight);
+  lamp.distance *= scale;
+  lamp.intensity *= scale ** lamp.decay;
   mount.add(sign);
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.24, 1, .80), surface('#756053'));
   plinth.receiveShadow = true;
@@ -395,19 +400,21 @@ export function makeVolcanoIsland(island, school, invalidate) {
     const heights = [];
     model.updateMatrixWorld(true);
     for (const x of [-1.59, -.80, 0, .80, 1.59]) for (const z of [-.39, 0, .39]) {
-      ray.ray.origin.set(x, 0, z).applyAxisAngle(up, mount.rotation.y).add(mount.position).setY(30);
+      ray.ray.origin.set(x * scale, 0, z * scale).applyAxisAngle(up, mount.rotation.y).add(mount.position).setY(30);
       const [hit] = ray.intersectObjects(surfaces);
       if (hit) heights.push(hit.point.y);
     }
     if (!heights.length) return;
     const bottom = Math.min(...heights) - .12, top = Math.max(...heights) + .08;
-    plinth.scale.y = top - bottom;
-    plinth.position.y = (top + bottom) / 2;
-    sign.position.y = top;
+    plinth.scale.y = (top - bottom) / scale;
+    plinth.position.y = (top + bottom) / (2 * scale);
+    sign.position.y = top / scale;
   }
 
   seatOn(fallback);
   const ready = mountSceneModel('atlas-volcano-island', group, fallback, invalidate, model => {
+    model.scale.setScalar(scale);
+    model.position.y = island.modelOffsetY;
     seatOn(model);
     model.traverse(part => {
       if (part.isMesh) part.castShadow = part.receiveShadow = true;
