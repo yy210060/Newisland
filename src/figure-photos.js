@@ -1,5 +1,6 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes } from './text-selection.js';
+import { portraitDescriptions } from './portrait-descriptions.js';
 
 const photos = {
   "figure-1": {
@@ -184,9 +185,35 @@ export function figurePhoto(id) { return photos[id]; }
 export function figurePortrait(person, { selectable = false } = {}) {
   const photo = figurePhoto(person.id);
   if (!photo) return `<p class="profile-note">${externalLink(['查看歷史影像與人物資料', person.source], 'source-link')}</p>`;
+  const description = portraitDescriptions[person.id];
+  const descriptionId = `${selectable ? 'atlas' : 'profile'}-portrait-description-${person.id}`;
+  const name = esc(person.name);
+  const textBlock = selectable ? ' ' + textBlockAttributes : '';
   return `<figure class="figure-photo">
-    <img src="${esc(photo.src)}" alt="${esc(person.name)}的照片" width="360" height="360" loading="lazy">
-    <figcaption${selectable ? ' ' + textBlockAttributes : ''}>${externalLink([photo.credit, photo.source], 'source-link')}
+    <img src="${esc(photo.src)}" alt="${name}的照片"${description ? ` aria-details="${descriptionId}"` : ''} width="360" height="360" loading="lazy">
+    <figcaption${textBlock}>${externalLink([photo.credit, photo.source], 'source-link')}
       · ${photo.licenseUrl ? externalLink([photo.license, photo.licenseUrl], 'source-link') : esc(photo.license)} · 展示尺寸已調整</figcaption>
-  </figure>`;
+  </figure>${description ? `<div class="portrait-description">
+    <details class="portrait-listen">
+      <summary>口述影像<span class="visually-hidden">，${name}</span></summary>
+      <audio src="/portraits/audio/${person.id}.mp3" controls preload="none" aria-label="${name}的口述影像"></audio>
+    </details>
+    <p id="${descriptionId}"${textBlock}>${esc(description)}</p>
+  </div>` : ''}`;
+}
+
+export function pausePortraitAudio(root) {
+  for (const audio of root.querySelectorAll('.portrait-listen audio')) audio.pause();
+}
+
+export function installPortraitAudio() {
+  document.addEventListener('play', ({ target }) => {
+    if (!target.matches('.portrait-listen audio')) return;
+    for (const audio of document.querySelectorAll('.portrait-listen audio')) {
+      if (audio !== target) audio.pause();
+    }
+  }, true);
+  document.addEventListener('toggle', ({ target }) => {
+    if (target.matches('.portrait-listen:not([open])')) pausePortraitAudio(target);
+  }, true);
 }

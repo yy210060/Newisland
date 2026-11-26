@@ -85,6 +85,23 @@ async function textSelection(page) {
   assert.equal(await field.evaluate(element => element.selectionEnd - element.selectionStart), (await field.inputValue()).length);
 }
 
+async function portraitPlayback(page) {
+  const portraits = page.locator('#text-people .portrait-listen');
+  assert.equal(await portraits.count(), 26);
+  const first = portraits.first();
+  const player = first.locator('audio');
+  assert.equal(await player.isVisible(), false);
+  await first.locator('summary').press('Enter');
+  assert.equal(await player.evaluate(element => element.paused), true);
+  await page.keyboard.press('Tab');
+  await focused(page, '#text-people .portrait-listen audio');
+  await page.keyboard.press('Space');
+  const audio = await player.elementHandle();
+  await page.waitForFunction(element => !element.paused && element.currentTime > 0, audio);
+  await first.locator('summary').press('Enter');
+  await page.waitForFunction(element => element.paused, audio);
+}
+
 try {
   const desktop = await open({ width: 1440, height: 960 });
   const page = await desktop.newPage();
@@ -188,6 +205,7 @@ try {
   console.log('Mobile fullscreen keyboard path passed.');
   await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(phone);
+  await portraitPlayback(phone);
   await audit(phone);
   await save(phone, 'mobile-selectable-text');
   await mobile.close();

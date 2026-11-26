@@ -12,6 +12,7 @@ import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
 import { addTextSelection, readableText } from './text-selection.js';
+import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
 import { setupMapDock } from './map-dock.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
@@ -81,6 +82,7 @@ const initWorld = async () => {
 };
 
 installIcons();
+installPortraitAudio();
 setupMapDock();
 applyAccess();
 watchReadingPreferences(({ size, contrast, reduceMotion: preference, autoMedia }) => {
@@ -434,6 +436,7 @@ function moveTour(direction) {
 
 export function showDialog(title, body) {
   const dialog = $('#dialog');
+  pausePortraitAudio(dialog);
   $('#dialog-title').textContent = title;
   $('#dialog-body').innerHTML = body;
   if (!dialog.open) {
@@ -497,7 +500,9 @@ function focusText(id) {
 function returnMap() {
   settings.textMode = false;
   storeLocal(accessSettingsKey, settings);
-  $('#text-view').hidden = true;
+  const view = $('#text-view');
+  pausePortraitAudio(view);
+  view.hidden = true;
   $('#main').hidden = false;
   $('#skip-main').href = '#page-title';
   $('#skip-index').hidden = false;
@@ -622,6 +627,7 @@ $('#skip-index').addEventListener('click', event => {
 });
 $('#dialog').addEventListener('close', event => {
   if (event.currentTarget.open) return;
+  pausePortraitAudio(event.currentTarget);
   if (!map.classList.contains('is-full-map')) restoreFullscreenElements();
   if (document.activeElement === document.body) {
     const target = dialogFocus?.isConnected && dialogFocus.getClientRects().length ? dialogFocus : $('[data-action="access"]');

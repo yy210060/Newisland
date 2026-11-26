@@ -18,7 +18,7 @@ async function coverage(article) {
     const missing = [];
     let chunks = 0;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!node.data.trim() || node.parentElement.closest('a, [aria-hidden="true"]')) continue;
+      if (!node.data.trim() || node.parentElement.closest('a, summary, [aria-hidden="true"]')) continue;
       chunks++;
       if (!node.parentElement.closest('[data-text-block][tabindex="0"]')) {
         missing.push(node.data.trim());
@@ -58,7 +58,7 @@ async function check(path, viewport, mobile) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
 
     const entries = await article.evaluate(root => {
-      const entries = [...root.querySelectorAll('[data-text-block], a[href]')];
+      const entries = [...root.querySelectorAll('[data-text-block], a[href], summary')];
       const focused = [];
       const selections = [];
       root.addEventListener('focusin', event => focused.push(entries.indexOf(event.target)));
@@ -106,7 +106,7 @@ async function check(path, viewport, mobile) {
     await field.press('Control+Home');
     await field.press('Shift+ArrowRight');
     assert.equal(await field.evaluate(element => element.selectionEnd - element.selectionStart), 1);
-    console.log(path, { width: viewport.width, chunks, blocks, links: entries.length - blocks });
+    console.log(path, { width: viewport.width, chunks, blocks, stops: entries.length });
   } finally {
     await context.close();
   }

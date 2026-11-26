@@ -441,7 +441,11 @@ dialog::backdrop { background: #132e38a8; }
 #outfit-art img { display: block; border-radius: 10px; }
 .figure-photo { margin: 0 0 .8rem; }
 .figure-photo img { display: block; width: auto; max-width: 100%; height: auto; max-height: 255px; border-radius: 8px; }
-.figure-photo figcaption { margin-top: 4px; color: var(--muted); font-size: .calc(81rem * var(--reading-scale)); }
+.figure-photo figcaption { margin-top: 4px; color: var(--muted); }
+.portrait-description { margin-block: 0 1em; border-inline-start: 2px solid var(--line); padding-inline-start: 12px; }
+.portrait-listen summary { width: fit-content; min-height: 32px; padding-block: 3px; font-weight: 700; cursor: pointer; }
+.portrait-listen audio { display: block; max-width: 100%; margin-block: 4px 8px; }
+.portrait-description p { margin-block: 4px 0; }
 
 .directory-row { grid-template-columns: 42px minmax(0, 1fr) auto; }
 
