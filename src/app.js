@@ -4,7 +4,6 @@ import { archiveDetails, eventArchive } from './history.js';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/noto-sans-tc';
 import '@fontsource-variable/noto-serif-tc';
-import './style.css';
 import { islands, islandById, links } from './islands.js';
 import { content, officialProgram, tour } from './content.js';
 import { placesById } from './places.js';
@@ -15,12 +14,11 @@ import { textArticle } from './text-content.js';
 import { setupMapDock } from './map-dock.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
+import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
 import { $, announce, escapeHtml, externalLink, readLocal, storeLocal, updatePressed } from './ui.js';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const settingsKey = 'scu-atlas-access-v1';
-const earlierSettings = readLocal('hr-a11y-v1', {}) ?? {};
-const settings = { ...earlierSettings, ...readLocal(settingsKey, {}) };
+const settings = readAccessSettings();
 const reduceMotion = () => settings.reduceMotion ?? motion.matches;
 let activityPaused = reduceMotion(), labelsOn = true, orbiting = false;
 const progressKey = 'scu-atlas-progress-v1';
@@ -81,6 +79,10 @@ const initWorld = async () => {
 installIcons();
 setupMapDock();
 applyAccess();
+watchReadingPreferences(({ size, contrast }) => {
+  Object.assign(settings, { size, contrast });
+  applyReadingPreferences(settings);
+});
 updatePressed($('[data-action="night"]'), night);
 
 function setNight(on) {
@@ -458,7 +460,7 @@ function focusText(id) {
 
 function returnMap() {
   settings.textMode = false;
-  storeLocal(settingsKey, settings);
+  storeLocal(accessSettingsKey, settings);
   $('#text-view').hidden = true;
   $('#main').hidden = false;
   $('.skip').href = '#index';
@@ -481,9 +483,7 @@ function syncActivity() {
 }
 
 function applyAccess() {
-  const sizes = { normal: 1, large: 1.23, extra: 1.46 };
-  document.documentElement.style.setProperty('--reading-scale', sizes[settings.size] ?? sizes.normal);
-  document.body.classList.toggle('high-contrast', Boolean(settings.contrast));
+  applyReadingPreferences(settings);
   document.body.classList.toggle('reduce-motion', reduceMotion());
   world?.reduce(reduceMotion());
   promo.updateMotion();
@@ -495,12 +495,10 @@ function accessDialog() {
   showDialog('無障礙與閱讀設定', `<form class="stack-form" id="access-form">
     <label class="checkbox"><input name="textMode" type="checkbox" ${!$('#text-view').hidden ? 'checked' : ''}> 開啟純文字探索</label>
     <label class="checkbox"><input name="reduceMotion" type="checkbox" ${reduceMotion() ? 'checked' : ''}> 減少動態效果</label>
-    <label class="checkbox"><input name="contrast" type="checkbox" ${settings.contrast ? 'checked' : ''}> 高對比配色</label>
-    <label>閱讀字級<select name="size"><option value="normal">標準</option><option value="large">大</option><option value="extra">特大</option></select></label>
+    ${readingPreferenceFields(settings)}
     <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。地圖取得焦點後可用方向鍵旋轉。</p>
     <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
     </form>`);
-  $('#access-form').elements.size.value = ['large', 'extra'].includes(settings.size) ? settings.size : 'normal';
   $('#access-form').onsubmit = event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -511,7 +509,7 @@ function accessDialog() {
     settings.contrast = form.elements.contrast.checked;
     settings.size = form.elements.size.value;
     if (wasReduced !== reduceMotion()) activityPaused = reduceMotion();
-    storeLocal(settingsKey, settings);
+    storeLocal(accessSettingsKey, settings);
     $('#dialog').close();
     applyAccess();
     if (settings.textMode && !wasText) showText(selected);
@@ -607,7 +605,7 @@ document.addEventListener('click', event => {
     if (inside || service) {
       const floorNames = id === 'tower' ? ['商店與結帳', '書籍與展覽', '生活選物', '休息區', '觀景層'] : [];
       const floors = inside && place.floors > 1
-        ? `<label>樓層 <select id="floor-picker">${Array.from({ length: place.floors }, (_, i) => `<option value="${i}">${i + 1} 樓${floorNames[i] ? ` · ${floorNames[i]}` : ''}</option>`).join('')}</select></label>` : '';
+        ? `<label class="floor-control">樓層 <select id="floor-picker">${Array.from({ length: place.floors }, (_, i) => `<option value="${i}">${i + 1} 樓${floorNames[i] ? ` · ${floorNames[i]}` : ''}</option>`).join('')}</select></label>` : '';
       showMapContext(place.name, inside ? '室內剖面' : '設施現場', floors +
         (service ? `<button class="map-button" data-action="pause"></button>
           <p class="service-hud" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));

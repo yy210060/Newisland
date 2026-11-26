@@ -1,0 +1,21 @@
+import { $, storeLocal } from './ui.js';
+import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
+
+const form = $('#text-access-form');
+const fields = $('#text-access-fields');
+
+function refresh(settings) {
+  applyReadingPreferences(settings);
+  fields.innerHTML = readingPreferenceFields(settings);
+}
+
+refresh(readAccessSettings());
+$('#text-access').hidden = false;
+watchReadingPreferences(refresh);
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const settings = { ...readAccessSettings(), size: form.elements.size.value, contrast: form.elements.contrast.checked };
+  storeLocal(accessSettingsKey, settings);
+  applyReadingPreferences(settings);
+  $('#text-access-status').textContent = '閱讀設定已更新。';
+});
