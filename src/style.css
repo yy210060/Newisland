@@ -276,6 +276,7 @@ dialog::backdrop { background: #132e38a8; }
 .text-view { max-width: 920px; padding-block: 27px; }
 .text-header { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
 .text-view article { font-size: calc(1rem * var(--reading-scale)); line-height: 1.8; user-select: text; }
+.text-view [data-text-block] { scroll-margin-block: 12px; }
 .text-view section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 12px; }
 .text-view h2, .text-view h3 { font-family: var(--serif); }
 .text-view article .reading-note p { font-size: inherit; }

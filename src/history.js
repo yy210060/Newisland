@@ -1,4 +1,5 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
+import { textBlockAttributes } from './text-selection.js';
 
 const records = {
   gender: [
@@ -86,13 +87,14 @@ const biographies = [
 
 export const biographyArchive = Object.fromEntries(biographies.map((entry, i) => [`figure-${i + 1}`, entry]));
 
-export function archiveDetails(record, source, { person = false } = {}) {
+export function archiveDetails(record, source, { person = false, selectable = false } = {}) {
   if (!record) return source ? externalLink(source, 'source-link') : '';
   const [background, timeline, rights] = record;
+  const attributes = selectable ? ' ' + textBlockAttributes : '';
   return `<div class="archive-detail">
-    <p class="archive-label">${person ? '生平背景' : '事件背景'}</p><p>${esc(background)}</p>
-    <p class="archive-label">時間線</p><ol class="archive-timeline">${timeline.map(([date, note]) => `<li><strong>${esc(date)}</strong><span>${esc(note)}</span></li>`).join('')}</ol>
-    <p class="archive-label">${person ? '貢獻與權利' : '結果與權利影響'}</p><p>${esc(rights)}</p>
+    <p class="archive-label"${attributes}>${person ? '生平背景' : '事件背景'}</p><p${attributes}>${esc(background)}</p>
+    <p class="archive-label"${attributes}>時間線</p><ol class="archive-timeline">${timeline.map(([date, note]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span></li>`).join('')}</ol>
+    <p class="archive-label"${attributes}>${person ? '貢獻與權利' : '結果與權利影響'}</p><p${attributes}>${esc(rights)}</p>
     ${source ? externalLink(source, 'source-link') : ''}
   </div>`;
 }

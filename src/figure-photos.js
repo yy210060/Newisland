@@ -1,4 +1,5 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
+import { textBlockAttributes } from './text-selection.js';
 
 const photos = {
   "figure-1": {
@@ -180,12 +181,12 @@ const photos = {
 };
 export function figurePhoto(id) { return photos[id]; }
 
-export function figurePortrait(person) {
+export function figurePortrait(person, { selectable = false } = {}) {
   const photo = figurePhoto(person.id);
   if (!photo) return `<p class="profile-note">${externalLink(['查看歷史影像與人物資料', person.source], 'source-link')}</p>`;
   return `<figure class="figure-photo">
     <img src="${esc(photo.src)}" alt="${esc(person.name)}的照片" width="360" height="360" loading="lazy">
-    <figcaption>${externalLink([photo.credit, photo.source], 'source-link')}
+    <figcaption${selectable ? ' ' + textBlockAttributes : ''}>${externalLink([photo.credit, photo.source], 'source-link')}
       · ${photo.licenseUrl ? externalLink([photo.license, photo.licenseUrl], 'source-link') : esc(photo.license)} · 展示尺寸已調整</figcaption>
   </figure>`;
 }

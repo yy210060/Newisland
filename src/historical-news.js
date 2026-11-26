@@ -1,4 +1,5 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
+import { textBlockAttributes } from './text-selection.js';
 
 export const historicalNews = {
   gender: ['2004-06-23', '臺灣', '臺灣公布《性別平等教育法》',
@@ -47,10 +48,11 @@ export function newsArticle(id, concise = true) {
   const item = historicalNews[id];
   if (!item) return '';
   const [date, place, title, body, meaning, sources] = item;
-  const preview = `<p>${esc(body)}</p><p>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>`;
+  const attributes = concise ? '' : ' ' + textBlockAttributes;
+  const preview = `<p${attributes}>${esc(body)}</p><p${attributes}>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>`;
   return `<article class="historical-news" aria-label="重大歷史新聞">
-    <p class="detail-meta">重大歷史新聞</p>
-    <p class="news-date"><time datetime="${date}">${date.replaceAll('-', '.')}</time> · ${esc(place)}</p>
-    ${concise ? `<details><summary>${esc(title)}</summary>${preview}</details>` : `<h3>${esc(title)}</h3>${preview}`}
+    <p class="detail-meta"${attributes}>重大歷史新聞</p>
+    <p class="news-date"${attributes}><time datetime="${date}">${date.replaceAll('-', '.')}</time> · ${esc(place)}</p>
+    ${concise ? `<details><summary>${esc(title)}</summary>${preview}</details>` : `<h3${attributes}>${esc(title)}</h3>${preview}`}
   </article>`;
 }

@@ -1,3 +1,5 @@
+export const textBlockAttributes = 'tabindex="0" data-text-block';
+
 export function readableText(article) {
   const content = article.cloneNode(true);
   for (const element of content.querySelectorAll('nav, [aria-hidden="true"]')) element.remove();
@@ -10,6 +12,25 @@ export function readableText(article) {
 }
 
 export function addTextSelection(article) {
+  const instructions = document.createElement('p');
+  instructions.className = 'profile-note';
+  instructions.textContent = '用 Tab 移到正文，按 Enter 選取目前段落，再用 Ctrl 或 ⌘ 加 C 複製。可從目錄直接跳到各章。';
+  const status = document.createElement('span');
+  status.className = 'visually-hidden';
+  status.setAttribute('role', 'status');
+  article.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !event.target.matches('[data-text-block]')) return;
+    const selection = window.getSelection();
+    if (!selection) return;
+    event.preventDefault();
+    const range = document.createRange();
+    range.selectNodeContents(event.target);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    event.target.scrollIntoView({ block: 'nearest' });
+    status.textContent = '已選取目前段落。';
+  });
   const controls = document.createElement('details');
   controls.className = 'text-access text-selection';
   controls.innerHTML = `<summary>用鍵盤選取正文</summary>
@@ -17,7 +38,7 @@ export function addTextSelection(article) {
     <label for="selectable-text">純文字正文</label>
     <textarea id="selectable-text" rows="10" aria-readonly="true" inputmode="none" aria-describedby="text-selection-help" spellcheck="false"></textarea>
     <button class="button secondary" type="button">選取全文</button>`;
-  article.before(controls);
+  article.before(instructions, status, controls);
   const text = controls.querySelector('textarea');
   let contents;
   function populate() {
