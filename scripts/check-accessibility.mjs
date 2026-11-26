@@ -170,14 +170,15 @@ try {
   assert.notEqual(await page.locator('#promo-thumb').getAttribute('alt'), title);
   assert.match(await page.locator('#announcement').textContent(), /宣傳輪播/);
   await access.press('Enter');
-  await page.getByRole('button', { name: '查看宣傳素材' }).press('Enter');
   await focused(page, '#dialog-title');
-  await page.getByRole('heading', { name: '宣傳看板內容' }).waitFor();
-  await page.getByRole('link', { name: /查看原圖.*校園海報/ }).waitFor();
-  await page.locator('video[controls][aria-label="宣傳影片"]').waitFor();
+  assert.equal(await page.getByRole('button', { name: '查看宣傳素材', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
   await focused(page, '[data-action="access"]');
-  console.log('Desktop map shortcuts, motion and manually accessible media passed.');
+  await page.getByRole('button', { name: '宣傳看板', exact: true }).press('Enter');
+  const contextBar = page.locator('.map-context-bar');
+  await contextBar.getByRole('button', { name: '返回全景' }).waitFor();
+  assert.equal(await contextBar.getByRole('button', { name: '查看宣傳素材', exact: true }).count(), 0);
+  console.log('Desktop map shortcuts, motion, carousel and billboard controls passed.');
 
   await page.goto(new URL('/#text', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(page);

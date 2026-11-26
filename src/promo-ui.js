@@ -78,11 +78,10 @@ function rotation(render, canAdvance) {
   };
 }
 
-export function promoApp({ scene, dialog, goToScreen, autoplay, muted }) {
+export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
   let held = false, hovered = false, focused = false;
-  let carouselItems = defaultPromos, screenItems = [];
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const arrows = [...strip.querySelectorAll('[data-promo]')];
   const carousel = rotation((current, count) => {
@@ -134,21 +133,8 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, muted }) {
     canSignIn = data.canSignIn;
     canManage = data.canManage;
     deviceAuthorized = data.deviceAuthorized;
-    carouselItems = data.items?.length ? data.items : defaultPromos;
-    screenItems = data.screenItems ?? [];
-    carousel.load(carouselItems);
-    screen.load(screenItems);
-  }
-
-  function openMediaList() {
-    const entries = (title, items) => `<section><h3>${title}</h3>${items.length ? `<ul class="promo-media-list">${items.map(item => {
-      const name = esc(item.title);
-      const src = esc(item.src ?? item.poster);
-      return `<li><h4>${name}</h4>${item.kind === 'video'
-        ? `<video src="${src}" controls playsinline preload="none" ${muted() ? 'muted' : ''} aria-label="${name}"></video>`
-        : `<a href="${src}" target="_blank" rel="noopener noreferrer" aria-label="查看原圖（${name}，在新分頁開啟）"><img alt="" src="${src}" loading="lazy"><span>查看原圖</span></a>`}</li>`;
-    }).join('')}</ul>` : '<p>目前沒有已發布的素材。</p>'}</section>`;
-    dialog('宣傳看板內容', entries('頁面輪播', carouselItems) + entries('島上大螢幕', screenItems));
+    carousel.load(data.items?.length ? data.items : defaultPromos);
+    screen.load(data.screenItems ?? []);
   }
 
   function managementMessage(text) {
@@ -452,9 +438,6 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, muted }) {
     }
   }
   root.addEventListener('click', handleControl);
-  root.addEventListener('close', () => {
-    for (const video of root.querySelectorAll('.promo-media-list video')) video.pause();
-  });
   function advanceCarousel(direction) {
     held = true;
     carousel.step(direction);
@@ -481,7 +464,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, muted }) {
   document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
   thumb.addEventListener('error', () => carousel.fail());
   return {
-    goToScreen, openManagement, openMediaList, paint,
+    goToScreen, openManagement, paint,
     start() {
       carousel.load(defaultPromos);
       void reload().catch(() => {});

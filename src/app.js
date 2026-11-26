@@ -37,11 +37,10 @@ const community = communityApp({ dialog: showDialog, world: () => world, openPla
 
 const promo = promoApp({ scene: () => world, dialog: showDialog,
   autoplay: () => !reduceMotion() && !activityPaused && settings.autoMedia !== false && !$('#main').hidden && !$('#dialog').open,
-  muted: () => audioMuted,
   goToScreen() {
     if ($('#dialog').open) $('#dialog').close();
     goToMap();
-    showMapContext('宣傳看板', '島上螢幕', '<button class="map-button" data-action="promo-list">查看宣傳素材</button>');
+    showMapContext('宣傳看板', '島上螢幕');
     world?.focusPromo();
   }
 });
@@ -541,10 +540,10 @@ function accessDialog() {
       <option value="system">依裝置設定</option><option value="reduced">減少動態效果</option><option value="full">完整動態效果</option>
     </select></label>
     <label class="checkbox"><input name="autoMedia" type="checkbox" ${settings.autoMedia !== false ? 'checked' : ''}> 允許宣傳素材自動播放</label>
-    <p class="profile-note">減少動態效果會暫停自動運鏡、輪播和影片。可用箭頭切換圖片，或從宣傳素材清單手動播放影片。</p>
+    <p class="profile-note">減少動態效果會暫停自動運鏡、輪播和影片。可用箭頭切換圖片。</p>
     ${readingPreferenceFields(settings)}
     <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。地圖取得焦點後可用方向鍵旋轉、＋／－縮放，按 Home 返回全景。</p>
-    <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="promo-list" type="button">查看宣傳素材</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
+    <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
     </form>`);
   const form = $('#access-form');
   form.elements.motion.value = typeof settings.reduceMotion !== 'boolean' ? 'system' : (settings.reduceMotion ? 'reduced' : 'full');
@@ -684,7 +683,6 @@ document.addEventListener('click', event => {
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;
     case 'promo': promo.goToScreen(); break;
-    case 'promo-list': promo.openMediaList(); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
     case 'rail': community.transport('rail'); break;
