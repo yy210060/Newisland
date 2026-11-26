@@ -28,7 +28,7 @@ node scripts/check-journeys.mjs
 
 ## Cloudflare
 
-本儲存庫以 Cloudflare Workers 為部署目標，並啟用 `workers.dev` 網址。第一次部署時，在部署帳戶建立 D1 資料庫 `newisland` 和 R2 儲存桶 `newisland-promo`，再將 `wrangler.jsonc` 中的全零 D1 ID 改為新資料庫 ID。這兩個資源分別綁定為 `DB` 和 `PROMO_MEDIA`。
+本儲存庫以 Cloudflare Workers 為部署目標，並啟用 `workers.dev` 網址。部署使用設定檔綁定的 D1 資料庫 `newisland` 與 R2 儲存桶 `newisland-promo`。如果換用其他 Cloudflare 帳戶，請先在該帳戶建立對應資源，再更新 `wrangler.jsonc` 中的帳戶與資料庫 ID。
 
 執行 `npm run deploy:cloudflare` 可建置靜態檔、套用 D1 遷移並部署 Worker。若使用 Workers Builds 連接 GitHub，選擇這個儲存庫的 `main` 分支，並將部署指令設為 `npm run deploy:cloudflare`。Cloudflare 會提供實際的 `workers.dev` 網址。
 
