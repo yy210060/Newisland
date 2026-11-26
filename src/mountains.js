@@ -6,11 +6,10 @@ export const jiufenTerraces = [
   { x: 3.54, z: -6.86, w: 3.52, d: 2.1, height: 7.10, blend: .92 },
   { x: 5.78, z: -7.0, w: 2.28, d: 2.40, height: 7.55, blend: .88 }
 ];
-export const wulingTerrace = { x: 1.89, z: 4.15, w: 5.8, d: 6.1, height: 8.25, blend: 1.65 };
 export const alishanStation = { x: -.2, z: 12.65, w: 5.45, d: 3.8, height: 3.6, blend: 2.4 };
 export const wulaiRiver = [[-1.2, -20], [-.91, -12], [-.3, -6], [-.55, 0], [-3.32, 6], [-8.0, 13], [-9.0, 17.5]];
 export const wulaiLevel = z => 2.12 - .024 * z;
-const scenicGrades = { qixing: jiufenTerraces, hehuan: [wulingTerrace], tashan: [alishanStation] };
+const scenicGrades = { qixing: jiufenTerraces, tashan: [alishanStation] };
 
 function distanceToCourse(x, z, course) {
   let distance = Infinity;

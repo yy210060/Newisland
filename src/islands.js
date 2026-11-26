@@ -1,4 +1,5 @@
 import { memorialId } from './memorial.js';
+import { volcanoShore, volcanoBounds } from './volcano-shore.js';
 
 export const regularIslands = [
   { id: 'soochow', name: '東吳人權學程', category: '學程主島', symbol: '學', color: '#efc176', biome: 'campus', x: 1, z: -1, radius: 15.2, along: .94, seed: 8, labelX: .3, labelZ: 5, summary: '從人權教育、研究到公共實踐，認識東吳的人權學習路徑。' },
@@ -54,10 +55,13 @@ export const districtLinks = [
 export const villageLink = ['okinawa', 'red-tile-village'];
 export const dailyLinks = [['migration', 'harbor-island'], ...districtLinks, villageLink];
 
+export const volcanoIsland = { x: -114, z: 52, radius: 20, along: 1, seed: 67, biome: 'volcano', profile: 'volcano',
+  peak: volcanoBounds[1][1], height: .36, shoreline: volcanoShore, modelBounds: volcanoBounds };
+
 export const ranges = [
   { x: -113, z: -66, radius: 23, along: 1.65, seed: 48, biome: 'mountain', profile: 'qixing', peak: 16, height: 1 },
   { x: 112, z: -54, radius: 18, along: 1.35, seed: 59, biome: 'mountain', profile: 'shamao', peak: 12, height: 1 },
-  { x: -114, z: 52, radius: 19, along: 1.45, seed: 67, biome: 'mountain', profile: 'hehuan', peak: 11, height: 1 },
+  volcanoIsland,
   { x: 109, z: 80, radius: 19, along: 1.47, seed: 56, biome: 'mountain', profile: 'tashan', peak: 13, height: 1 }
 ];
 

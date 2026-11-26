@@ -174,7 +174,7 @@ try {
       await shot('taipei-101-interior');
       await button('群島全景').click();
       await button('沿線列車').click();
-      await page.getByText(/三節列車取材自臺鐵 EMU900/).waitFor();
+      await page.getByText(/台北捷運 Matra VAL 256/).waitFor();
       await page.getByText('沿線停靠站', { exact: true }).click();
       assert.equal(await page.locator('#dialog ol li').count(), 9);
       await button('跟隨小火車').click();
@@ -183,7 +183,7 @@ try {
       await button('看看穿山隧道').click();
       await shot('coastal-tunnel');
       assert.deepEqual(errors, []);
-      console.log(`${device}: Taipei 101 exterior, night and cutaway, EMU900 panel, follow camera and tunnel passed`);
+      console.log(`${device}: Taipei 101 exterior, night and cutaway, Matra VAL 256 panel, follow camera and tunnel passed`);
       await page.close();
       continue;
     }

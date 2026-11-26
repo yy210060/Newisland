@@ -3,7 +3,7 @@ import { elevation, makeTerrain, random } from './terrain.js';
 import { materialFor } from './materials.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
 import { addDistrictSigns } from './district-features.js';
-import { alishanStation, jiufenTerraces, wulingTerrace, wulaiLevel, wulaiRiver } from './mountains.js';
+import { alishanStation, jiufenTerraces, wulaiLevel, wulaiRiver } from './mountains.js';
 import { forestRailCurve, forestRailPose } from './forest-rail.js';
 import { forestRailArt, loadModularTrack } from './rail-art.js';
 import { mountSceneModel } from './close-models.js';
@@ -332,7 +332,7 @@ function letterShape(path) {
   return shape;
 }
 
-function loveSign(k, group, x, y, z) {
+function loveSign() {
   const l = letterShape([[0,0],[1,0],[1,.24],[.27,.24],[.27,1.35],[0,1.35]]);
   const o = new THREE.Shape();
   o.absellipse(.58,.675,.58,.675,0,Math.PI * 2,false,0);
@@ -342,9 +342,7 @@ function loveSign(k, group, x, y, z) {
   const v = letterShape([[0,1.35],[.28,1.35],[.58,.38],[.87,1.35],[1.16,1.35],[.72,0],[.44,0]]);
   const e = letterShape([[0,0],[1,0],[1,.24],[.26,.24],[.26,.59],[.82,.59],[.82,.81],[.26,.81],[.26,1.11],[1,1.11],[1,1.35],[0,1.35]]);
   const letters = new THREE.Group();
-  letters.name = 'wuling-love';
-  letters.rotation.y = 1.17;
-  letters.position.set(x, y, z);
+  letters.name = 'volcano-love';
   const material = new THREE.MeshStandardMaterial({ color: '#f2f0e3', metalness: .22, roughness: .39, emissive: '#8a6541', emissiveIntensity: 0 });
   for (const [i, shape] of [l, o, v, e].entries()) {
     const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .26, bevelSize: .027, bevelThickness: .027, bevelSegments: 2, curveSegments: 16 }), material);
@@ -356,9 +354,8 @@ function loveSign(k, group, x, y, z) {
   const lamp = markNightLight(new THREE.PointLight('#ffd9a2', 16, 9, 2));
   lamp.position.set(0, .32, 1.07);
   letters.add(lamp);
-  group.userData.loveMaterial = material;
-  group.add(letters);
-  k.part('box', x, y - .34, z, 6.56, .64, 1.10, '#555e56', 1.17, 0, 'stone');
+  letters.userData.loveMaterial = material;
+  return letters;
 }
 
 function meshGround(island) {
@@ -371,77 +368,53 @@ function meshGround(island) {
   };
 }
 
-function wulingRoad(island) {
-  const at = meshGround(island);
-  const path = [[-9.8, 15.1], [-7.5, 13.4], [-4.7, 11.6], [-2.0, 8.3], [-1.77, 5.5],
-    [-1.73, 3.7], [-.93, 1.3], [1.55, -.65], [2.68, -4.55], [4.97, -8.0], [7.87, -11.2]];
-  const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  const rows = Math.ceil(curve.getLength() / .145);
-  const offsets = [-1.08,-.92,-.74,-.55,-.36,-.18,0,.18,.36,.55,.74,.92,1.08];
-  const positions = [], colors = [], indices = [];
-  const asphalt = new THREE.Color('#525b58'), shoulder = new THREE.Color('#b8aea0');
-  const line = new THREE.Color('#e4c885'), center = [], direction = new THREE.Vector3();
-  for (let row = 0; row <= rows; row++) {
-    const point = curve.getPointAt(row / rows);
-    curve.getTangentAt(row / rows, direction);
-    center.push([point.x, point.z]);
-    for (const [col, offset] of offsets.entries()) {
-      const x = point.x + direction.z * offset, z = point.z - direction.x * offset;
-      const color = col === 6 && row % 10 < 4 ? line : col === 0 || col === offsets.length - 1 ? shoulder : asphalt;
-      positions.push(x, at(x, z) + .145, z);
-      colors.push(color.r, color.g, color.b);
-      const i = positions.length / 3 - 1, n = offsets.length;
-      if (row && col) indices.push(i - n - 1, i - 1, i - n, i - n, i - 1, i);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const road = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97, side: THREE.DoubleSide }));
-  road.name = 'wuling-road';
-  road.receiveShadow = true;
-  return { road, center, height: at };
-}
+export function makeVolcanoIsland(island, school, invalidate) {
+  const group = new THREE.Group();
+  group.position.set(island.x, 0, island.z);
+  const fallback = makeTerrain(island);
+  fallback.position.set(0, 0, 0);
 
-function wuling(k, group, at, clear, island) {
-  const { road, center, height } = wulingRoad(island);
-  group.add(road);
-  for (const [i, [x, z]] of center.entries()) if (i % 10 === 0) clear(x, z, 2.75, 2.72);
-  const deck = plot(k, at, wulingTerrace.x, wulingTerrace.z, wulingTerrace.w - .13, wulingTerrace.d - .13, '#969890');
-  const join = center.reduce((best, p) => Math.abs(p[1] - 4.15) < Math.abs(best[1] - 4.15) ? p : best);
-  const walkway = samplePath([join, [-.78, 4.15], [.51, 4.15]], .13);
-  const ramp = ribbon(walkway, 1.24, (x, z, i) =>
-    Math.max(height(x, z) + .145, THREE.MathUtils.lerp(height(...join) + .145, deck + .035, i / (walkway.length - 1))),
-  surface('#b9b2a0'));
-  ramp.name = 'wuling-platform-approach';
-  group.add(ramp);
-  k.part('box', -.47, (deck + at(-.47, 4.15)) / 2, 4.15, 1.8, Math.abs(deck - at(-.47, 4.15)) + .10, 1.12, '#88877a', 0, 0, 'stone');
-  const loveDeck = plot(k, at, 5.29, 4.15, 1.82, 5.95, '#94958a');
-  loveSign(k, group, 5.21, loveDeck + .45, 4.37);
-  for (const z of [2.33, 6.01]) k.part('box', 4.65, deck + .27, z, .15, .54, 2.08, '#b4aca1', 0, 0, 'stone');
-  const loveWalk = samplePath([[4.1, 4.15], [5.55, 4.15]], .12);
-  group.add(ribbon(loveWalk, 1.05, (x, z, i) => Math.max(height(x, z) + .087,
-    THREE.MathUtils.lerp(deck, loveDeck, i / (loveWalk.length - 1)) + .015), surface('#aaa69a')));
-  for (const z of [2.04, 6.47]) {
-    k.part('box', 1.03, deck + .24, z, 1.27, .14, .42, '#a0a09a', 0, 0, 'stone');
-    k.part('box', 1.03, deck + .11, z, .94, .24, .31, '#757a73', 0, 0, 'stone');
+  const mount = new THREE.Group();
+  mount.name = 'volcano-love-terrace';
+  mount.position.set(9.5, 0, -6);
+  mount.rotation.y = Math.atan2(school.x - island.x - mount.position.x, school.z - island.z - mount.position.z);
+  const sign = loveSign();
+  sign.scale.setScalar(.50);
+  sign.position.y = .12;
+  mount.add(sign);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.24, 1, .80), surface('#756053'));
+  plinth.receiveShadow = true;
+  mount.add(plinth);
+
+  function seatOn(model) {
+    const surfaceMeshes = ['Volacano_Sand', 'Volcano_Base', 'Volcano_Grass', 'Island_Grass']
+      .map(name => model.getObjectByName(name)).filter(Boolean);
+    const surfaces = surfaceMeshes.length ? surfaceMeshes : [model];
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    const up = new THREE.Vector3(0, 1, 0);
+    const heights = [];
+    model.updateMatrixWorld(true);
+    for (const x of [-1.59, -.80, 0, .80, 1.59]) for (const z of [-.39, 0, .39]) {
+      ray.ray.origin.set(x, 0, z).applyAxisAngle(up, mount.rotation.y).add(mount.position).setY(30);
+      const [hit] = ray.intersectObjects(surfaces);
+      if (hit) heights.push(hit.point.y);
+    }
+    if (!heights.length) return;
+    const bottom = Math.min(...heights) - .12, top = Math.max(...heights) + .08;
+    plinth.scale.y = top - bottom;
+    plinth.position.y = (top + bottom) / 2;
+    sign.position.y = top;
   }
-  k.part('box', 2.69, deck + .65, 1.64, .96, 1.30, .40, '#7e7e71', 0, 0, 'stone');
-  k.part('box', 2.69, deck + 1.41, 1.64, 1.04, .22, .47, '#a8a595', 0, 0, 'stone');
-  addDistrictSigns(group, [{ x: 2.69, y: deck + .78, z: 1.86, width: .82, height: .61,
-    text: ['武嶺', '3275 m'], color: '#565e55' }]);
-  for (let i = 0; i < 4; i++) k.part('box', 1.74 + i * .61, deck + .011, 5.13, .040, .023, 1.45, '#d3caab');
-  clear(wulingTerrace.x, wulingTerrace.z, 6.6, 6.8);
-  clear(5.29, 4.15, 2.4, 6.5);
-  const rng = random(713);
-  for (let i = 0; i < 100; i++) {
-    const x = i < 65 ? 6.67 + rng() * 4.13 : -9.9 + rng() * 4.3, z = -2.1 + rng() * 13.5;
-    const y = at(x, z);
-    k.part(i % 4 ? 'cone' : 'canopy', x, y + .17, z, .32 + rng() * .40, .25 + rng() * .40, .49,
-      i % 4 ? '#8d9a59' : '#91978a', rng() * Math.PI, 0, i % 4 ? 'paint' : 'stone');
-  }
+
+  seatOn(fallback);
+  const ready = mountSceneModel('atlas-volcano-island', group, fallback, invalidate, model => {
+    seatOn(model);
+    model.traverse(part => {
+      if (part.isMesh) part.castShadow = part.receiveShadow = true;
+    });
+  });
+  group.add(fallback, mount);
+  return { group, ready, light(on) { sign.userData.loveMaterial.emissiveIntensity = on ? .48 : 0; } };
 }
 
 const forestCarBox = new THREE.BoxGeometry(1, 1, 1);
@@ -685,7 +658,6 @@ export function buildMountainScenery(kit, island, house, invalidate) {
   switch (island.profile) {
     case 'qixing': jiufen(kit, group, meshGround(island), clear, house); break;
     case 'shamao': wulai(kit, group, meshGround(island), clear); break;
-    case 'hehuan': wuling(kit, group, height, clear, island); break;
     case 'tashan': alishan(kit, group, height, clear, house, island, invalidate); break;
   }
   return { group, clearings };

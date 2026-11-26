@@ -15,7 +15,7 @@ import { applyStreetSurface, showPavementDetails } from './streets.js';
 import { createOcean, createSky, seaLevel } from './ocean.js';
 import { addShallows, coastOutline, elevation, makeTerrain, setInteriorGroundOpening } from './terrain.js';
 import { interiorFloorSize } from './interior-art.js';
-import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
+import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById, volcanoIsland } from './islands.js';
 import { memorialId } from './memorial.js';
 import { villageRoom } from './village-layout.js';
 import { satellitesByIsland } from './satellite-buildings.js';
@@ -37,8 +37,9 @@ import { setNightLights } from './night-lighting.js';
 import { makeIslandLabelLayout } from './map-labels.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
+import { makeVolcanoIsland } from './mountain-scenery.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
-import { clearCameraDepth, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from './map-view.js';
+import { clearCameraDepth, legacyMapSize, mapOffset, mapTarget, modelBoundsPoints, overviewFrame, overviewHalfSize } from './map-view.js';
 import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
@@ -140,8 +141,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (edges) streetEdges.push({ edges, island });
   }
   scene.add(terrain, scenery);
+  const school = placesById.get('school'), schoolIsland = groundById.get(school.island);
+  const volcano = makeVolcanoIsland(volcanoIsland,
+    { x: schoolIsland.x + school.local[0], z: schoolIsland.z + school.local[1] }, invalidate);
   for (const range of ranges) {
-    const ground = makeTerrain(range);
+    const ground = range === volcanoIsland ? volcano.group : makeTerrain(range);
     addShallows(ground, range, ocean.coastMaterial, seaLevel);
     ground.name = 'outer-mountain-' + range.profile;
     terrain.add(ground);
@@ -284,7 +288,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const waterfall = landmarks.getObjectByName('mountain-shamao')?.children.find(part => part.userData.waterfall)?.userData.waterfall;
   const alishan = landmarks.getObjectByName('mountain-tashan')?.children.find(part => part.userData.forestTrain);
   const forestTrain = alishan?.userData.forestTrain;
-  const loveMaterial = landmarks.getObjectByName('mountain-hehuan')?.children.find(part => part.userData.loveMaterial)?.userData.loveMaterial;
   const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, promoIsland, ...ranges].map(island => {
     const land = coastOutline(island);
     const points = [...land];
@@ -298,6 +301,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (lot) buildings.push([...lot, island.id === 'soochow' ? 7 : 6]);
     if (island.id === inset.id) buildings.push([...plazaScreenPlot.local, ...plazaScreenPlot.size, 7.35]);
     if (island.id === promoIsland.id) buildings.push([0, 0, promoDisplay.frameWidth, .7, promoDisplay.top + .3]);
+    if (island.modelBounds) points.push(...modelBoundsPoints(island));
     if (island.biome === 'mountain') {
       points.push(...mountainRidges(island, elevation));
       const model = landmarks.getObjectByName('mountain-' + island.profile);
@@ -352,7 +356,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     transit.light(on);
     marine.night(on);
     if (waterfall) waterfall.night.value = Number(on);
-    if (loveMaterial) loveMaterial.emissiveIntensity = on ? .48 : 0;
+    volcano.light(on);
     onDaylight?.(on);
     shadowDirty = true;
     invalidate();
@@ -902,7 +906,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   resize();
   let assetsLoaded = false;
   const ready = Promise.allSettled([transit.ready, offshore.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
-    airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
+    airportSeatReady, magicianReady, plazaBoard.ready, beachReady, volcano.ready, alishan?.userData.railReady])
     .then(() => { assetsLoaded = true; primeLife = true; invalidate(); });
   renderer.setAnimationLoop(time => {
     if (!assetsLoaded) return;

@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { makeInshoreBoat, makeInshoreWake, poseInshoreBoat } from './boat-art.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { civicIslandId, groundById } from './islands.js';
 import { stations } from './rail-data.js';
 import { placesById } from './places.js';
 import { airportGate, flightPosition, nahaGate } from './flight.js';
 import { shopStop, shuttleRoadPoint } from './okinawa.js';
 import { makeDriftCar } from './drift-car.js';
-import { reflectMaterial } from './art-light.js';
 import { mountSceneModel } from './close-models.js';
 import { coastalAlignment, coastalRailArt, loadModularTrack } from './rail-art.js';
 import { addDistrictSigns } from './district-features.js';
@@ -197,74 +195,46 @@ function makeTunnel(parent) {
   parent.add(group);
 }
 
-const railShell = new RoundedBoxGeometry(1.18, .93, 2.44, 3, .105);
-const railNose = new RoundedBoxGeometry(1.172, .868, .56, 3, .175);
-const railGlass = new RoundedBoxGeometry(.938, .43, .113, 3, .048);
-const railWheel = new THREE.CylinderGeometry(.13, .13, .128, 12);
-const smileCurve = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(-.45, .81, 1.262), new THREE.Vector3(-.28, .741, 1.279),
-  new THREE.Vector3(0, .721, 1.284), new THREE.Vector3(.28, .741, 1.279),
-  new THREE.Vector3(.45, .81, 1.262)
-]);
-const railSmile = new THREE.TubeGeometry(smileCurve, 20, .032, 6);
-const steel = new THREE.MeshStandardMaterial({ color: '#d4dcdb', roughness: .36, metalness: .31 });
-const coachGlazing = reflectMaterial(new THREE.MeshStandardMaterial({
-  color: '#263e49', roughness: .25, metalness: .38
-}), 1.04);
+const trainAlignment = coastalAlignment();
+const trainArc = trainAlignment.getLengths();
+const trainCarSpacing = 2.64;
 
-export function trainCar(index) {
+export function coastalCarTurn(turn, index) {
+  if (index === 0) return turn;
+  const indexOnArc = THREE.MathUtils.euclideanModulo(turn, 1) * (trainArc.length - 1);
+  const i = Math.min(Math.floor(indexOnArc), trainArc.length - 2);
+  const distance = THREE.MathUtils.lerp(trainArc[i], trainArc[i + 1], indexOnArc - i);
+  const following = THREE.MathUtils.euclideanModulo(distance - index * trainCarSpacing, trainArc.at(-1));
+  return trainAlignment.getUtoTmapping(0, following);
+}
+
+function trainCar(index, invalidate) {
   const car = new THREE.Group();
-  const cabEnd = index === 0 ? 1 : index === 2 ? -1 : 0;
-  const shell = new THREE.Mesh(railShell, steel);
-  shell.position.y = .79;
-  if (cabEnd) { shell.scale.z = .90; shell.position.z = -.082 * cabEnd; }
-  car.add(shell);
-  box(car, .92, .20, 2.35, 0, .26, 0, '#424d4d');
-  box(car, .76, .06, 1.71, 0, 1.249, 0, '#9aa3a2');
-  box(car, .38, .06, .72, 0, 1.302, -.27, '#bac1bf');
-  for (const side of [-1, 1]) {
-    for (const axle of [-.80, .80]) {
-      const wheel = new THREE.Mesh(railWheel, color('#434a48'));
-      wheel.position.set(side * .316, .166, axle);
-      wheel.rotation.z = Math.PI / 2;
-      car.add(wheel);
-    }
-    for (const windowZ of [-.66, 0, .66]) {
-      box(car, .046, .277, .41, side * .577, .944, windowZ, '#253c45').material = coachGlazing;
-    }
-    box(car, .041, .072, 2.26, side * .58, .693, -.05 * cabEnd, '#71ab53');
-    for (const door of [-.35, .35]) {
-      box(car, .035, .588, .213, side * .582, .80, door, '#a3b5b2');
-      box(car, .039, .265, .114, side * .590, .945, door, '#354d53');
-      box(car, .039, .54, .010, side * .599, .80, door, '#6f8280');
-    }
-  }
-  for (const end of [-1, 1]) {
-    if (end === cabEnd) continue;
-    box(car, .55, .64, .092, 0, .74, end * 1.19, '#4e5757');
-    box(car, .29, .20, .033, 0, .86, end * 1.245, '#6e8290');
-  }
-  if (cabEnd) {
-    const cab = new THREE.Group();
-    cab.rotation.y = cabEnd === 1 ? 0 : Math.PI;
-    const nose = new THREE.Mesh(railNose, steel);
-    nose.position.set(0, .783, .981);
-    const windshield = new THREE.Mesh(railGlass, coachGlazing);
-    windshield.position.set(0, .986, 1.209);
-    cab.add(nose, windshield, new THREE.Mesh(railSmile, color('#76ac59')));
-    box(cab, .29, .053, .027, 0, 1.103, 1.267, '#839c82');
-    const lamps = [];
-    for (const side of [-1, 1]) {
-      const paint = cabEnd === 1 ? '#fff0bf' : '#d94341';
-      box(cab, .135, .085, .039, side * .335, .655, 1.231, paint);
-      lamps.push({ x: side * .335, y: .655, z: 1.254, w: .116, h: .064, d: .021, paint });
-    }
-    cab.add(nightBatch(lamps));
-    car.add(cab);
-  }
   car.name = 'coastal-rail-car-' + index;
   car.userData.transport = 'rail';
-  return car;
+  const exterior = new THREE.Group();
+  box(exterior, .79, .79, 2.39, 0, .566, 0, '#d4dcdb');
+  box(exterior, .80, .13, 2.40, 0, .285, 0, '#007991');
+  box(exterior, .63, .24, 2.42, 0, .70, 0, '#334b54');
+  for (const side of [-1, 1]) {
+    for (const z of [-.68, 0, .68]) box(exterior, .02, .24, .43, side * .397, .71, z, '#334b54');
+  }
+  car.add(exterior);
+
+  const end = index === 0 ? 1 : index === 2 ? -1 : 0;
+  if (end) {
+    const paint = end > 0 ? '#ffeabe' : '#e24a48';
+    car.add(nightBatch([-.245, .245].map(x => ({
+      x, y: .476, z: end * 1.198, w: .085, h: .05, d: .027, paint
+    }))));
+  }
+
+  const ready = mountSceneModel('atlas-matra-val-256', car, exterior, invalidate, model => {
+    model.traverse(part => {
+      if (part.isMesh) part.castShadow = part.receiveShadow = true;
+    });
+  });
+  return { car, ready };
 }
 
 function planeModel() {
@@ -463,7 +433,8 @@ export function createTransit(invalidate) {
   const railwayReady = track(infrastructure, invalidate);
   makeTunnel(infrastructure);
   const services = civicVehicles(group, infrastructure, invalidate);
-  const trains = Array.from({ length: 3 }, (_, i) => trainCar(i));
+  const trainCars = Array.from({ length: 3 }, (_, i) => trainCar(i, invalidate));
+  const trains = trainCars.map(({ car }) => car);
   const plane = new THREE.Group(), planeFallback = planeModel(), ferry = makeInshoreBoat('ferry', box, beam);
   plane.name = 'cityjet-crj-900';
   plane.rotation.order = 'YXZ';
@@ -523,7 +494,7 @@ export function createTransit(invalidate) {
     seconds = time;
     current = trainState(railSeconds);
     for (const [i, car] of trains.entries()) {
-      const turn = current.turn - i * .0074;
+      const turn = coastalCarTurn(current.turn, i);
       const { position, forward } = railFrame(turn);
       car.position.copy(position);
       car.rotation.set(-Math.asin(forward.y), Math.atan2(forward.x, forward.z), 0, 'YXZ');
@@ -575,7 +546,7 @@ export function createTransit(invalidate) {
   update(0);
   return {
     group, infrastructure, update, moving,
-    ready: Promise.all([railwayReady, planeReady, duckReady, shuttleReady, drift.ready, wheel.ready, services.ready]),
+    ready: Promise.all([...trainCars.map(({ ready }) => ready), railwayReady, planeReady, duckReady, shuttleReady, drift.ready, wheel.ready, services.ready]),
     light(on) {
       afterDark = on;
       if (shuttleMaterial) shuttleMaterial.emissiveIntensity = on ? .85 : .12;

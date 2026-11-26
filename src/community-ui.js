@@ -530,11 +530,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function showTransport(id = 'rail') {
     if (id === 'rail') {
-      present('人權海岸線', `<p>三節列車取材自臺鐵 EMU900 型通勤電聯車，以銀灰車身和綠色微笑線沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
+      present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
         <div class="action-row">${button('跟隨小火車', 'follow', 'rail', 'primary')}${button('看看穿山隧道', 'tunnel')}${button('查看環線全貌', 'overview')}</div>
-        <details><summary>沿線停靠站</summary><ol>${stations.map(item => `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}</li>`).join('')}</ol></details>
-        <p>${externalLink(['臺鐵 EMU900 造型參考', 'https://tip.railway.gov.tw/tra-tip-web/tip/tip00C/tipC21/view?subCode=8ae4cac38c017e9f018c243cd8673327'], 'source-link')}</p>`, 'rail');
+        <details><summary>沿線停靠站</summary><ol>${stations.map(item => `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}</li>`).join('')}</ol></details>`, 'rail');
       updateRail();
     } else {
       const details = {
