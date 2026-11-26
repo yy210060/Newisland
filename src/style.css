@@ -513,6 +513,8 @@ body.full-map-open { overflow: hidden; }
 .map-header-actions .sky-button { min-height: 44px; white-space: nowrap; }
 .map-header > .promo-strip { grid-column: 2; grid-row: 1; }
 .map-header > .map-header-actions { grid-column: 3; grid-row: 1; }
+.map-header:has(> .promo-strip[hidden]) { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.map-header:has(> .promo-strip[hidden]) > .map-context-bar { grid-area: 1 / 2 / 2 / 3; }
 .map-quick-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .compass { position: static; padding: 2px 8px 0; display: grid; justify-items: center; gap: 2px; pointer-events: none; background: #123847; border-radius: 6px; }
 .tool-dock {

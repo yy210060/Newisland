@@ -12,12 +12,12 @@ const browser = await chromium.launch({
 });
 
 try {
-  for (const [width, contrast] of [[390, false], [390, true], [1280, false]]) {
+  for (const [width, contrast, size] of [[320, true, 'extra'], [390, false, 'normal'], [390, true, 'normal'], [1280, false, 'normal']]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, ignoreHTTPSErrors: Boolean(proxy) });
     try {
-      await context.addInitScript(value => {
-        localStorage.setItem('scu-atlas-access-v1', JSON.stringify({ contrast: value }));
-      }, contrast);
+      await context.addInitScript(settings => {
+        localStorage.setItem('scu-atlas-access-v1', JSON.stringify(settings));
+      }, { contrast, size });
 
       const listing = Promise.withResolvers();
       const first = Promise.withResolvers();
@@ -85,21 +85,44 @@ try {
       const strip = page.getByRole('region', { name: '宣傳看板輪播' });
       const close = page.getByRole('button', { name: '關閉宣傳輪播' });
       const tools = page.locator('#collapse-tools');
+      const showBillboard = () => page.locator('.promo-entry').evaluate(button => button.click());
+      const positions = () => page.evaluate(() => Object.fromEntries(
+        ['.map-header', '.map-context-bar', '.map-hud-left', '.map-header-actions', '#promo-strip']
+          .map(selector => [selector, document.querySelector(selector).getBoundingClientRect().toJSON()])
+      ));
+      const belowCarousel = async () => {
+        const rect = await positions();
+        assert.ok(rect['.map-context-bar'].top >= rect['#promo-strip'].bottom);
+      };
+      const atTop = async () => {
+        const rect = await positions();
+        const bar = rect['.map-context-bar'];
+        assert.equal(bar.top, rect['.map-header'].top);
+        assert.ok(bar.left >= rect['.map-hud-left'].right);
+        assert.ok(bar.right <= rect['.map-header-actions'].left);
+      };
+      await showBillboard();
+      await belowCarousel();
       await close.press('Enter');
       await strip.waitFor({ state: 'hidden' });
+      await atTop();
       assert.ok(await tools.evaluate(element => document.activeElement === element));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#promo-strip[hidden]').waitFor({ state: 'attached' });
       assert.equal(await thumb.getAttribute('src'), null);
+      await showBillboard();
+      await atTop();
       await tools.press('Enter');
+      await atTop();
       await page.getByRole('button', { name: '顯示宣傳輪播' }).press('Enter');
       await loaded('甲');
+      await belowCarousel();
       assert.ok(await close.evaluate(element => document.activeElement === element));
 
       await context.route('**/api/promo', route => route.fulfill({ status: 503, json: {} }));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await loaded('東吳人權學程');
-      console.log(`${width}px, contrast=${contrast}: loading, arrows, close, persistence, keyboard reopening, and fallbacks passed`);
+      console.log(`${width}px, contrast=${contrast}, size=${size}: carousel layout and controls passed`);
     } finally {
       await context.close();
     }
