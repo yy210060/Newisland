@@ -2,20 +2,25 @@ import { newsArticle } from './historical-news.js';
 import { figurePortrait } from './figure-photos.js';
 import { archiveDetails, biographyArchive, eventArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
-import { islands } from './islands.js';
-import { content } from './content.js';
+import { islandById } from './islands.js';
+import { content, tour } from './content.js';
 import { representatives } from './citizens.js';
 import { places } from './places.js';
 import { facilityReferences, landmarks } from './building-references.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes as textBlock } from './text-selection.js';
-import { contentNotice, facilityLearning, harborOverview, nodeNotes, updatedNote, villageOverview, villageSource } from './editorial.js';
+import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview, villageSource } from './editorial.js';
 import { villageHomes } from './village-layout.js';
+import { memorialId } from './memorial.js';
 
 export function textArticle() {
+  const islands = tour.map(id => islandById.get(id));
   const topics = islands.map(island => `<li><a href="#text-${island.id}">${island.name}</a></li>`).join('');
   const sections = islands.map(island => `<section id="text-${island.id}" tabindex="-1">
-    <h2 ${textBlock}>${island.name}</h2><p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
+    <h2 ${textBlock}>${island.name}</h2>
+    ${island.id === memorialId ? contentNotice(memorialId, '<a class="source-link" href="#text-expression">略過本展，前往言論自由島</a>', true) : ''}
+    <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
+    ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
     ${newsArticle(island.id, false)}
     ${content[island.id].nodes.map(([type, title, body, source, date, notes]) => `<div class="text-node"><h3 ${textBlock}>${esc(type)}｜${esc(title)}</h3>
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>

@@ -1,4 +1,6 @@
-export const islands = [
+import { memorialId } from './memorial.js';
+
+export const regularIslands = [
   { id: 'soochow', name: '東吳人權學程', category: '學程主島', symbol: '學', color: '#efc176', biome: 'campus', x: 1, z: -1, radius: 15.2, along: .94, seed: 8, labelX: .3, labelZ: 5, summary: '從人權教育、研究到公共實踐，認識東吳的人權學習路徑。' },
   { id: 'gender', name: '性別平等島', category: '性別・家庭・平等', symbol: '性', color: '#d7a6cc', biome: 'gender', x: -22, z: -24, radius: 10.2, along: .94, seed: 29, labelX: -2, labelZ: 2, summary: '認識平等與免於性別歧視的權利，從生活中的刻板印象開始。' },
   { id: 'justice', name: '司法正義島', category: '公平審判・尊嚴・救濟', symbol: '法', color: '#c0b9db', biome: 'justice', x: 23, z: -32, radius: 10.5, along: .88, seed: 62, labelZ: 1.6, summary: '誰能聽見被告、被害人與家屬的聲音？從程序正義認識司法。' },
@@ -11,6 +13,13 @@ export const islands = [
   { id: 'housing', name: '居住權利島', category: '適足居住・城市・安定', symbol: '居', color: '#e8a894', biome: 'housing', x: 16, z: 21, radius: 10.3, along: .82, seed: 19, labelZ: 3, summary: '安穩的家需要可負擔、安全、有基本服務，並能與社區保持連結。' },
   { id: 'environment', name: '環境正義島', category: '健康環境・氣候・世代', symbol: '森', color: '#aed094', biome: 'environment', x: -5, z: 72, radius: 10.1, along: .99, seed: 84, labelZ: 2, summary: '理解污染和氣候風險如何影響不同群體，一起找到更公平的做法。' }
 ];
+
+export const memorialIsland = {
+  id: memorialId, name: '轉型正義島', category: '歷史記憶・政治檔案・權利回復', symbol: '憶',
+  color: '#b9c6bd', biome: 'memorial', x: 37, z: -19.5, radius: 6.5, along: .94, seed: 94, labelZ: 2.4,
+  summary: '從二二八與白色恐怖的史料理解政治迫害、追尋真相和權利回復。'
+};
+export const islands = [...regularIslands, memorialIsland];
 
 export const inset = { id: 'plaza', name: '想法廣場', category: '群島公共交流', symbol: '想', color: '#f4c37d',
   x: -55, z: -42, radius: 12.7, along: .84, seed: 17, biome: 'plaza', labelZ: 2 };
@@ -58,6 +67,8 @@ export const links = [
   ['gender', 'disability', '交織處境與平等參與'],
   ['gender', 'soochow', '平等權的課堂與田野'],
   ['justice', 'soochow', '程序正義與人權學習'],
+  ['justice', memorialId, '軍事審判與司法不法平復'],
+  [memorialId, 'expression', '政治檔案與出版自由'],
   ['justice', 'expression', '公共討論與司法救濟'],
   ['disability', 'soochow', '校園中的合理調整'],
   ['disability', 'children', '融合教育與遊戲權'],

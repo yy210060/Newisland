@@ -9,6 +9,7 @@ import { stationAccess } from './rail-geometry.js';
 import { shore } from './terrain.js';
 import { duckStops } from './plaza-ferry.js';
 import { beachHeight } from './beach.js';
+import { memorialId } from './memorial.js';
 
 const graph = new Map();
 const rings = new Map();
@@ -72,7 +73,9 @@ for (const [from, to] of [...links, ...dailyLinks]) {
   const ident = `${from}:${to}`;
   const nodes = path.map((vector, i) => point(`${ident}:${i}`, vector));
   connectInside(groundById.get(from), nearest(from, path[0]), nodes[0]);
-  for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i]);
+  if (from !== memorialId && to !== memorialId) {
+    for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i]);
+  }
   connectInside(groundById.get(to), nodes.at(-1), nearest(to, path.at(-1)));
   if (from === 'justice' && to === 'soochow') {
     const island = groundById.get(from);

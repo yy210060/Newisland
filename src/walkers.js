@@ -22,7 +22,8 @@ import { residentPhase } from './life-data.js';
 import { serviceState } from './service-clock.js';
 import { firefighterPosition, officerPosition } from './service-routes.js';
 
-const people = [...representatives, ...residents, ...servicePeople];
+const movingRepresentatives = representatives.filter(person => !person.staticExhibit);
+const people = [...movingRepresentatives, ...residents, ...servicePeople];
 const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .86 });
 const shape = new THREE.IcosahedronGeometry(.5, 1);
 const face = new THREE.SphereGeometry(.5, 10, 7);
@@ -138,7 +139,7 @@ export function createWalkers(transit, invalidate) {
       const point = peopleAt.get(person.id);
       let state = states.get(person.id);
       if (state && now >= state.endsAt) {
-        state = residentPhase(person, index - representatives.length, epoch, now, travelEpoch);
+        state = residentPhase(person, index - movingRepresentatives.length, epoch, now, travelEpoch);
         states.set(person.id, state);
       }
       const service = person.kind === 'service' ? serviceState(person.facility, epoch ?? localEpoch, now) : null;

@@ -94,10 +94,10 @@ try {
       await visit('社區消防局', true);
       await shot(`${stage}-fire-interior`);
     } else if (stage === '1') {
-      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 11);
+      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 12);
       await page.getByRole('button', { name: '縮小地圖', exact: true }).click();
       await page.getByRole('button', { name: '縮小地圖', exact: true }).click();
-      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 11);
+      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 12);
       await visit('人權海灘');
       await shot('1-beach');
     } else if (stage === '3') {

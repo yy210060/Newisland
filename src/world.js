@@ -15,6 +15,7 @@ import { applyStreetSurface, showPavementDetails } from './streets.js';
 import { createOcean, createSky, seaLevel } from './ocean.js';
 import { addShallows, coastOutline, elevation, makeTerrain } from './terrain.js';
 import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
+import { memorialId } from './memorial.js';
 import { villageRoom } from './village-layout.js';
 import { satellitesByIsland } from './satellite-buildings.js';
 import { makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
@@ -112,6 +113,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let weatherNow, followsClock = true, clockMinute = NaN;
   let lifeStates = new Map();
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = 0;
+  let memorial = false;
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
   let lastActivityUpdate = -Infinity;
   const followTarget = new THREE.Vector3(), delta = new THREE.Vector3();
@@ -502,9 +504,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     followed = null;
     clearInterior();
     active = id;
+    setMemorial(id === memorialId);
     for (const [key, marker] of markers) marker.classList.toggle('selected', key === id);
-    const zoom = 2.55 * focusScale * (view ? .82 : 1);
-    move(readingTarget(new THREE.Vector3(item.x, .5, item.z), zoom, view), zoom);
+    const zoom = (memorial ? 3.65 : 2.55) * focusScale * (view ? .82 : 1);
+    const direction = memorial ? offset : camera.position.clone().sub(controls.target);
+    move(readingTarget(new THREE.Vector3(item.x, .5, item.z), zoom, view, direction), zoom, !memorial, direction);
 
   }
 
@@ -520,6 +524,21 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     });
     labelGroup.visible = !id;
     invalidateView();
+  }
+
+  function setMemorial(on) {
+    if (memorial === on) return;
+    memorial = on;
+    root.toggleAttribute('data-memorial-view', on);
+    weather.group.visible = !on;
+    sky.group.visible = !on;
+    controls.autoRotate = false;
+    showOnly(on ? memorialId : model);
+    if (on) audio.update(controls.target, 1, false, false);
+    else {
+      clockMinute = NaN;
+      primeLife = true;
+    }
   }
 
   function clearSatellites() {
@@ -548,6 +567,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const island = islandById.get(id);
     if (!island) return;
     followed = null;
+    setMemorial(false);
     clearInterior();
     if (!overview) overview = { target: controls.target.clone(), position: camera.position.clone(), zoom: camera.zoom };
     model = id;
@@ -673,6 +693,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     outwardZoom = null;
     followed = null;
     exitModel(false);
+    setMemorial(false);
     clearInterior();
     controls.autoRotate = false;
     active = null;
@@ -683,7 +704,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   function beginManualZoom() {
-    if (!interior && !model) return;
+    if (!interior && !model && !memorial) return;
     // A gesture is an explicit interruption of the room's camera animation.
     animation = null;
     outwardZoom ??= camera.zoom;
@@ -692,7 +713,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function finishManualZoom() {
     const before = outwardZoom;
     outwardZoom = null;
-    if ((!interior && !model) || before === null || camera.zoom > overviewZoomStart ||
+    if ((!interior && !model && !memorial) || before === null || camera.zoom > overviewZoomStart ||
         (camera.zoom >= before && camera.zoom > controls.minZoom + .0001)) return;
     const direction = camera.position.clone().sub(controls.target);
     reset(true, controls.minZoom, direction);
@@ -897,13 +918,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const nearArt = !model && !interior && camera.zoom / focusScale >= 2.4;
     if (walkers.showDetails(controls.target, nearArt, followed, Boolean(interior))) primeLife = true;
     if (staff.showDetails(controls.target, nearArt)) primeLife = true;
-    if (clockMinute !== minute) {
+    if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
     }
     const running = !paused && !document.hidden;
     if (running) activitySeconds += frame;
-    if (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030))) {
+    if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
       lastActivityUpdate = activitySeconds;
       const now = residentClock ? Date.now() + residentClock.skew : Date.now();
       const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
@@ -946,7 +967,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     reachedOverviewLimit = atOverviewLimit;
     audio.update(controls.target, camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
-      !interior && !model, followed === 'rail');
+      !memorial && !interior && !model, followed === 'rail');
     if (climber) {
       const { x, z } = controls.target;
       const nearTower = !model && !interior && camera.zoom / focusScale >= 2.6 &&
@@ -973,7 +994,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     showPavementDetails(close && !interior);
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
-      edges.visible = close && !interior && !model && distance < island.radius + 27;
+      edges.visible = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
     }
     focusArtLight(controls.target, close && !model && !interior);
     const compact = smallViewport.matches;
@@ -995,7 +1016,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     sky.group.position.set(controls.target.x, 0, controls.target.z);
     frameCamera();
-    ocean.frame(isReduced ? 0 : activitySeconds, camera, close && !interior);
+    ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior);
     renderer.render(scene, camera);
     if (labelsDirty) {
       for (const label of labelGroup.children) {
@@ -1015,7 +1036,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     sceneDirty = false;
   });
   return {
-    focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, ready,
+    focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
     audio: {
       setMuted: audio.setMuted,
       setVisible: audio.setVisible,

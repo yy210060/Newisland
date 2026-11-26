@@ -1,5 +1,6 @@
 import { towerCenter, towerElevation, towerStretch, towerTier } from './tower-layout.js';
 import { campusFootprint } from './entrances.js';
+import { memorialId } from './memorial.js';
 
 const stone = '#d7c8ad';
 const brick = '#a86652';
@@ -23,7 +24,8 @@ export const landmarkLots = {
   soochow: campusFootprint, gender: [-1.3, -1.5, 6.6, 4.8], justice: [-.5, -2.6, 7.2, 3.9],
   migration: [-1.5, -1.8, 6.5, 3.9], disability: [-3.8, -4.4, 3.8, 3.7], children: [2.1, -3.2, 4, 3.1],
   expression: [1.7, -2.1, 4.5, 3.1], labor: [3.8, -2.9, 3.35, 4], indigenous: [-.65, -1.65, 6.7, 4.6],
-  housing: [3.05, -2.55, 4.2, 4.5], environment: [-2.7, -3.65, 5.0, 3.4]
+  housing: [3.05, -2.55, 4.2, 4.5], environment: [-2.7, -3.65, 5.0, 3.4],
+  [memorialId]: [.95, -1.55, 4.18, 2.45]
 };
 
 export function buildLandmark(k, id, building) {
@@ -34,6 +36,17 @@ export function buildLandmark(k, id, building) {
     building(k, bx, 1.63, bz, bw, bd, floors, paint, roof, { flat: true, ...options });
   const front = z + d / 2;
   switch (id) {
+    case memorialId:
+      b(x, z, w, d, 1, '#aaaca1', '#777f78', { detail: true, surface: 'concrete', centerEntrance: true });
+      trim(k, x, 3.15, front + .19, w + .25, .70, '#878f86');
+      for (const side of [-1, 1]) {
+        k.part('column', x + side * 1.69, 2.37, front + .39, .13, 1.48, .13, '#bfc0b2', 0, 0, 'stone');
+        k.part('box', x + side * 1.40, 2.53, front + .115, .64, .55, .035, '#466567', 0, 0, 'glass');
+      }
+      k.part('box', x, 2.57, front + .127, .98, .26, .050, '#394a45', 0, 0, 'stone');
+      k.part('masonry', x + 1.55, 1.99, .91, .96, .62, .21, '#a2a397', 0, 0, 'stone');
+      k.part('box', x + 1.55, 2.09, 1.026, .74, .20, .023, '#4f5f53', 0, 0, 'metal');
+      break;
     case 'soochow':
       b(x, z, w, d, 4, '#a66e58', '#a98973', { trim: '#ac836d', detail: true, recessed: true, surface: 'brick', centerEntrance: true });
       for (const side of [-1, 1]) {

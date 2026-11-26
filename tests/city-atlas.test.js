@@ -40,12 +40,12 @@ test('all outdoor networks stay connected around reserved building footprints', 
   assert.ok(footPath('campus', 'duck-campus-pier').length > 0);
 });
 
-test('each of the 26 connecting bridges has its own deck and rail material', () => {
+test('each of the 28 connecting bridges has its own deck and rail material', () => {
   const edges = [...links, ...dailyLinks];
-  assert.equal(new Set(edges.map(([from, to]) => bridgeSurfaceKey(from, to))).size, 26);
+  assert.equal(new Set(edges.map(([from, to]) => bridgeSurfaceKey(from, to))).size, 28);
   const decks = edges.map(([from, to]) => bridgeSurface(from, to).deck);
-  assert.equal(new Set(decks).size, 26);
-  assert.equal(new Set(decks.map(mat => Buffer.from(mat.map.image.data).toString('base64'))).size, 26);
+  assert.equal(new Set(decks).size, 28);
+  assert.equal(new Set(decks.map(mat => Buffer.from(mat.map.image.data).toString('base64'))).size, 28);
 });
 
 test('offshore vessels use clear lanes and both models appear in each pair of passages', () => {
@@ -121,7 +121,7 @@ test('Taipei date controls sunlight, twilight and night independently of fixed s
 });
 
 test('every representative photo resolves to a unique bundled asset with attribution', () => {
-  const photos = representatives.map(person => figurePhoto(person.id));
+  const photos = representatives.filter(person => !person.staticExhibit).map(person => figurePhoto(person.id));
   for (const photo of photos) {
     assert.match(photo.source, /^https:\/\//);
     assert.ok(photo.credit && photo.license);

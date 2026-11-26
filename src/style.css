@@ -308,6 +308,8 @@ dialog::backdrop { background: #132e38a8; }
 .directory-tabs .button { min-height: 34px; padding: 4px 8px; font-size: calc(0.8125rem * var(--reading-scale)); }
 .directory-tabs .selected { background: #e1ebe0; border-color: #aebfaf; }
 .form-status, .profile-note { color: var(--muted); font-size: .84em; margin: 6px 0; }
+.content-notice { border-inline-start: 3px solid currentColor; padding-inline-start: .8em; }
+#map:has(#viewport[data-memorial-view]) .promo-strip { visibility: hidden; }
 .directory-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .directory-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 7px; align-items: center; text-align: start; padding: 6px; min-height: 51px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
 .directory-row:hover { background: #e9efe6; }

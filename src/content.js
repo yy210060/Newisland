@@ -1,3 +1,5 @@
+import { memorialContent, memorialId } from './memorial.js';
+
 const officialProgram = ['東吳大學人權學程', 'https://lass.artsoc.scu.edu.tw/subabout/2/10'];
 const programHistory = ['東吳大學人權學程沿革', 'https://web-ch.scu.edu.tw/human/web_page/15193'];
 const programCourses = ['115 學年度跨領域學程科目學分表', 'https://lass.artsoc.scu.edu.tw/subdownloadfile/39/4'];
@@ -126,7 +128,7 @@ const fieldNotes = {
   }
 };
 
-export const content = fieldNotes;
-export const tour = ['soochow', 'gender', 'migration', 'justice', 'expression', 'housing',
+export const content = { ...fieldNotes, [memorialId]: memorialContent };
+export const tour = ['soochow', 'gender', 'migration', 'justice', memorialId, 'expression', 'housing',
   'indigenous', 'environment', 'labor', 'children', 'disability'];
 export { officialProgram };

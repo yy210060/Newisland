@@ -64,10 +64,11 @@ async function audit(page) {
 }
 
 async function guidedTour(page) {
-  const start = page.getByRole('button', { name: '開始十島導覽' });
+  const frame = page.viewportSize().width < 600 ? 'mobile' : 'desktop';
+  const start = page.getByRole('button', { name: '開始十一島導覽' });
   const progress = page.locator('#tour-progress');
   const previous = page.getByRole('button', { name: '上一站', exact: true });
-  const next = page.getByRole('button', { name: '前往下一站' });
+  const next = page.locator('[data-action="tour-next"]');
   await start.press('Enter');
   assert.match(await progress.textContent(), /出發點/);
   assert.equal(await page.locator('#issue-title').textContent(), '東吳人權學程');
@@ -77,13 +78,48 @@ async function guidedTour(page) {
   assert.match(await progress.textContent(), /出發點/);
   for (const [index, id] of tour.slice(1).entries()) {
     await next.press('Enter');
-    assert.match(await progress.textContent(), new RegExp(`第 ${index + 1} / 10 站`));
+    assert.match(await progress.textContent(), new RegExp(`第 ${index + 1} / 11 站`));
     assert.equal(await page.locator('#issue-title').textContent(), islandById.get(id).name);
+    if (id === 'transitional-justice') {
+      await focused(page, '#issue-title');
+      await page.locator('#viewport[data-memorial-view]').waitFor();
+      assert.match(await page.locator('.content-notice:visible').textContent(), /國家暴力、政治迫害與喪親/);
+      assert.match(await next.textContent(), /略過本展/);
+      const tracked = await page.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-progress-v1')));
+      assert.ok(!tracked.visited.includes(id) && !tracked.saved.includes(id));
+      await next.press('Enter');
+      await focused(page, '#issue-title');
+      assert.equal(await page.locator('#issue-title').textContent(), '言論自由島');
+      assert.equal(await page.locator('#viewport[data-memorial-view]').count(), 0);
+      const footprint = await page.locator('#progress-count').textContent();
+      await previous.press('Enter');
+      assert.equal(await page.locator('#progress-count').textContent(), footprint);
+      await save(page, `${frame}-memorial-entrance`);
+      assert.equal(await page.locator('#promo-strip').isVisible(), false);
+      await page.getByRole('button', { name: '閱讀展覽' }).press('Enter');
+      await audit(page);
+      await page.getByRole('button', { name: '檔案閱覽館 · 雷震' }).press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('heading', { name: '雷震' }).waitFor();
+      assert.match(await dialog.textContent(), /2019\.05\.30/);
+      assert.equal(await dialog.getByRole('button', { name: '跟著走' }).count(), 0);
+      await page.keyboard.press('Escape');
+      await save(page, `${frame}-memorial-reading`);
+    }
   }
   await page.getByRole('button', { name: '結束導覽' }).press('Enter');
   await progress.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#issue-detail').isVisible(), false);
   await focused(page, '[data-action="tour"]');
+}
+
+async function memorialTextSkip(page) {
+  const memorial = page.locator('#text-transitional-justice');
+  await memorial.waitFor();
+  await memorial.getByRole('link', { name: '略過本展，前往言論自由島' }).press('Enter');
+  await focused(page, '#text-expression');
+  await page.getByRole('link', { name: '略過，前往下一節' }).press('Enter');
+  await focused(page, '#text-figure-23');
 }
 
 async function textSelection(page) {
@@ -209,6 +245,7 @@ try {
 
   await page.goto(new URL('/#text', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(page);
+  await memorialTextSkip(page);
   await audit(page);
   assert.deepEqual(errors, []);
   await desktop.close();
@@ -230,9 +267,11 @@ try {
   await phone.keyboard.press('Escape');
   await focused(phone, '.map-full-toggle');
   assert.equal(await phone.locator('.site-header').evaluate(element => element.inert), false);
+  await guidedTour(phone);
   console.log('Mobile fullscreen keyboard path passed.');
   await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(phone);
+  await memorialTextSkip(phone);
   await portraitPlayback(phone);
   await audit(phone);
   await save(phone, 'mobile-selectable-text');

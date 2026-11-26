@@ -1,7 +1,16 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes } from './text-selection.js';
+import { memorialId, memorialSources } from './memorial.js';
 
 export const historicalNews = {
+  [memorialId]: ['2017-12-27', '臺灣', '公布《促進轉型正義條例》',
+    '總統府公布《促進轉型正義條例》，明定政治檔案開放、威權象徵處理、平復司法不法等工作。',
+    '受難者及家屬可從後續公告與典藏查閱平復結果、過往案件及權利回復管道。',
+    [['總統府公報', 'https://www.president.gov.tw/Page/294/45686']],
+    [
+      ['後續發展', '促進轉型正義委員會於 2022 年 5 月 30 日完成階段任務並依法解散。行政院設立推動轉型正義會報，由相關部會接手。', memorialSources.followUp],
+      ['公共討論', '行政院採跨部會分工，由會報協調。台灣教授協會時任副會長陳俐甫受訪時主張設立相應的常設機構，以支持長期工作。', memorialSources.publicDebate]
+    ]],
   gender: ['2004-06-23', '臺灣', '臺灣公布《性別平等教育法》',
     '當年公布的法律要求校園建立性別平等教育與事件處理制度，並把消除性別歧視列為教育目標。',
     '學生的平等就學與人格尊嚴有了可依循的制度。實際執行仍須看校園是否提供安全的申訴和支持。',
@@ -47,10 +56,11 @@ export const historicalNews = {
 export function newsArticle(id, concise = true) {
   const item = historicalNews[id];
   if (!item) return '';
-  const [date, place, title, body, meaning, sources] = item;
+  const [date, place, title, body, meaning, sources, followUp] = item;
   const attributes = concise ? '' : ' ' + textBlockAttributes;
   const label = concise ? '<h3 class="detail-meta">重大歷史新聞</h3>' : `<p class="detail-meta"${attributes}>重大歷史新聞</p>`;
-  const preview = `<p${attributes}>${esc(body)}</p><p${attributes}>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>`;
+  const preview = `<p${attributes}>${esc(body)}</p><p${attributes}>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>
+    ${(followUp ?? []).map(([heading, text, source]) => `<h4${attributes}>${esc(heading)}</h4><p${attributes}>${esc(text)}</p><p class="news-sources">${externalLink(source, 'source-link')}</p>`).join('')}`;
   return `<article class="historical-news" aria-label="重大歷史新聞">
     ${label}
     <p class="news-date"${attributes}><time datetime="${date}">${date.replaceAll('-', '.')}</time> · ${esc(place)}</p>

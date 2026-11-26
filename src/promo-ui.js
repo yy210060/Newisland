@@ -2,7 +2,7 @@ import { $, announce, escapeHtml as esc } from './ui.js';
 
 const defaultPromos = [
   { id: 'guide-campus', title: '東吳人權學程', poster: '/guide/campus.webp', seconds: 8 },
-  { id: 'guide-atlas', title: '探索十座議題島', poster: '/guide/atlas.webp', seconds: 8 },
+  { id: 'guide-atlas', title: '探索人權群島', poster: '/guide/atlas.webp', seconds: 8 },
   { id: 'guide-plaza', title: '想法廣場', poster: '/guide/plaza.webp', seconds: 8 }
 ];
 

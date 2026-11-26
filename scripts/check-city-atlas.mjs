@@ -59,14 +59,14 @@ try {
     if (stage === 3) {
       await page.locator('#promo-strip').scrollIntoViewIfNeeded();
       await button('下一張').click();
-      assert.equal(await page.locator('#promo-thumb').getAttribute('alt'), '探索十座議題島');
+      assert.equal(await page.locator('#promo-thumb').getAttribute('alt'), '探索人權群島');
       await button('下一張').click();
       assert.equal(await page.locator('#promo-thumb').getAttribute('alt'), '想法廣場');
       assert.ok(await page.locator('#promo-thumb').evaluate(image => image.complete && image.naturalWidth > 0));
       await screen('promotion');
       await button('島民與設施').click();
       await button('人權島嶼').click();
-      assert.equal(await page.locator('#directory-list [data-community=island]').count(), 11);
+      assert.equal(await page.locator('#directory-list [data-community=island]').count(), 12);
       await screen('island-directory');
       await page.locator('#directory-search').fill('同性愛');
       assert.equal(await page.locator('#directory-list [data-community=island]').count(), 0);
@@ -109,7 +109,7 @@ try {
       await button('前往想法廣場').click();
       await screen('plaza');
     } else {
-      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 11);
+      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 12);
       if (mobile) {
         const map = await page.locator('#map').boundingBox();
         assert.ok(map.width >= viewport.width - 4 && map.height >= viewport.height * .735);

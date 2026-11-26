@@ -4,6 +4,7 @@ export const districtDesigns = {
   soochow: ['東吳人權學程', '#b94c37', '#f0cf96', '#eac292', 'herringbone', [-5.6, 5.1, 4.2, 2.1]],
   gender: ['性別平等島', '#c84589', '#ed937c', '#f6c4ae', 'terrazzo', [3.8, 3.5, 3.9, 2.0]],
   justice: ['司法正義島', '#59699a', '#d2d5e4', '#e9dbb7', 'slate', [-4.9, 3.4, 3.85, 2.15]],
+  'transitional-justice': ['轉型正義島', '#6c7974', '#c4c4b4', '#dcd5bd', 'slate', [.20, 1.68, 2.8, 1.52]],
   migration: ['遷徙共融島', '#218984', '#48b8ac', '#e4a14b', 'panel', [-3.8, 3.7, 3.3, 2.15]],
   disability: ['障礙平權島', '#2c71b4', '#90aee3', '#ffdc68', 'terrazzo', [3.5, 4.25, 3.0, 1.95]],
   children: ['兒童權利島', '#eeb22e', '#3fb6a6', '#ffd98c', 'panel', [-3.72, 2.8, 3.65, 2.4]],

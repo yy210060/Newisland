@@ -7,6 +7,8 @@ const city = {
   'gender-soochow': ['#b0a19e', '#d8c3ad', '#826678', 'mosaic'],
   'justice-soochow': ['#727d7f', '#adb4b2', '#929782', 'slab'],
   'justice-expression': ['#898c8c', '#cad0bc', '#5e757c', 'checker'],
+  'justice-transitional-justice': ['#8c9794', '#d8d9cd', '#657570', 'slab'],
+  'transitional-justice-expression': ['#9a9b90', '#e0d9c6', '#69726a', 'edge'],
   'disability-soochow': ['#bec1b7', '#d6a758', '#668589', 'tactile'],
   'disability-children': ['#99a7a1', '#d5ccb3', '#73886e', 'dots'],
   'soochow-housing': ['#a37765', '#c5a38d', '#876449', 'brick'],

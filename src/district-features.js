@@ -267,6 +267,17 @@ export function buildDistrictFeature(kit, island) {
       }
       light(.36, 1.26, -.08, .11);
       break;
+    case 'transitional-justice':
+      box(0, .11, -.27, .82, .20, .32, '#9b9f92', 'stone');
+      box(0, .56, -.30, .69, 1.03, .22, '#b5b8ac', 'stone');
+      box(0, .88, -.16, .62, .19, .018, '#425851', 'metal');
+      for (const side of [-1, 1]) {
+        box(side * .33, .10, .25, .14, .19, .25, '#797e71', 'stone');
+        box(side * .37, .50, -.25, .045, .80, .25, '#969b90', 'stone');
+        light(side * .33, .23, .25, .10, '#e4d7b9');
+      }
+      sign(0, 1.0, -.14, .56, .26, ['紀念庭院'], '#374943', '#f6f3e8');
+      break;
     case 'okinawa':
       postsFor(1.29, '#885f45');
       for (let n = 0; n < 6; n++) part('box', -.38 + n * .151, 1.41, -.07, .16, .13, .72, n % 2 ? '#e5c894' : '#ae6852', 'roof', 0, -.13);

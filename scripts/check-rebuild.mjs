@@ -89,7 +89,7 @@ try {
     if (stage === '3') {
       const zoom = page.locator('#zoom-level');
       assert.equal(await zoom.textContent(), '100%');
-      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 11);
+      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 12);
       assert.equal(await page.locator('.map-labels .place-pin:visible').count(), 0);
       await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
       const rect = await page.locator('#viewport canvas').boundingBox();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { groundById, islands, islandById, links, okinawa } from '../src/islands.js';
+import { groundById, islands, islandById, links, memorialIsland, okinawa } from '../src/islands.js';
 import { content, tour } from '../src/content.js';
 import { buildingAccess, places, placesById } from '../src/places.js';
 import { residents, representatives, animals } from '../src/citizens.js';
@@ -20,10 +20,15 @@ import { okinawaRoadClearings, okinawaRunway, roadFacing, roadPosition } from '.
 import { buildVillagePlace } from '../src/village-art.js';
 import { buildInterior } from '../src/interior-art.js';
 import { villageHomeOpening, villageHomes, villageRoom } from '../src/village-layout.js';
+import { bridgePath } from '../src/bridges.js';
+import { flightPosition } from '../src/flight.js';
+import { shore } from '../src/terrain.js';
+import { textArticle } from '../src/text-content.js';
+import { classifyLink } from '../scripts/check-editorial-links.mjs';
 
 test('each island has a unique deep link, four entries and valid bridges', () => {
-  assert.equal(islands.length, 11);
-  assert.equal(islandById.size, 11);
+  assert.equal(islands.length, 12);
+  assert.equal(islandById.size, 12);
   for (const island of islands) {
     assert.equal(content[island.id].nodes.length, 4);
     if (island.id !== 'soochow') {
@@ -32,19 +37,53 @@ test('each island has a unique deep link, four entries and valid bridges', () =>
     }
   }
   for (const [a, b] of links) assert.ok(islandById.has(a) && islandById.has(b));
-  assert.equal(representatives.length, 26);
+  assert.equal(representatives.length, 27);
   assert.equal(residents.length, 50);
   assert.ok(animals.some(animal => animal.kind === 'cat') && animals.some(animal => animal.kind === 'dog'));
 });
 
-test('the guide starts at campus and visits each of the ten other islands by connected bridges', () => {
+test('the guide starts at campus and visits all eleven topics by connected bridges', () => {
   assert.equal(tour[0], 'soochow');
-  assert.equal(tour.length, 11);
+  assert.equal(tour.length, 12);
+  assert.deepEqual(tour.slice(3, 6), ['justice', memorialIsland.id, 'expression']);
   assert.deepEqual(new Set(tour.slice(1)), new Set(islands.filter(island => island.id !== 'soochow').map(island => island.id)));
   for (let i = 1; i < tour.length; i++) {
     const [from, to] = [tour[i - 1], tour[i]];
     assert.ok(links.some(([a, b]) => (a === from && b === to) || (a === to && b === from)), `${from} to ${to}`);
   }
+});
+
+test('the memorial stays outside the railway, flight and simulated resident routes', () => {
+  const { id, x, z, radius, seed, along } = memorialIsland;
+  const clear = (point, margin) => {
+    const dx = point.x - x, dz = (point.z - z) / along;
+    return Math.hypot(dx, dz) - shore(Math.atan2(dz, dx), radius, seed) > margin;
+  };
+  for (let i = 0; i <= 1200; i++) {
+    assert.ok(clear(railPoint(i / 1200), 4));
+    const point = new Vector3();
+    flightPosition(i / 1200, false, point, new Vector3());
+    assert.ok(clear(point, 70));
+  }
+  for (const point of [...bridgePath('justice', id), ...bridgePath(id, 'expression')]) {
+    assert.ok(Array.from({ length: 360 }, (_, i) => railPoint(i / 360))
+      .every(rail => Math.hypot(rail.x - point.x, rail.z - point.z) > 6));
+  }
+  assert.ok([...residents, ...animals].every(person => person.island !== id));
+  assert.deepEqual(representatives.filter(person => person.island === id).map(person => person.staticExhibit), [true]);
+});
+
+test('the text edition mirrors the tour and labels archival provenance once', () => {
+  const html = textArticle();
+  const chapters = [...html.matchAll(/<section id="text-([^"]+)"/g)].slice(0, tour.length).map(([, id]) => id);
+  assert.deepEqual(chapters, tour);
+  assert.equal(html.split('竹富島傳統聚落的文化資產資料').length, 2);
+  assert.match(html, /本島取材自白色恐怖景美紀念園區，非實景重現。/);
+  const exhibit = html.slice(html.indexOf('id="text-' + memorialIsland.id), html.indexOf('id="text-expression"'));
+  assert.ok(exhibit.includes('略過本展') && exhibit.includes('第 60/147 號決議'));
+  assert.doesNotMatch(exhibit, /[0-9,]+\s*(?:萬人|人死亡|人遇難)/);
+  assert.equal(classifyLink(403), '可能被擋／限流');
+  assert.equal(classifyLink(404), '確認失效');
 });
 
 test('work, shopping, homes and each recreation site are connected by a walkable route', () => {

@@ -72,7 +72,7 @@ try {
 
     await load();
     if (stage === '1') {
-      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 11);
+      assert.equal(await page.locator('.map-labels .island-pin:visible').count(), 12);
       assert.equal(await page.locator('.map-labels .place-pin:visible').count(), 0);
       await shot('1-overview');
       assert.match(await visit('海灣共創辦公樓'), /101 商業與工作島/);

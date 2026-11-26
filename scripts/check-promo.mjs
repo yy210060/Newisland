@@ -72,7 +72,7 @@ try {
   await auto.goto(base, { waitUntil: 'domcontentloaded' });
   await thumb(auto, '東吳人權學程').waitFor();
   await auto.clock.fastForward(8100);
-  await thumb(auto, '探索十座議題島').waitFor();
+  await thumb(auto, '探索人權群島').waitFor();
   await button(auto, '下一張').evaluate(next => next.click());
   await auto.clock.fastForward(8400);
   assert.equal(await auto.locator('#promo-thumb').getAttribute('alt'), '想法廣場');

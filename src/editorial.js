@@ -1,4 +1,5 @@
 import { islandById } from './islands.js';
+import { memorialId, memorialNotice, memorialSetting, memorialSources } from './memorial.js';
 import { textBlockAttributes } from './text-selection.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
 
@@ -49,11 +50,17 @@ export function facilityLearning(id, selectable = false) {
 }
 
 export function contentNotice(subject, skip, selectable = false) {
-  const text = subject === 'figure-22' ? '以下生平記述涉及自焚。' : '';
+  const text = subject === memorialId ? memorialNotice : subject === 'figure-22' ? '以下生平記述涉及自焚。' : '';
   if (!text) return '';
   return `<aside class="profile-note content-notice" aria-label="內容提醒">
-    <p${block(selectable)}><strong>內容提醒</strong>　${esc(text)}你可以稍後再讀。</p>
+    <p id="${selectable ? 'text-' : ''}notice-${subject}"${block(selectable)}><strong>內容提醒</strong>　${esc(text)}你可以稍後再讀。</p>
     <p${block(selectable)}>如需情緒支持，可撥 <a href="tel:+8861925">1925</a> 安心專線，24 小時免費服務。 ${externalLink(['衛生福利部安心專線', 'https://www.mohw.gov.tw/cp-16-19209-1.html'], 'source-link')}</p>
     ${skip}
   </aside>`;
+}
+
+export function memorialCredits(scope, selectable = false) {
+  return `<p class="profile-note"${block(selectable)}>${esc(memorialSetting)}</p>
+    <p${block(selectable)}>${esc(scope)}</p>
+    <p class="detail-meta">${topicLinks(['indigenous'], selectable)} ${editorialLinks([memorialSources.indigenous])}</p>`;
 }

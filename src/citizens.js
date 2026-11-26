@@ -1,5 +1,6 @@
 import { villageHomes } from './village-layout.js';
-import { civicIslandId, islands } from './islands.js';
+import { civicIslandId, regularIslands } from './islands.js';
+import { memorialId, memorialSources } from './memorial.js';
 
 const people = [
   ['露絲・拜德・金斯伯格', '美國聯邦最高法院大法官', 'gender', '透過法律工作與司法促進性別平等。', 'https://www.womenshistory.org/education-resources/biographies/ruth-bader-ginsburg'],
@@ -35,6 +36,11 @@ export const representatives = people.map(([name, role, island, bio, source], in
   usesWheelchair: index === 6 || index === 7,
   outfit: ['ocean', 'clay', 'moss', 'plum', 'ochre'][index % 5]
 }));
+representatives.push({
+  id: 'figure-27', name: '雷震', role: '《自由中國》發行人', island: memorialId, kind: 'representative', staticExhibit: true,
+  bio: '參與創辦《自由中國》，透過出版與組黨倡議推動民主。戒嚴時期遭軍事審判，案件後來列入司法不法平復公告。',
+  source: memorialSources.leiCollection[1], outfit: 'moss'
+});
 
 export const outfits = {
   ocean: { name: '海霧藍', color: '#6d969c' },
@@ -65,7 +71,7 @@ export const originalResidents = residentNames.map((name, i) => {
   const [hobby, interest] = hobbies[(i * 5) % hobbies.length];
   return {
     id: `resident-${String(i + 1).padStart(2, '0')}`, name, kind: 'resident', role: '普通居民',
-    island: islands[(i * 3) % islands.length].id, job, hobby, interest,
+    island: regularIslands[(i * 3) % regularIslands.length].id, job, hobby, interest,
     home: i < 15 ? 'villa' : 'villa-east', floor: Math.floor(i % 15 / 5), room: i % 5 + 1, balance: 120,
     outfit: Object.keys(outfits)[i % 5], usesWheelchair: i % 8 === 6
   };
@@ -98,7 +104,7 @@ export const residentsById = new Map(residents.map(resident => [resident.id, res
 export const figuresById = new Map(representatives.map(figure => [figure.id, figure]));
 const animalNames = ['海鹽', '橘子', '米糰', '松子', '小棗', '栗殼', '海苔', '青柚', '南風', '松露', '糖霜', '薄荷'];
 export const animals = animalNames.map((name, index) => ({
-  id: `pet-${index + 1}`, name, kind: index % 2 ? 'dog' : 'cat', island: islands[(index + 1) % islands.length].id,
+  id: `pet-${index + 1}`, name, kind: index % 2 ? 'dog' : 'cat', island: regularIslands[(index + 1) % regularIslands.length].id,
   color: ['#b58059', '#d8c5a0', '#898984', '#bc9e7c', '#b5a987', '#82684f'][index % 6]
 }));
 export const animalsById = new Map(animals.map(animal => [animal.id, animal]));

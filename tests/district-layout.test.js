@@ -7,7 +7,7 @@ import { districtDesigns, waterCourt } from '../src/district-designs.js';
 import { buildDistrictFeature } from '../src/district-features.js';
 import { createOcean, createSky } from '../src/ocean.js';
 import { forestLapSeconds, forestRailCurve, forestRailPose } from '../src/forest-rail.js';
-import { islands, ranges } from '../src/islands.js';
+import { regularIslands, ranges } from '../src/islands.js';
 import { alishanStation, jiufenTerraces, wulingTerrace, wulaiLevel } from '../src/mountains.js';
 import { makeLandmarks } from '../src/models.js';
 import { setNightLights } from '../src/night-lighting.js';
@@ -20,7 +20,7 @@ import { elevation, makeTerrain, shore } from '../src/terrain.js';
 
 test('each issue island has distinct streetscape plots with clear access routes', () => {
   const primary = new Set();
-  for (const island of islands) {
+  for (const island of regularIslands) {
     const plots = urbanPlots[island.id];
     assert.equal(plots.length, island.id === 'soochow' ? 3 : 2);
     primary.add(plots[0].kind);
@@ -32,13 +32,13 @@ test('each issue island has distinct streetscape plots with clear access routes'
       constraints.boxes.push(box);
     }
   }
-  assert.equal(primary.size, islands.length);
+  assert.equal(primary.size, regularIslands.length);
 });
 
-test('each of the 23 civic districts has distinct ground and a public layout clear of its approaches', () => {
-  assert.equal(districtGrounds.length, 24);
+test('each civic district has distinct ground and a public layout clear of its approaches', () => {
+  assert.equal(districtGrounds.length, 25);
   const civicGrounds = districtGrounds.filter(ground => ground.id !== "red-tile-village");
-  assert.equal(new Set(civicGrounds.map(ground => districtDesigns[ground.id][1])).size, 23);
+  assert.equal(new Set(civicGrounds.map(ground => districtDesigns[ground.id][1])).size, 24);
   const signatures = new Set();
   const worldPart = new Object3D();
   const boxPart = new Box3(new Vector3(-.5, -.5, -.5), new Vector3(.5, .5, .5));
@@ -65,7 +65,7 @@ test('each of the 23 civic districts has distinct ground and a public layout cle
     assert.ok(publicPlotFits(ground, [center.x, center.z, size.x, size.z], layoutConstraints(ground)), ground.id + ' model');
     signatures.add(components.join('|'));
   }
-  assert.equal(signatures.size, 22);
+  assert.equal(signatures.size, 23);
 });
 
 test('the rain garden grades down within its site and leaves walking elevations continuous', () => {

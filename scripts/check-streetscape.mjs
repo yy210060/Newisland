@@ -272,7 +272,7 @@ try {
     await page.keyboard.press('Enter');
     assert.equal(await promo.locator('#promo-thumb').getAttribute('alt'), '東吳人權學程');
     await page.keyboard.press('ArrowRight');
-    assert.equal(await promo.locator('#promo-thumb').getAttribute('alt'), '探索十座議題島');
+    assert.equal(await promo.locator('#promo-thumb').getAttribute('alt'), '探索人權群島');
     if (device === 'desktop' || device === 'mobile') {
       for (const [width, height] of [[960, 540], [540, 960], [640, 640]]) {
         const photo = await promo.locator('#promo-thumb').evaluate(async (img, [w, h]) => {

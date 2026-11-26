@@ -64,11 +64,11 @@ async function journey(name, viewport, isMobile) {
     await page.locator('[data-filter="all"]').click();
     await page.locator('#search').fill('');
 
-    await page.getByRole('button', { name: '開始十島導覽' }).click();
-    await page.getByText('十島導覽 出發點', { exact: true }).waitFor();
-    for (let index = 1; index <= 10; index++) {
-      await page.getByRole('button', { name: '前往下一站' }).click();
-      await page.getByText(`第 ${index} / 10 站`, { exact: false }).waitFor();
+    await page.getByRole('button', { name: '開始十一島導覽' }).click();
+    await page.getByText('十一島導覽 出發點', { exact: true }).waitFor();
+    for (let index = 1; index <= 11; index++) {
+      await page.locator('[data-action="tour-next"]').click();
+      await page.getByText(`第 ${index} / 11 站`, { exact: false }).waitFor();
     }
     await page.getByRole('button', { name: '結束導覽' }).click();
     assert.equal(await page.locator('#issue-detail').isVisible(), false);

@@ -1,6 +1,7 @@
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
 import { contentNotice } from './editorial.js';
+import { memorialId } from './memorial.js';
 import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
 import { archiveDetails, biographyArchive } from './history.js';
@@ -150,6 +151,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         })); break;
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
+          ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: '轉型正義島', action: 'island', color: '#b9c6bd' })),
           Object.entries(bridgeDesigns).map(([id, item]) => ({
             id, title: item.name, caption: `${item.form} · ${groundById.get(id).name}`, action: 'bridge', color: item.color
           }))
@@ -228,7 +230,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${notice}
       ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
       <p class="detail-meta">${esc(item.role)} · ${esc(islandById.get(item.island)?.name)}</p>
-      ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>` : `
+      ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(listNames(claim?.interests))}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
@@ -236,7 +238,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
-        ${button('跟著走', 'follow', item.id, 'primary')}
+        ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
         ${representative ? '' : button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}

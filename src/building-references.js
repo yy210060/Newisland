@@ -1,10 +1,12 @@
 import { okinawaPlaces } from './okinawa-places.js';
 import { villagePlaces } from './village-layout.js';
+import { memorialId, memorialSources } from './memorial.js';
 
 export const landmarks = {
   soochow: ['東吳大學外雙溪校區中正圖書館', 'https://www.lib.scu.edu.tw/CMS/Page/12', '紅褐色立面、連續直窗與入口階梯'],
   gender: ['台灣國家婦女館', 'https://www.taiwanwomencenter.org.tw/zh-tw/Html/facilities', '館舍所在大樓的石色轉角、連續窗帶與入口'],
   justice: ['司法大廈', 'https://www.judicial.gov.tw/tw/cp-4-12-84ddf-1.html', '中軸塔樓、拱形入口與對稱翼廊'],
+  [memorialId]: [...memorialSources.landmark, '低層檔案閱覽館、石質展示牆與開放紀念庭院'],
   migration: ['萬華新移民會館', 'https://nit.taipei/cp.aspx?n=B96DDB5C3CC6CBB4', '成列的街屋、磚拱與連續騎樓'],
   disability: ['國立臺灣圖書館視障資料中心', 'https://www.ntl.edu.tw/wSite/ct?ctNode=2876&mp=1&xItem=75574', '圖書館的高窗、大片玻璃入口與開放前庭'],
   children: ['臺北市立兒童新樂園遊客服務中心', 'https://www.tcap.taipei/cp.aspx?n=E73F99246F336F7E', '色彩醒目的遊客服務立面、遮雨入口和遊園動線'],

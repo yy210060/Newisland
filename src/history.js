@@ -1,7 +1,25 @@
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes } from './text-selection.js';
+import { memorialId, memorialSources } from './memorial.js';
 
 const records = {
+  [memorialId]: [
+    '1947 年的二二八事件從臺北的查緝私菸衝突擴大到各地，政府出兵鎮壓。白色恐怖則涉及威權統治下的政治監控、軍事審判與不當羈押，影響受難者及家屬的日常生活。從事件檔案與口述史可以讀到不同地方和家庭的經驗。',
+    [],
+    '歷史檔案可以追索國家機關如何行使權力。政治受難者與家屬的口述史則留下官方檔案未記錄的生活經驗。閱讀兩類來源時，留意誰寫下紀錄、紀錄的目的，以及哪些人的經驗尚未被看見。',
+    [
+      ['二二八事件', [
+        ['1947.02.27', '臺北大稻埕發生查緝私菸衝突。', memorialSources.incident],
+        ['1947.02.28', '群眾抗議，消息經由廣播等方式傳到其他地區。', memorialSources.incident],
+        ['1947.03.08 起', '政府軍隊陸續抵臺，展開鎮壓。各地的事件時序與地方情況可由基金會專題查閱。', memorialSources.incident]
+      ]],
+      ['戒嚴與白色恐怖', [
+        ['1949', '臺灣開始施行戒嚴。', memorialSources.followUp],
+        ['1960', '雷震等人被捕，《自由中國》停刊，雷震案由軍事機關審理。', memorialSources.lei],
+        ['1987', '臺灣解除戒嚴。', memorialSources.followUp]
+      ]]
+    ]
+  ],
   gender: [
     '當時的民法婚姻制度長期只允許異性伴侶登記。祁家威等倡議者持續聲請救濟，立法與社會辯論也涉及伴侶的繼承、家庭生活與平等保障。',
     [['2017.05.24', '司法院釋字第七四八號認定排除同性二人結婚的規定違反婚姻自由與平等權，要求限期修法。'], ['2019.05.17', '立法院三讀通過施行法，建立同性伴侶登記的明文程序。'], ['2019.05.24', '施行法生效，各戶政事務所開始依該法辦理登記。']],
@@ -91,15 +109,25 @@ const biographies = [
 ];
 
 export const biographyArchive = Object.fromEntries(biographies.map((entry, i) => [`figure-${i + 1}`, entry]));
+biographyArchive['figure-27'] = [
+  '雷震參與創辦《自由中國》，透過政論刊物討論政府施政、憲政與政治參與。戒嚴時期，其出版與組黨活動受到政治壓力。',
+  [
+    ['1949', '《自由中國》創刊，雷震參與創辦。', ['國立臺灣歷史博物館《自由中國》', 'https://the.nmth.gov.tw/nmth/zh-TW/Special/SpecialItemDetail/cdfd54ac-1f02-470f-bce5-fac0a6e1c6a2?exhibitionId=76fd9bb3-9f89-4d38-9cdc-29551378c897']],
+    ['1960', '雷震遭警備總司令部逮捕，經軍事審判判刑，《自由中國》停刊。', memorialSources.lei],
+    ['2019.05.30', '促轉會公告將雷震列為名冊第 0399 筆，其有罪判決及其刑之宣告依條例自施行日視為撤銷。', memorialSources.leiGazette]
+  ],
+  '從刊物、軍事判決與後續公告，可以查閱當時出版與結社的制度限制，以及民主化後如何平復司法不法。'
+];
 
 export function archiveDetails(record, source, { person = false, selectable = false, subheading = 'h3' } = {}) {
   if (!record) return source ? externalLink(source, 'source-link') : '';
-  const [background, timeline, rights] = record;
+  const [background, timeline, rights, sections] = record;
   const attributes = selectable ? ' ' + textBlockAttributes : '';
   const heading = label => `<${subheading} class="archive-label"${attributes}>${label}</${subheading}>`;
+  const timeList = rows => `<ol class="archive-timeline">${rows.map(([date, note, evidence]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span>${evidence ? ' ' + externalLink(evidence, 'source-link') : ''}</li>`).join('')}</ol>`;
   return `<div class="archive-detail">
     ${heading(person ? '生平背景' : '事件背景')}<p${attributes}>${esc(background)}</p>
-    ${heading('時間線')}<ol class="archive-timeline">${timeline.map(([date, note, evidence]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span>${evidence ? ' ' + externalLink(evidence, 'source-link') : ''}</li>`).join('')}</ol>
+    ${sections ? sections.map(([label, rows]) => heading(esc(label)) + timeList(rows)).join('') : heading('時間線') + timeList(timeline)}
     ${heading(person ? '貢獻與權利' : '結果與權利影響')}<p${attributes}>${esc(rights)}</p>
     ${source ? externalLink(source, 'source-link') : ''}
   </div>`;
