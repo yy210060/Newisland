@@ -29,6 +29,7 @@ const listNames = list => list?.length ? list.map(id => islandById.get(id)?.name
 const formatter = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
 const lifeCacheKey = 'scu-atlas-resident-snapshot-v1';
 const lifeRefreshMs = 120_000;
+const settlementLate = (snapshot, now) => Number.isFinite(snapshot.accountedThrough) && now - snapshot.accountedThrough > 600_000;
 
 export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast }) {
   let profiles = new Map(), pets = new Map(), life = new Map(), weather = null;
@@ -100,9 +101,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       life = new Map(lastLife.states.map(item => [item.id, item]));
       storeLocal(lifeCacheKey, { data: lastLife, skew: lifeSkew });
     }
-    connectivity = outcomes.every(outcome => outcome.status === 'fulfilled') && lastLife && Date.now() + lifeSkew - lastLife.now < 2 * lifeRefreshMs
-      ? '資料已同步，其他訪客也能看見認領與留言。'
-      : lastLife ? '暫時無法同步部分共享資料，居民狀態顯示上次載入的版本。' : '部分共享資料暫時無法更新。可稍後重試。';
+    if (outcomes.every(outcome => outcome.status === 'fulfilled') && lastLife && Date.now() + lifeSkew - lastLife.now < 2 * lifeRefreshMs) {
+      connectivity = settlementLate(lastLife, Date.now() + lifeSkew)
+        ? '居民行程已同步，帳本結算延後。' : '資料已同步，其他訪客也能看見認領與留言。';
+    } else {
+      connectivity = lastLife ? '暫時無法同步部分共享資料，居民狀態顯示上次載入的版本。' : '部分共享資料暫時無法更新。可稍後重試。';
+    }
     publishWorld();
     if (view === 'people' && root.open) renderDirectory();
     updateServices();
@@ -386,7 +390,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       world()?.setCollection(item.id, state.souvenirs ?? []);
       const area = $('#ledger-content');
       const newArea = document.createElement('div');
-      newArea.innerHTML = `<dl class="facts ledger-totals"><div><dt>餘額</dt><dd>${state.balance} 島幣</dd></div><div><dt>收入</dt><dd>${state.income}</dd></div><div><dt>支出</dt><dd>${state.expenses}</dd></div><div><dt>活動</dt><dd>${state.activities} 次</dd></div></dl>
+      newArea.innerHTML = `${settlementLate(data, data.now) ? `<p class="profile-note">帳本已結算至 ${formatter.format(data.accountedThrough)}，之後的交易會陸續補上。</p>` : ''}
+        <dl class="facts ledger-totals"><div><dt>餘額</dt><dd>${state.balance} 島幣</dd></div><div><dt>收入</dt><dd>${state.income}</dd></div><div><dt>支出</dt><dd>${state.expenses}</dd></div><div><dt>活動</dt><dd>${state.activities} 次</dd></div></dl>
         <p>${esc(state.phaseLabel)} · ${esc(placesById.get(state.destination)?.name ?? '')}</p><details><summary>島上日常與住宅</summary><p>職業：${esc(state.job)}。住所：${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室。休閒偏好：${esc(state.hobby)}。</p></details>${renderCollection(state.souvenirs)}${entries}`;
       area.replaceWith(newArea);
     } catch (error) { if (view === 'ledger' && version === economyRequest) $('#ledger-content').textContent = error.message; }
