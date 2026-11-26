@@ -1,0 +1,257 @@
+import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
+import * as THREE from 'three';
+import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
+import { bridgePath } from './bridges.js';
+import { villageRoom } from './village-layout.js';
+import { places, placesById, buildingAccess } from './places.js';
+import { dwell, lap, stations } from './rail-data.js';
+import { stationAccess } from './rail-geometry.js';
+import { shore } from './terrain.js';
+import { duckStops } from './plaza-ferry.js';
+import { beachHeight } from './beach.js';
+
+const graph = new Map();
+const rings = new Map();
+const walkways = new Map();
+const ringWalks = new Map();
+const footprints = new Map();
+export const blockedOutdoorConnections = [];
+let waypoint = 0;
+const cache = new Map();
+const durations = new WeakMap();
+// Keep station transfers usable within the existing simulated commute windows.
+const feederSpeed = 9;
+
+function point(id, vector) {
+  graph.set(id, { vector, edges: [] });
+  return id;
+}
+
+function connect(a, b) {
+  const g = graph.get(a), h = graph.get(b);
+  const cost = g.vector.distanceTo(h.vector);
+  g.edges.push([b, cost]);
+  h.edges.push([a, cost]);
+}
+
+function connectInside(island, from, to, entrance = null) {
+  const a = graph.get(from).vector, b = graph.get(to).vector;
+  const found = outdoorRoute(island, footprints.get(island.id), a, b, entrance);
+  if (!found) blockedOutdoorConnections.push([island.id, from, to]);
+  const path = found ?? [a, b];
+  const ids = [from, ...path.slice(1, -1).map(vector => point('detour-' + waypoint++, vector)), to];
+  for (let i = 1; i < ids.length; i++) {
+    connect(ids[i - 1], ids[i]);
+    walkways.get(island.id).push([path[i - 1], path[i]]);
+  }
+  return path;
+}
+
+function nearest(id, vector) {
+  return rings.get(id).reduce((best, current) =>
+    graph.get(current).vector.distanceToSquared(vector) < graph.get(best).vector.distanceToSquared(vector) ? current : best);
+}
+
+for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
+  footprints.set(island.id, outdoorFootprints(island));
+  walkways.set(island.id, []);
+  const ring = Array.from({ length: 16 }, (_, i) => {
+    const angle = i * Math.PI / 8;
+    const r = shore(angle, island.radius, island.seed) * .73;
+    const z = Math.sin(angle) * r * island.along;
+    const y = island.biome === 'beach' ? beachHeight(z) : 1.7;
+    const vector = new THREE.Vector3(island.x + Math.cos(angle) * r, y, island.z + z);
+    return point(`${island.id}:${i}`, clearWaypoint(island, footprints.get(island.id), vector));
+  });
+  rings.set(island.id, ring);
+  const runs = ring.flatMap((id, i) => connectInside(island, id, ring[(i + 1) % ring.length]).slice(0, -1));
+  ringWalks.set(island.id, [...runs, runs[0]]);
+}
+for (const [from, to] of [...links, ...dailyLinks]) {
+  const path = bridgePath(from, to);
+  const ident = `${from}:${to}`;
+  const nodes = path.map((vector, i) => point(`${ident}:${i}`, vector));
+  connectInside(groundById.get(from), nearest(from, path[0]), nodes[0]);
+  for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i]);
+  connectInside(groundById.get(to), nodes.at(-1), nearest(to, path.at(-1)));
+  if (from === 'justice' && to === 'soochow') {
+    const island = groundById.get(from);
+    const portico = point('justice-portico', new THREE.Vector3(island.x - .5, 1.65, island.z + .35));
+    connectInside(island, nodes[0], portico);
+  }
+}
+for (const place of places) {
+  const island = groundById.get(place.island);
+  if (!island || !rings.has(island.id)) continue;
+  const access = buildingAccess(place);
+  const toWorld = ([x, y, z]) => new THREE.Vector3(island.x + x, y, island.z + z);
+  const door = toWorld(access.door);
+  const id = point(place.id, door);
+  const approach = access.approach ? toWorld(access.approach) : door;
+  const start = access.approach ? point(id + '-approach', approach) : id;
+  connectInside(island, start, nearest(island.id, place.model === 'village-home' ? door : approach), id);
+  if (start !== id) {
+    connect(start, id);
+    walkways.get(island.id).push([approach, door]);
+  }
+}
+
+for (const [id, land] of [['campus', 'soochow'], ['plaza', inset.id]]) {
+  const { shore, board } = duckStops[id];
+  const bank = new THREE.Vector3(shore[0], 1.66, shore[1]);
+  const pier = new THREE.Vector3(shore[0] + (board[0] - shore[0]) * .90, 1.15, shore[1] + (board[1] - shore[1]) * .90);
+  const shoreId = point(`duck-${id}-shore`, bank);
+  connectInside(groundById.get(land), shoreId, nearest(land, bank));
+  if (id === 'plaza') connectInside(inset, shoreId, 'plaza');
+  connect(point(`duck-${id}-pier`, pier), `duck-${id}-shore`);
+}
+
+const stationNode = station => 'station-' + station.island;
+for (const station of stations) {
+  const { shore, landing, platform } = stationAccess(station);
+  const bank = point('bank-' + station.island, shore);
+  const ramp = point('ramp-' + station.island, landing);
+  const stop = point(stationNode(station), platform);
+  connectInside(groundById.get(station.island), nearest(station.island, shore), bank);
+  connect(bank, ramp);
+  connect(ramp, stop);
+}
+
+export function islandFootways(id) { return walkways.get(id) ?? []; }
+
+export function walkwayOpen(island, x, z, radius = 0) {
+  return islandFootways(island.id).every(([a, b]) =>
+    distanceToFootway(island.x + x, island.z + z, a, b) >= .59 + radius);
+}
+
+export function footPath(from, to) {
+  const key = `${from}:${to}`;
+  if (cache.has(key)) return cache.get(key);
+  if (!graph.has(from) || !graph.has(to)) return [];
+  const pending = new Map([[from, 0]]);
+  const best = new Map([[from, 0]]);
+  const parents = new Map();
+  while (pending.size) {
+    let id = null, cost = Infinity;
+    for (const [entry, distance] of pending) if (distance < cost) { id = entry; cost = distance; }
+    pending.delete(id);
+    if (id === to) break;
+    for (const [next, distance] of graph.get(id).edges) {
+      if (cost + distance >= (best.get(next) ?? Infinity)) continue;
+      pending.set(next, cost + distance);
+      best.set(next, cost + distance);
+      parents.set(next, id);
+    }
+  }
+  if (!best.has(to)) return [];
+  const path = [];
+  for (let id = to; id; id = parents.get(id)) path.unshift(graph.get(id).vector.clone());
+  cache.set(key, path);
+  return path;
+}
+
+export function walkLoop(island) { return ringWalks.get(island) ?? []; }
+
+export function joinedFootRoute(fromIsland, origin, toIsland, destination) {
+  const fromRing = rings.get(fromIsland), toRing = rings.get(toIsland);
+  if (!fromRing || !toRing) return null;
+  const to = nearest(toIsland, destination), toPoint = graph.get(to).vector;
+  const from = nearest(fromIsland, origin);
+  const lead = outdoorRoute(groundById.get(fromIsland), footprints.get(fromIsland), origin, graph.get(from).vector);
+  if (!lead) return null;
+  const main = footPath(from, to);
+  if (!main.length) return null;
+  // Start on the selected waypoint network and stay out of the resident's building.
+  return [...lead, ...main.slice(1), toPoint];
+}
+
+export function pathDistance(path) {
+  if (!durations.has(path)) {
+    const segments = path.slice(1).map((end, i) => end.distanceTo(path[i]));
+    durations.set(path, { segments, total: segments.reduce((sum, value) => sum + value, 0) });
+  }
+  return durations.get(path).total;
+}
+
+export function walkPosition(path, progress, result = new THREE.Vector3()) {
+  if (!path.length) return result.set(0, 1.7, 0);
+  if (path.length === 1) return result.copy(path[0]);
+  let left = THREE.MathUtils.clamp(progress, 0, 1) * pathDistance(path);
+  const { segments } = durations.get(path);
+  for (let index = 1; index < path.length; index++) {
+    const start = path[index - 1], end = path[index];
+    const segment = segments[index - 1];
+    if (left <= segment && segment > 0) return result.lerpVectors(start, end, left / segment);
+    left -= segment;
+  }
+  return result.copy(path.at(-1));
+}
+
+const residenceCache = new Map();
+export function residencePath(floor, home = 'villa', room = 1) {
+  const key = `${home}:${floor}:${room}`;
+  if (residenceCache.has(key)) return residenceCache.get(key);
+  const place = placesById.get(home);
+  const ground = buildingAccess(place);
+  const upper = buildingAccess(place, floor);
+  const island = groundById.get(place.island);
+  const [x, z] = place.local;
+  const door = [x + (room - 3) * .74, upper.room[1], z + .3];
+  const bed = [door[0], door[1], z - place.size[1] * .31];
+  const roomOffset = place.model === 'village-home' ? villageRoom(place, room) : null;
+  const points = roomOffset ? [ground.door, ground.lobby, [x + roomOffset.x, ground.room[1], z + roomOffset.hallZ],
+    [x + roomOffset.x, ground.room[1], z + roomOffset.bedsideZ]] :
+    [ground.door, ground.lobby, ground.lift, upper.lift, [upper.lift[0], door[1], door[2]], door, bed];
+  const path = points.map(([x, y, z]) => new THREE.Vector3(x + island.x, y, z + island.z));
+  residenceCache.set(key, path);
+  return path;
+}
+
+export function residenceSleepPosition(floor, home, room, result) {
+  const path = residencePath(floor, home, room);
+  result.copy(path.at(-1));
+  const place = placesById.get(home);
+  if (place.model === 'village-home') {
+    const layout = villageRoom(place, room);
+    result.z += layout.sleepZ - layout.bedsideZ;
+    result.y += .13;
+  }
+  return result;
+}
+
+export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0) {
+  if (!Number.isFinite(epoch) || placesById.get(state.from)?.island === placesById.get(state.destination)?.island) return null;
+  const availableFrom = state.startsAt + enterSeconds * 1000;
+  const availableUntil = state.endsAt - exitSeconds * 1000;
+  const bestLegs = (id, reverse) => stations.map((station, index) => {
+    const key = stationNode(station);
+    const path = reverse ? footPath(key, id) : footPath(id, key);
+    return { station, index, path, seconds: pathDistance(path) / feederSpeed };
+  }).filter(leg => leg.path.length).sort((a, b) => a.seconds - b.seconds).slice(0, 2);
+  let best = null;
+  for (const out of bestLegs(state.from, false)) for (const back of bestLegs(state.destination, true)) {
+    if (back.index === out.index) continue;
+    const travel = (back.station.arrival - out.station.arrival + lap) % lap;
+    const arrive = availableFrom + out.seconds * 1000;
+    const phase = out.station.arrival * 1000;
+    const cycle = Math.ceil((arrive - epoch - phase - (dwell - 1.1) * 1000) / (lap * 1000));
+    const stationArrival = epoch + cycle * lap * 1000 + phase;
+    const board = Math.max(arrive, stationArrival + 300);
+    const depart = stationArrival + dwell * 1000;
+    const disembark = stationArrival + travel * 1000;
+    const finish = disembark + 1000 + back.seconds * 1000;
+    if (depart - board < 750 || finish > availableUntil || board - arrive > 10_000) continue;
+    if (!best || finish < best.finish) best = { out, back, availableFrom, arrive, board, depart, disembark, finish };
+  }
+  return best;
+}
+
+export function railPosition(trip, now, train, result) {
+  const { out, back } = trip;
+  if (now < trip.arrive) return { point: walkPosition(out.path, (now - trip.availableFrom) / (trip.arrive - trip.availableFrom), result), onboard: false };
+  if (now < trip.board) return { point: result.copy(out.path.at(-1)), onboard: false };
+  if (now < trip.depart) return { point: result.copy(out.path.at(-1)).lerp(train, Math.min(1, (now - trip.board) / 750)), onboard: true };
+  if (now < trip.disembark) return { point: result.copy(train), onboard: true };
+  if (now < trip.disembark + 1000) return { point: result.copy(train).lerp(back.path[0], (now - trip.disembark) / 1000), onboard: true };
+  return { point: walkPosition(back.path, (now - trip.disembark - 1000) / (trip.finish - trip.disembark - 1000), result), onboard: false };
+}

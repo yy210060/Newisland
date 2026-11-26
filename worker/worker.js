@@ -1,0 +1,278 @@
+import { nextTrip } from '../src/travel-schedule.js';
+import { civicServices, serviceState } from '../src/service-clock.js';
+import { animals, animalsById, outfits, residents, originalResidents, residentsById } from '../src/citizens.js';
+import { islandById } from '../src/islands.js';
+import { dueEvents, residentPhase } from '../src/life-data.js';
+import { cleanPromotion, promotion, promoImageRequestLimit } from './promo.js';
+import { ownerId } from './promo-auth.js';
+import { directForecast, parseWeather } from '../src/weather.js';
+
+const maxCatchup = 7_200_000;
+const clock = new TextEncoder();
+const ownerCookie = 'atlas-owner';
+const feedSize = 12;
+const devOrigin = 'http://127.0.0.1:5173';
+
+function json(data, status = 200, headers = {}) {
+  return Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
+}
+function reject(message, status = 400) { return json({ error: message }, status); }
+
+async function ownerFor(request, create = false) {
+  const cookie = request.headers.get('cookie') ?? '';
+  let token = cookie.match(/(?:^|;\s*)atlas-owner=([0-9a-f]{64})(?:;|$)/)?.[1];
+  let setCookie;
+  if (!token && create) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+    const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+    setCookie = `${ownerCookie}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}`;
+  }
+  if (!token) return { owner: null };
+  const digest = await crypto.subtle.digest('SHA-256', clock.encode(token));
+  const owner = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  return { owner, setCookie };
+}
+
+function text(value, max) {
+  if (typeof value !== 'string') return '';
+  return [...value.trim()].slice(0, max).join('');
+}
+
+function claimProfile(kind, value) {
+  const nickname = text(value.nickname, 24);
+  if (!nickname) return null;
+  if (kind === 'animal') return { nickname, note: text(value.note, 180) };
+  const interests = Array.isArray(value.interests)
+    ? [...new Set(value.interests.filter(id => islandById.has(id) && id !== 'soochow'))].slice(0, 3) : [];
+  return {
+    nickname, message: text(value.message, 260), wishes: text(value.wishes, 180), interests,
+    outfit: Object.hasOwn(outfits, value.outfit) ? value.outfit : 'ocean',
+    rain: value.rain === 'coat' ? 'coat' : 'umbrella'
+  };
+}
+
+async function claims(request, db, kind) {
+  if (request.method === 'GET') {
+    const { owner } = await ownerFor(request);
+    const { results } = await db.prepare(`SELECT c.item, c.owner, c.profile, r.item AS companion
+      FROM claims AS c LEFT JOIN claims AS r ON r.owner = c.owner AND r.kind = 'resident'
+      WHERE c.kind = ? ORDER BY c.item`).bind(kind).all();
+    return json({ records: results.map(row => {
+      const profile = JSON.parse(row.profile);
+      delete profile.mobility;
+      return { id: row.item, ...profile, mine: row.owner === owner,
+        ...(kind === 'animal' ? { companion: row.companion } : {}) };
+    }) });
+  }
+  if (!['POST', 'PUT', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
+  const value = await request.json();
+  if (!value || typeof value !== 'object') return reject('請填寫有效資料。');
+  const catalog = kind === 'resident' ? residentsById : animalsById;
+  if (!catalog.has(value.id)) return reject('名冊中找不到這筆資料。', 404);
+  const { owner, setCookie } = await ownerFor(request, request.method === 'POST');
+  if (!owner) return reject('請從認領時使用的瀏覽器操作。', 403);
+  if (request.method === 'DELETE') {
+    const result = await db.prepare('DELETE FROM claims WHERE kind = ? AND item = ? AND owner = ?').bind(kind, value.id, owner).run();
+    return result.meta.changes ? json({ ok: true }) : reject('只有認領者可解除。', 403);
+  }
+  const profile = claimProfile(kind, value);
+  if (!profile) return reject('請輸入暱稱。');
+  const serialized = JSON.stringify(profile);
+  if (request.method === 'POST') {
+    const result = await db.prepare('INSERT OR IGNORE INTO claims(kind, item, owner, profile, updated) VALUES (?, ?, ?, ?, ?)')
+      .bind(kind, value.id, owner, serialized, Date.now()).run();
+    if (!result.meta.changes) return reject(kind === 'resident' ? '這位居民已有人認領，或你已認領另一位居民。' : '這隻毛孩已被認領。', 409);
+    return json({ ok: true, id: value.id }, 201, setCookie ? { 'set-cookie': setCookie } : {});
+  }
+  const result = await db.prepare('UPDATE claims SET profile = ?, updated = ? WHERE kind = ? AND item = ? AND owner = ?')
+    .bind(serialized, Date.now(), kind, value.id, owner).run();
+  return result.meta.changes ? json({ ok: true, id: value.id }) : reject('只有認領者可編輯。', 403);
+}
+
+async function plazaActor(request, env, url, create = false) {
+  return { ...await ownerFor(request, create), moderator: Boolean(ownerId(request, env, url)) };
+}
+
+function plazaEntry({ owner, ...entry }, actor) {
+  return { ...entry, canDelete: actor.moderator || Boolean(owner && owner === actor.owner) };
+}
+
+async function deletePlaza(request, env, url, post, reply) {
+  if (request.method !== 'DELETE') return reject('不支援此操作。', 405);
+  if (!Number.isSafeInteger(post) || post < 1 || (reply !== undefined && (!Number.isSafeInteger(reply) || reply < 1)))
+    return reject('找不到這則留言。', 404);
+  const { owner, moderator } = await plazaActor(request, env, url);
+  const denied = () => reject('找不到可刪除的留言，或你沒有刪除權限。', 403);
+  if (!owner && !moderator) return denied();
+  const statement = reply === undefined
+    ? env.DB.prepare('DELETE FROM plaza_messages WHERE id = ? AND (owner = ? OR ?)').bind(post, owner, Number(moderator))
+    : env.DB.prepare('DELETE FROM plaza_replies WHERE post = ? AND id = ? AND (owner = ? OR ?)').bind(post, reply, owner, Number(moderator));
+  return (await statement.run()).meta.changes ? json({ ok: true }) : denied();
+}
+
+async function replies(request, env, url, post) {
+  const db = env.DB;
+  if (!Number.isSafeInteger(post) || post < 1) return reject('找不到這則問題。', 404);
+  if (request.method === 'GET') {
+    if (!await db.prepare('SELECT id FROM plaza_messages WHERE id = ?').bind(post).first()) return reject('找不到這則問題。', 404);
+    const after = Number(url.searchParams.get('after') ?? 0);
+    if (!Number.isSafeInteger(after) || after < 0) return reject('無效的回覆頁碼。');
+    const [actor, { results }] = await Promise.all([plazaActor(request, env, url),
+      db.prepare('SELECT * FROM plaza_replies WHERE post = ? AND id > ? ORDER BY id LIMIT 21').bind(post, after).all()]);
+    const entries = results.slice(0, 20).map(entry => plazaEntry(entry, actor));
+    return json({ entries, next: results.length > 20 ? entries.at(-1).id : null });
+  }
+  if (request.method !== 'POST') return reject('不支援此操作。', 405);
+  const value = await request.json();
+  const nickname = text(value?.nickname, 24);
+  const message = typeof value?.message === 'string' ? value.message.trim() : '';
+  if (!nickname || [...message].length < 2 || [...message].length > 800 || value?.consent !== true)
+    return reject('請填寫暱稱、輸入 2 至 800 字，並確認同意公開。');
+  const actor = await plazaActor(request, env, url, true);
+  const entry = await db.prepare(`INSERT INTO plaza_replies(post, nickname, message, created, owner)
+    SELECT id, ?, ?, ?, ? FROM plaza_messages WHERE id = ? RETURNING *`)
+    .bind(nickname, message, Date.now(), actor.owner, post).first();
+  if (!entry) return reject('找不到這則問題。', 404);
+  return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
+}
+
+async function plaza(request, env, url) {
+  const db = env.DB;
+  if (request.method === 'GET') {
+    const island = url.searchParams.get('topic') ?? 'all';
+    const cursorValue = url.searchParams.get('before');
+    const before = cursorValue ? Number(cursorValue) : Number.MAX_SAFE_INTEGER;
+    if (!Number.isSafeInteger(before) || before < 1 || (island !== 'all' && !islandById.has(island))) return reject('留言篩選條件不正確。');
+    const query = island === 'all'
+      ? db.prepare('SELECT p.*, (SELECT count(*) FROM plaza_replies WHERE post = p.id) AS replies FROM plaza_messages p WHERE p.id < ? ORDER BY id DESC LIMIT ?').bind(before, feedSize + 1)
+      : db.prepare('SELECT p.*, (SELECT count(*) FROM plaza_replies WHERE post = p.id) AS replies FROM plaza_messages p WHERE p.island = ? AND p.id < ? ORDER BY id DESC LIMIT ?').bind(island, before, feedSize + 1);
+    const [actor, { results }] = await Promise.all([plazaActor(request, env, url), query.all()]);
+    const entries = results.slice(0, feedSize).map(entry => plazaEntry(entry, actor));
+    return json({ entries, next: results.length > feedSize ? entries.at(-1).id : null });
+  }
+  if (request.method !== 'POST') return reject('不支援此操作。', 405);
+  const value = await request.json();
+  const nickname = text(value?.nickname, 24);
+  const message = typeof value?.message === 'string' ? value.message.trim() : '';
+  if (!nickname || !islandById.has(value?.island) || [...message].length < 2 || [...message].length > 800 || value?.consent !== true)
+    return reject('請填寫暱稱、選擇議題、輸入 2 至 800 字，並確認同意公開。');
+  const actor = await plazaActor(request, env, url, true);
+  const entry = await db.prepare('INSERT INTO plaza_messages(nickname, island, message, created, owner) VALUES (?, ?, ?, ?, ?) RETURNING *')
+    .bind(nickname, value.island, message, Date.now(), actor.owner).first();
+  return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
+}
+
+export async function advance(db, now) {
+  const created = await db.prepare('INSERT OR IGNORE INTO simulation_clock(singleton, epoch, accounted_until, travel_epoch) VALUES (1, ?, ?, ?)')
+    .bind(now, now, now).run();
+  if (created.meta.changes) return { epoch: now, travelEpoch: now, caughtUp: true };
+  let state = await db.prepare('SELECT epoch, accounted_until, travel_epoch FROM simulation_clock WHERE singleton = 1').first();
+  if (state.travel_epoch === null) {
+    await db.prepare('UPDATE simulation_clock SET travel_epoch = ? WHERE singleton = 1 AND travel_epoch IS NULL').bind(now).run();
+    state = await db.prepare('SELECT epoch, accounted_until, travel_epoch FROM simulation_clock WHERE singleton = 1').first();
+  }
+  const cursor = Math.min(now, state.accounted_until + maxCatchup);
+  if (cursor <= state.accounted_until) return { epoch: state.epoch, travelEpoch: state.travel_epoch, caughtUp: true };
+  const events = dueEvents(state.epoch, state.accounted_until, cursor, state.travel_epoch);
+  const writes = [];
+  for (let start = 0; start < events.length; start += 160) {
+    const chunk = events.slice(start, start + 160);
+    writes.push(db.prepare(`INSERT OR IGNORE INTO ledger(event_id, resident, kind, amount, label, place, occurred, item_key, display_at)
+      SELECT json_extract(value, '$.id'), json_extract(value, '$.resident'), json_extract(value, '$.kind'),
+             json_extract(value, '$.amount'), json_extract(value, '$.label'), json_extract(value, '$.place'), json_extract(value, '$.at'),
+             json_extract(value, '$.itemKey'), json_extract(value, '$.displayAt')
+      FROM json_each(?) ORDER BY CAST(key AS INTEGER)`).bind(JSON.stringify(chunk)));
+  }
+  writes.push(db.prepare('UPDATE simulation_clock SET accounted_until = max(accounted_until, ?) WHERE singleton = 1').bind(cursor));
+  await db.batch(writes);
+  return { epoch: state.epoch, travelEpoch: state.travel_epoch, caughtUp: cursor >= now };
+}
+
+async function life(db, url) {
+  const now = Date.now();
+  const { epoch, travelEpoch, caughtUp } = await advance(db, now);
+  const resident = url.searchParams.get('resident');
+  if (resident && !residentsById.has(resident)) return reject('查無居民帳本。', 404);
+  const where = resident ? db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger WHERE resident = ? GROUP BY resident, kind').bind(resident)
+    : db.prepare('SELECT resident, kind, sum(amount) AS total, count(*) AS count FROM ledger GROUP BY resident, kind');
+  const totals = new Map();
+  for (const entry of (await where.all()).results) {
+    const value = totals.get(entry.resident) ?? { income: 0, expenses: 0, activities: 0 };
+    if (entry.kind === 'shift') value.income = entry.total;
+    else if (entry.kind === 'shop' || entry.kind === 'souvenir') value.expenses -= entry.total;
+    else value.activities = entry.count;
+    totals.set(entry.resident, value);
+  }
+  const shelfQuery = resident
+    ? db.prepare("SELECT resident, item_key AS item, count(*) AS copies FROM ledger WHERE kind = 'souvenir' AND display_at <= ? AND resident = ? GROUP BY resident, item_key").bind(now, resident)
+    : db.prepare("SELECT resident, item_key AS item, count(*) AS copies FROM ledger WHERE kind = 'souvenir' AND display_at <= ? GROUP BY resident, item_key").bind(now);
+  const collections = new Map();
+  for (const { resident: id, item, copies } of (await shelfQuery.all()).results) {
+    const items = collections.get(id) ?? [];
+    items.push({ item, copies });
+    collections.set(id, items);
+  }
+  const states = residents.flatMap((person, index) => {
+    if (resident && resident !== person.id) return [];
+    const totalsForPerson = totals.get(person.id) ?? { income: 0, expenses: 0, activities: 0 };
+    const balance = person.balance + totalsForPerson.income - totalsForPerson.expenses;
+    return [{ ...residentPhase(person, index, epoch, now, travelEpoch), balance, ...totalsForPerson, souvenirs: collections.get(person.id) ?? [] }];
+  });
+  const entries = resident ? (await db.prepare('SELECT event_id, kind, amount, label, place, occurred, item_key, display_at FROM ledger WHERE resident = ? ORDER BY occurred DESC LIMIT 40')
+    .bind(resident).all()).results : [];
+  const services = civicServices.map(id => serviceState(id, epoch, now));
+  const trip = nextTrip(epoch, travelEpoch, originalResidents.length, now);
+  const departure = trip ? { at: trip.start + 60_000, resident: residents[trip.index].id } : null;
+  return json({ states, services, entries, now, epoch, travelEpoch, departure, continuous: true, caughtUp });
+}
+
+let weatherCache;
+async function weather() {
+  if (weatherCache && Date.now() - weatherCache.fetchedAt < 600_000) return json(weatherCache);
+  try {
+    const response = await fetch(directForecast, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error('weather_unavailable');
+    weatherCache = parseWeather(await response.json());
+    return json(weatherCache);
+  } catch {
+    return weatherCache ? json({ ...weatherCache, stale: true }) : reject('暫時讀不到台北天氣。', 503);
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS?.fetch(request) ?? new Response('Not found', { status: 404 });
+    const mutating = !['GET', 'HEAD'].includes(request.method);
+    const origin = request.headers.get('origin');
+    if (mutating && origin && origin !== url.origin && !(env.LOCAL_DEV === '1' && origin === devOrigin)) return reject('來源不符。', 403);
+    const promoPath = url.pathname === '/api/promo' || url.pathname.startsWith('/api/promo/');
+    const imageUpload = url.pathname.startsWith('/api/promo/manage') && request.method === 'POST' &&
+      request.headers.get('content-type')?.startsWith('multipart/form-data');
+    const videoPart = request.method === 'PUT' && /^\/api\/promo\/manage\/uploads\/[0-9a-f-]{36}\/parts\/\d{1,5}$/.test(url.pathname);
+    if (mutating && !videoPart && Number(request.headers.get('content-length')) > (imageUpload ? promoImageRequestLimit : 10_000)) return reject('資料超出長度限制。', 413);
+    if (url.pathname === '/api/weather' && !mutating) return weather();
+    if (!env.DB) return reject('共享服務暫時無法連線。', 503);
+    try {
+      if (promoPath) return await promotion(request, env, url);
+      if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
+      if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
+      const message = url.pathname.match(/^\/api\/plaza\/(\d+)(?:\/replies\/(\d+))?$/);
+      if (message) return await deletePlaza(request, env, url, Number(message[1]), message[2] && Number(message[2]));
+      const thread = url.pathname.match(/^\/api\/plaza\/(\d+)\/replies$/);
+      if (thread) return await replies(request, env, url, Number(thread[1]));
+      if (url.pathname === '/api/plaza') return await plaza(request, env, url);
+      if (url.pathname === '/api/life' && !mutating) return await life(env.DB, url);
+      if (url.pathname === '/api/health' && !mutating) return json({ ok: true, residents: residents.length, animals: animals.length });
+      return reject('查無此服務。', 404);
+    } catch (error) {
+      if (error instanceof SyntaxError) return reject('資料格式有誤。');
+      console.error('Atlas API request failed', url.pathname, error.message);
+      return reject('共享服務暫時無法連線，請稍後再試。', 503);
+    }
+  },
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(advance(env.DB, Date.now()));
+    ctx.waitUntil(cleanPromotion(env));
+  }
+};

@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { groundById, islands, islandById, links, okinawa } from '../src/islands.js';
+import { content, tour } from '../src/content.js';
+import { buildingAccess, places, placesById } from '../src/places.js';
+import { residents, representatives, animals } from '../src/citizens.js';
+import { footPath, residencePath, residenceSleepPosition, walkwayOpen, walkPosition } from '../src/routes.js';
+import { stations } from '../src/rail-data.js';
+import { railPoint, trainState } from '../src/transport.js';
+import { bikeCornerSpeed, bikeProfile, bikeTopSpeed, requiredCommute } from '../src/commute.js';
+import { residentSchedule } from '../src/life-data.js';
+import { residentRouteTimes } from '../src/resident-route-times.js';
+import { historicalNews } from '../src/historical-news.js';
+import { satellitesByIsland } from '../src/satellite-buildings.js';
+import { mapOffset, mapTarget, overviewFrame } from '../src/map-view.js';
+import { airportSeatPlot } from '../src/streetscape-plan.js';
+import { layoutConstraints, publicPlotFits } from '../src/district-layout.js';
+import { okinawaRoadClearings, okinawaRunway, roadFacing, roadPosition } from '../src/okinawa.js';
+import { buildVillagePlace } from '../src/village-art.js';
+import { buildInterior } from '../src/interior-art.js';
+import { villageHomeOpening, villageHomes, villageRoom } from '../src/village-layout.js';
+
+test('each island has a unique deep link, four entries and valid bridges', () => {
+  assert.equal(islands.length, 11);
+  assert.equal(islandById.size, 11);
+  assert.equal(tour.length, 5);
+  for (const island of islands) {
+    assert.equal(content[island.id].nodes.length, 4);
+    if (island.id !== 'soochow') {
+      assert.ok(content[island.id].nodes[0][4]);
+      assert.match(content[island.id].nodes[0][3][1], /^https:\/\//);
+    }
+  }
+  for (const [a, b] of links) assert.ok(islandById.has(a) && islandById.has(b));
+  assert.equal(representatives.length, 26);
+  assert.equal(residents.length, 50);
+  assert.ok(animals.some(animal => animal.kind === 'cat') && animals.some(animal => animal.kind === 'dog'));
+});
+
+test('work, shopping, homes and each recreation site are connected by a walkable route', () => {
+  for (const person of residents) {
+    const shop = person.shop ?? 'tower';
+    for (const [from, to] of [[person.home, person.job.at], [person.job.at, shop], [shop, person.hobby], [person.hobby, person.home]]) {
+      const path = footPath(from, to);
+      assert.ok(path.length > 0, `${from} to ${to}`);
+      assert.ok(walkPosition(path, .46).toArray().every(Number.isFinite));
+    }
+    const path = residencePath(person.floor, person.home, person.room);
+    const [door, lobby, liftStart, liftEnd] = path;
+    const room = path.at(-1);
+    assert.ok(door.distanceTo(lobby) > 0);
+    if (person.shop) {
+      assert.ok(path.every(point => point.y === door.y));
+      assert.ok(room.distanceTo(lobby) > .5);
+    } else {
+      assert.equal(liftStart.x, liftEnd.x);
+      assert.equal(liftStart.z, liftEnd.z);
+      assert.ok(room.distanceTo(liftEnd) > .5);
+      assert.ok(liftEnd.y >= liftStart.y);
+    }
+  }
+  assert.ok(places.length >= 15);
+});
+
+test('rail stops at each of nine distinct stations with separate tracks', () => {
+  assert.equal(new Set(stations.map(station => station.island)).size, 9);
+  assert.ok(!stations.some(station => station.island === 'environment'));
+  for (const station of stations) {
+    const start = trainState(station.arrival);
+    const moving = trainState(station.arrival + 8);
+    assert.equal(start.station.name, station.name);
+    assert.equal(start.stopped, true);
+    assert.equal(moving.stopped, false);
+    assert.ok(railPoint(start.turn).distanceTo(railPoint(moving.turn)) > 0);
+    assert.ok(railPoint(start.turn).distanceTo(railPoint(start.turn + 1)) < .001);
+  }
+});
+
+test('each landmark, facility and surviving station exposes a reference', async () => {
+  const { landmarks, facilityReferences } = await import('../src/building-references.js');
+  for (const source of [
+    ...islands.map(island => landmarks[island.id]),
+    ...places.map(place => facilityReferences[place.id]),
+    ...stations.map(station => station.reference)
+  ]) {
+    assert.ok(source[0] && source[2]);
+    assert.match(source[1], /^https:\/\//);
+  }
+});
+
+test('the removed station lies inside a through segment without a stop', () => {
+  const before = stations.find(station => station.island === 'indigenous');
+  const elapsed = before.arrival + 3.5 + (.278 - before.turn) / (.348 - before.turn) * 26;
+  const passing = trainState(elapsed);
+  assert.equal(passing.stopped, false);
+  assert.ok(Math.abs(passing.turn - .278) < .00001);
+  assert.equal(passing.next.island, 'labor');
+});
+
+test('riding profiles meet both speed caps and browser routes fit their ledger schedules', () => {
+  for (const person of residents) {
+    const shop = person.shop ?? 'tower';
+    const routes = [[person.home, person.job.at], [person.job.at, shop], [shop, person.hobby], [person.hobby, person.home]];
+    const narrow = Boolean(person.shop);
+    const { phases, span } = residentSchedule(person);
+    for (const [i, [from, to]] of routes.entries()) {
+      const profile = bikeProfile(footPath(from, to), narrow);
+      for (const segment of profile.segments) {
+        const cap = narrow ? bikeCornerSpeed : bikeTopSpeed;
+        assert.ok(segment.speed <= cap + 1e-7);
+        assert.ok(segment.speed + segment.acceleration * (segment.end - segment.time) <= cap + 1e-7);
+      }
+      const time = requiredCommute(from, to, i === 0 || i === 3, narrow);
+      assert.equal(time, residentRouteTimes[person.id][i]);
+      assert.ok((phases[i * 2 + 2]?.[0] ?? span) - phases[i * 2 + 1][0] >= time);
+    }
+  }
+});
+
+test('all subject islands and eligible floors include their new content', () => {
+  assert.deepEqual(Object.keys(historicalNews).sort(), islands.slice(1).map(island => island.id).sort());
+  assert.equal(new Set(Object.values(satellitesByIsland).flat().map(([name]) => name)).size, 44);
+  const interiors = places.filter(place => place.interior);
+  assert.equal(interiors.length, 23);
+  assert.equal(interiors.reduce((count, place) => count + (place.floors ?? 1), 0), 31);
+  assert.equal(new Set(residents.map(person => [person.home, person.floor, person.room].join(':'))).size, 50);
+});
+
+test('the overview fits into the screen area beside the in-map index', () => {
+  const backward = mapOffset.clone().normalize();
+  const horizontal = new Vector3(backward.z, 0, -backward.x).normalize();
+  const up = new Vector3().crossVectors(backward, horizontal);
+  const points = [[-100, -50], [-100, 50], [100, -50], [100, 50]]
+    .map(([x, y]) => mapTarget.clone().addScaledVector(horizontal, x).addScaledVector(up, y));
+  const view = { width: 1024, height: 650, top: 140, bottom: 60, right: 330 };
+  const { centerX, centerY, half } = overviewFrame(points, backward, view);
+  const worldPerPixel = 2 * half / view.height;
+  for (const point of points) {
+    const relative = point.clone().sub(mapTarget);
+    const x = (relative.dot(horizontal) - centerX) / worldPerPixel + view.width / 2;
+    const y = (centerY - relative.dot(up)) / worldPerPixel + view.height / 2;
+    assert.ok(x >= 10 && x <= view.width - view.right - 10);
+    assert.ok(y >= view.top - .001 && y <= view.height - view.bottom + .001);
+  }
+});
+
+test('the airport seat clears passenger walkways, the ring road and runway', () => {
+  const { local: [x, z], size: [width, depth] } = airportSeatPlot;
+  const clearance = layoutConstraints(okinawa);
+  clearance.boxes.push(...okinawaRoadClearings().map(({ local, size }) => [...local, ...size]));
+  assert.ok(publicPlotFits(okinawa, [x, z, width, depth], clearance));
+  assert.ok(walkwayOpen(okinawa, x, z, Math.hypot(width, depth) / 2));
+  assert.equal(x, placesById.get('naha-airport').local[0]);
+  assert.ok(z - depth / 2 > okinawaRunway.z + okinawaRunway.width / 2);
+  assert.ok(Math.cos(airportSeatPlot.facing) > .98);
+});
+
+test('village residents can walk through real entrances and finish beside their own beds', () => {
+  const { floor, width, height } = villageHomeOpening;
+  for (const home of villageHomes) {
+    const [x, z] = home.local;
+    const front = z + home.size[1] / 2;
+    const parts = [];
+    buildVillagePlace({ part: (...part) => parts.push(part), lamp() {} }, home);
+    for (const [shape, px, py, pz, w, h, d] of parts) {
+      if (shape !== 'box' || pz + d / 2 < front - .12 || pz - d / 2 > front + .20 ||
+          py - h / 2 >= floor + height - .001 || py + h / 2 <= floor + .05) continue;
+      assert.ok(Math.abs(px - x) - w / 2 >= width / 2 - .001, home.name + ' obstructed its entrance');
+    }
+    const furniture = [];
+    buildInterior({ part: (...part) => furniture.push(part), lamp() {} }, home, floor, 0, [], () => {});
+    const island = groundById.get(home.island);
+    const access = buildingAccess(home);
+    for (const person of residents.filter(resident => resident.home === home.id)) {
+      const { floor: level, room } = person;
+      const layout = villageRoom(home, room);
+      const approach = footPath(person.job.at, home.id).at(-2);
+      const path = residencePath(level, home.id, room);
+      const bed = residenceSleepPosition(level, home.id, room, new Vector3());
+      assert.ok(Math.abs(approach.x - path[0].x) < 1e-6);
+      assert.ok(approach.z > path[0].z && path[0].z > front + island.z && path[1].z < front + island.z);
+      assert.equal(path[0].y, access.door[1]);
+      assert.equal(path[1].z, path[2].z);
+      assert.ok(path.at(-1).z >= z + island.z + layout.z + layout.bedDepth / 2 + .37);
+      assert.ok(bed.z < path.at(-1).z && bed.y > path.at(-1).y);
+      for (let i = 0; i <= 36; i++) {
+        const point = walkPosition(path, i / 36);
+        const px = point.x - island.x - x, pz = point.z - island.z - z;
+        for (const [, fx, fy, fz, w, h, d] of furniture) {
+          if (fy + h / 2 <= floor + .11 || fy - h / 2 >= floor + 1.2) continue;
+          const dx = Math.max(0, Math.abs(px - fx) - w / 2);
+          const dz = Math.max(0, Math.abs(pz - fz) - d / 2);
+          assert.ok(Math.hypot(dx, dz) >= .31, home.name + ' has furniture in room ' + room + ' approach');
+        }
+      }
+    }
+  }
+});
+
+test('the Dark Magician display faces the nearest point on the ring road', () => {
+  const x = 18, z = -10;
+  const samples = Array.from({ length: 360 }, (_, i) => roadPosition(i / 360));
+  const towardRoad = samples.reduce((best, point) =>
+    (point.x - x) ** 2 + (point.z - z) ** 2 < (best.x - x) ** 2 + (best.z - z) ** 2 ? point : best);
+  const facing = roadFacing(x, z);
+  assert.ok(Math.cos(facing - Math.atan2(towardRoad.x - x, towardRoad.z - z)) > .999);
+});

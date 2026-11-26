@@ -1,0 +1,42 @@
+import * as THREE from 'three';
+import { islandById } from './islands.js';
+import { dwell, lap, stations } from './rail-data.js';
+import { shorePoint } from './terrain.js';
+
+const turnRadians = Math.PI * 2;
+export { lap };
+export const tunnel = { start: .913, end: .950, halfWidth: 1.42, spring: 1.28, height: 2.47 };
+export const railChannel = { center: .650, deckHalf: .008, rampHalf: .026, rise: 2.12 };
+
+export function railPoint(turn, result = new THREE.Vector3()) {
+  const a = turn * turnRadians;
+  const distance = Math.abs(((turn % 1) + 1) % 1 - railChannel.center);
+  const lift = 1 - THREE.MathUtils.smoothstep(distance, railChannel.deckHalf, railChannel.rampHalf);
+  return result.set(1 + 51.5 * Math.cos(a) + 3 * Math.sin(a * 2), .84 + railChannel.rise * lift, 6 + 77 * Math.sin(a));
+}
+
+export function railFrame(turn) {
+  const position = railPoint(turn);
+  const forward = railPoint(turn + .0001).sub(railPoint(turn - .0001)).normalize();
+  return { position, forward, normal: new THREE.Vector3(forward.z, 0, -forward.x).normalize() };
+}
+
+export function trainState(seconds) {
+  const current = ((seconds % lap) + lap) % lap;
+  const index = stations.findLastIndex(station => current >= station.arrival);
+  const a = stations[index], b = stations[(index + 1) % stations.length];
+  const elapsed = current - a.arrival;
+  const span = (b.turn - a.turn + 1) % 1;
+  const progress = THREE.MathUtils.clamp((elapsed - dwell) / a.travel, 0, 1);
+  return { stopped: elapsed < dwell, station: a, next: b, turn: (a.turn + span * progress) % 1 };
+}
+
+export function stationAccess(station) {
+  const { position, forward } = railFrame(station.turn);
+  const island = islandById.get(station.island);
+  const inward = new THREE.Vector3(island.x - position.x, 0, island.z - position.z).normalize();
+  const platform = position.clone().addScaledVector(inward, 2).setY(1.17);
+  const shore = shorePoint(island, platform, .82);
+  const landing = platform.clone().addScaledVector(inward, .85);
+  return { position, forward, platform, shore, landing };
+}

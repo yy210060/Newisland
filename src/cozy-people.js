@@ -1,0 +1,242 @@
+import { Box3, Color, Group, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { loadCloseModel } from './close-models.js';
+import { makeLimb } from './character-rig.js';
+import { cozyLook } from './cozy-looks.js';
+import { humanStep } from './human-gait.js';
+import { buildGuestResident } from './guest-residents.js';
+import { guestResident } from './guest-resident-looks.js';
+import { mountWheelchair, poseCozyWheelchair, wheelchairModel } from './wheelchair-art.js';
+
+const modelName = 'cozy-wardrobe';
+const forward = new Vector3(0, 0, 1);
+const forEachSide = ['L', 'R'];
+
+export function buildCozyPerson(template, person, look, appearance) {
+  const parts = new Map(template.children.filter(child => child.userData.part).map(child => [child.userData.part, child]));
+  const skeletonRoot = template.children.find(child => child.getObjectByName('hips'));
+  if (!skeletonRoot) return null;
+  const model = new Group();
+  const bonesRoot = skeletonRoot.clone(true);
+  model.add(bonesRoot);
+  if (person.kind !== 'staff') model.userData.person = person;
+  const selected = ['body_' + look.body, 'head_' + look.face, 'hair_' + look.hair,
+    'top_' + look.top, 'bottom_' + look.bottom, 'shoes_' + look.shoes, look.accessory];
+  const shirts = [];
+  const palette = new Map();
+  const skeletons = new Map();
+  for (const id of selected) {
+    const group = parts.get(id);
+    if (!group) continue;
+    group.traverse(source => {
+      if (!source.isSkinnedMesh) return;
+      const role = source.material.userData.palette;
+      const isTop = id.startsWith('top_') && role === 'primary';
+      const uniformHat = id.startsWith('hat_') && role === 'primary';
+      const tint = role === 'skin' ? appearance.skin : role === 'hair' || uniformHat ? appearance.hair :
+        role === 'eyes' ? '#45372f' : isTop ? appearance.shirt : null;
+      let material = source.material;
+      if (tint) {
+        const key = isTop ? 'shirt' : role;
+        if (!palette.has(key)) {
+          const colored = material.clone();
+          colored.color.set(tint);
+          palette.set(key, colored);
+          if (isTop) shirts.push(colored);
+        }
+        material = palette.get(key);
+      }
+      const mesh = new SkinnedMesh(source.geometry, material);
+      mesh.position.copy(source.position);
+      mesh.quaternion.copy(source.quaternion);
+      mesh.scale.copy(source.scale);
+      if (!skeletons.has(source.skeleton)) skeletons.set(source.skeleton,
+        new Skeleton(source.skeleton.bones.map(bone => bonesRoot.getObjectByName(bone.name)), source.skeleton.boneInverses));
+      mesh.bind(skeletons.get(source.skeleton), source.bindMatrix);
+      if (mesh.morphTargetDictionary && look.body in mesh.morphTargetDictionary) {
+        mesh.morphTargetInfluences[mesh.morphTargetDictionary[look.body]] = 1;
+      }
+      mesh.frustumCulled = false;
+      model.add(mesh);
+    });
+  }
+  if (!model.children.some(child => child.isSkinnedMesh)) return null;
+  model.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(model, true);
+  const bone = (label, side = '') => bonesRoot.getObjectByName(label + side);
+  const hips = bone('hips'), chest = bone('chest'), head = bone('head');
+  const start = hips.position.clone();
+  const legs = forEachSide.map(side => makeLimb(model, bone('upperLeg', side), bone('lowerLeg', side), bone('foot', side), forward));
+  const arms = forEachSide.map(side => makeLimb(model, bone('upperArm', side), bone('lowerArm', side), bone('hand', side), forward));
+  const shoulder = forEachSide.map(side => {
+    const joint = bone('upperArm', side);
+    return model.worldToLocal(joint.getWorldPosition(new Vector3()));
+  });
+  const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
+  const height = bounds.max.y - bounds.min.y;
+  return { model, hips, chest, head, start, legs, arms, shoulder, armLengths, shirts,
+    skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.085 / height, ground: bounds.min.y, color: new Color() };
+}
+
+export function disposeCozyPerson(rig) {
+  rig.model.removeFromParent();
+  for (const skeleton of rig.skeletons) skeleton.dispose();
+  for (const material of rig.materials) material.dispose();
+}
+
+export function makeCozyPeople(group, people, appearances, invalidate, budget = 4) {
+  const templates = new Map();
+  const requested = new Map();
+  const rigs = new Map();
+  let selected = new Set();
+  const looks = people.map((person, index) => cozyLook(person, appearances[index].index ?? index));
+  const persistent = people.flatMap((person, index) => guestResident(person) || person.usesWheelchair ? [index] : []);
+  const persistentIndices = new Set(persistent);
+
+  function request(name) {
+    if (!requested.has(name)) {
+      requested.set(name, loadCloseModel(name).then(result => {
+        templates.set(name, result);
+        invalidate?.();
+      }));
+    }
+    return requested.get(name);
+  }
+  const ready = typeof document === 'undefined' ? Promise.resolve() : Promise.all([
+    ...persistent.map(index => request(guestResident(people[index])?.model ?? modelName)),
+    ...(people.some(person => person.usesWheelchair) ? [request(wheelchairModel)] : [])
+  ]);
+
+  function create(index) {
+    const person = people[index], guest = guestResident(person);
+    let rig;
+    if (guest) {
+      request(guest.model);
+      if (!templates.has(guest.model)) return;
+      const model = templates.get(guest.model);
+      if (model) rig = buildGuestResident(model, person);
+    }
+    if (!rig) {
+      request(modelName);
+      if (person.usesWheelchair) request(wheelchairModel);
+      const template = templates.get(modelName);
+      if (template) rig = buildCozyPerson(template, person, looks[index], appearances[index]);
+    }
+    if (!rig) return;
+    if (!rig.pose) rig.model.name = 'cozy-' + person.id;
+    rig.model.visible = false;
+    group.add(rig.model);
+    rigs.set(index, rig);
+  }
+
+  function select(index, next) {
+    if (!rigs.has(index)) create(index);
+    const rig = rigs.get(index);
+    if (!rig) return false;
+    next.add(index);
+    if (people[index].usesWheelchair && !rig.chairChecked && templates.has(wheelchairModel)) {
+      rig.chairChecked = true;
+      return mountWheelchair(rig, templates.get(wheelchairModel));
+    }
+    return false;
+  }
+
+  return {
+    ready,
+    show(target, near, positions, followed) {
+      const next = new Set();
+      const old = selected;
+      let chairAttached = false;
+      if (typeof document !== 'undefined') {
+        for (const index of persistent) chairAttached = select(index, next) || chairAttached;
+      }
+      if (near && typeof document !== 'undefined') {
+        const candidates = people.map(({ id }, index) => ({
+          index, distance: positions.get(id).distanceToSquared(target), followed: id === followed
+        })).filter(item => !persistentIndices.has(item.index) && (item.followed || item.distance < 95));
+        const rank = item => item.distance - (old.has(item.index) ? 12 : 0);
+        candidates.sort((a, b) => Number(b.followed) - Number(a.followed) || rank(a) - rank(b));
+        for (const { index } of candidates.slice(0, budget)) {
+          chairAttached = select(index, next) || chairAttached;
+        }
+      }
+      for (const i of old) if (!next.has(i)) {
+        disposeCozyPerson(rigs.get(i));
+        rigs.delete(i);
+      }
+      selected = next;
+      return chairAttached || old.size !== next.size || [...next].some(i => !old.has(i));
+    },
+    active(index) { return selected.has(index); },
+    setVisible(index, visible) {
+      const model = rigs.get(index)?.model;
+      if (model) model.visible = visible;
+    },
+    hasWheelchair(index) { return Boolean(rigs.get(index)?.chair); },
+    pose(index, point, gait, bodySize, outfit, mode, feet, guestOutfit, umbrella) {
+      const rig = rigs.get(index);
+      if (!rig || !selected.has(index)) return false;
+      if (rig.pose) {
+        rig.pose(point, gait, bodySize, guestOutfit, mode, feet);
+        return true;
+      }
+      const scale = bodySize * rig.scale;
+      const { model, hips, start, chest, head, chair } = rig;
+      const useChair = mode === 'chair' && Boolean(chair);
+      if (chair) chair.model.visible = useChair;
+      const pitch = mode === 'rest' ? Math.PI / 2 : useChair ? -(gait.chairPitch ?? 0) : 0;
+      model.rotation.set(pitch, gait.angle, 0, 'YXZ');
+      model.position.copy(point);
+      model.position.y += mode === 'rest' ? .19 : -rig.ground * scale;
+      model.scale.setScalar(scale);
+      rig.color.set(outfit);
+      for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);
+      if (useChair) {
+        poseCozyWheelchair(rig, scale, gait, umbrella);
+        model.updateMatrixWorld(true);
+        return true;
+      }
+      hips.position.copy(start);
+      chest.rotation.set(mode === 'bike' ? .26 : mode === 'chair' ? .06 : 0,
+        mode === 'walk' ? -.035 * Math.sin(gait.phase) * gait.motion : 0, 0);
+      head.rotation.x = mode === 'bike' ? -.11 : .018 * Math.sin(gait.phase) * gait.motion;
+      const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
+      const walk = mode === 'walk' || mode === 'umbrella';
+      if (sit) hips.position.y -= .095;
+      else if (walk) hips.position.y -= .018 * gait.motion;
+      else if (mode === 'rest') hips.position.y += .12;
+      for (const [side, leg] of rig.legs.entries()) {
+        const sign = side ? -1 : 1;
+        const step = humanStep(gait.phase, sign, gait.motion, .78 / bodySize);
+        const foot = leg.foot, gaitFoot = feet?.[1 - side];
+        let y = foot.y, z = foot.z, pitch = 0, x = foot.x;
+        if (walk) {
+          const actual = gaitFoot ?? step;
+          const reach = actual.reach / rig.scale;
+          z += reach * .84;
+          y += step.lift / rig.scale + Math.abs(step.pitch) * .038;
+          pitch = step.pitch;
+          x += (actual.offset ?? 0) / rig.scale * .70;
+        } else if (mode === 'bike') {
+          const phase = gait.pedal + side * Math.PI;
+          y = (.155 + Math.sin(phase) * .074) / rig.scale;
+          z = (.041 + Math.cos(phase) * .081) / rig.scale;
+        } else if (sit) {
+          y += mode === 'chair' ? .092 : .02;
+          z += mode === 'chair' ? .15 : .13;
+        } else if (mode === 'rest') y += .12;
+        leg.solve(x, y, z, pitch);
+        const shoulder = rig.shoulder[side];
+        const arm = rig.arms[side];
+        const extent = rig.armLengths[side];
+        const right = side === 0 ? 1 : -1;
+        const hold = mode === 'umbrella' && side === 0;
+        const bend = mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .035 + step.swing * .87;
+        const down = hold ? .027 : mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
+        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? -.018 * gait.motion : 0;
+        arm.solve(shoulder.x + right * .028, shoulder.y - down + up, hold ? .17 : bend);
+      }
+      model.updateMatrixWorld(true);
+      return true;
+    }
+  };
+}

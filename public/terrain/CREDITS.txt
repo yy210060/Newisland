@@ -1,0 +1,6 @@
+Ground textures from Poly Haven (CC0, https://polyhaven.com/license).
+Color and OpenGL normal maps resized to 512px and encoded as WebP.
+Asphalt: https://polyhaven.com/a/asphalt_02
+Concrete: https://polyhaven.com/a/concrete_floor_02
+Stone: https://polyhaven.com/a/cobblestone_floor_08
+Brick: https://polyhaven.com/a/red_brick_03

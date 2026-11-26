@@ -1,0 +1,739 @@
+import { buildInterior, buildVillageShopFurniture, interiorWall } from './interior-art.js';
+import { satelliteBuilding } from './satellite-buildings.js';
+import { buildVillagePlace, buildVillageScenery } from './village-art.js';
+import { walkwayOpen } from './routes.js';
+import { airportSeatPlot, harborLots, plazaScreenPlot, roofPad } from './streetscape-plan.js';
+import { overlapsCorridor, streetLayout } from './street-layout.js';
+import { usesNaturalSurface } from './city-surfaces.js';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { elevation, random, shore } from './terrain.js';
+import { buildingAccess, places } from './places.js';
+import { airportIslandId, civicIslandId, dailyIslands, districtLinks, inset, islands, okinawa, overseasIslands, ranges } from './islands.js';
+import { buildLandmark, civicBuilding, landmarkLots, mall } from './architecture.js';
+import { bridgePath } from './bridges.js';
+import { airportRunway } from './flight.js';
+import { groundHeight, okinawaRoadClearings, okinawaRunway, roadFacing } from './okinawa.js';
+import { duckStops } from './plaza-ferry.js';
+import { materialFor } from './materials.js';
+import { addDistrictSigns, buildDistrictFeature } from './district-features.js';
+import { markNightLight, nightBatch } from './night-lighting.js';
+import { buildMountainScenery } from './mountain-scenery.js';
+import { buildCityBeautification } from './city-beautification.js';
+import { makeTowerClimber } from './tower-climber.js';
+import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
+
+const roofProfile = new THREE.Shape().moveTo(-.49, -.47).lineTo(.49, -.47)
+  .lineTo(.46, -.34).lineTo(.035, .47).lineTo(-.035, .47).lineTo(-.46, -.34);
+const roof = new THREE.ExtrudeGeometry(roofProfile, { depth: .968, bevelEnabled: true, bevelThickness: .016,
+  bevelSize: .012, bevelSegments: 1, steps: 1 }).translate(0, 0, -.484);
+const geometry = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  masonry: new RoundedBoxGeometry(1, 1, 1, 1, .013),
+  cylinder: new THREE.CylinderGeometry(.5, .5, 1, 24),
+  column: new THREE.CylinderGeometry(.5, .54, 1, 9),
+  cone: new THREE.ConeGeometry(.5, 1, 10),
+  pine: new THREE.LatheGeometry([[.50,-.50],[.39,-.36],[.42,-.30],[.25,-.05],[.27,.02],
+    [.12,.29],[0,.50]].map(([x,y]) => new THREE.Vector2(x,y)), 7),
+  canopy: new THREE.SphereGeometry(.5, 10, 6),
+  roof,
+  triangle: new THREE.CylinderGeometry(.6, .6, 1, 3),
+  sphere: new THREE.SphereGeometry(.5, 12, 8),
+  hoop: new THREE.TorusGeometry(.5,.08,6,12)
+};
+const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
+const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
+
+function kit(shadows = false) {
+  const items = new Map();
+  const glow = [];
+  const transform = new THREE.Object3D();
+  const color = new THREE.Color();
+  return {
+    lamp(x, y, z, w, h, d, paint, angle = 0) {
+      glow.push({ x, y, z, w, h, d, paint, angle });
+    },
+    part(shape, x, y, z, w, h, d, paint, angle = 0, tilt = 0, surface = 'paint') {
+      const key = shape + ':' + surface;
+      const parts = items.get(key) ?? [];
+      parts.push({ x, y, z, w, h, d, paint, angle, tilt });
+      items.set(key, parts);
+    },
+    build() {
+      const group = new THREE.Group();
+      for (const [key, parts] of items) {
+        const [shape, surface] = key.split(':');
+        const batch = new THREE.InstancedMesh(geometry[shape], materialFor(surface), parts.length);
+        batch.castShadow = shadows;
+        batch.receiveShadow = true;
+        for (const [index, part] of parts.entries()) {
+          const { x, y, z, w, h, d, paint, angle, tilt } = part;
+          transform.position.set(x, y, z);
+          transform.rotation.set(tilt, angle, 0);
+          transform.scale.set(w, h, d);
+          transform.updateMatrix();
+          batch.setMatrixAt(index, transform.matrix);
+          batch.setColorAt(index, color.set(paint));
+        }
+        batch.computeBoundingSphere();
+        group.add(batch);
+      }
+      if (glow.length) group.add(nightBatch(glow));
+      return group;
+    }
+  };
+}
+
+export function makeSatelliteBuilding(id, index) {
+  const k = kit(true);
+  satelliteBuilding(k, id, index);
+  return k.build();
+}
+
+function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
+  const height = stories * 1.15;
+  k.part('box', x, y + .05, z, w, .26, d, opts.stone ?? '#b4ac83', 0, 0, 'stone');
+  const surface = opts.surface ?? (['#ad6d53', '#ae7465', '#bb8a70'].includes(wall) ? 'brick' : 'concrete');
+  const shellY = y + .18 + height / 2;
+  if (opts.openEntry) {
+    k.part('box', x, shellY, z - d / 2 + .07, w, height, .14, wall, 0, 0, surface);
+    for (const sign of [-1, 1]) k.part('box', x + sign * (w / 2 - .07), shellY, z, .14, height, d, wall, 0, 0, surface);
+    for (const [center, width] of [[-.46, .08], [.17, .66]]) k.part('box', x + w * center, shellY, z + d / 2 - .07, w * width, height, .14, wall, 0, 0, surface);
+  } else if (opts.recessed) {
+    const bays = Math.max(2, Math.floor(w / 1.13));
+    const bay = w / bays;
+    const casing = .24;
+    for (const side of [-1, 1]) {
+      const face = z + side * (d / 2 - casing / 2);
+      k.part('box', x + side * (w / 2 - casing / 2), shellY, z, casing, height, d - casing * 2, wall, 0, 0, surface);
+      for (let f = 0; f < stories; f++) {
+        const floor = y + .18 + f * 1.15;
+        const stage = (at, up, width, rise) => k.part('box', at, floor + up, face, width, rise, casing, wall, 0, 0, surface);
+        const hasEntry = side === 1 && opts.centerEntrance && f === 0;
+        stage(x, .986, w, .328);
+        const wing = Math.max(0, Math.ceil((w / 2 - 1.58) / bay - .5)) * bay;
+        const opening = w / 2 - wing;
+        if (hasEntry) {
+          if (wing > 0) for (const end of [-1, 1]) stage(x + end * (w - wing) / 2, .122, wing, .244);
+        } else stage(x, .122, w, .244);
+        const first = x - w / 2;
+        const pier = bay - .56;
+        for (let i = 0; i <= bays; i++) {
+          const at = first + i * bay;
+          if (hasEntry && Math.abs(at - x) < opening - .01) continue;
+          const edge = i === 0 ? 1 : i === bays ? -1 : 0;
+          stage(at + edge * pier / 4, .543, edge ? pier / 2 : pier, .598);
+        }
+      }
+    }
+  } else k.part(opts.detail ? 'masonry' : 'box', x, shellY, z, w, height, d, wall, 0, 0, surface);
+  const overhang = opts.flat ? .28 : .42;
+  if (opts.flat) {
+    k.part('box', x, y + height + .3, z, w + overhang, .28, d + overhang, roof, 0, 0, 'roof');
+    if (opts.helipad) hospitalRoof(k, x, y + height + .44, z);
+    else k.part('box', x, y + height + .47, z - d * .13, w * .58, .14, d * .46, '#d6d4b3');
+    for (const side of [-1, 1]) {
+      k.part('box', x + side * (w / 2 + .09), y + height + .52, z, .09, .18, d + .28, wall, 0, 0, surface);
+      k.part('box', x, y + height + .52, z + side * (d / 2 + .10), w + .17, .18, .08, wall, 0, 0, surface);
+    }
+  } else {
+    k.part('roof', x, y + height + .65, z, w + overhang, .92, d + overhang, roof, 0, 0, 'roof');
+  }
+  if (opts.recessed) {
+    const coping = y + height + .64;
+    for (const side of [-1, 1]) {
+      k.part('box', x, coping, z + side * (d / 2 + .101), w + .23, .065, .145, opts.trim ?? '#ccc0aa', 0, 0, 'stone');
+      k.part('box', x + side * (w / 2 + .085), coping, z, .15, .065, d + .23, opts.trim ?? '#ccc0aa', 0, 0, 'stone');
+    }
+  }
+  for (let f = 0; f < stories; f++) {
+    const wy = y + .71 + f * 1.15;
+    const count = Math.max(2, Math.floor(w / 1.13));
+    for (let i = 0; i < count; i++) {
+      const wx = x - w / 2 + w * (i + .5) / count;
+      for (const side of [-1, 1]) {
+        if (side === 1 && (opts.openEntry && Math.abs(wx - (x - w * .30)) < w * .18 ||
+            opts.centerEntrance && f === 0 && Math.abs(wx - x) < 1.58)) continue;
+        const facade = z + side * (d / 2);
+        const wz = facade + side * (opts.recessed ? -.134 : .015);
+        const rim = opts.recessed ? facade + side * .017 : wz + side * .032;
+        const frame = '#c8c6a7';
+        if (opts.detail) k.part('box', wx, wy + .014, wz - side * (opts.recessed ? .035 : .005), .561, .62, .05, '#4a4741');
+        k.part('box', wx, wy + .02, wz, .45, .53, .035, opts.glass ?? '#466c74', 0, 0, 'glass');
+        for (const edge of [-1, 1]) {
+          k.part('box', wx + edge * .238, wy + .02, rim, .061, .62, opts.recessed ? .15 : .10, frame, 0, 0, 'stone');
+          k.part('box', wx, wy + .02 + edge * .275, rim, .44, .065, opts.recessed ? .15 : .10, frame, 0, 0, 'stone');
+        }
+        k.part('box', wx, wy + .02, wz + side * .04, .025, .50, .04, frame, 0, 0, 'metal');
+        if ((i + f * 2 + (side + 1)) % 5 !== 4) {
+          k.lamp(wx, wy + .02, wz + side * .051, .39, .43, .018, i % 3 ? '#ffd49a' : '#ffe9ba');
+        }
+        k.part('box', wx, wy - .31, rim + side * .038, .59, .066, .182, '#b7b39c', 0, 0, 'stone');
+      }
+    }
+    k.part('box', x, y + .21 + (f + 1) * 1.15, z, w + .06, .075, d + .05, opts.trim ?? '#d8bc9d', 0, 0, 'stone');
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < Math.max(1, Math.floor(d / 1.2)); i++) {
+        const wz = z - d / 2 + d * ((i + .5) / Math.max(1, Math.floor(d / 1.2)));
+        k.part('box', x + side * (w / 2 + .022), wy, wz, .065, .46, .36, opts.glass ?? '#557b74', 0, 0, 'glass');
+        if ((f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c');
+      }
+    }
+  }
+  const doorX = x + (opts.doorOffset ?? 0);
+  if (!opts.openEntry && !opts.centerEntrance) {
+    k.part('box', doorX, y + .65, z + d / 2 + .04, .79, 1.16, .08, '#5d6461', 0, 0, 'timber');
+    for (const side of [-1, 1]) {
+      k.part('box', doorX + side * .47, y + .68, z + d / 2 + .094, .105, 1.18, .14, '#a39d8e', 0, 0, 'stone');
+      k.part('box', doorX + side * .15, y + .84, z + d / 2 + .094, .243, .61, .025, '#42616c', 0, 0, 'glass');
+    }
+  }
+  if (!opts.centerEntrance) {
+    k.part('box', doorX, y + 1.43, z + d / 2 + .065, .63, .13, .12, '#b8a286');
+    k.lamp(doorX, y + 1.43, z + d / 2 + .133, .54, .075, .032, '#ffe0a8');
+  }
+}
+
+function hospitalRoof(k, x, roofHeight, z) {
+  const [w, d] = roofPad.size;
+  const [dx, dz] = roofPad.offset;
+  const px = x + dx, pz = z + dz;
+  const deck = roofHeight + .17;
+  const mark = deck + .092;
+  k.part('box', px, deck, pz, w, .18, d, '#4d6268', 0, 0, 'concrete');
+  for (const side of [-1, 1]) {
+    k.part('box', px + side * (w / 2 - .11), mark, pz, .086, .025, d - .17, '#f2dd9e');
+    k.part('box', px, mark, pz + side * (d / 2 - .1), w - .18, .025, .086, '#f2dd9e');
+    k.part('box', px + side * .31, mark, pz, .14, .025, 1.12, '#f7edce');
+    for (const end of [-1, 1]) {
+      k.part('cylinder', px + side * (w / 2 - .21), mark + .04, pz + end * (d / 2 - .21), .14, .09, .14, '#606c66');
+      k.lamp(px + side * (w / 2 - .21), mark + .10, pz + end * (d / 2 - .21), .13, .055, .13, '#bce6cf');
+    }
+  }
+  k.part('box', px, mark, pz, .66, .025, .14, '#f7edce');
+  k.part('box', x - 1.47, roofHeight + .39, z - .68, 1.10, .78, .93, '#c2c9ba', 0, 0, 'concrete');
+  k.part('box', x - 1.47, roofHeight + .81, z - .68, 1.24, .10, 1.03, '#7f9592', 0, 0, 'metal');
+  k.part('box', x - 1.47, roofHeight + .36, z - .201, .52, .72, .06, '#617a7d', 0, 0, 'metal');
+  k.lamp(x - 1.47, roofHeight + .77, z - .15, .26, .054, .065, '#ffdea5');
+}
+
+function tree(k, x, y, z, size, color, rng, tall = false) {
+  k.part('cylinder', x, y + size * .32, z, size * .12, size * .65, size * .12, '#765a42');
+  if (tall) {
+    k.part('pine', x, y + size * .69, z, size * .66, size * .92, size * .66, color, rng() * 6);
+    k.part('pine', x, y + size * 1.05, z, size * .48, size * .69, size * .48, color, rng() * 6);
+  } else {
+    for (let i = 0; i < 2; i++) k.part('canopy', x + (rng() - .5) * size * .42, y + size * (.62 + i * .25), z + (rng() - .5) * size * .40, size * (.76 - i * .10), size * (.73 - i * .12), size * (.78 - i * .10), color, rng() * 6);
+  }
+}
+
+function slab(k, x, z, w, d, paint = '#d3c098', y = 1.64) {
+  k.part('box', x, y, z, w, .10, d, paint);
+}
+
+function fountain(k, x, z, color = '#8cb2b6') {
+  k.part('cylinder', x, 1.72, z, 3.0, .25, 3.0, '#dac9a4');
+  k.part('cylinder', x, 1.86, z, 2.50, .09, 2.5, color);
+  k.part('column', x, 2.20, z, .28, .66, .28, '#ead6ae');
+  k.part('cylinder', x, 2.53, z, .90, .09, .90, '#ead6ae');
+  k.part('sphere', x, 2.67, z, .32, .32, .32, '#cce1d2');
+}
+
+function pavilion(k, x, z, w, d, color) {
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    k.part('column', x + a * w * .40, 2.58, z + b * d * .40, .2, 1.9, .2, '#c5ad80');
+  }
+  k.part('roof', x, 3.59, z, w + .36, .78, d + .45, color);
+}
+
+function runway(k, { x, z, length, width, surface }) {
+  slab(k, x, z, length, width, '#758684', surface - .05);
+  for (let i = -Math.floor(length * .38); i <= Math.floor(length * .38); i++) {
+    slab(k, x + i, z, .54, .075, '#e8d9ae', surface);
+  }
+  for (const side of [-1, 1]) {
+    for (let lane = -2; lane <= 2; lane++) {
+      slab(k, x + side * (length / 2 - .6), z + lane * width * .12, .40, .077, '#efdfba', surface);
+    }
+    for (let step = 0; step <= Math.ceil(length / 1.4); step++) {
+      const cx = x - length / 2 + .30 + (length - .60) * step / Math.ceil(length / 1.4);
+      const cz = z + side * (width / 2 - .13);
+      k.part('box', cx, surface + .024, cz, .14, .052, .135, '#bdad8b');
+      k.lamp(cx, surface + .072, cz, .141, .033, .137, step < 2 ? '#b6e0ba' : '#e9d7a8');
+    }
+  }
+}
+
+function thematic(k, island) {
+  if (island.id === airportIslandId) runway(k, airportRunway);
+  if (island.id === okinawa.id) {
+    runway(k, okinawaRunway);
+    for (let i = 0; i < 13; i++) {
+      k.part('box', -7 + i * .33, 1.73, 11.87, .09, .035, 1.32, '#dbd0ac');
+    }
+  }
+  if (island.id === 'soochow' || island.id === inset.id) {
+    const dock = island.id === 'soochow' ? duckStops.campus : duckStops.plaza;
+    const [bx, bz] = dock.board, [sx, sz] = dock.shore;
+    const dx = bx - sx, dz = bz - sz;
+    const length = Math.hypot(dx, dz) - .53, angle = Math.atan2(dx, dz);
+    for (let i = 0; i <= Math.ceil(length / .29); i++) {
+      const t = i / Math.ceil(length / .29);
+      const x = sx + dx * t * .90 - island.x, z = sz + dz * t * .90 - island.z;
+      const y = 1.57 - t * .51;
+      k.part('box', x, y, z, 1.06, .16, .31, '#ae8d65', angle, 0, 'timber');
+      if (i % 5 !== 0) continue;
+      for (const sign of [-1, 1]) {
+        k.part('column', x + sign * .47, y * .49, z, .12, y + .3, .12, '#8f745b', 0, 0, 'timber');
+        k.lamp(x + sign * .47, y + .25, z, .12, .12, .12, '#ffcc82');
+      }
+    }
+  }
+  if (island.id === 'soochow' && walkwayOpen(island, 4.3, 5.35, 1.5)) fountain(k, 4.3, 5.35);
+}
+
+function pathLamp(k, x, z) {
+  k.part('column', x, 2.11, z, .11, 1.04, .11, '#777761');
+  k.part('box', x, 2.68, z, .25, .18, .25, '#b5a27c');
+  k.lamp(x, 2.67, z, .260, .105, .260, '#ffe3a4');
+}
+
+function facilityModel(k, place) {
+  const [x, z] = place.local, [w, d] = place.size;
+  switch (place.model) {
+    case 'campus':
+    case 'plaza':
+    case 'wheel': return;
+    case 'school':
+      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, glass: '#65838a' });
+      for (let i = -3; i <= 3; i++) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
+      k.part('box', x, 3.85, z + .96, w + .35, .24, 1.26, '#bf9c61');
+      for (const s of [-1, 1]) k.part('column', x + s * w * .42, 2.55, z + 1.35, .25, 1.94, .25, '#b99859');
+      break;
+    case 'hospital':
+      building(k, x, 1.63, z, w, d * .75, 3, '#d9ddc0', '#9baf94', { flat: true, glass: '#659284', helipad: true, doorOffset: -w * .30 });
+      for (const f of [0, 1]) {
+        k.part('box', x, 3.25 + f * 1.15, z + d * .383, w * .83, .41, .12, '#719193');
+        for (let panel = -3; panel <= 3; panel++) {
+          k.lamp(x + panel * w * .109, 3.25 + f * 1.15, z + d * .383 + .068, w * .091, .30, .028, '#ffe4ae');
+        }
+      }
+      k.part('box', x - .45, 2.70, z + d * .47, w * .71, .19, 1.3, '#bdc9ba');
+      const { door, lobby } = buildingAccess(place);
+      const start = door[2] + .45, end = lobby[2] + .18;
+      k.part('box', door[0], 1.70, (start + end) / 2, 1.20, .073, start - end, '#b2b2a3', 0, .095, 'stone');
+      k.part('box', x, 2.61, z + d * .52, .2, .67, .07, '#b47763');
+      k.part('box', x, 2.61, z + d * .52, .64, .18, .07, '#b47763');
+      break;
+    case 'market':
+      for (let j = 0; j < 3; j++) for (const side of [-1, 1]) {
+        const sx = x + (j - 1) * w / 3, sz = z + side * d * .27;
+        for (const sign of [-1, 1]) k.part('box', sx + sign * .82, 2.61, sz, .14, 1.88, .16, '#a78b67');
+        k.part('box', sx, 3.54 - Math.abs(j - 1) * .24, sz, w / 3 + .13, .24, d * .53, '#8ba27d', 0, side * .13);
+        k.part('box', sx, 3.68 - Math.abs(j - 1) * .24, sz, w / 3 + .15, .1, d * .47, '#a4b384', 0, side * .13);
+        k.part('box', sx, 2.0, sz + .10, 1.6, .74, .55, '#c5ad80');
+        k.part('box', sx, 2.88, sz + .12, 1.48, .115, .18, '#b69b70');
+        k.lamp(sx, 2.86, sz + .19, 1.30, .080, .14, '#ffce82');
+      }
+      break;
+    case 'fire':
+    case 'police':
+      civicBuilding(k, x, z, w, d, place.id === 'fire');
+      break;
+    case 'park':
+      for (const s of [-1, 1]) {
+        pathLamp(k, x + s * w * .43, z - d * .29);
+        k.part('box', x + s * w * .26, 1.94, z + .8, .88, .17, .29, '#a37e5c');
+        k.part('box', x + s * w * .26, 2.07, z + 1, .88, .25, .10, '#a37e5c');
+      }
+      break;
+    case 'court':
+      k.part('column', x + w / 2 - .32, 2.5, z, .15, 1.67, .15, '#bdc3b9');
+      k.part('box', x + w / 2 - .49, 3.24, z, .11, .42, .62, '#e8dbc0');
+      k.part('hoop', x + w / 2 - .72, 2.94, z, .44, .44, .44, '#bd7e58', 0, Math.PI / 2);
+      for (const sign of [-1, 1]) pathLamp(k, x + sign * w * .44, z - d * .54);
+      break;
+    case 'lookout':
+      pavilion(k, x, z, w, d, '#b38d64');
+      pathLamp(k, x + w * .43, z - d * .29);
+      for (let i = 0; i < 6; i++) slab(k, x, z + d / 2 + i * .27, 1.07, .3, '#bca880', 1.98 - i * .055);
+      break;
+    case 'airport':
+      building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true });
+      k.part('box', x + .55, 2.43, z + d / 2 + .075, w * .61, .70, .13, '#638d90');
+      for (let panel = -2; panel <= 2; panel++) {
+        k.lamp(x + .55 + panel * w * .116, 2.44, z + d / 2 + .147, w * .098, .53, .026, '#ffe2af');
+      }
+      pathLamp(k, x + w * .58, z + d * .38);
+      k.part('box', x, 2.86, z + d / 2 + .23, w * 1.01, .16, .66, '#b9c6b6');
+      break;
+    case 'housing':
+      building(k, x, 1.63, z, w, d, 4, place.color, '#8e8270', { flat: true });
+      for (let f = 0; f < 3; f++) for (const side of [-1, 1]) {
+        const px = x + side * .99 + (place.id === 'villa-east' && f % 2 ? .33 : 0);
+        slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 2.55 + f * 1.15);
+        k.part('box', px, 2.76 + f * 1.15, z + d / 2 + .43, 1.55, .28, .065, '#87978d');
+      }
+      break;
+    case 'office':
+      building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, glass: '#58767a' });
+      for (const side of [-1, 1]) k.part('box', x, 2.89, z + side * d * .55, w + .56, .23, .64, '#c4a181');
+      break;
+    case 'beach':
+      for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+        k.part('sphere', x + side * 2.5, -.31, z + 4.5 + i * .69, .27, .26, .27, '#ddb16f');
+      }
+      break;
+    case 'tower':
+      mall(k, x, z, w, d);
+      break;
+    case 'harbor':
+      for (const q of [-1, 1]) k.part('box', x + q * w * .48, 1.0, z + .55, .35, 1.35, .38, '#977959');
+      for (const [i, paint] of ['#d4a664', '#82aca2', '#c98373'].entries()) {
+        building(k, x + (i - 1) * 1.08, 1.63, z - .65, 1.02, 1.36, 1 + (i % 2), paint, '#878d78', { flat: true });
+      }
+      break;
+  }
+}
+
+function overseasBuilding(k, place) {
+  const [x, z] = place.local, [w, d] = place.size;
+  const y = Math.max(1.63, groundHeight(x, z) + .05);
+  if (place.model === 'shureimon') {
+    for (const side of [-1, 1]) for (const end of [-1, 1]) k.part('column', x + side * 1.4, y + 1.17, z + end * .65, .22, 2.34, .23, '#ad584d', 0, 0, 'timber');
+    for (const [height, width, depth] of [[2.65, w, d], [3.62, w * .76, d * .77]]) {
+      k.part('roof', x, y + height, z, width, .95, depth, '#9e604e', 0, 0, 'roof');
+      k.part('box', x, y + height - .43, z, width * .85, .13, depth * .87, '#d1a47a', 0, 0, 'timber');
+    }
+    k.part('box', x, y + 2.37, z + 1.08, 1.13, .35, .08, '#caad75', 0, 0, 'timber');
+    k.lamp(x, y + 2.37, z + 1.13, .77, .16, .022, '#ffcb85');
+  } else if (place.model === 'yanbaru') {
+    k.part('box', x, y, z, w, .25, d, '#a68e73', 0, 0, 'timber');
+    for (const side of [-1, 1]) k.part('box', x + side * w * .47, y + .4, z, .12, .58, d, '#ab9372', 0, 0, 'timber');
+  } else if (place.model === 'kokusai') {
+    for (let slot = 0; slot < 4; slot++) {
+      const bx = x + (slot - 1.5) * 1.87;
+      building(k, bx, y, z, 1.72, d, 1 + slot % 2, ['#cfac8a', '#b68165', '#a0afa2', '#be9a7f'][slot], '#ad8d74', { flat: true });
+      k.part('box', bx, y + 1.13, z + d * .62, 1.60, .18, .79, ['#7d9995', '#be8265', '#d0ad72', '#86a077'][slot], 0, .11, 'roof');
+    }
+  } else {
+    const shop = place.model === 'souvenir-shop';
+    const market = place.model === 'makishi';
+    building(k, x, y, z, w, d, market ? 2 : 1, market ? '#cfb996' : shop ? '#b69877' : '#b7c4b5',
+      market ? '#a49377' : shop ? '#a86350' : '#919e8d', { flat: !shop, surface: shop ? 'timber' : 'concrete', openEntry: shop });
+    k.part('box', x, y + 1.26, z + d * .61, w, .16, .61, '#a9b5a5', 0, 0, 'metal');
+    for (let i = -2; i <= 2; i++) {
+      if (shop && i === -2) continue;
+      k.part('box', x + i * w * .16, y + .72, z + d * .506, w * .13, .66, .075, '#648687', 0, 0, 'glass');
+      k.lamp(x + i * w * .16, y + .72, z + d * .522, w * .10, .57, .025, '#ffdb9e');
+    }
+    if (shop) {
+      for (const [index, item] of ['wind-lion', 'pottery', 'bingata'].entries()) {
+        const px = x + (index - 1) * .65;
+        k.part('box', px, y + .36, z - d * .26, .58, .60, .32, '#af916b', 0, 0, 'timber');
+        keepsake(k, item, px, y + .68, z - d * .26);
+      }
+    }
+  }
+}
+
+function hasLotClearance(lots, x, z, w, d, setback) {
+  return lots.every(place => Math.abs(x - place.local[0]) >= (w + place.size[0]) / 2 + setback ||
+    Math.abs(z - place.local[1]) >= (d + place.size[1]) / 2 + setback);
+}
+
+function insideShore(island, x, z) {
+  return Math.hypot(x, z / island.along) < shore(Math.atan2(z / island.along, x), island.radius, island.seed) * .88;
+}
+
+function planter(k, x, y, z, w = .74) {
+  k.part('box', x, y + .18, z, w, .38, .50, '#ad9f8b', 0, 0, 'stone');
+  k.part('box', x, y + .375, z, w - .11, .04, .38, '#605e45');
+  for (const side of [-1, 1]) {
+    k.part('canopy', x + side * w * .22, y + .49, z, .39, .40, .35, side > 0 ? '#60815a' : '#7c935b');
+  }
+}
+
+function streetSpaceOpen(island, x, z, w, d) {
+  const area = [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];
+  return streetLayout(island).protectedRoutes.every(route => !overlapsCorridor(area, route));
+}
+
+function overseasStreetscape(k, island, landmarks, roadLots) {
+  const lots = [];
+  for (const [i, [x, z, w, d]] of harborLots.entries()) {
+    if (!insideShore(island, x, z) || !hasLotClearance(landmarks, x, z, w, d + .56, .28) ||
+      !hasLotClearance(lots, x, z, w, d + .56, .16) ||
+      !streetSpaceOpen(island, x, z, w + .32, d + .51)) continue;
+    const corners = [-1, 1].flatMap(a => [-1, 1].map(b => groundHeight(x + a * w / 2, z + b * d / 2)));
+    if (Math.max(...corners) - Math.min(...corners) > .54) continue;
+    const y = Math.max(...corners) - .035, stories = i % 3 === 0 ? 2 : 1;
+    const wall = ['#d3bfa4', '#a6b5a8', '#bb8871', '#b7bbb0'][i % 4];
+    building(k, x, y, z, w, d, stories, wall, i % 3 === 1 ? '#879588' : '#9f6555', { flat: i % 3 === 1 });
+    const face = z + d / 2;
+    k.part('box', x, y + 1.06, face + .18, w * .90, .13, .47,
+      ['#647f7f', '#a76551', '#9c8a58'][i % 3], 0, -.12, 'roof');
+    k.part('box', x + w * .24, y + 1.40, face + .086, w * .38, .23, .06, '#fff0ce', 0, 0, 'timber');
+    k.lamp(x + w * .24, y + 1.40, face + .123, w * .34, .13, .025, '#ffd486');
+    k.part('box', x + w * .29, y + .31, face + .145, .27, .40, .28, '#a78458', 0, 0, 'timber');
+    lots.push({ local: [x, z], size: [w, d + .56] });
+  }
+  for (const [i, [x, z]] of [[-13.4, 2.95], [-10.6, 3.11], [-7.8, 3.03], [2.4, 3.4], [5.5, 2.9],
+    [11.9, 4.6], [16.8, 5.7], [19.5, 6], [9, -6.6], [7, -8], [-9.8, 9.6], [-3, 9.16],
+    [-11.8, 8.2], [14.5, 4.5], [-10.1, -11.35], [22.2, 5.9], [24.1, 4.7], [19.6, 3.44],
+    [-13.73, 6.72], [-16.0, 7.32], [-15.3, 5.6], [17.9, 8.3], [22.5, 9.0], [25.9, 8.63]].entries()) {
+    if (!insideShore(island, x, z) || !hasLotClearance([...landmarks, ...roadLots, ...lots], x, z, .68, .57, .19) ||
+      !streetSpaceOpen(island, x, z, .68, .65)) continue;
+    const y = groundHeight(x, z);
+    planter(k, x, y, z, .67);
+    if (i % 2 === 0) {
+      k.part('column', x - .27, y + .84, z - .06, .065, 1.66, .065, '#536866', 0, 0, 'metal');
+      k.part('box', x - .27, y + 1.62, z - .06, .18, .21, .18, '#a57456');
+      k.lamp(x - .27, y + 1.61, z - .06, .19, .11, .19, '#ffc483');
+    }
+    lots.push({ local: [x, z], size: [.69, .56] });
+  }
+  return lots;
+}
+
+const mageCourt = { local: [18, -10], size: [2.7, 2.7] };
+function harborSculptureCourt(k) {
+  const [x, z] = mageCourt.local;
+  const y = Math.min(...[-1, 1].flatMap(dx => [-1, 1].map(dz => groundHeight(x + dx, z + dz))));
+  k.part('box', x, y + .16, z, 2.50, .38, 2.48, '#a19d8d', 0, 0, 'stone');
+  k.part('cylinder', x, y + .47, z, 1.38, .29, 1.38, '#626c69', 0, 0, 'stone');
+  k.part('cylinder', x, y + .645, z, 1.54, .09, 1.54, '#b6ada0', 0, 0, 'stone');
+  for (const offset of [-.93, .93]) k.lamp(x + offset, y + .36, z + .97, .10, .035, .13, '#dfbf87');
+  k.part('hoop', x, y + .721, z, 1.13, 1.13, .08, '#807395', 0, Math.PI / 2, 'metal');
+}
+
+function landscape(k, island, facilities) {
+  const rng = random(island.seed + 1209);
+  const mountain = island.biome === 'mountain';
+  const palette = island.biome === 'gender'
+    ? ['#9d7996', '#75965e', '#b58ca7', '#8caa70']
+    : island.biome === 'mountain' ? ['#456d52', '#5b8357', '#6f8b5e', '#3d6a56', '#477657']
+      : ['#6c9c67', '#507a58', '#87ab6c', '#a2ac65', '#719457'];
+  const count = island.biome === 'mountain' ? 87 : island.id === okinawa.id ? 62 : island.biome === 'campus' ? 25 : 14;
+  for (let i = 0; i < count; i++) {
+    const angle = rng() * Math.PI * 2;
+    const radius = shore(angle, island.radius, island.seed) * (island.biome === 'mountain' || island.id === okinawa.id ? .19 + rng() * .69 : .57 + rng() * .31);
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius * island.along;
+    if (island.biome === 'beach' && z > .45 || island.id === okinawa.id && z > 10 && Math.abs(x) < 17) continue;
+    if (facilities.some(place => Math.abs(x - place.local[0]) < place.size[0] / 2 + .55 && Math.abs(z - place.local[1]) < place.size[1] / 2 + .55)) continue;
+    if (!usesNaturalSurface(island, x, z) && rng() < .45) continue;
+    if (!mountain && !streetSpaceOpen(island, x, z, 1.16, 1.16)) continue;
+    if (!usesNaturalSurface(island, x, z)) k.part('cylinder', x, elevation(x, z, island) + .09, z, .88, .12, .88, '#848271', 0, 0, 'stone');
+    const y = island.id === okinawa.id ? groundHeight(x, z) : elevation(x, z, island);
+    if (island.profile === 'hehuan' && y > island.height + 1.9) continue;
+    if (mountain) {
+      const crest = (y - island.height) / island.peak > .66;
+      const open = island.profile === 'hehuan' || island.profile === 'tashan';
+      if (crest && rng() < (open ? .88 : .58)) continue;
+    }
+    const size = mountain ? .88 + rng() * 1.38 : 1.22 + rng() * 1.36;
+    const color = palette[Math.floor(rng() * palette.length)];
+    tree(k, x, y - (mountain ? .10 : .06), z, size, color, rng, rng() > (mountain ? .35 : .54));
+  }
+  if (island.biome !== 'mountain') return;
+  for (let i = 0; i < 24; i++) {
+    const angle = rng() * 6.283;
+    const r = island.radius * (.21 + rng() * .64);
+    const x = Math.cos(angle) * r, z = Math.sin(angle) * r * island.along;
+    if (facilities.some(({ local, size }) => Math.abs(x - local[0]) < size[0] / 2 + .55 &&
+      Math.abs(z - local[1]) < size[1] / 2 + .55)) continue;
+    k.part('canopy', x, elevation(x, z, island) + .08, z, .35 + rng() * 1.4, .28 + rng() * .6, .53 + rng() * 1.45, i % 3 ? '#779080' : '#8d9a87', rng() * 6);
+  }
+}
+
+export function makeLandmarks(invalidate) {
+  const scene = new THREE.Group();
+  const interactive = new THREE.Group();
+  scene.add(interactive);
+  for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
+    const k = kit();
+    const localPlaces = places.filter(place => place.island === island.id);
+    if (island.biome === 'village') buildVillageScenery(k, island);
+    else thematic(k, island);
+    const lot = landmarkLots[island.id];
+    const clearings = [...localPlaces];
+    if (island.id === inset.id) clearings.push(plazaScreenPlot);
+    if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
+    const streetscape = kit(true);
+    const feature = buildDistrictFeature(streetscape, island);
+    const civic = buildCityBeautification(streetscape, island);
+    if (civic) clearings.push(...civic.plots);
+    const mountain = island.biome === 'mountain' ? buildMountainScenery(streetscape, island, building, invalidate) : null;
+    if (mountain) clearings.push(...mountain.clearings);
+    if (feature) clearings.push(feature);
+    if (island.id === okinawa.id) {
+      clearings.push(...okinawaRoadClearings());
+      clearings.push(mageCourt, airportSeatPlot);
+      clearings.push(...overseasStreetscape(streetscape, island, feature ? [...localPlaces, feature] : localPlaces, clearings));
+    }
+    const strip = island.id === airportIslandId ? airportRunway : island.id === okinawa.id ? okinawaRunway : null;
+    if (strip) clearings.push({ local: [strip.x, strip.z], size: [strip.length + 2.5, strip.width + 2] });
+    if (island.id === 'soochow' || island.id === inset.id) {
+      const dock = island.id === 'soochow' ? duckStops.campus : duckStops.plaza;
+      clearings.push({ local: [dock.shore[0] - island.x, dock.shore[1] - island.z], size: [2.1, 3.1] });
+    }
+    if (island.id === civicIslandId) {
+      clearings.push({ local: [.20, 6.4], size: [8.9, 3.6] }, { local: [-5.25, 4.55], size: [3.5, 1.2] });
+    }
+    for (const [from, to] of districtLinks) {
+      if (island.id !== from && island.id !== to) continue;
+      const path = bridgePath(from, to);
+      const landing = island.id === from ? path[0] : path.at(-1);
+      clearings.push({ local: [landing.x - island.x, landing.z - island.z], size: [3.5, 3.6] });
+    }
+    if (island.biome !== 'village') landscape(k, island, clearings);
+    const group = k.build();
+    group.position.set(island.x, 0, island.z);
+    group.userData.area = island.id ?? 'range';
+    scene.add(group);
+    const publicSpace = streetscape.build();
+    if (island.id === okinawa.id) {
+      const statue = kit(true);
+      harborSculptureCourt(statue);
+      const sculpture = statue.build();
+      sculpture.name = 'harbor-sculpture-court';
+      const [x, z] = mageCourt.local;
+      const y = Math.min(...[-1, 1].flatMap(dx => [-1, 1].map(dz => groundHeight(x + dx, z + dz))));
+      const mount = new THREE.Group();
+      mount.name = 'dark-magician-mount';
+      mount.position.set(x, y + .72, z);
+      mount.rotation.y = roadFacing(x, z);
+      sculpture.add(mount);
+      publicSpace.add(sculpture);
+      const [seatX, seatZ] = airportSeatPlot.local;
+      const seat = new THREE.Group();
+      seat.name = 'airport-friren-seat';
+      const baseHeight = Math.max(...[-1.5, 0, 1.5].flatMap(dx =>
+        [-1.5, 0, 1.5].map(dz => groundHeight(seatX + dx, seatZ + dz))));
+      const pedestal = kit(true);
+      pedestal.part('cylinder', seatX, baseHeight + .007, seatZ, 3.75, .16, 3.75, '#b5a895', 0, 0, 'stone');
+      pedestal.part('cylinder', seatX, baseHeight + .087, seatZ, 3.58, .075, 3.58, '#d4c8ae', 0, 0, 'stone');
+      publicSpace.add(pedestal.build());
+      seat.position.set(seatX, baseHeight + .125, seatZ);
+      seat.rotation.y = airportSeatPlot.facing;
+      publicSpace.add(seat);
+    }
+    if (mountain) {
+      publicSpace.name = 'mountain-' + island.profile;
+      publicSpace.add(mountain.group);
+    }
+    if (feature) addDistrictSigns(publicSpace, feature.labels);
+    if (civic) {
+      publicSpace.name = 'urban-' + island.id;
+      addDistrictSigns(publicSpace, civic.labels);
+    }
+    group.add(publicSpace);
+    if (lot) {
+      const mesh = kit(true);
+      buildLandmark(mesh, island.id, building);
+      const landmark = mesh.build();
+      if (island.id === 'soochow') landmark.userData.exterior = 'campus';
+      group.add(landmark);
+    }
+    const villageKit = island.biome === 'village' ? kit(true) : null;
+    for (const place of localPlaces) {
+      if (['campus', 'plaza', 'wheel'].includes(place.id)) continue;
+      if (villageKit && !place.interior) {
+        buildVillagePlace(villageKit, place);
+        continue;
+      }
+      const mesh = kit(true);
+      if (villageKit) buildVillagePlace(mesh, place);
+      else if (island.id === okinawa.id) overseasBuilding(mesh, place);
+      else facilityModel(mesh, place);
+      const building = mesh.build();
+      building.userData.place = place.id;
+      building.userData.exterior = place.id;
+      if (place.model === 'village-store') {
+        const furnishings = kit(true);
+        const floor = buildingAccess(place).room[1];
+        buildVillageShopFurniture(furnishings, floor);
+        const shop = furnishings.build();
+        shop.position.set(place.local[0], 0, place.local[1]);
+        const light = markNightLight(new THREE.PointLight('#ffce94', 8, 4.4, 2));
+        light.position.set(0, floor + 1.65, -.30);
+        shop.add(light);
+        building.add(shop);
+      }
+      if (place.id === 'tower') building.add(makeTowerClimber(place));
+      group.add(building);
+    }
+    if (villageKit) group.add(villageKit.build());
+    if (island.id && island.id !== 'plaza' && !villageKit) for (const place of localPlaces) {
+      if (place.id === 'wheel' || place.id === 'beach') continue;
+      const ground = new THREE.Mesh(geometry.cylinder, shadowMat);
+      ground.position.set(island.x + place.local[0] + .4, 1.63, island.z + place.local[1] + .35);
+      ground.scale.set(place.size[0] * 1.2, .035, place.size[1] * 1.3);
+      ground.userData.area = island.id;
+      scene.add(ground);
+    }
+    for (const place of localPlaces) {
+      const hit = new THREE.Mesh(geometry.box, hitMat);
+      const h = place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;
+      hit.scale.set(place.size[0], h, place.size[1]);
+      hit.position.set(island.x + place.local[0], (island.id === okinawa.id ? groundHeight(...place.local) : 1.6) + h / 2, island.z + place.local[1]);
+      if (place.id === 'campus') hit.userData.island = island.id;
+      else hit.userData.place = place.id;
+      hit.userData.area = island.id;
+      hit.userData.exterior = place.id;
+      interactive.add(hit);
+      if (place.id === 'tower') {
+        const shaft = new THREE.Mesh(geometry.box, hitMat);
+        const [x, z] = towerCenter(...place.local, place.size[1]);
+        shaft.scale.set(3.90, towerTop - towerShaftBottom, 3.88);
+        shaft.position.set(island.x + x, (towerTop + towerShaftBottom) / 2, island.z + z);
+        shaft.userData.place = place.id;
+        shaft.userData.area = island.id;
+        shaft.userData.exterior = place.id;
+        interactive.add(shaft);
+      }
+    }
+  }
+  return scene;
+}
+
+function keepsake(k, item, x, y, z, scale = 1) {
+  const part = (shape, dx, dy, dz, w, h, d, color, surface = 'paint') =>
+    k.part(shape, x + dx * scale, y + dy * scale, z + dz * scale, w * scale, h * scale, d * scale, color, 0, 0, surface);
+  if (item === 'wind-lion') {
+    part('canopy', 0, .12, 0, .17, .22, .18, '#b87b5e');
+    part('canopy', 0, .29, .022, .22, .18, .18, '#be825e');
+    for (const side of [-1, 1]) part('cone', side * .077, .39, .034, .07, .092, .07, '#b97959');
+    part('box', 0, .27, .115, .10, .034, .044, '#664d3d');
+  } else if (item === 'pottery') {
+    part('cylinder', 0, .06, 0, .24, .09, .24, '#7b9c90', 'stone');
+    part('cylinder', 0, .105, 0, .16, .011, .16, '#d2ae74');
+  } else if (item === 'bingata') {
+    part('box', 0, .115, -.017, .24, .22, .047, '#d2b177', 'timber');
+    for (const side of [-1, 1]) part('box', side * .054, .12, .011, .044, .115, .018, side < 0 ? '#818e9d' : '#bb7865');
+  }
+}
+
+export function makeInterior(place, island, floor, collection = []) {
+  const k = kit(true);
+  const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
+  buildInterior(k, place, y, floor, collection, keepsake);
+  const group = k.build();
+  group.position.set(island.x + place.local[0], 0, island.z + place.local[1]);
+  group.userData.floorHeight = y;
+  group.userData.cutWalls = [
+    ['back', 0, -1], ['front', 0, 1], ['left', -1, 0], ['right', 1, 0]
+  ].map(([side, x, z]) => {
+    const wall = kit();
+    interiorWall(wall, place, y, side);
+    const wallGroup = wall.build();
+    wallGroup.name = 'cutaway-' + side;
+    group.add(wallGroup);
+    return { group: wallGroup, x, z };
+  });
+  const light = markNightLight(new THREE.PointLight('#ffce94', 12, 8, 2));
+  light.position.set(0, y + 2.3, .35);
+  group.add(light);
+  return group;
+}

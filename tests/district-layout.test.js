@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Box3, Object3D, Raycaster, Vector3 } from 'three';
+import { districtGrounds, districtPlots, layoutConstraints, publicPlotFits } from '../src/district-layout.js';
+import { urbanPlots } from '../src/city-beautification.js';
+import { districtDesigns, waterCourt } from '../src/district-designs.js';
+import { buildDistrictFeature } from '../src/district-features.js';
+import { createOcean, createSky } from '../src/ocean.js';
+import { forestLapSeconds, forestRailCurve, forestRailPose } from '../src/forest-rail.js';
+import { islands, ranges } from '../src/islands.js';
+import { alishanStation, jiufenTerraces, wulingTerrace, wulaiLevel } from '../src/mountains.js';
+import { makeLandmarks } from '../src/models.js';
+import { setNightLights } from '../src/night-lighting.js';
+import { placesById } from '../src/places.js';
+import { towerCenter, towerElevation, towerFacadeDepth, towerTop } from '../src/tower-layout.js';
+import { trainCar } from '../src/transport.js';
+import { railFrame, railPoint, trainState, tunnel } from '../src/rail-geometry.js';
+import { lap, stations } from '../src/rail-data.js';
+import { elevation, makeTerrain, shore } from '../src/terrain.js';
+
+test('each issue island has distinct streetscape plots with clear access routes', () => {
+  const primary = new Set();
+  for (const island of islands) {
+    const plots = urbanPlots[island.id];
+    assert.equal(plots.length, island.id === 'soochow' ? 3 : 2);
+    primary.add(plots[0].kind);
+    const constraints = layoutConstraints(island);
+    constraints.boxes.push(districtPlots[island.id]);
+    for (const { kind, local, size } of plots) {
+      const box = [...local, ...size];
+      assert.ok(publicPlotFits(island, box, constraints), `${island.id}: ${kind}`);
+      constraints.boxes.push(box);
+    }
+  }
+  assert.equal(primary.size, islands.length);
+});
+
+test('each of the 23 civic districts has distinct ground and a public layout clear of its approaches', () => {
+  assert.equal(districtGrounds.length, 24);
+  const civicGrounds = districtGrounds.filter(ground => ground.id !== "red-tile-village");
+  assert.equal(new Set(civicGrounds.map(ground => districtDesigns[ground.id][1])).size, 23);
+  const signatures = new Set();
+  const worldPart = new Object3D();
+  const boxPart = new Box3(new Vector3(-.5, -.5, -.5), new Vector3(.5, .5, .5));
+  for (const ground of civicGrounds) {
+    const plot = districtPlots[ground.id];
+    assert.ok(publicPlotFits(ground, plot, layoutConstraints(ground)), ground.id);
+    if (ground.id === 'promo-island') continue;
+    const components = [];
+    const bounds = new Box3();
+    const kit = {
+      part(shape, x, y, z, w, h, d, color, yaw = 0, tilt = 0, material = 'paint') {
+        components.push(shape + material);
+        worldPart.position.set(x, y, z);
+        worldPart.rotation.set(tilt, yaw, 0);
+        worldPart.scale.set(w, h, d);
+        worldPart.updateMatrix();
+        bounds.union(boxPart.clone().applyMatrix4(worldPart.matrix));
+      },
+      lamp() {}
+    };
+    const feature = buildDistrictFeature(kit, ground);
+    assert.ok(feature && components.length >= 8, ground.id);
+    const center = bounds.getCenter(new Vector3()), size = bounds.getSize(new Vector3());
+    assert.ok(publicPlotFits(ground, [center.x, center.z, size.x, size.z], layoutConstraints(ground)), ground.id + ' model');
+    signatures.add(components.join('|'));
+  }
+  assert.equal(signatures.size, 22);
+});
+
+test('the rain garden grades down within its site and leaves walking elevations continuous', () => {
+  const environment = districtGrounds.find(ground => ground.id === 'environment');
+  const [x, z, w, d] = waterCourt;
+  assert.ok(publicPlotFits(environment, waterCourt, layoutConstraints(environment)));
+  assert.ok(elevation(x, z, environment) < 1.33);
+  assert.equal(elevation(x + w / 2, z, environment), 1.65);
+  assert.equal(elevation(x, z + d / 2, environment), 1.65);
+});
+
+test('sun and moon occupy world space, and the rendering ocean keeps its established level', () => {
+  const sky = createSky(), ocean = createOcean();
+  const [, sun, moon] = sky.group.children;
+  const day = { phase: .53, altitude: 1, twilight: 0, night: false };
+  sky.update(day, { cloud: 28 });
+  assert.equal(sun.visible, true);
+  assert.equal(moon.visible, false);
+  assert.ok(sun.position.y > 30 && sun.position.length() > 350);
+  const firstDirection = sky.direction.clone();
+  sky.update({ ...day, phase: .25, altitude: .70, night: true }, { cloud: 42 });
+  assert.equal(sun.visible, false);
+  assert.equal(moon.visible, true);
+  assert.ok(firstDirection.distanceTo(sky.direction) > .25);
+  assert.equal(ocean.mesh.material.uniforms.waterLevel.value, -.5);
+});
+
+test('outer ranges have different summits and descend smoothly to the existing coastline', () => {
+  const [qixing, shamao, hehuan, tashan] = ranges;
+  assert.ok(elevation(-6, 14, qixing) > elevation(4.65, -6.9, qixing) + 6, 'Keelung Mountain rises beside the town');
+  assert.ok(elevation(-.55, 0, shamao) < wulaiLevel(0));
+  assert.ok(elevation(-8, 0, shamao) > wulaiLevel(0) + 5 && elevation(8, 0, shamao) > wulaiLevel(0) + 5);
+  assert.ok(elevation(-8.5, -6, hehuan) > wulingTerrace.height + 1.8 &&
+    elevation(8.5, 5, hehuan) > wulingTerrace.height + 1.8, 'two peaks flank the saddle');
+  assert.ok(elevation(-.3, -11.6, tashan) > alishanStation.height + 6, 'Tashan rises above the railway and station');
+  for (const mountain of ranges) for (let i = 0; i < 24; i++) {
+    const angle = i / 24 * Math.PI * 2;
+    const radius = shore(angle, mountain.radius, mountain.seed) * .925;
+    assert.equal(elevation(Math.cos(angle) * radius, Math.sin(angle) * radius * mountain.along, mountain), mountain.height);
+  }
+});
+
+test('mountain scenery follows graded terraces and has working night geometry', () => {
+  const scene = makeLandmarks();
+  for (const range of ranges) {
+    const model = scene.getObjectByName('mountain-' + range.profile);
+    assert.ok(model.children.length > 4, range.profile);
+    const bounds = new Box3().setFromObject(model);
+    assert.ok(bounds.min.y >= .4 && bounds.max.y < range.peak + 5, range.profile);
+  }
+  for (const [range, terraces] of [[ranges[0], jiufenTerraces], [ranges[2], [wulingTerrace]], [ranges[3], [alishanStation]]]) {
+    for (const { x, z, height } of terraces) assert.ok(Math.abs(elevation(x, z, range) - height) < .35, range.profile);
+  }
+  const waterfall = scene.getObjectByName('mountain-shamao').children.find(part => part.userData.waterfall);
+  assert.ok(waterfall.userData.waterfall.time);
+  const jiufen = scene.getObjectByName('mountain-qixing').children.find(part => part.userData.jiufenLots);
+  assert.ok(jiufen.userData.jiufenLots >= 24);
+  for (const street of ['qingbian', 'jishan', 'shuqi']) assert.ok(jiufen.getObjectByName('jiufen-' + street));
+  for (const name of ['wulai-nanshi-river', 'wulai-lovers-trail', 'alishan-giant-tree-boardwalk', 'harbor-sculpture-court'])
+    assert.ok(scene.getObjectByName(name), name);
+  const love = scene.getObjectByName('wuling-love');
+  assert.equal(love.children.filter(part => part.geometry?.type === 'ExtrudeGeometry').length, 4);
+  const lamp = love.children.find(part => part.isPointLight);
+  assert.equal(lamp.visible, false);
+  setNightLights(scene, true);
+  assert.equal(lamp.visible, true);
+
+  const ground = makeTerrain(ranges[2]);
+  ground.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const name of ['wuling-road', 'wuling-platform-approach']) {
+    const road = scene.getObjectByName(name);
+    const vertices = road.geometry.getAttribute('position'), indices = road.geometry.getIndex();
+    for (let i = 0; i < indices.count; i += 3) {
+      a.fromBufferAttribute(vertices, indices.getX(i));
+      b.fromBufferAttribute(vertices, indices.getX(i + 1));
+      c.fromBufferAttribute(vertices, indices.getX(i + 2));
+      a.add(b).add(c).divideScalar(3).applyMatrix4(road.matrixWorld);
+      ray.ray.origin.set(a.x, 50, a.z);
+      const land = ray.intersectObject(ground)[0]?.point.y;
+      assert.ok(a.y - land > .01, `${name} must stay above the rendered terrain`);
+    }
+  }
+});
+
+test('Alishan railway stays on land and both cars move across the loop seam twice', () => {
+  const island = ranges[3], curve = forestRailCurve(island);
+  const expected = curve.getLength() / forestLapSeconds / 4;
+  const point = new Vector3(), tangent = new Vector3(), previous = new Vector3();
+  for (const offset of [0, 2.69]) {
+    forestRailPose(curve, 0, offset, previous, tangent);
+    const start = previous.clone(), direction = tangent.clone();
+    for (let seconds = .25; seconds <= forestLapSeconds * 2; seconds += .25) {
+      forestRailPose(curve, seconds, offset, point, tangent);
+      assert.ok(Math.abs(point.distanceTo(previous) - expected) < .05);
+      const z = point.z / island.along, angle = Math.atan2(z, point.x);
+      assert.ok(Math.hypot(point.x, z) < shore(angle, island.radius, island.seed) * .9);
+      assert.ok(point.y > elevation(point.x, point.z, island) + .25);
+      previous.copy(point);
+    }
+    assert.ok(previous.distanceTo(start) < .001 && tangent.dot(direction) > .999);
+  }
+});
+
+test('EMU900 cars clear the tunnel and follow all nine existing service stops', () => {
+  const stopNames = new Set();
+  for (let seconds = 0; seconds < lap; seconds += .25) {
+    const state = trainState(seconds);
+    if (state.stopped) stopNames.add(state.station.name);
+  }
+  assert.deepEqual([...stopNames], stations.map(station => station.name));
+  for (let i = 0; i < 3; i++) {
+    const car = trainCar(i);
+    const bounds = new Box3().setFromObject(car);
+    const size = bounds.getSize(new Vector3());
+    assert.ok(size.x <= 1.25 && size.y <= 1.36 && size.z <= 2.66);
+    for (let s = 0; s <= 65; s++) {
+      const turn = tunnel.start + (tunnel.end - tunnel.start) * s / 65;
+      const { position, normal } = railFrame(turn);
+      const ahead = railPoint(turn + .001);
+      const yaw = Math.atan2(ahead.x - position.x, ahead.z - position.z);
+      for (const x of [bounds.min.x, bounds.max.x]) for (const z of [bounds.min.z, bounds.max.z]) {
+        const offset = new Vector3(x, 0, z).applyAxisAngle(new Vector3(0, 1, 0), yaw);
+        const lateral = Math.abs(offset.dot(normal)) + .08;
+        assert.ok(lateral < tunnel.halfWidth && bounds.max.y < tunnel.spring +
+          (tunnel.height - tunnel.spring) * Math.sqrt(1 - (lateral / tunnel.halfWidth) ** 2));
+      }
+    }
+  }
+});
+
+test('101 exterior and climber share the raised tower dimensions', () => {
+  const scene = makeLandmarks(), climber = scene.getObjectByName('tower-climber');
+  const tower = placesById.get('tower');
+  assert.ok(towerTop > 22 && towerTop < 22.4);
+  assert.ok(Math.abs(new Box3().setFromObject(climber.parent).max.y - towerTop) < .025);
+  const [, back] = towerCenter(...tower.local, tower.size[1]);
+  climber.userData.pose(3, false);
+  const start = climber.position.y;
+  climber.userData.pose(15, false);
+  assert.ok(climber.position.y > start + 2);
+  assert.ok(climber.position.y < towerElevation(16.2));
+  assert.ok(Math.abs(climber.position.z - back - towerFacadeDepth(climber.position.y, tower.size[1]) - .235) < .0001);
+  climber.userData.pose(1, true);
+  const still = climber.position.clone();
+  climber.userData.pose(18, true);
+  assert.ok(climber.position.equals(still));
+});

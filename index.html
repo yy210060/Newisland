@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ed">
+  <meta name="description" content="從東吳人權學程出發，在台灣輪廓的 3D 群島裡探訪十個人權議題。">
+  <meta property="og:title" content="東吳人權島｜台灣人權探索圖冊">
+  <meta property="og:description" content="從東吳出發，走進十一座島嶼，探索人權與日常生活之間的關係。">
+  <meta property="og:image" content="https://soochow-human-rights-atlas.yy210060.chatgpt.site/cover.webp">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <title>東吳人權島｜台灣人權探索圖冊</title>
+</head>
+<body>
+  <a class="skip" href="#index">跳到議題目錄</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="東吳人權島首頁">
+        <img src="/mark.svg" width="42" height="42" alt="">
+        <span><strong>東吳人權島</strong><small>SOOCHOW HUMAN RIGHTS ISLAND</small></span>
+      </a>
+      <nav aria-label="主要選單" class="main-nav">
+        <button class="tab active" data-action="map"><span data-icon="map"></span>探索地圖</button>
+        <button class="tab" data-action="people"><span data-icon="users"></span>島民與設施</button>
+        <button class="tab" data-action="plaza"><span data-icon="message"></span>想法廣場</button>
+        <a class="tab program-link" href="https://lass.artsoc.scu.edu.tw/subabout/2/10" target="_blank" rel="noopener noreferrer">學程官網</a>
+      </nav>
+      <div class="header-actions">
+        <button class="plain promo-entry" data-action="promo">宣傳看板</button>
+        <button class="plain desktop-only" data-action="about">關於本站</button>
+        <button class="plain" data-action="access"><span data-icon="access"></span><span class="access-label">無障礙</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="layout">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="kicker"><span></span>台灣人權探索圖冊</p>
+        <h1 id="page-title">從一座島，<em>看見人權。</em></h1>
+      </div>
+      <div class="intro-actions">
+        <p>從東吳人權學程出發，循著台灣群島的地景，<br class="desktop-only">探索十個和日常生活相連的人權議題。</p>
+        <button class="button primary" data-action="tour"><span data-icon="play"></span>開始五站導覽</button>
+      </div>
+    </section>
+
+    <div class="atlas">
+      <section id="map" class="map" aria-label="台灣人權群島三維地圖">
+        <div id="viewport" class="viewport"></div>
+        <div class="map-header">
+          <div class="map-hud-left">
+            <button type="button" class="map-button map-overview" data-action="reset">群島全景</button>
+            <div id="tool-dock" class="tool-dock" role="group" aria-label="地圖工具">
+              <div id="map-controls" class="map-controls">
+                <button class="map-button icon-only" data-action="zoom-in" aria-label="放大地圖" title="放大"><span data-icon="plus"></span></button>
+                <button class="map-button icon-only" data-action="zoom-out" aria-label="縮小地圖" title="縮小"><span data-icon="minus"></span></button>
+                <button id="collapse-tools" class="map-button icon-only" type="button" aria-label="更多地圖工具" title="更多地圖工具" aria-expanded="false" aria-controls="tool-panel"><span data-icon="settings"></span></button>
+              </div>
+              <div id="tool-panel" class="tool-panel" hidden>
+                <button class="map-button" data-action="pause" aria-pressed="false">暫停活動</button>
+                <button class="map-button" data-action="orbit" aria-pressed="false">環繞</button>
+                <button class="map-button" data-action="labels" aria-pressed="true">島名</button>
+                <button class="map-button" data-action="people">島民</button>
+                <output id="zoom-level" class="map-button zoom-level" aria-label="地圖縮放">100%</output>
+              </div>
+            </div>
+          </div>
+          <section id="promo-strip" class="promo-strip" aria-label="宣傳看板輪播">
+            <button type="button" data-promo="previous" class="promo-arrow" aria-label="上一張" title="上一張"><span data-icon="chevron"></span></button>
+            <div class="promo-content">
+              <div class="promo-cover"><img id="promo-thumb" alt="" width="896" height="504"></div>
+            </div>
+            <button type="button" data-promo="next" class="promo-arrow" aria-label="下一張" title="下一張"><span data-icon="chevron"></span></button>
+          </section>
+          <div class="map-header-actions">
+            <button class="map-button sky-button" data-action="weather" title="台北天氣"><span data-icon="sun"></span><span id="weather-label">台北天氣</span></button>
+            <div class="map-quick-actions">
+              <button class="map-button icon-only" data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="moon"></span></button>
+              <button class="map-button icon-only map-full-toggle" type="button" data-action="full-map" aria-label="全螢幕地圖" aria-pressed="false" title="全螢幕地圖"><span data-icon="maximize"></span></button>
+            </div>
+            <div class="map-quick-actions">
+              <button class="map-button icon-only" type="button" data-action="sound" aria-label="靜音" aria-pressed="false" title="靜音"><span data-icon="speaker"></span></button>
+              <div class="compass" aria-hidden="true"><b>N</b><span data-icon="navigation"></span></div>
+            </div>
+          </div>
+          <div class="map-context-bar" hidden>
+            <div class="map-id map-context"><span><strong id="map-heading"></strong><small id="map-subheading"></small></span></div>
+            <div id="model-controls" class="model-controls" role="group" aria-label="目前場景工具"></div>
+          </div>
+        </div>
+        <div id="world-status" class="world-status" role="status">正在繪製群島…</div>
+        <div class="map-footer">
+          <div class="map-legend"><i></i> 學程主島 <i></i> 議題島 <i></i> 交通路線</div>
+          <button class="map-button index-jump" data-action="index" aria-expanded="false" aria-controls="index"><span data-icon="book"></span>議題索引</button>
+          <button class="map-button rail-button" data-action="rail"><span data-icon="train"></span> 沿線列車</button>
+          <div class="map-hint"><span data-icon="mouse"></span> 拖曳旋轉 · 滾輪或雙指縮放</div>
+        </div>
+      <aside id="index" class="index" aria-label="議題目錄" hidden>
+        <div id="index-home" class="index-home">
+        <div class="index-header" tabindex="-1">
+          <p><span data-icon="book"></span> 議題索引</p>
+          <span id="island-count">11 座島嶼</span>
+          <button class="icon-button" type="button" data-action="close-detail" aria-label="關閉議題索引"><span data-icon="close"></span></button>
+        </div>
+        <div class="index-body">
+          <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜尋議題、關鍵字" aria-label="搜尋議題、關鍵字"></label>
+          <div class="filters" role="group" aria-label="議題篩選">
+            <button class="filter active" data-filter="all" aria-pressed="true">全部</button>
+            <button class="filter" data-filter="saved" aria-pressed="false">收藏</button>
+            <button class="filter" data-filter="unread" aria-pressed="false">未探索</button>
+          </div>
+          <div id="issue-list" class="issue-list" tabindex="-1"></div>
+        </div>
+        <div class="progress">
+          <div><strong>探索足跡</strong><span id="progress-count">0 / 11</span></div>
+          <progress id="progress-bar" value="0" max="11" aria-label="探索足跡"></progress>
+          <div class="progress-meta"><small>探索紀錄存在此瀏覽器</small><span><button data-action="undo-progress" hidden>復原</button> <button data-action="clear-progress">清除</button></span></div>
+        </div>
+        </div>
+        <section id="issue-detail" class="issue-detail" aria-labelledby="issue-title" hidden></section>
+      </aside>
+      </section>
+    </div>
+
+    <footer class="site-footer">
+      <span>東吳人權島 · 自主製作的教育探索網站 · <a href="/terrain/relief-attribution.txt">地形資料來源</a> · <a href="/art/character-attribution.html">角色素材來源</a></span>
+      <div><button type="button" class="plain promo-manage-entry" data-action="promo-manage">登入／管理宣傳素材</button><button class="plain" data-action="text">純文字探索</button></div>
+    </footer>
+  </main>
+
+  <main id="text-view" class="layout text-view" aria-labelledby="text-title" hidden></main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading"><h2 id="dialog-title"></h2><button class="icon-button" data-action="close-dialog" aria-label="關閉"><span data-icon="close"></span></button></div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+  <div id="announcement" class="visually-hidden" role="status"></div>
+  <noscript><p class="no-js">請開啟 JavaScript 操作 3D 地圖。亦可前往 <a href="/text.html">完整純文字圖冊</a>。</p></noscript>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

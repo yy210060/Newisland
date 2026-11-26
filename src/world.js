@@ -1,0 +1,1103 @@
+import { makeOffshoreTraffic } from './offshore.js';
+import { makeMarineScenery } from './marine-scenery.js';
+import { focusArtLight, setArtLight } from './art-light.js';
+import { makeWindFlags } from './wind-flags.js';
+import { makeStreetLights } from './street-lights.js';
+import { skyState } from './sky-clock.js';
+import { makeStaff } from './scenery-staff.js';
+import { activeTrip } from './travel-schedule.js';
+import { residents, originalResidents } from './citizens.js';
+import * as THREE from 'three';
+import { loadCloseModel, mountSceneModel } from './close-models.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { applyStreetSurface, showPavementDetails } from './streets.js';
+import { createOcean, createSky, seaLevel } from './ocean.js';
+import { addShallows, coastOutline, elevation, makeTerrain } from './terrain.js';
+import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
+import { villageRoom } from './village-layout.js';
+import { satellitesByIsland } from './satellite-buildings.js';
+import { makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
+import { places, placesById } from './places.js';
+import { createPromoScreen, promoDisplay, promoIsland } from './promo-screen.js';
+import { createPlazaBoard } from './plaza-board.js';
+import { makeMapAudio } from './map-audio.js';
+import { createTransit } from './transport.js';
+import { createWalkers } from './walkers.js';
+import { createWeather } from './weather-effects.js';
+import { wetWeather } from './weather.js';
+import { bridgePath, makeBridges } from './bridges.js';
+import { bridgeDesigns } from './bridge-references.js';
+import { groundHeight } from './okinawa.js';
+import { duckStops } from './plaza-ferry.js';
+import { icon } from './icons.js';
+import { setNightLights } from './night-lighting.js';
+import { makeIslandLabelLayout } from './map-labels.js';
+import { landmarkLots } from './architecture.js';
+import { mountainRidges } from './mountains.js';
+import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
+import { clearCameraDepth, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from './map-view.js';
+import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
+
+const overviewZoomStart = 2.1;
+
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onDaylight, onOverview, reduced = false } = {}) {
+  const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
+  const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.domElement.tabIndex = 0;
+  renderer.domElement.setAttribute('aria-label', '三維群島。使用方向鍵旋轉，點選地圖居民，或從議題索引和居民名冊探索。');
+  root.append(renderer.domElement);
+  const labelRenderer = new CSS2DRenderer();
+  labelRenderer.domElement.className = 'map-labels';
+  root.append(labelRenderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#154356');
+  const camera = new THREE.OrthographicCamera(-70, 70, 70, -70, .1, 950);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = !reduced;
+  controls.dampingFactor = .12;
+  controls.enablePan = true;
+  controls.minPolarAngle = .12;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(58);
+  controls.screenSpacePanning = false;
+  controls.minZoom = .74;
+  controls.maxZoom = 4.8;
+  controls.autoRotateSpeed = .25;
+  controls.target.set(0, 0, 0);
+  const hemisphere = new THREE.HemisphereLight('#fff4d7', '#749e9c', 1.55);
+  scene.add(hemisphere);
+  const sun = new THREE.DirectionalLight('#ffdeb2', 2.85);
+  sun.position.set(-76, 83, 55);
+  scene.add(sun, sun.target);
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 45, far: 205 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = .054;
+  sun.shadow.bias = -.00012;
+  const shadowCenter = new THREE.Vector3(Infinity, 0, 0);
+
+  const ocean = createOcean(), sky = createSky(invalidate);
+  scene.add(ocean.mesh, sky.group);
+  const islandGroup = new THREE.Group();
+  const labelGroup = new THREE.Group();
+  scene.add(islandGroup, labelGroup);
+  const markers = new Map();
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = reduced, isReduced = reduced;
+  let labelLayoutDue = false, labelLayoutTimer, controllingCamera = false;
+  let nightActive = null, shadowDirty = true;
+  let weatherNow, followsClock = true, clockMinute = NaN;
+  let lifeStates = new Map();
+  let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = 0;
+  let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
+  let lastActivityUpdate = -Infinity;
+  const followTarget = new THREE.Vector3(), delta = new THREE.Vector3();
+  let baseSize = 72;
+  let focusScale = 1;
+  let aspect = 1, overviewViewport;
+  let reachedOverviewLimit = false;
+  let outwardZoom = null;
+  const backward = new THREE.Vector3();
+  const map = root.parentElement;
+  const banner = map.querySelector('#promo-strip');
+  const target = mapTarget;
+  const offset = mapOffset;
+
+  const scenery = new THREE.Group();
+  const terrain = new THREE.Group();
+  terrain.name = 'archipelago-terrain-and-roads';
+  const streetEdges = [];
+  function addPaving(island, ground) {
+    const edges = applyStreetSurface(island, ground, invalidate);
+    if (edges) streetEdges.push({ edges, island });
+  }
+  scene.add(terrain, scenery);
+  for (const range of ranges) {
+    const ground = makeTerrain(range);
+    addShallows(ground, range, ocean.coastMaterial, seaLevel);
+    ground.name = 'outer-mountain-' + range.profile;
+    terrain.add(ground);
+  }
+  const bridges = makeBridges();
+  const streetLights = makeStreetLights(promoIsland);
+  scene.add(streetLights.group);
+  terrain.add(bridges.group);
+  for (const island of [...dailyIslands, ...overseasIslands]) {
+    const ground = makeTerrain(island);
+    addPaving(island, ground);
+    addShallows(ground, island, ocean.coastMaterial, seaLevel);
+    ground.userData.area = island.id;
+    islandGroup.add(ground);
+  }
+  const bridgeAnchors = new Map();
+  const placeLabels = [...places.filter(place => place.id !== 'campus' && place.id !== inset.id),
+    { id: 'promo', name: '宣傳看板', local: [0, -.05] },
+    { id: 'red-tile-village', island: village.id, name: village.name, local: [0, 8.7] }];
+  for (const place of placeLabels) {
+    const island = place.id === 'promo' ? promoIsland : groundById.get(place.island);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'place-pin';
+    button.dataset.placePin = place.id;
+    button.textContent = place.name;
+    button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
+    const label = new CSS2DObject(button);
+    const height = { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1;
+    label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
+    label.userData.villageName = place.id === village.id;
+    label.userData.villageHouse = place.model === 'village-home';
+    label.visible = false;
+    labelGroup.add(label);
+  }
+
+  for (const [from, to] of dailyLinks) {
+    const points = bridgePath(from, to);
+    const mid = points[0].clone().lerp(points.at(-1), .5);
+    mid.y = points[1].y + (to === 'harbor-island' ? 1.45 : 2.5);
+    bridgeAnchors.set(to, mid);
+    const button = document.createElement('button');
+    button.className = 'place-pin bridge-pin';
+    button.type = 'button';
+    button.textContent = bridgeDesigns[to].name;
+    button.addEventListener('click', () => onBridge?.(to));
+    const label = new CSS2DObject(button);
+    label.position.copy(mid);
+    label.visible = false;
+    labelGroup.add(label);
+  }
+
+  const promoGround = makeTerrain(promoIsland);
+  addPaving(promoIsland, promoGround);
+  addShallows(promoGround, promoIsland, ocean.coastMaterial, seaLevel);
+  promoGround.userData.area = promoIsland.id;
+  islandGroup.add(promoGround);
+  const audio = makeMapAudio();
+  const screen = createPromoScreen(invalidate, audio.attachVideo);
+  screen.group.userData.area = promoIsland.id;
+  const plazaBoard = createPlazaBoard(invalidate);
+  islandGroup.add(screen.group, plazaBoard.group);
+  const transit = createTransit(invalidate);
+  terrain.add(transit.infrastructure);
+  const offshore = makeOffshoreTraffic(undefined, invalidate);
+  const marine = makeMarineScenery(undefined, invalidate);
+  marine.update(0, reduced);
+  scenery.add(transit.group, offshore.group, marine.group);
+  const walkers = createWalkers(transit, invalidate);
+  const staff = makeStaff(invalidate);
+  const flags = makeWindFlags();
+  scenery.add(staff.group, flags.group);
+  scene.add(walkers.group);
+  const weather = createWeather(invalidate);
+  scene.add(weather.group);
+  const landmarks = makeLandmarks(invalidate);
+  islandGroup.add(landmarks);
+  const beach = groundById.get('beach-island');
+  const beachScenery = new THREE.Group();
+  beachScenery.position.set(beach.x, 0, beach.z);
+  beachScenery.userData.area = beach.id;
+  beachScenery.userData.place = 'beach';
+  islandGroup.add(beachScenery);
+  const beachReady = mountSceneModel('atlas-human-rights-beach', beachScenery, null, invalidate, model => {
+    model.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
+  });
+  landmarks.updateMatrixWorld(true);
+  const climber = landmarks.getObjectByName('tower-climber');
+  const magician = landmarks.getObjectByName('dark-magician-mount');
+  const magicianAt = magician?.getWorldPosition(new THREE.Vector3());
+  const airportSeat = landmarks.getObjectByName('airport-friren-seat');
+  const airportSeatReady = loadCloseModel('airport-friren').then(asset => {
+    if (!asset) return;
+    const seated = asset.clone(true);
+    seated.name = 'airport-friren';
+    const bounds = new THREE.Box3().setFromObject(seated, true);
+    const height = bounds.max.y - bounds.min.y;
+    if (!Number.isFinite(height) || height <= 0) return;
+    const scale = airportSeatPlot.height / height;
+    bounds.getCenter(seated.position).multiplyScalar(-scale);
+    seated.position.y = .004 - bounds.min.y * scale;
+    seated.scale.setScalar(scale);
+    seated.traverse(part => {
+      if (part.isMesh) part.castShadow = part.receiveShadow = true;
+    });
+    airportSeat.add(seated);
+    shadowDirty = true;
+    invalidate();
+  });
+  const magicianReady = loadCloseModel('dark-magician').then(asset => {
+    if (!asset || !magician) return;
+    const figure = asset.clone(true);
+    figure.name = 'dark-magician-statue';
+    const bounds = new THREE.Box3().setFromObject(figure);
+    const height = bounds.max.y - bounds.min.y;
+    if (height <= 0 || !Number.isFinite(height)) return;
+    const size = 2.65 / height;
+    figure.scale.setScalar(size);
+    figure.position.y = .20 - bounds.min.y * size;
+    figure.traverse(part => {
+      if (!part.isMesh) return;
+      part.castShadow = true;
+      part.material = part.material.clone();
+      part.material.metalness = Math.min(.22, part.material.metalness);
+      part.material.roughness = Math.max(.57, part.material.roughness);
+      if (part.material.map) {
+        part.material.emissiveMap = part.material.map;
+        part.material.emissive.set('#cdd2e6');
+        part.material.emissiveIntensity = .14;
+      }
+    });
+    magician.add(figure);
+    shadowDirty = true;
+    invalidate();
+  });
+
+  const tower = placesById.get('tower'), towerIsland = groundById.get(tower.island);
+  const [shaftX, shaftZ] = towerCenter(...tower.local, tower.size[1]);
+  let climbStart;
+  const waterfall = landmarks.getObjectByName('mountain-shamao')?.children.find(part => part.userData.waterfall)?.userData.waterfall;
+  const alishan = landmarks.getObjectByName('mountain-tashan')?.children.find(part => part.userData.forestTrain);
+  const forestTrain = alishan?.userData.forestTrain;
+  const loveMaterial = landmarks.getObjectByName('mountain-hehuan')?.children.find(part => part.userData.loveMaterial)?.userData.loveMaterial;
+  const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, promoIsland, ...ranges].map(island => {
+    const land = coastOutline(island);
+    const points = [...land];
+    const lot = landmarkLots[island.id];
+    const buildings = places.filter(place => place.island === island.id)
+      .map(place => [...place.local, ...place.size, place.id === 'tower' ? towerShaftBottom : 2.1 + (place.floors ?? 2) * 1.18]);
+    if (island.id === tower.island) {
+      buildings.push([shaftX, shaftZ, 3.9, 3.88, towerTop - 3]);
+      points.push(new THREE.Vector3(island.x + shaftX, towerTop, island.z + shaftZ));
+    }
+    if (lot) buildings.push([...lot, island.id === 'soochow' ? 7 : 6]);
+    if (island.id === inset.id) buildings.push([...plazaScreenPlot.local, ...plazaScreenPlot.size, 7.35]);
+    if (island.id === promoIsland.id) buildings.push([0, 0, promoDisplay.frameWidth, .7, promoDisplay.top + .3]);
+    if (island.biome === 'mountain') {
+      points.push(...mountainRidges(island, elevation));
+      const model = landmarks.getObjectByName('mountain-' + island.profile);
+      const { min, max } = new THREE.Box3().setFromObject(model);
+      for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) {
+        points.push(new THREE.Vector3(x, min.y, z), new THREE.Vector3(x, max.y, z));
+      }
+    }
+    for (const [x, z, w, d, y] of buildings) for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      points.push(new THREE.Vector3(island.x + x + side * w / 2, y, island.z + z + end * d / 2));
+    }
+    return { id: island.id, land, points };
+  });
+  const islandLabelLayout = makeIslandLabelLayout(root, landLayout);
+  const fullOutline = landLayout.flatMap(({ points }) => points);
+  const localOutline = landLayout.filter(({ id }) => id && !overseasIslands.some(island => island.id === id) && id !== promoIsland.id)
+    .flatMap(({ points }) => points);
+  const worldBounds = new THREE.Box3().setFromPoints(fullOutline);
+  for (const island of mainMapIslands) {
+    const ground = makeTerrain(island);
+    addPaving(island, ground);
+    addShallows(ground, island, ocean.coastMaterial, seaLevel);
+    ground.userData.area = island.id;
+    islandGroup.add(ground);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'island-pin' + (island.id === 'soochow' ? ' hub-pin' : '');
+    button.style.setProperty('--pin', island.color);
+    button.dataset.islandId = island.id;
+    button.setAttribute('aria-label', island.name);
+    button.title = island.name;
+    button.innerHTML = `<span class="pin-dot"></span><span data-island-name>${island.name}</span>`;
+    button.addEventListener('click', () => island.id === inset.id ? onPlace?.(inset.id) : onSelect(island.id));
+    const label = new CSS2DObject(button);
+    label.position.set(island.x + (island.labelX ?? 0), 3.7, island.z + (island.labelZ ?? island.radius * .18));
+    Object.assign(label.userData, { permanent: true, islandId: island.id });
+    label.visible = false;
+    labelGroup.add(label);
+    markers.set(island.id, button);
+  }
+
+  const daylightDirection = new THREE.Vector3();
+
+  function applyNight(on) {
+    if (nightActive === on) return;
+    nightActive = on;
+    sun.intensity = on ? .80 : 2.85;
+    hemisphere.intensity = on ? 1.27 : 1.55;
+    hemisphere.color.set(on ? '#c3d4ff' : '#fff4d7');
+    setNightLights(scene, on);
+    setArtLight(on);
+    transit.light(on);
+    marine.night(on);
+    if (waterfall) waterfall.night.value = Number(on);
+    if (loveMaterial) loveMaterial.emissiveIntensity = on ? .48 : 0;
+    onDaylight?.(on);
+    shadowDirty = true;
+    invalidate();
+  }
+
+  function updateSky(now) {
+    const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
+    applyNight(next.night);
+    sky.update(next, weatherNow);
+    ocean.sky(next, sky.direction, sky.horizon);
+    daylightDirection.copy(sky.direction);
+    daylightDirection.y = Math.max(.92, daylightDirection.y);
+    daylightDirection.normalize().multiplyScalar(132);
+    shadowDirty = true;
+    invalidate();
+  }
+
+  function invalidate() { sceneDirty = true; }
+  function invalidateView() { sceneDirty = true; labelsDirty = true; }
+  function scheduleLabelLayout() {
+    invalidateView();
+    clearTimeout(labelLayoutTimer);
+    labelLayoutDue = false;
+    if (controllingCamera || animation || controls.autoRotate) return;
+    labelLayoutTimer = setTimeout(() => {
+      labelLayoutDue = true;
+      invalidateView();
+    }, 180);
+  }
+
+  function measureOverview() {
+    const rect = root.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const footer = map.querySelector('.map-footer').getBoundingClientRect();
+    const contextBar = map.querySelector('.map-context-bar');
+    const contextBottom = contextBar.hidden ? rect.top : contextBar.getBoundingClientRect().bottom;
+    const drawer = map.querySelector('#index').getBoundingClientRect();
+    const sideDrawer = drawer.width > 0 && drawer.left > rect.left + rect.width * .45;
+    const measured = {
+      width: rect.width, height: rect.height,
+      top: Math.max(0, Math.max(contextBottom, banner?.getBoundingClientRect().bottom ?? rect.top) - rect.top + 9),
+      bottom: Math.max(0, rect.bottom - Math.min(footer.top, drawer.width && !sideDrawer ? drawer.top : footer.top) + 9),
+      right: sideDrawer ? rect.right - drawer.left + 8 : 0
+    };
+    if (overviewViewport && Object.keys(measured).every(key => measured[key] === overviewViewport[key])) return;
+    overviewViewport = measured;
+    islandLabelLayout.clear();
+    invalidateView();
+  }
+
+  function frameCamera() {
+    backward.copy(camera.position).sub(controls.target).normalize();
+    const blend = overviewViewport && !interior && !model ? 1 - THREE.MathUtils.smoothstep(camera.zoom, 1, overviewZoomStart) : 0;
+    let half = baseSize, centerX = 0, centerY = 0;
+    if (blend) {
+      const central = overviewFrame(localOutline, backward, overviewViewport);
+      const far = 1 - THREE.MathUtils.smoothstep(camera.zoom, controls.minZoom, 1);
+      const full = far ? overviewFrame(fullOutline, backward, overviewViewport) : central;
+      half = THREE.MathUtils.lerp(baseSize, THREE.MathUtils.lerp(central.half, full.half * camera.zoom, far), blend);
+      centerX = THREE.MathUtils.lerp(central.centerX, full.centerX * camera.zoom, far) * blend;
+      centerY = THREE.MathUtils.lerp(central.centerY, full.centerY * camera.zoom, far) * blend;
+    }
+    const old = [camera.left, camera.right, camera.top, camera.bottom, camera.far];
+    camera.left = centerX - half * aspect;
+    camera.right = centerX + half * aspect;
+    camera.top = centerY + half;
+    camera.bottom = centerY - half;
+    camera.far = clearCameraDepth(camera, controls.target, backward, worldBounds, seaLevel);
+    if (old[0] !== camera.left || old[1] !== camera.right || old[2] !== camera.top ||
+      old[3] !== camera.bottom || old[4] !== camera.far) camera.updateProjectionMatrix();
+  }
+
+  function resize() {
+    const w = root.clientWidth, h = root.clientHeight;
+    if (!w || !h) return;
+    map.style.setProperty('--map-height', h + 'px');
+    aspect = w / h;
+    const oldScale = focusScale;
+    baseSize = overviewHalfSize(aspect);
+    focusScale = baseSize / legacyMapSize(aspect);
+    controls.minZoom = h < 450 && aspect > 1.4 ? .83 : .74;
+    controls.maxZoom = (interior ? interior.userData.room ? 11 : 7.4 :
+      followed && walkers.lookup(followed) ? 8.6 : 4.8) * focusScale;
+    camera.zoom = Math.max(controls.minZoom, camera.zoom);
+    if (camera.zoom > 1.01 && oldScale !== focusScale) camera.zoom = Math.min(controls.maxZoom, camera.zoom * focusScale / oldScale);
+    islandLabelLayout.clear();
+    measureOverview();
+    frameCamera();
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(devicePixelRatio, smallViewport.matches ? 1.5 : 1.75));
+    renderer.setSize(w, h, false);
+    labelRenderer.setSize(w, h);
+    invalidateView();
+  }
+  const observer = new ResizeObserver(resize);
+  void document.fonts?.ready.then(() => {
+    measureOverview();
+    islandLabelLayout.clear();
+    invalidateView();
+  });
+  if (banner) new ResizeObserver(measureOverview).observe(banner);
+  const hudObserver = new ResizeObserver(() => {
+    measureOverview();
+    scheduleLabelLayout();
+  });
+  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index')) hudObserver.observe(item);
+  observer.observe(root);
+
+  function move(nextTarget, zoom, smooth = true, direction = camera.position.clone().sub(controls.target)) {
+    const offset = new THREE.Spherical().setFromVector3(direction);
+    offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
+    const nextPosition = new THREE.Vector3().setFromSpherical(offset).add(nextTarget);
+    if (!smooth || isReduced) {
+      animation = null;
+      controls.target.copy(nextTarget);
+      camera.position.copy(nextPosition);
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+      controls.update();
+      scheduleLabelLayout();
+      return;
+    }
+    animation = { from: camera.position.clone(), targetFrom: controls.target.clone(), targetTo: nextTarget, to: nextPosition, zoomFrom: camera.zoom, zoomTo: zoom, start: performance.now(), duration: 660 };
+  }
+
+  function readingTarget(center, zoom, view, direction = offset) {
+    if (!view) return center;
+    const back = direction.clone().normalize();
+    const right = new THREE.Vector3(back.z, 0, -back.x).normalize();
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const scale = 2 * baseSize / (zoom * Math.max(1, root.clientHeight));
+    return center.addScaledVector(right, (view.right ?? 0) * scale / 2)
+      .addScaledVector(up, ((view.top ?? 0) - (view.bottom ?? 0)) * scale / 2);
+  }
+
+  function focus(id, view) {
+    const item = islands.find(island => island.id === id);
+    if (!item) return;
+    followed = null;
+    clearInterior();
+    active = id;
+    for (const [key, marker] of markers) marker.classList.toggle('selected', key === id);
+    const zoom = 2.55 * focusScale * (view ? .82 : 1);
+    move(readingTarget(new THREE.Vector3(item.x, .5, item.z), zoom, view), zoom);
+
+  }
+
+  function showOnly(id) {
+    terrain.visible = !id;
+    scenery.visible = !id && !interior;
+    walkers.group.visible = !id;
+    streetLights.group.visible = !id;
+    shadowDirty = true;
+    for (const part of islandGroup.children) if (part !== landmarks) part.visible = !id || part.userData.area === id;
+    landmarks.traverse(part => {
+      if (part.userData.area) part.visible = !id || part.userData.area === id;
+    });
+    labelGroup.visible = !id;
+    invalidateView();
+  }
+
+  function clearSatellites() {
+    if (!satellites) return;
+    scene.remove(satellites);
+    satellites.traverse(part => {
+      if (part.isCSS2DObject) part.element.remove();
+      if (part.userData.satelliteLand) { part.geometry.dispose(); part.material.dispose(); }
+      if (part.isInstancedMesh) part.dispose();
+    });
+    satellites = null;
+  }
+
+  function replay() {
+    if (!satellites) return;
+    bloomStart = performance.now();
+    for (const item of satellites.children) item.scale.setScalar(isReduced ? 1 : .08);
+    invalidateView();
+  }
+
+  function enterModel(id, nodes, view) {
+    const island = islandById.get(id);
+    if (!island) return;
+    followed = null;
+    clearInterior();
+    if (!overview) overview = { target: controls.target.clone(), position: camera.position.clone(), zoom: camera.zoom };
+    model = id;
+    showOnly(id);
+    clearSatellites();
+    satellites = new THREE.Group();
+    satellites.position.set(island.x, 0, island.z);
+    const nodeColors = ['#bf8b68', '#9bb27e', '#8bb3aa', '#cea870'];
+    const angles = [-2.44, -0.9, .66, 2.28];
+    for (let i = 0; i < nodes.length; i++) {
+      const item = new THREE.Group();
+      const a = angles[i];
+      const r = island.radius * 1.27 + 4.4;
+      item.position.set(Math.cos(a) * r, 0, Math.sin(a) * r * .88);
+      const land = new THREE.Mesh(new THREE.CylinderGeometry(2.48, 2.24, .71, 25), new THREE.MeshStandardMaterial({ color: nodeColors[i], roughness: .92 }));
+      land.position.y = 1.29;
+      Object.assign(land.userData, { node: i, satelliteLand: true });
+      const shelf = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 1.88, 1.38, 25),
+        new THREE.MeshStandardMaterial({ color: '#716958', roughness: 1 }));
+      shelf.position.y = .29;
+      Object.assign(shelf.userData, { node: i, satelliteLand: true });
+      const building = makeSatelliteBuilding(id, i);
+      building.userData.node = i;
+      item.add(shelf, land, building);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'island-pin satellite-pin';
+      button.style.setProperty('--pin', nodeColors[i]);
+      const [name] = satellitesByIsland[id][i];
+      button.textContent = name;
+      button.setAttribute('aria-label', nodes[i][0] + '・' + name);
+      button.addEventListener('click', () => onNode?.(i));
+      const label = new CSS2DObject(button);
+      label.position.set(0, 4.20, 0);
+      item.add(label);
+      satellites.add(item);
+    }
+    scene.add(satellites);
+    setNightLights(satellites, Boolean(nightActive));
+    const aspect = root.clientWidth / root.clientHeight;
+    const available = view ? Math.min(1 - (view.right ?? 0) / root.clientWidth,
+      1 - ((view.top ?? 0) + (view.bottom ?? 0)) / root.clientHeight) : 1;
+    const fit = Math.min(2.08 * focusScale, baseSize * Math.min(1, aspect) / (island.radius * 1.27 + 9)) * Math.max(.55, available);
+    move(readingTarget(new THREE.Vector3(island.x, 1, island.z), fit, view), fit, true, offset.clone());
+    replay();
+  }
+
+  function exitModel(restore = true) {
+    if (!model) return;
+    clearSatellites();
+    model = null;
+    showOnly(null);
+    if (restore && overview) move(overview.target, overview.zoom, true, overview.position.clone().sub(overview.target));
+    overview = null;
+    invalidate();
+  }
+
+  function clearInterior() {
+    controls.maxZoom = 4.8 * focusScale;
+    if (!interior) return;
+    shadowDirty = true;
+    scene.remove(interior);
+    interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+    landmarks.traverse(part => {
+      if (part.userData.exterior === interior.userData.cutaway) part.visible = true;
+    });
+    interior = null;
+    scenery.visible = !model;
+  }
+
+  function focusPlace(id, floor = null, room = null) {
+    followed = null;
+    const place = placesById.get(id);
+    if (!place) return;
+    const island = groundById.get(place.island);
+    clearInterior();
+    const x = island.x + place.local[0], z = island.z + place.local[1];
+    if (floor !== null && place.interior) {
+      const collection = Array.from({ length: place.rooms ?? 5 }, () => []);
+      if (place.model === 'housing' || place.model === 'village-home') for (const resident of residents) {
+        if (resident.home === id && resident.floor === floor) collection[resident.room - 1] = lifeStates.get(resident.id)?.souvenirs ?? [];
+      }
+      interior = makeInterior(place, island, floor, collection);
+      interior.userData.cutaway = id;
+      interior.userData.room = room;
+      controls.maxZoom = (room ? 11 : 7.4) * focusScale;
+      setNightLights(interior, Boolean(nightActive));
+      landmarks.traverse(part => { if (part.userData.exterior === id) part.visible = false; });
+      scene.add(interior);
+      scenery.visible = false;
+      shadowDirty = true;
+    }
+    const landmark = floor === null && id === 'tower';
+    const facade = floor === null;
+    const framing = room ? new THREE.Vector3(22, 71, 106) : landmark ? new THREE.Vector3(18, 61, 114) : facade ? new THREE.Vector3(19, 88, 138) : offset.clone();
+    const roomOffset = room ? (place.model === 'village-home' ? villageRoom(place, room) :
+      { x: (room - 3) * .74, z: -.25 * place.size[1] }) : { x: 0, z: 0 };
+    const centerX = x + roomOffset.x + (floor === null && id === 'fire' ? -1.7 : 0);
+    const centerY = interior ? interior.userData.floorHeight + .38 : landmark ? (towerTop + 1.6) / 2 :
+      island.id === okinawa.id ? groundHeight(...place.local) : 1;
+    const fit = interior && !room ? Math.min(6.7 * focusScale,
+      baseSize * Math.min(1, root.clientWidth / root.clientHeight) / (Math.hypot(...place.size) * .66 + 1.9)) : 3.4 * focusScale;
+    const center = new THREE.Vector3(centerX, centerY, z + roomOffset.z);
+    if (interior) {
+      measureOverview();
+      const view = overviewViewport;
+      const clearance = view ? Math.max(.65, 1 - (view.top + view.bottom) / view.height * .63) : 1;
+      const zoom = (room ? 10.5 * focusScale : fit) * clearance;
+      move(readingTarget(center, zoom, view, framing), zoom, true, framing);
+    } else if (id === inset.id) {
+      measureOverview();
+      const angle = new THREE.Vector3(10, 63, 126);
+      const zoom = Math.min(3.73 * focusScale, baseSize * Math.min(1, aspect) / 14.25);
+      center.y = 2.78;
+      center.z -= .68;
+      move(readingTarget(center, zoom, overviewViewport, angle), zoom, true, angle);
+    } else {
+      move(center, fit, true, framing);
+    }
+  }
+
+  function reset(smooth = true, zoom = controls.minZoom, direction = offset) {
+    outwardZoom = null;
+    followed = null;
+    exitModel(false);
+    clearInterior();
+    controls.autoRotate = false;
+    active = null;
+    for (const marker of markers.values()) marker.classList.remove('selected');
+    islandLabelLayout.clear();
+    reachedOverviewLimit = zoom === controls.minZoom;
+    move(target.clone(), zoom, smooth, direction);
+  }
+
+  function beginManualZoom() {
+    if (!interior && !model) return;
+    // A gesture is an explicit interruption of the room's camera animation.
+    animation = null;
+    outwardZoom ??= camera.zoom;
+  }
+
+  function finishManualZoom() {
+    const before = outwardZoom;
+    outwardZoom = null;
+    if ((!interior && !model) || before === null || camera.zoom > overviewZoomStart ||
+        (camera.zoom >= before && camera.zoom > controls.minZoom + .0001)) return;
+    const direction = camera.position.clone().sub(controls.target);
+    reset(true, controls.minZoom, direction);
+    onOverview?.();
+  }
+
+  const canvas = renderer.domElement;
+  const contacts = new Set();
+  const touchPoints = new Map();
+  const projected = new THREE.Vector3();
+  let pressed = null;
+  canvas.addEventListener('wheel', event => {
+    if (event.deltaY > 0) beginManualZoom();
+  }, { capture: true, passive: true });
+  canvas.addEventListener('pointermove', event => {
+    const previous = touchPoints.get(event.pointerId);
+    if (!previous) return;
+    touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touchPoints.size !== 2) return;
+    const [, other] = [...touchPoints].find(([id]) => id !== event.pointerId);
+    const oldSpread = Math.hypot(previous.x - other.x, previous.y - other.y);
+    const newSpread = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+    if (oldSpread - newSpread > .5) beginManualZoom();
+  }, { capture: true });
+
+  function hitsAt(x, y, rect) {
+    pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const roots = [islandGroup, terrain, scenery, walkers.group, satellites, interior].filter(object => object?.visible);
+    const hits = [];
+    for (const entry of raycaster.intersectObjects(roots, true)) {
+      let hidden = false, data;
+      for (let part = entry.object; part; part = part.parent) {
+        if (!part.visible) { hidden = true; break; }
+        const tag = part.userData;
+        if (!data && (tag.island || tag.place || tag.bridge || tag.sceneryStaff || tag.walker || tag.person || tag.animal || tag.transport || tag.node !== undefined)) data = tag;
+      }
+      if (!hidden) hits.push({ entry, data });
+    }
+    return hits;
+  }
+
+  function opaque(entry) {
+    const mat = Array.isArray(entry.object.material) ? entry.object.material[entry.face?.materialIndex] : entry.object.material;
+    return mat && mat.colorWrite && mat.depthWrite && (!mat.transparent || mat.opacity > .8);
+  }
+
+  function animalFraming(position) {
+    const preferred = new THREE.Vector3(15, 80, 130);
+    const aim = position.clone().add(new THREE.Vector3(0, .39, 0));
+    const up = new THREE.Vector3(0, 1, 0);
+    const sight = new THREE.Raycaster();
+    for (const yaw of [0, .66, -.66, 1.32, -1.32, 1.98, -1.98, Math.PI]) {
+      const framing = preferred.clone().applyAxisAngle(up, yaw);
+      const eye = aim.clone().add(framing);
+      sight.set(eye, framing.clone().negate().normalize());
+      sight.far = framing.length() - .06;
+      const blocked = sight.intersectObject(landmarks, true).some(hit => {
+        if (!opaque(hit)) return false;
+        for (let part = hit.object; part; part = part.parent) if (!part.visible) return false;
+        return true;
+      });
+      if (!blocked) return framing;
+    }
+    return preferred;
+  }
+
+  function visibleResident(hitList, wanted) {
+    for (const { entry, data } of hitList) {
+      if (!opaque(entry)) continue;
+      const person = data?.person ?? data?.animal ?? (data?.walker && entry.instanceId !== undefined ? walkers.pick(entry.instanceId, data.walker) : null);
+      if (person && (!wanted || wanted === person)) return person;
+      return null;
+    }
+    return null;
+  }
+
+  function nearbyResident(x, y, rect, reach) {
+    const near = [];
+    for (const { person, point, hidden } of walkers.targets) {
+      if (hidden) continue;
+      projected.copy(point).project(camera);
+      if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) continue;
+      const px = rect.left + (projected.x + 1) * rect.width / 2;
+      const py = rect.top + (1 - projected.y) * rect.height / 2;
+      const distance = Math.hypot(px - x, py - y);
+      if (distance <= reach) near.push({ person, px, py, distance, depth: projected.z });
+    }
+    near.sort((a, b) => a.distance - b.distance || a.depth - b.depth);
+    return near.find(mark => document.elementFromPoint(mark.px, mark.py) === canvas &&
+      visibleResident(hitsAt(mark.px, mark.py, rect), mark.person))?.person;
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    contacts.add(event.pointerId);
+    if (event.pointerType === 'touch') touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pressed = contacts.size === 1 && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+    if (pressed) animation = null;
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (pressed?.id !== event.pointerId || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= 6) return;
+    pressed = null;
+    followed = null;
+  });
+  canvas.addEventListener('pointercancel', event => {
+    contacts.delete(event.pointerId);
+    touchPoints.delete(event.pointerId);
+    pressed = null;
+  });
+  canvas.addEventListener('lostpointercapture', event => {
+    contacts.delete(event.pointerId);
+    touchPoints.delete(event.pointerId);
+    if (pressed?.id === event.pointerId) pressed = null;
+  });
+  canvas.addEventListener('pointerup', event => {
+    contacts.delete(event.pointerId);
+    touchPoints.delete(event.pointerId);
+    const tap = pressed;
+    pressed = null;
+    if (tap?.id !== event.pointerId || contacts.size || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
+    const x = event.clientX, y = event.clientY;
+    const rect = canvas.getBoundingClientRect();
+    const hitList = hitsAt(x, y, rect);
+    const resident = visibleResident(hitList);
+    if (resident) { onPerson?.(resident); return; }
+    const visible = hitList.find(({ entry }) => opaque(entry));
+    if (visible?.data?.sceneryStaff) return;
+    const tagged = hitList.find(({ data }) => data && !data.walker && !data.sceneryStaff);
+    const direct = tagged?.data;
+    if (direct?.node !== undefined) { onNode?.(direct.node); return; }
+    if (direct?.place && !model) { onPlace?.(direct.place); return; }
+    if (direct?.bridge && !model) { onBridge?.(direct.bridge); return; }
+    if (direct?.transport) { onTransport?.(direct.transport); return; }
+    if (model) return;
+    const near = nearbyResident(x, y, rect, event.pointerType === 'touch' ? 22 : 10);
+    if (near) { onPerson?.(near); return; }
+    if (direct?.island === promoIsland.id) onPlace?.('promo');
+    else if (direct?.island === inset.id) onPlace?.(inset.id);
+    else if (islandById.has(direct?.island)) onSelect(direct.island);
+    else {
+      const district = groundById.get(direct?.island);
+      if (!district) return;
+      const point = tagged.entry.point;
+      const distance = item => Math.hypot(point.x - district.x - item.local[0], point.z - district.z - item.local[1]);
+      const closest = places.filter(item => item.island === district.id).sort((a, b) => distance(a) - distance(b))[0];
+      if (closest) onPlace?.(closest.id);
+    }
+  });
+
+  renderer.domElement.addEventListener('keydown', event => {
+    if (!event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    const axis = new THREE.Vector3(0, 1, 0);
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const direction = camera.position.clone().sub(controls.target).applyAxisAngle(axis, event.key === 'ArrowLeft' ? .14 : -.14);
+      move(controls.target.clone(), camera.zoom, false, direction);
+    } else {
+      const direction = camera.position.clone().sub(controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(direction);
+      spherical.phi = THREE.MathUtils.clamp(spherical.phi + (event.key === 'ArrowUp' ? -.10 : .10), .14, controls.maxPolarAngle);
+      move(controls.target.clone(), camera.zoom, false, new THREE.Vector3().setFromSpherical(spherical));
+    }
+  });
+  controls.addEventListener('start', () => { controllingCamera = true; scheduleLabelLayout(); });
+  controls.addEventListener('end', () => { controllingCamera = false; scheduleLabelLayout(); });
+  controls.addEventListener('change', scheduleLabelLayout);
+  reset(false, 1);
+  resize();
+  let assetsLoaded = false;
+  const ready = Promise.allSettled([transit.ready, offshore.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
+    airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
+    .then(() => { assetsLoaded = true; primeLife = true; invalidate(); });
+  renderer.setAnimationLoop(time => {
+    if (!assetsLoaded) return;
+    if (animation) {
+      const t = Math.min(1, (time - animation.start) / animation.duration);
+      const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      camera.position.lerpVectors(animation.from, animation.to, eased);
+      controls.target.lerpVectors(animation.targetFrom, animation.targetTo, eased);
+      camera.zoom = THREE.MathUtils.lerp(animation.zoomFrom, animation.zoomTo, eased);
+      camera.updateProjectionMatrix();
+      if (t === 1) animation = null;
+      scheduleLabelLayout();
+    }
+    if (satellites && !isReduced && time - bloomStart < 1000) {
+      for (const [index, item] of satellites.children.entries()) {
+        const t = THREE.MathUtils.clamp((time - bloomStart - index * 95) / 440, .015, 1);
+        item.scale.setScalar(1 - (1 - t) ** 3);
+      }
+      invalidateView();
+    }
+    const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
+    lastFrame = time;
+    const clockNow = Date.now(), minute = Math.floor(clockNow / 60_000);
+    const nearArt = !model && !interior && camera.zoom / focusScale >= 2.4;
+    if (walkers.showDetails(controls.target, nearArt, followed, Boolean(interior))) primeLife = true;
+    if (staff.showDetails(controls.target, nearArt)) primeLife = true;
+    if (clockMinute !== minute) {
+      clockMinute = minute;
+      updateSky(clockNow);
+    }
+    const running = !paused && !document.hidden;
+    if (running) activitySeconds += frame;
+    if (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030))) {
+      lastActivityUpdate = activitySeconds;
+      const now = residentClock ? Date.now() + residentClock.skew : Date.now();
+      const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
+      transit.update(activitySeconds, residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds,
+        trip ? (now - trip.start) / 1000 : null, isReduced);
+      walkers.update(activitySeconds, now);
+      staff.update(activitySeconds);
+      offshore.update(activitySeconds, isReduced);
+      marine.update(activitySeconds, isReduced);
+      flags.update(activitySeconds, isReduced);
+      bridges.syncLifts(walkers.positions);
+      if (!isReduced) weather.update(activitySeconds);
+      if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
+      if (!isReduced) forestTrain?.(activitySeconds);
+      primeLife = false;
+      invalidate();
+    }
+    if (followed && !animation) {
+      const point = transit.followPoint(followed) ?? walkers.lookup(followed);
+      if (point) {
+        followTarget.copy(point);
+        delta.copy(followTarget).sub(controls.target);
+        if (delta.lengthSq() > .0001) {
+          camera.position.add(delta);
+          controls.target.copy(followTarget);
+          scheduleLabelLayout();
+        }
+      }
+    }
+    controls.update();
+    finishManualZoom();
+    const boardDistance = Math.hypot(controls.target.x - plazaBoard.group.position.x, controls.target.z - plazaBoard.group.position.z);
+    plazaBoard.update(frame, !running || isReduced || Boolean(interior || model) || camera.zoom / focusScale < 1.35 || boardDistance > 34);
+    const atOverviewLimit = !interior && !model && camera.zoom <= controls.minZoom + .0001;
+    if (atOverviewLimit && !reachedOverviewLimit && !animation) {
+      followed = null;
+      camera.position.add(delta.copy(mapTarget).sub(controls.target));
+      controls.target.copy(mapTarget);
+      scheduleLabelLayout();
+    }
+    reachedOverviewLimit = atOverviewLimit;
+    audio.update(controls.target, camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
+      !interior && !model, followed === 'rail');
+    if (climber) {
+      const { x, z } = controls.target;
+      const nearTower = !model && !interior && camera.zoom / focusScale >= 2.6 &&
+        Math.hypot(x - towerIsland.x - shaftX, z - towerIsland.z - shaftZ) < 26;
+      if (nearTower) {
+        if (climbStart === undefined) { climbStart = activitySeconds; invalidate(); }
+        if (sceneDirty) climber.userData.pose(activitySeconds - climbStart, isReduced);
+      } else if (climbStart !== undefined) {
+        climbStart = undefined;
+        climber.visible = false;
+        invalidate();
+      }
+    }
+    if (screen.playing && !document.hidden) invalidate();
+    if (!sceneDirty) return;
+    if (interior) {
+      const { x, z } = interior.position;
+      const dx = camera.position.x - x, dz = camera.position.z - z;
+      for (const wall of interior.userData.cutWalls) {
+        wall.group.visible = wall.x * dx + wall.z * dz < 0 || wall.group.name === 'cutaway-front';
+      }
+    }
+    const close = camera.zoom / focusScale >= 2.55;
+    showPavementDetails(close && !interior);
+    for (const { edges, island } of streetEdges) {
+      const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
+      edges.visible = close && !interior && !model && distance < island.radius + 27;
+    }
+    focusArtLight(controls.target, close && !model && !interior);
+    const compact = smallViewport.matches;
+    const compactScale = interior ? .78 : close ? .74 : .86;
+    const ratio = Math.min(devicePixelRatio, compact ? 1.5 : close ? 2 : 1.75) * (compact ? compactScale : 1);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    const shadow = close;
+    if (labelsDirty || shadowDirty) streetLights.focus(controls.target, nightActive, close && !interior);
+    if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(controls.target) > 4)) {
+      sun.castShadow = shadow;
+      renderer.shadowMap.enabled = shadow;
+      if (shadow) {
+        shadowCenter.copy(controls.target);
+        sun.target.position.copy(shadowCenter);
+        sun.position.copy(shadowCenter).add(daylightDirection);
+        renderer.shadowMap.needsUpdate = true;
+        shadowDirty = false;
+      }
+    }
+    sky.group.position.set(controls.target.x, 0, controls.target.z);
+    frameCamera();
+    ocean.frame(isReduced ? 0 : activitySeconds, camera, close && !interior);
+    renderer.render(scene, camera);
+    if (labelsDirty) {
+      for (const label of labelGroup.children) {
+        const distance = Math.hypot(label.position.x - controls.target.x, label.position.z - controls.target.z);
+        const local = label.userData.villageName ? camera.zoom >= 1.16 && distance < 64 :
+          label.userData.villageHouse ? camera.zoom / focusScale >= (label.visible ? 4.6 : 4.8) && distance < 10 :
+            camera.zoom >= (label.visible ? 1.4 : 1.5) && distance <= (label.visible ? 30 : 26);
+        label.visible = labelVisible && !interior && (label.userData.permanent || local);
+      }
+      labelRenderer.render(scene, camera);
+      if (labelVisible && !model && !interior) islandLabelLayout.position(camera, labelGroup.children, camera.zoom, labelLayoutDue);
+      else islandLabelLayout.clear();
+      labelLayoutDue = false;
+      labelsDirty = false;
+      onZoom?.(Math.round(camera.zoom * 100));
+    }
+    sceneDirty = false;
+  });
+  return {
+    focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, ready,
+    audio: {
+      setMuted: audio.setMuted,
+      setVisible: audio.setVisible,
+      start() { audio.start(); screen.resume(); }
+    },
+    focusBridge(id) {
+      const center = bridgeAnchors.get(id);
+      if (!center) return;
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      move(center.clone(), 3.0 * focusScale, true, offset.clone());
+    },
+    focusOkinawa() {
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      const fit = Math.min(baseSize * Math.min(1, root.clientWidth / root.clientHeight) / 33, 2.6 * focusScale);
+      move(new THREE.Vector3(okinawa.x, 1, okinawa.z), fit, true, offset.clone());
+    },
+    focusVillage(region = false) {
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      const width = root.clientWidth, height = root.clientHeight;
+      const villageView = { top: overviewViewport?.top ?? 0, bottom: overviewViewport?.bottom ?? 0 };
+      const available = Math.max(.58, 1 - (villageView.top + villageView.bottom) / height);
+      if (region) {
+        const center = new THREE.Vector3((village.x + okinawa.x) / 2 - 3, 1, (village.z + okinawa.z) / 2 + 4);
+        const fit = Math.min(1.88 * focusScale, baseSize * Math.min(available, width / height) / 64);
+        move(readingTarget(center, fit, villageView), fit, true, offset.clone());
+      } else {
+        const center = new THREE.Vector3(village.x, 1.2, village.z);
+        const fit = Math.min(3.8 * focusScale, baseSize * Math.min(available, width / height) / 20);
+        move(readingTarget(center, fit, villageView), fit, true, offset.clone());
+      }
+    },
+    focusMagician() {
+      if (!magicianAt) return;
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      const zoom = 9.2 * focusScale;
+      controls.maxZoom = zoom;
+      move(magicianAt.clone().add(new THREE.Vector3(0, 1.40, 0)), zoom, true, new THREE.Vector3(29, 48, 82));
+    },
+    focusDuckDock() {
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      move(new THREE.Vector3(duckStops.campus.shore[0], 1.35, duckStops.campus.shore[1]), 4.0 * focusScale, true, offset.clone());
+    },
+    get zoomLevel() { return Math.round(camera.zoom * 100); },
+    setPromotion(item, options) { screen.show(item, options); },
+    setPlazaPosts(entries) { plazaBoard.show(entries); },
+    focusPromo() {
+      followed = null;
+      exitModel(false);
+      clearInterior();
+      measureOverview();
+      const direction = new THREE.Vector3(15, 33, 94);
+      const zoom = 3.8 * focusScale;
+      const center = new THREE.Vector3(promoIsland.x, promoDisplay.y - 1.10, promoIsland.z);
+      move(readingTarget(center, zoom, overviewViewport, direction), zoom, true, direction);
+    },
+    residentMode(id) { return walkers.mode(id); },
+    previewOutfit(id, outfit) { walkers.previewOutfit(id, outfit); primeLife = true; invalidate(); },
+    get rail() { return { ...transit.rail, passengers: walkers.passengers }; },
+    setCollection(id, souvenirs) { lifeStates.set(id, { ...lifeStates.get(id), souvenirs }); },
+    setLife(data) { lifeStates = new Map(data.states.map(state => [state.id, state])); residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew: data.now - Date.now() }; walkers.setLife(data); primeLife = activitySeconds === 0; invalidate(); },
+    setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
+    setCompanions(records) { walkers.setCompanions(records); primeLife = activitySeconds === 0; invalidate(); },
+    setWeather(data, synced = true) {
+      weatherNow = data; followsClock = synced;
+      weather.configure(data);
+      walkers.setRain(wetWeather(data));
+      weather.update(activitySeconds);
+      ocean.weather(data, wetWeather(data));
+      marine.weather(data);
+      flags.weather(data);
+      flags.update(activitySeconds, isReduced);
+      updateSky(Date.now());
+    },
+    follow(id) {
+      exitModel(false);
+      clearInterior();
+      const position = transit.followPoint(id) ?? walkers.lookup(id);
+      if (!position) return;
+      followed = id;
+      const animal = id.startsWith('pet-');
+      const framing = animal ? animalFraming(position) : offset.clone();
+      const character = Boolean(walkers.lookup(id));
+      const zoom = (animal ? 8.6 : character ? 7.7 : 3.8) * focusScale;
+      if (character) controls.maxZoom = 8.6 * focusScale;
+      move(position.clone(), zoom, true, framing);
+    },
+    tunnel() {
+      followed = null;
+      move(transit.tunnel.clone(), 3.2 * focusScale, true, offset.clone());
+    },
+    zoom(step) {
+      islandLabelLayout.clear();
+      if (step < 1) beginManualZoom();
+      const before = camera.zoom;
+      const zoom = THREE.MathUtils.clamp(before * step, controls.minZoom, controls.maxZoom);
+      if (zoom === controls.minZoom && !model && !interior) {
+        followed = null;
+        move(mapTarget.clone(), zoom, false);
+      } else {
+        move(controls.target.clone(), zoom, false);
+        finishManualZoom();
+      }
+    },
+    night(on) {
+      followsClock = false;
+      applyNight(on);
+      updateSky(Date.now());
+    },
+    pause(on) { paused = on; invalidate(); },
+    orbit(on) { controls.autoRotate = on && !isReduced; scheduleLabelLayout(); },
+    reduce(on) { isReduced = on; offshore.update(activitySeconds, on); marine.update(activitySeconds, on); primeLife = true; paused = on; controls.enableDamping = !on; if (on) controls.autoRotate = false; scheduleLabelLayout(); },
+    labels(on) { labelVisible = on; labelRenderer.domElement.hidden = !labelVisible; invalidateView(); },
+    get active() { return active; }
+  };
+}

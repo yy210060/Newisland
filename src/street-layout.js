@@ -1,0 +1,72 @@
+import { campusEntrance } from './entrances.js';
+import { civicIslandId } from './islands.js';
+import { roadPosition } from './okinawa.js';
+import { duckStops } from './plaza-ferry.js';
+import { islandFootways } from './routes.js';
+import { fireCourse } from './service-routes.js';
+import { harborWalks } from './streetscape-plan.js';
+
+export const footwayWidth = 1.26;
+export const harborStreetWidth = 2.06;
+export const serviceStreetWidth = 1.79;
+
+const segments = line => line.slice(1).map((end, index) => [line[index], end]);
+const mapHarbor = Array.from({ length: 281 }, (_, i) => {
+  const { x, z } = roadPosition(i / 280);
+  return [x, z];
+});
+const streetById = new Map();
+
+export function streetLayout(island) {
+  if (streetById.has(island.id)) return streetById.get(island.id);
+  const coastal = island.biome === 'okinawa';
+  const local = ([x, z]) => [x - island.x, z - island.z];
+  const walks = coastal
+    ? [{ lines: harborWalks, width: 1.23 }]
+    : [{ lines: islandFootways(island.id).map(line => line.map(({ x, z }) => local([x, z]))), width: footwayWidth }];
+  if (island.id === 'soochow') {
+    const { door, approach, width } = campusEntrance;
+    walks.push({ lines: [[[door[0], door[2]], [approach[0], approach[2]]]], width });
+  }
+  const protectedWalks = walks.flatMap(({ lines, width }) => lines.flatMap(segments).map(line => ({ line, width })));
+  if (island.id === 'soochow' || island.id === 'plaza') {
+    const { shore, board } = duckStops[island.id === 'soochow' ? 'campus' : 'plaza'];
+    protectedWalks.push({ line: [local(shore), local(board)], width: 1.15 });
+  }
+  const vehicle = coastal ? { line: mapHarbor, width: harborStreetWidth } :
+    island.id === civicIslandId ? { line: fireCourse.map(([x, , z]) => [x, z]), width: serviceStreetWidth } : null;
+  const protectedRoutes = vehicle ? [...protectedWalks, ...segments(vehicle.line).map(line => ({ line, width: vehicle.width }))] : protectedWalks;
+  const layout = { walks, vehicle, protectedRoutes };
+  streetById.set(island.id, layout);
+  return layout;
+}
+
+function distanceSquared([x, z], [ax, az], [bx, bz]) {
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2;
+}
+
+function side([ax, az], [bx, bz], [x, z]) {
+  return (bx - ax) * (z - az) - (bz - az) * (x - ax);
+}
+
+export function overlapsCorridor(polygon, { line: [a, b], width }) {
+  const radius = width / 2, squared = radius ** 2;
+  const minX = Math.min(a[0], b[0]) - radius, maxX = Math.max(a[0], b[0]) + radius;
+  const minZ = Math.min(a[1], b[1]) - radius, maxZ = Math.max(a[1], b[1]) + radius;
+  if (polygon.every(([x]) => x < minX) || polygon.every(([x]) => x > maxX) ||
+      polygon.every(([, z]) => z < minZ) || polygon.every(([, z]) => z > maxZ)) return false;
+
+  let containsA = false;
+  for (const [index, p] of polygon.entries()) {
+    const q = polygon[(index + 1) % polygon.length];
+    if (distanceSquared(p, a, b) <= squared ||
+        distanceSquared(a, p, q) <= squared || distanceSquared(b, p, q) <= squared) return true;
+    if (side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0) return true;
+    if ((p[1] > a[1]) !== (q[1] > a[1]) && a[0] < p[0] + (q[0] - p[0]) * (a[1] - p[1]) / (q[1] - p[1])) {
+      containsA = !containsA;
+    }
+  }
+  return containsA;
+}

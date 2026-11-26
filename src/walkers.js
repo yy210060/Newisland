@@ -1,0 +1,425 @@
+import { bikeProgress } from './commute.js';
+import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
+import { bodyStep, humanLeg, humanStep } from './human-gait.js';
+import { residentAppearance } from './resident-appearance.js';
+import { createPetMovement } from './pet-motion.js';
+import { makeCozyPets } from './cozy-pets.js';
+import { makeCozyPeople } from './cozy-people.js';
+import { rollWheelchair } from './wheelchair-art.js';
+import { petAppearance } from './pet-appearance.js';
+import { outingPosition, overseasPosition } from './travel-motion.js';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { animals, outfits, representatives, residents, servicePeople } from './citizens.js';
+import { footPath, pathDistance, railItinerary, railPosition, residencePath, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
+import { placesById } from './places.js';
+import { groundById } from './islands.js';
+import { dailyPosition } from './daily-activity.js';
+import { surfaceMode } from './trips.js';
+import { bridgeLiftAt } from './bridges.js';
+
+import { residentPhase } from './life-data.js';
+import { serviceState } from './service-clock.js';
+import { firefighterPosition, officerPosition } from './service-routes.js';
+
+const people = [...representatives, ...residents, ...servicePeople];
+const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .86 });
+const shape = new THREE.IcosahedronGeometry(.5, 1);
+const face = new THREE.SphereGeometry(.5, 10, 7);
+const jacket = new RoundedBoxGeometry(1, 1, 1, 1, .18);
+const box = new THREE.BoxGeometry(1, 1, 1);
+const footShape = new THREE.CylinderGeometry(.5, .5, 1, 7);
+const hiddenInstance = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function makeBatch(scene, geometry, count, type) {
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.userData.walker = type;
+  mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 145);
+  scene.add(mesh);
+  return mesh;
+}
+
+function setPart(batch, index, temp, color, paint, world, w, h, d, x, y, z, turn = 0, lie = 0) {
+  temp.position.set(world.x + x, world.y + y, world.z + z);
+  temp.rotation.set(lie, turn, 0, 'YXZ');
+  temp.scale.set(w, h, d);
+  temp.updateMatrix();
+  batch.setMatrixAt(index, temp.matrix);
+  batch.setColorAt(index, color.set(paint));
+}
+
+function personAt(person, index, now, activitySeconds, state, result, bike) {
+  const stroll = activitySeconds * walkingRate;
+  if (person.kind === 'representative') {
+    return walkPosition(walkLoop(person.island), (stroll / (29 + index % 4 * 5) + index * .184) % 1, result);
+  }
+  if (!state) return walkPosition(walkLoop(person.island), (stroll / 34 + index * .22) % 1, result);
+  const elapsed = Math.max(0, now - state.startsAt);
+  const progress = THREE.MathUtils.clamp(elapsed / (state.endsAt - state.startsAt), 0, .999);
+  if (state.phase.startsWith('commute')) {
+    const seconds = (state.endsAt - state.startsAt) / 1000;
+    const homePortion = Math.min(.30, 7 / seconds);
+    if (state.phase === 'commute-work' && progress < homePortion) return walkPosition([...residencePath(state.floor, state.home, state.room)].reverse(), progress / homePortion, result);
+    if (state.phase === 'commute-home' && progress > 1 - homePortion) return walkPosition(residencePath(state.floor, state.home, state.room), (progress - (1 - homePortion)) / homePortion, result);
+    const start = state.phase === 'commute-work' ? homePortion : 0;
+    const end = state.phase === 'commute-home' ? 1 - homePortion : 1;
+    const path = footPath(state.from, state.destination);
+    const step = (progress - start) / (end - start);
+    return walkPosition(path, bike ? bikeProgress(path, step, seconds * (end - start), !!person.shop) : step, result);
+  }
+  if (state.phase === 'sleep') return residenceSleepPosition(state.floor, state.home, state.room, result);
+  const place = placesById.get(state.destination);
+  const island = groundById.get(place?.island);
+  if (!island || !place) return walkPosition(walkLoop(person.island), index * .023, result);
+  const r = state.phase === 'work' ? .4 : .95;
+  const motion = state.phase === 'shop' || state.phase === 'hobby' ? stroll * .65 : Math.min(stroll, 10) * .16;
+  return result.set(island.x + place.local[0] + Math.cos(motion + index) * r, 1.70, island.z + place.local[1] + place.size[1] * .57 + Math.sin(motion + index) * r * .6);
+}
+
+export function createWalkers(transit, invalidate) {
+  const group = new THREE.Group();
+  const count = people.length;
+  const appearances = people.map(person => residentAppearance(person));
+  const heads = makeBatch(group, face, count, 'people');
+  const bodies = makeBatch(group, jacket, count, 'people');
+  const legs = makeBatch(group, footShape, count * 2, 'limbs');
+  const calves = makeBatch(group, footShape, count * 2, 'limbs');
+  const forearms = makeBatch(group, footShape, count * 2, 'limbs');
+  const hands = makeBatch(group, face, count * 2, 'limbs');
+  const shoes = makeBatch(group, shape, count * 2, 'limbs');
+  const hats = makeBatch(group, footShape, count, 'people');
+  const wheels = makeBatch(group, footShape, count * 2, 'limbs');
+  const spokes = makeBatch(group, footShape, count * 2, null);
+  const bicycleFrame = makeBatch(group, footShape, count * 3, null);
+  const arms = makeBatch(group, footShape, count * 2, 'limbs');
+  const kayaks = makeBatch(group, shape, count, null);
+  const books = makeBatch(group, box, count, null);
+  const paddles = makeBatch(group, footShape, count, null);
+  const riderBatches = [
+    [1, [heads, bodies, hats, kayaks, books, paddles]],
+    [2, [legs, calves, forearms, hands, shoes, wheels, spokes, arms]],
+    [3, [bicycleFrame]]
+  ];
+  const petBody = makeBatch(group, shape, animals.length, 'animals');
+  const petHead = makeBatch(group, shape, animals.length, 'animals');
+  const petLeg = makeBatch(group, footShape, animals.length * 4, 'animal-limbs');
+  const petPaw = makeBatch(group, shape, animals.length * 4, 'animal-limbs');
+  const petEar = makeBatch(group, shape, animals.length * 2, 'animal-ears');
+  const petTail = makeBatch(group, footShape, animals.length, null);
+  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(.15, 1), new THREE.MeshStandardMaterial({ color: '#bb633e' }));
+  group.add(ball);
+  const targets = [...people, ...animals].map(person => ({ person, point: new THREE.Vector3() }));
+  const peopleAt = new Map(people.map(person => [person.id, new THREE.Vector3()]));
+  const petsAt = new Map(animals.map(animal => [animal.id, new THREE.Vector3()]));
+  const petArt = makeCozyPets(group, animals, invalidate);
+  const peopleArt = makeCozyPeople(group, people, appearances, invalidate);
+  const coats = animals.map(petAppearance);
+  const petMovement = animals.map(createPetMovement);
+  const peopleGait = people.map(() => ({ angle: 0, phase: 0, motion: 0, pedal: 0,
+    feet: [{ planted: false, x: 0, z: 0, reach: 0, offset: 0 }, { planted: false, x: 0, z: 0, reach: 0, offset: 0 }] }));
+  const animalGait = animals.map(() => ({ angle: 0, phase: 0, motion: 0 }));
+  const petNext = new THREE.Vector3();
+  const temp = new THREE.Object3D();
+  const color = new THREE.Color();
+  const next = new THREE.Vector3(), heading = new THREE.Vector3();
+  let epoch, travelEpoch, localEpoch, rain = false, states = new Map(), profiles = new Map(), companions = new Map();
+  let outfitPreview = null;
+  let railRiders = [];
+  const trips = new Map();
+  const modes = new Map();
+
+  function update(seconds, now = Date.now()) {
+    localEpoch ??= now;
+    railRiders = [];
+    let playing = false;
+    for (const [index, person] of people.entries()) {
+      const point = peopleAt.get(person.id);
+      let state = states.get(person.id);
+      if (state && now >= state.endsAt) {
+        state = residentPhase(person, index - representatives.length, epoch, now, travelEpoch);
+        states.set(person.id, state);
+      }
+      const service = person.kind === 'service' ? serviceState(person.facility, epoch ?? localEpoch, now) : null;
+      const scenicTravel = state?.phase === 'okinawa' || state?.phase === 'duck-outing';
+      const profile = profiles.get(person.id);
+      const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : state?.phase.startsWith('commute') ?? true;
+      let trip = trips.get(person.id);
+      if (state && travel && trip?.startsAt !== state.startsAt) {
+        const mode = surfaceMode({ distance: pathDistance(footPath(state.from, state.destination)), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
+        const duration = (state.endsAt - state.startsAt) / 1000;
+        const train = railItinerary(state, epoch, state.phase === 'commute-work' ? Math.min(7, duration * .30) : 0, state.phase === 'commute-home' ? Math.min(7, duration * .30) : 0);
+        trip = { startsAt: state.startsAt, mode, train };
+        trips.set(person.id, trip);
+      }
+      const riding = travel && trip?.train && now >= trip.train.availableFrom &&
+        !(state.phase === 'commute-home' && now >= state.endsAt - Math.min(7000, (state.endsAt - state.startsAt) * .30));
+      const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
+      const pose = !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
+      let localTransit = null;
+      if (scenicTravel) localTransit = state.phase === 'okinawa'
+        ? overseasPosition(state, now, transit, next) : outingPosition(state, now, transit, next);
+      else if (service) {
+        if (person.facility === 'police') officerPosition(service, now, next);
+        else {
+          firefighterPosition(service, now, next, heading);
+          if (service.phase === 'outbound' || service.phase === 'return') localTransit = 'fire-truck';
+        }
+      } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
+      if (aboard) { next.y += .30; railRiders.push(person.id); }
+      const gait = peopleGait[index];
+      const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
+      const rise = next.y - point.y;
+      advanceGait(gait, point, next, .78);
+      point.copy(next);
+      const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
+      peopleArt.setVisible(index, !onboard);
+      if (onboard) {
+        modes.set(person.id, onboard);
+        if (!targets[index].hidden) {
+          for (const [slots, meshes] of riderBatches) for (const mesh of meshes) {
+            for (let slot = 0; slot < slots; slot++) mesh.setMatrixAt(index * slots + slot, hiddenInstance);
+          }
+          for (const foot of gait.feet) foot.planted = false;
+        }
+        targets[index].hidden = true;
+        continue;
+      }
+      targets[index].hidden = false;
+      const home = placesById.get(person.home);
+      const villageHome = home?.model === 'village-home';
+      const villageSleeping = villageHome && state?.phase === 'sleep';
+      if (villageSleeping) gait.angle = Math.PI;
+      const angle = gait.angle;
+      const scale = person.kind === 'representative' ? 1.11 : 1;
+      let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
+      const resting = state?.phase === 'sleep' || pose === 'swim';
+      const seated = ['sit', 'read', 'row'].includes(pose);
+      if (service) outfit = person.facility === 'fire' ? '#a4754f' : '#4e6c87';
+      if (pose === 'swim') outfit = '#628f96';
+      else if (resting) outfit = '#9db4a8';
+      else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
+      const homeIsland = villageHome ? groundById.get(home.island) : null;
+      const sheltered = homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+        Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
+      const umbrella = !sheltered && rain && (profile?.rain ?? 'umbrella') === 'umbrella' && travel;
+      if (rain && !umbrella && !sheltered && travel) outfit = '#d7ae62';
+      if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
+      const wheelchair = person.usesWheelchair;
+      const chairSeated = wheelchair && !resting;
+      if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
+      const cycle = trip?.mode === 'bike' && travel && !trip.train && !umbrella && !bridgeLiftAt(point) &&
+        (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
+        (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
+      modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
+      const indoor = ['tower', 'airport', 'hospital', 'school', 'office', 'market', 'fire', 'police'].includes(state?.destination)
+        && ['work', 'shop', 'hobby'].includes(state?.phase);
+      const bodySize = resting || seated || cycle || wheelchair || indoor ? 1 : standingScale;
+      const detailed = peopleArt.active(index);
+      const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
+      const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
+        const detailPart = detailed && (part === bodies || part === heads || part === legs || part === calves ||
+          part === shoes || part === arms || part === forearms || part === hands || part === hats && !umbrella);
+        const renderSize = detailPart ? .0001 : bodySize;
+        setPart(part, i, temp, color, paint, point, w * renderSize, h * renderSize, d * renderSize,
+          (Math.cos(angle) * x + Math.sin(angle) * z) * bodySize, y * bodySize,
+          (-Math.sin(angle) * x + Math.cos(angle) * z) * bodySize, spin, lie);
+      };
+      const walking = !resting && !seated && !cycle && !wheelchair;
+      if (cycle && travelDistance < 2.4) gait.pedal = (gait.pedal + travelDistance * 4.8) % (Math.PI * 2);
+      const swing = walking ? gait.motion : 0;
+      const step = Math.cos(gait.phase) * .12 * swing;
+      const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
+      const low = (seated ? .22 : wheelchair ? .14 : 0) - motion.rise;
+      const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
+        let length = Math.hypot(endX - x, by - ay, bz - az);
+        if (length < .001) length = 1;
+        local(batch, leg, paint, width, length + .028, depth, (x + endX) * .5,
+          (ay + by) * .5, (az + bz) * .5, angle, Math.atan2(bz - az, by - ay));
+        if (x !== endX) {
+          temp.rotateZ(-Math.asin((endX - x) / length));
+          temp.updateMatrix();
+          batch.setMatrixAt(leg, temp.matrix);
+        }
+      };
+      const hide = (batch, leg) => local(batch, leg, outfit, .0001, .0001, .0001, 0, 0, 0);
+      const { skin, hair } = appearances[index];
+      const rowing = pose === 'row';
+      const reading = pose === 'read';
+      local(books, index, '#d9c997', reading ? .29 : .001, reading ? .052 : .001, reading ? .22 : .001,
+        0, .39, .23, angle, -.2);
+
+      local(kayaks, index, '#c68253', rowing ? .63 : .001, rowing ? .26 : .001, rowing ? 1.65 : .001, 0, .05, 0);
+      local(paddles, index, '#d0a56b', rowing ? .09 : .001, rowing ? 1.01 : .001, rowing ? .09 : .001,
+        Math.sin(seconds * 4) * .25, .39, .12, angle + Math.PI / 2, 1.1 + Math.sin(seconds * 4)*.40);
+      if (['shot', 'dribble'].includes(pose) && !playing) {
+        playing = true;
+        ball.position.copy(point).add(new THREE.Vector3(.45, .16 + Math.abs(Math.sin(seconds * 4.1)) * .66, .18));
+        if (pose === 'shot') {
+          const court = placesById.get('court'), island = groundById.get(court.island);
+          const progress = (now - state.startsAt) / (state.endsAt - state.startsAt);
+          const aim = THREE.MathUtils.clamp((progress % .2 - .14) / .06, 0, 1);
+          const basket = new THREE.Vector3(island.x + court.local[0] + court.size[0] / 2 - .72, 2.94, island.z + court.local[1]);
+          ball.position.lerp(basket, aim);
+          ball.position.y += Math.sin(aim * Math.PI) * .94;
+        }
+      }
+      local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
+      local(heads, index, skin, .31 * scale, .32, .32, 0, resting ? .17 : .87 - low, resting ? .33 : .02);
+      targets[index].point.copy(temp.position);
+      local(hats, index, umbrella ? '#d5ac69' : hair, umbrella ? .71 : .32, umbrella ? .10 : .17, umbrella ? .65 : .31, umbrella ? .21 : 0, resting ? .20 : umbrella ? 1.13 : .99 - low, resting ? .42 : -.02);
+      const bikePart = index * 3;
+      if (cycle) {
+        segment(bicycleFrame, bikePart, '#477b76', .034, .034, 0, .16, -.21, .32, -.08);
+        segment(bicycleFrame, bikePart + 1, '#477b76', .038, .038, 0, .32, -.08, .15, .04);
+        segment(bicycleFrame, bikePart + 2, '#58938a', .035, .035, 0, .15, .04, .34, .26);
+      } else for (let part = 0; part < 3; part++) hide(bicycleFrame, bikePart + part);
+      for (const side of [-1, 1]) {
+        const leg = index * 2 + (side === 1 ? 1 : 0);
+        const plant = gait.feet[side === 1 ? 1 : 0];
+        const wheely = chairSeated && !detailedChair || cycle;
+        local(wheels, leg, '#505e5b', wheely ? .33 : .001, wheely ? .08 : .001, wheely ? .33 : .001,
+          wheelchair ? side * .26 : 0, .17, wheelchair ? 0 : side * .21, angle + Math.PI / 2, Math.PI / 2);
+        if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
+          angle, gait.pedal * 2);
+        else hide(spokes, leg);
+        if (walking) {
+          const { reach, lift, pitch, stance, swing: arm } = humanStep(gait.phase, side, swing, .78 / bodySize);
+          const footY = .047 + Math.abs(pitch) * .072;
+          const cos = Math.cos(angle), sin = Math.sin(angle), footBase = side * .097;
+          if (stance && swing > .6 && travelDistance < .16) {
+            const x = point.x + (cos * footBase + sin * reach) * bodySize;
+            const z = point.z + (-sin * footBase + cos * reach) * bodySize;
+            if (!plant.planted || Math.hypot(x - plant.x, z - plant.z) > .19) {
+              plant.x = x;
+              plant.z = z;
+            }
+            plant.planted = true;
+          } else plant.planted = false;
+          const dx = (plant.x - point.x) / bodySize, dz = (plant.z - point.z) / bodySize;
+          const footX = plant.planted ? THREE.MathUtils.clamp(cos * dx - sin * dz, footBase - .044, footBase + .044) : footBase;
+          const footZ = plant.planted ? THREE.MathUtils.clamp(sin * dx + cos * dz, -.19, .19) : reach;
+          plant.reach = footZ;
+          plant.offset = footX - footBase;
+          const { kneeY, kneeZ } = humanLeg(footZ, lift, motion.rise, footY);
+          const kneeX = (footX + footBase) * .5;
+          segment(legs, leg, '#596263', .123, .127, side * .097,
+            .389 + motion.rise, side * motion.hipTurn * .09, kneeY, kneeZ, kneeX);
+          segment(calves, leg, '#596263', .105, .111, kneeX,
+            kneeY, kneeZ, footY + lift, footZ, footX);
+          local(shoes, leg, '#464e50', .126, .092, .193, footX, footY + lift, footZ + .041, angle, pitch);
+          const hold = umbrella && side === 1;
+          const elbowY = hold ? .63 : .486 + motion.rise + Math.abs(arm) * .25;
+          const elbowZ = hold ? .14 : arm * .70;
+          const wristY = hold ? .88 : elbowY - .101;
+          const wristZ = hold ? .19 : elbowZ + .042 + arm * .43;
+          segment(arms, leg, outfit, .094, .094, side * .215, elbowY, elbowZ, .675 + motion.rise, 0);
+          segment(forearms, leg, outfit, .080, .080, side * .215, wristY, wristZ, elbowY, elbowZ);
+          local(hands, leg, skin, .080, .084, .084, side * .215, wristY, wristZ);
+          continue;
+        }
+        plant.planted = false;
+        if (cycle) {
+          const phase = gait.pedal + (side === 1 ? Math.PI : 0);
+          const y = .16 + Math.sin(phase) * .085, z = .041 + Math.cos(phase) * .085;
+          const x = side * .093, kneeY = (y + .36) * .5 + .040, kneeZ = (z + .04) * .5 + .14;
+          segment(legs, leg, '#596263', .123, .127, x, .41, -.073, kneeY, kneeZ);
+          segment(calves, leg, '#596263', .105, .111, x, kneeY, kneeZ, y, z);
+          local(shoes, leg, '#464e50', .125, .071, .172, x, y, z + .032, angle, .10);
+          segment(arms, leg, outfit, .094, .094, side * .215, .66, .025, .54, .16);
+          segment(forearms, leg, outfit, .080, .080, side * .215, .54, .16, .44, .245);
+          local(hands, leg, skin, .080, .084, .084, side * .215, .44, .245);
+          continue;
+        }
+        for (const batch of [calves, forearms, hands]) hide(batch, leg);
+        const lift = Math.max(0, Math.sin(gait.phase) * side) * .09 * swing;
+        const shortLeg = resting || seated || cycle || wheelchair;
+        const legY = resting ? .11 : seated ? .23 : shortLeg ? .24 - low : .203 + lift * .5;
+        local(legs, leg, '#596263', .116, shortLeg ? .29 : .335, .13, side * .10, legY,
+          resting ? -.24 : side * step * .65, angle, resting || seated ? Math.PI / 2 : side * step * 2.8);
+        if (!resting && !seated && !cycle && !wheelchair) {
+          local(shoes, leg, '#464e50', .126, .105, .193, side * .10, .034 + lift, .033 + side * step);
+        } else local(shoes, leg, '#464e50', .001, .001, .001, 0, 0, 0);
+        local(arms, leg, outfit, .09, .31, .10, side * .22, resting ? .12 : .52 - low, resting ? .08 : -side * step, angle, side * step * 3);
+      }
+      if (detailed) {
+        const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
+          seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
+        const guestOutfit = outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
+        peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
+      }
+    }
+    ball.visible = playing;
+    for (const [index, pet] of animals.entries()) {
+      const point = petsAt.get(pet.id);
+      const companion = companions.get(pet.id);
+      const owner = peopleAt.get(companion);
+      const state = states.get(companion);
+      const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
+        state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
+        modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
+      petMovement[index](seconds, owner, waiting, petNext);
+      const gait = animalGait[index];
+      const cat = pet.kind === 'cat';
+      const size = petScale[pet.kind] ?? 1;
+      advanceGait(gait, point, petNext, petStride[pet.kind] * size);
+      point.copy(petNext);
+      const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
+      const visibleSize = petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
+      const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0) =>
+        setPart(part, i, temp, color, paint, point, w * visibleSize, h * visibleSize, d * visibleSize,
+          (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle, pitch);
+      const hop = Math.sin(gait.phase * 2) * (cat ? .012 : .023) * gait.motion;
+      const { coat, pale, extremities } = coats[index];
+      const bodyY = cat ? .24 : .27, legWidth = cat ? .06 : .078;
+      placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0);
+      placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32, 0, bodyY + .09 + hop, .24);
+      targets[people.length + index].point.copy(temp.position);
+      placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, .025 * Math.sin(seconds * 3.2 + index),
+        bodyY + .12 + hop, -.26, -.54);
+      for (let leg = 0; leg < 4; leg++) {
+        const x = (leg % 2 ? 1 : -1) * (cat ? .101 : .121);
+        const z = leg < 2 ? .163 : -.169;
+        const { lift, swing } = quadrupedStep(gait.phase, leg, pet.kind, gait.motion);
+        const paw = .031 + lift;
+        const hip = bodyY + hop - .012;
+        placePet(petLeg, index * 4 + leg, coat, legWidth,
+          Math.hypot(hip - paw, swing), legWidth, x, (hip + paw) / 2, z + swing / 2,
+          -Math.atan2(swing, hip - paw));
+        placePet(petPaw, index * 4 + leg, pale ?? extremities ?? coat, legWidth + .021, .061, .108, x, paw, z + swing + .019);
+      }
+      for (const ear of [-1, 1]) {
+        placePet(petEar, index * 2 + (ear > 0 ? 1 : 0), extremities ?? coat, cat ? .095 : .079, cat ? .15 : .175,
+          .097, ear * (cat ? .079 : .116), bodyY + (cat ? .208 : .126) + hop, .215);
+      }
+    }
+    for (const part of group.children) if (part.isInstancedMesh) {
+      part.instanceMatrix.needsUpdate = true;
+      part.instanceColor.needsUpdate = true;
+    }
+  }
+  update(0);
+  return {
+    group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
+    showDetails(target, close, followed, indoor = false) {
+      const peopleChanged = peopleArt.show(target, close || indoor, peopleAt, followed);
+      return petArt.show(target, close, petsAt, followed) || peopleChanged;
+    },
+    setLife(data) { states = new Map(data.states.map(state => [state.id, state])); epoch = data.epoch; travelEpoch = data.travelEpoch; },
+    setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
+    previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
+    setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
+    setRain(on) { rain = on; },
+    get passengers() { return railRiders; },
+    mode(id) { return modes.get(id); },
+    lookup(id) { return peopleAt.get(id) ?? petsAt.get(id); },
+    pick(instance, type) {
+      if (type === 'animals') return animals[instance];
+      if (type === 'animal-limbs') return animals[Math.floor(instance / 4)];
+      if (type === 'animal-ears') return animals[Math.floor(instance / 2)];
+      const index = type === 'limbs' ? Math.floor(instance / 2) : instance;
+      if (!targets[index]?.hidden) return people[index];
+    }
+  };
+}

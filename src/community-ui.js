@@ -1,0 +1,725 @@
+import { residentPortrait } from './resident-portraits.js';
+import { figurePhoto, figurePortrait } from './figure-photos.js';
+import { content } from './content.js';
+import { nextTrip, souvenirs } from './travel-schedule.js';
+import { archiveDetails, biographyArchive } from './history.js';
+import { bridgeDesigns } from './bridge-references.js';
+import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
+import { groundById, inset, islandById, islands, mainMapIslands } from './islands.js';
+import { places, placesById } from './places.js';
+import { modeLabels } from './trips.js';
+import { residentPhase, shopState } from './life-data.js';
+import { civicServices, serviceState } from './service-clock.js';
+import { stations } from './rail-data.js';
+import { directForecast, parseWeather, weatherLabel } from './weather.js';
+import { $, announce, escapeHtml as esc, externalLink, readLocal, storeLocal } from './ui.js';
+import { icon } from './icons.js';
+
+const transportLabels = { rail: '人權海岸線', plane: '往返潮港的 CityJet 航班', duck: '黃色小鴨船', shuttle: '潮港接駁車', ferry: '海岸接駁渡輪', sail: '群島帆船', wheel: '海風摩天輪' };
+const nameFor = record => record?.nickname;
+const option = (value, label, selected = false) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
+const button = (text, action, value = '', kind = 'secondary') =>
+  `<button class="button ${kind}" type="button" data-community="${action}" data-value="${esc(value)}">${text}</button>`;
+const replyCard = entry => `<li data-reply="${entry.id}"><strong>${esc(entry.nickname)}</strong>
+  <time>${formatter.format(entry.created)}</time><p>${esc(entry.message)}</p>
+  ${entry.canDelete ? button('刪除回覆', 'delete-plaza', '', 'secondary plaza-delete') : ''}</li>`;
+const listNames = list => list?.length ? list.map(id => islandById.get(id)?.name ?? id).join('、') : '尚未選擇';
+const formatter = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
+
+export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast }) {
+  let profiles = new Map(), pets = new Map(), life = new Map(), weather = null;
+  let tab = 'representatives', query = '', view = '', connectivity = '正在連接共享名冊…';
+  let plazaTopic = 'all', plazaNext = null, plazaRequest = 0, economyRequest = 0;
+  const threadRequests = new WeakMap();
+  let boardPosts = [], boardRevision = 0;
+  let synched = readLocal('scu-atlas-weather-sync', true);
+  let timer = null, weatherTimer = null;
+  const root = $('#dialog');
+
+  async function api(path, method = 'GET', data = null) {
+    const response = await fetch(`/api/${path}`, {
+      method, credentials: 'same-origin', cache: 'no-store',
+      headers: data === null ? undefined : { 'content-type': 'application/json' },
+      body: data === null ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(12_000)
+    });
+    let value;
+    try { value = await response.json(); } catch { throw new Error('暫時無法連接共享服務。'); }
+    if (!response.ok) throw new Error(value.error ?? '暫時無法連接共享服務。');
+    return value;
+  }
+
+  function publishWorld() {
+    const scene = world();
+    if (!scene) return;
+    scene.setProfiles([...profiles.values()]);
+    scene.setCompanions([...pets.values()]);
+    if (lastLife) scene.setLife(lastLife);
+    scene.setPlazaPosts(boardPosts);
+    applyWeather(synched ? weather : null, synched);
+  }
+
+  async function refreshPlazaBoard() {
+    const revision = ++boardRevision;
+    try {
+      const { entries } = await api('plaza');
+      if (revision !== boardRevision || !Array.isArray(entries)) return;
+      boardPosts = entries;
+      world()?.setPlazaPosts(boardPosts);
+    } catch { /* Leave the last available public messages on the board. */ }
+  }
+
+  let lastLife = null, lifeSkew = 0;
+  async function refreshShared() {
+    const outcomes = await Promise.allSettled([api('residents'), api('animals'), api('life')]);
+    const [people, animals, activity] = outcomes;
+    if (people.status === 'fulfilled') profiles = new Map(people.value.records.map(item => [item.id, item]));
+    if (animals.status === 'fulfilled') pets = new Map(animals.value.records.map(item => [item.id, item]));
+    if (activity.status === 'fulfilled') {
+      lastLife = activity.value;
+      lifeSkew = lastLife.now - Date.now();
+      life = new Map(lastLife.states.map(item => [item.id, item]));
+    }
+    connectivity = outcomes.every(outcome => outcome.status === 'fulfilled')
+      ? '資料已同步，其他訪客也能看見認領與留言。'
+      : '部分共享資料暫時無法更新。可稍後重試。';
+    publishWorld();
+    if (view === 'people' && root.open) renderDirectory();
+    updateServices();
+  }
+
+  function present(name, body, mode) {
+    if (view === 'claim' && mode !== 'claim') world()?.previewOutfit(null);
+    view = mode;
+    dialog(name, body);
+  }
+
+  function directory(next = tab) {
+    tab = next;
+    query = '';
+    const tabs = [
+      ['representatives', '代表人物'], ['unclaimed', '等待認領'], ['claimed', '已認領居民'],
+      ['places', '公共設施'], ['islands', '人權島嶼'], ['animals', '貓狗名冊'], ['economy', '居民生活與島幣'], ['wishes', '造型願望']
+    ];
+    present('島民與公共生活', `
+      <div class="directory-tabs" role="group" aria-label="島民名冊分類">${tabs.map(([id, label]) => button(label, 'tab', id)).join('')}</div>
+      <label class="search community-search">${icon('search', 18)}<input id="directory-search" type="search" aria-label="搜尋島民、設施及島嶼" placeholder="搜尋名字、設施或人權議題"></label>
+      <p class="form-status" id="directory-status" role="status"></p>
+      <div id="directory-list" class="directory-list"></div>
+      <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
+    $('#directory-search').addEventListener('input', event => { query = event.target.value.trim().toLocaleLowerCase(); renderDirectory(); });
+    renderDirectory();
+  }
+
+  function rows(list) {
+    const terms = item => [item.title, item.caption, item.keywords].filter(Boolean).join(' ').toLocaleLowerCase();
+    const filtered = list.filter(item => !query || terms(item).includes(query));
+    return filtered.length ? filtered.map(item => `
+      <button class="directory-row" type="button" data-community="${item.action}" data-value="${esc(item.id)}">
+        <span class="avatar-chip" style="--avatar:${esc(item.color ?? '#9eb2a0')}">${item.photo
+          ? `<img src="${esc(item.photo.src)}" alt="" loading="lazy" width="42" height="42">`
+          : item.person ? residentPortrait(item.person, item.outfit) : esc(item.symbol ?? item.title.slice(0, 1))}</span>
+        <span><strong>${esc(item.title)}</strong><small>${esc(item.caption)}</small></span>${icon('chevron', 16)}
+      </button>`).join('') : '<p class="empty">這個分類目前沒有符合的資料。</p>';
+  }
+
+  function renderDirectory() {
+    for (const item of root.querySelectorAll('[data-community="tab"]')) {
+      const active = item.dataset.value === tab;
+      item.classList.toggle('selected', active);
+      item.setAttribute('aria-pressed', String(active));
+    }
+    $('#directory-status').textContent = connectivity;
+    let list;
+    switch (tab) {
+      case 'representatives':
+        list = representatives.map(item => ({ id: item.id, title: item.name, caption: item.role, keywords: [item.bio, ...biographyArchive[item.id].flat(2)].join(' '), action: 'person', photo: figurePhoto(item.id), color: outfits[item.outfit].color })); break;
+      case 'unclaimed':
+      case 'claimed':
+        list = residents.filter(item => tab === 'claimed' ? profiles.has(item.id) : !profiles.has(item.id)).map(item => ({
+          id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name,
+          caption: profiles.get(item.id)?.mine ? '由你認領' : life.get(item.id)?.phaseLabel ?? item.role,
+          keywords: item.interest + ' ' + (groundById.get(item.island)?.name ?? ''), action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[profiles.get(item.id)?.outfit ?? item.outfit].color
+        })); break;
+      case 'islands':
+        list = mainMapIslands.map(island => ({
+          id: island.id, title: island.name, caption: island.category, symbol: island.symbol, color: island.color,
+          keywords: island.id === inset.id ? '公共交流 討論 黃色小鴨船' : `${island.summary} ${content[island.id].keywords}`,
+          action: island.id === inset.id ? 'open-plaza' : 'island'
+        })); break;
+      case 'places':
+        list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
+          Object.entries(bridgeDesigns).map(([id, item]) => ({
+            id, title: item.name, caption: `${item.form} · ${groundById.get(id).name}`, action: 'bridge', color: item.color
+          }))
+        ); break;
+      case 'animals':
+        list = animals.map(item => {
+          const claim = pets.get(item.id);
+          const companion = nameFor(profiles.get(claim?.companion)) ?? residentsById.get(claim?.companion)?.name;
+          const species = item.kind === 'dog' ? '狗' : '貓';
+          return { id: item.id, title: nameFor(claim) ?? item.name, caption: `${species} · ${claim?.mine ? '由你認領' : claim ? '已認領' : '等待認領'}${companion ? ` · 與${companion}同住` : ''}`, action: 'animal', color: item.color, symbol: species };
+        }); break;
+      case 'economy':
+        list = residents.map(item => ({ id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: `${life.get(item.id)?.phaseLabel ?? '居民活動'} · ${life.get(item.id)?.balance ?? item.balance} 島幣`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
+      case 'wishes':
+        list = residents.filter(item => profiles.get(item.id)?.wishes).map(item => ({ id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: profiles.get(item.id).wishes, action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
+      default: list = [];
+    }
+    $('#directory-list').innerHTML = rows(list);
+  }
+
+  function servicePanel(id) {
+    if (id !== 'tower' && !civicServices.includes(id)) return '';
+    const agent = servicePeople.find(person => person.facility === id);
+    return `<p class="profile-note" data-live-service="${id}">${esc(serviceSummary(id))}</p>
+      ${agent ? button('查看值勤居民', 'person', agent.id) : ''}`;
+  }
+
+  function serviceSummary(id) {
+    if (!lastLife) return '正在連接島上活動…';
+    const now = Date.now() + lifeSkew;
+    if (id !== 'tower') return serviceState(id, lastLife.epoch, now)?.label ?? '';
+    const group = new Map();
+    for (const [index, resident] of residents.entries()) {
+      const state = residentPhase(resident, index, lastLife.epoch, now, lastLife.travelEpoch);
+      if (state.destination !== id) continue;
+      const step = shopState(state, now);
+      if (!step) continue;
+      const entry = group.get(step.label) ?? [];
+      entry.push(nameFor(profiles.get(resident.id)) ?? resident.name);
+      group.set(step.label, entry);
+    }
+    return [...group].map(([label, names]) => `${label}　${names.join('、')}`).join(' · ') || '商場開放，等候居民來店。';
+  }
+
+  function updateServices() {
+    const departure = root.querySelector('[data-departure]');
+    if (departure && root.open) {
+      const next = departureLabel();
+      if (departure.textContent !== next) departure.textContent = next;
+    }
+    for (const status of document.querySelectorAll('[data-live-service]')) {
+      if (!status.getClientRects().length) continue;
+      const next = serviceSummary(status.dataset.liveService);
+      if (status.textContent !== next) status.textContent = next;
+    }
+  }
+
+  function person(item) {
+    if (!item) return;
+    if (item.kind === 'service') {
+      present(item.name, `<div class="resident-card-art">${residentPortrait(item, item.outfit)}</div><p class="detail-meta">${esc(item.role)}</p><p>${esc(item.bio)}</p>
+        <p class="profile-note" data-live-service="${item.facility}">${esc(serviceSummary(item.facility))}</p>
+        <div class="action-row">${button('跟著走', 'follow', item.id, 'primary')}${button('查看服務設施', 'place', item.facility)}</div>`, 'person');
+      return;
+    }
+    if (animalsById.has(item.id)) { animal(item.id); return; }
+    const claim = profiles.get(item.id);
+    const snapshot = life.get(item.id);
+    const now = Date.now() + lifeSkew;
+    const index = residents.indexOf(item);
+    const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
+    const shopping = current && shopState(current, now);
+    const representative = item.kind === 'representative';
+    present(nameFor(claim) ?? item.name, `
+      ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
+      <p class="detail-meta">${esc(item.role)} · ${esc(islandById.get(item.island)?.name)}</p>
+      ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>` : `
+      <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
+      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(listNames(claim?.interests))}</dd></div>
+      <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
+      <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
+      ${renderCollection(snapshot?.souvenirs)}
+      ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
+      <div class="action-row">
+        ${button('跟著走', 'follow', item.id, 'primary')}
+        ${representative ? '' : button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
+        ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
+        ${button('返回名冊', 'directory', tab)}
+      </div>`, 'person');
+  }
+
+  function animal(id) {
+    const item = animalsById.get(id);
+    if (!item) return;
+    const claim = pets.get(id);
+    const companion = nameFor(profiles.get(claim?.companion)) ?? residentsById.get(claim?.companion)?.name;
+    present(nameFor(claim) ?? item.name, `
+      <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(islandById.get(item.island)?.name)}</p>
+      <p>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
+      <p>${companion ? `與${esc(companion)}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。` : '同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。'}</p>
+      <div class="action-row">
+        ${button('去看看', 'follow', id, 'primary')}
+        ${!claim || claim.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
+        ${button('返回名冊', 'directory', 'animals')}
+      </div>`, 'animal');
+  }
+
+  function claimForm(kind, id) {
+    const pet = kind === 'animal';
+    const item = (pet ? animalsById : residentsById).get(id);
+    const previous = (pet ? pets : profiles).get(id);
+    if (!item || (previous && !previous.mine)) return;
+    const initialOutfit = previous?.outfit ?? item.outfit;
+    present(previous ? '編輯認領資料' : (pet ? '認領毛孩' : '認領居民'), `
+      <p>${esc(item.name)}的暱稱與你填寫的資料會公開在新版群島。</p>
+      <form id="claim-form" class="stack-form" data-kind="${kind}" data-id="${id}" data-edit="${Boolean(previous)}">
+        ${pet ? '' : `<div class="outfit-preview"><div id="outfit-art">${residentPortrait(item, initialOutfit, true)}</div>
+          <div><span>服裝預覽</span><strong id="outfit-current" role="status">${esc(outfits[initialOutfit]?.name)}</strong></div></div>`}
+        <label>暱稱 <input name="nickname" required maxlength="24" value="${esc(previous?.nickname ?? '')}" autocomplete="off"></label>
+        ${pet ? `<label>毛孩介紹 <textarea name="note" maxlength="180" rows="3">${esc(previous?.note)}</textarea></label>` : `
+        <label>想說的話 <textarea name="message" maxlength="260" rows="3">${esc(previous?.message)}</textarea></label>
+        <div class="form-grid"><label>服裝<select name="outfit">${Object.entries(outfits).map(([key, value]) => option(key, value.name, key === (previous?.outfit ?? item.outfit))).join('')}</select></label>
+        <label>雨天裝備<select name="rain">${option('umbrella', '雨傘', previous?.rain !== 'coat')}${option('coat', '雨衣', previous?.rain === 'coat')}</select></label></div>
+        <fieldset><legend>關心的議題（最多三項）</legend><div class="choice-grid">${islands.slice(1).map(island => `<label><input type="checkbox" name="interests" value="${island.id}" ${previous?.interests?.includes(island.id) ? 'checked' : ''}> ${island.name}</label>`).join('')}</div></fieldset>
+        <label>造型願望 <input name="wishes" maxlength="180" value="${esc(previous?.wishes)}" placeholder="例如想佩戴某種樣式的帽子"></label>`}
+        <p class="form-status" role="status"></p>
+        <div class="action-row"><button class="button primary" name="save">${previous ? '儲存更改' : '確認認領'}</button>
+          ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', pet ? 'animal' : 'person', id)}</div>
+      </form>`, 'claim');
+    if (!pet) updateOutfitPreview(item, initialOutfit);
+  }
+
+  function updateOutfitPreview(person, outfit) {
+    const preview = $('#outfit-art');
+    if (!preview || !outfits[outfit]) return;
+    preview.dataset.outfit = outfit;
+    preview.innerHTML = residentPortrait(person, outfit, true);
+    $('#outfit-current').textContent = outfits[outfit].name;
+    world()?.previewOutfit(person.id, outfit);
+    void import('./cozy-preview.js').then(({ cozyOutfitImage }) => cozyOutfitImage(person, outfit)).then(src => {
+      if (!src || !root.open || !preview.isConnected || preview.dataset.outfit !== outfit) return;
+      const image = document.createElement('img');
+      image.src = src;
+      image.alt = '';
+      image.width = 72;
+      image.height = 81;
+      preview.replaceChildren(image);
+    }).catch(() => {});
+  }
+
+  function confirmRelease(id) {
+    const pet = animalsById.has(id);
+    present('解除這筆認領？', `<p>解除後會移除認領資料與目前的同住關係，並開放給其他訪客認領。</p>
+      <p class="form-status" role="status"></p><div class="action-row">${button('確認解除', 'release', id, 'primary')}${button('返回', pet ? 'claim-animal' : 'claim-resident', id)}</div>`, 'release');
+  }
+
+  async function release(id, trigger) {
+    const pet = animalsById.has(id);
+    trigger.disabled = true;
+    try {
+      await api(pet ? 'animals' : 'residents', 'DELETE', { id });
+      await refreshShared();
+      if (pet) animal(id); else person(residentsById.get(id));
+      toast('已解除認領');
+    } catch (error) { $('.form-status', root).textContent = error.message; }
+    finally { trigger.disabled = false; }
+  }
+
+  async function saveClaim(form) {
+    const data = new FormData(form);
+    const interests = data.getAll('interests');
+    const notice = $('.form-status', form);
+    if (interests.length > 3) { notice.textContent = '請選擇最多三個關注議題。'; return; }
+    const pet = form.dataset.kind === 'animal';
+    const save = form.elements.save;
+    save.disabled = true;
+    notice.textContent = '正在儲存…';
+    try {
+      await api(pet ? 'animals' : 'residents', form.dataset.edit === 'true' ? 'PUT' : 'POST', { ...Object.fromEntries(data), interests, id: form.dataset.id });
+      await refreshShared();
+      if (view !== 'claim') return;
+      if (pet) animal(form.dataset.id); else person(residentsById.get(form.dataset.id));
+      toast('認領資料已儲存');
+    } catch (error) { notice.textContent = error.message; }
+    finally { save.disabled = false; }
+  }
+
+  function renderCollection(items) {
+    const list = (items ?? []).filter(({ item }) => souvenirs[item]);
+    return `<p class="profile-note" data-souvenirs>${list.length
+      ? `房間陳列　${list.map(({ item, copies }) => `${souvenirs[item].name} × ${copies}`).join('、')}`
+      : '房間目前沒有旅途紀念品。'}</p>`;
+  }
+
+  async function ledger(id) {
+    const item = residentsById.get(id);
+    if (!item) return;
+    const version = ++economyRequest;
+    present(`${nameFor(profiles.get(id)) ?? item.name}的島幣帳本`, `<p id="ledger-content" class="form-status" role="status">正在讀取島上日常…</p><div class="action-row">${button('跟著走', 'follow', id, 'primary')}${button('查看房間', 'resident-room', id)}${button('查看其他居民', 'directory', 'economy')}</div>`, 'ledger');
+    try {
+      const data = await api(`life?resident=${encodeURIComponent(id)}`);
+      if (view !== 'ledger' || version !== economyRequest || !root.open) return;
+      const state = data.states[0];
+      const entries = data.entries.length ? `<ol class="ledger">${data.entries.map(entry => `<li><span><strong>${esc(entry.kind === 'souvenir' ? entry.label.replace('沖繩紀念品', '潮港紀念品') : entry.label)}</strong><small>${formatter.format(entry.occurred)}</small></span><strong>${entry.amount > 0 ? '+' : ''}${entry.amount || '—'}</strong></li>`).join('')}</ol>` : '<p class="empty">起始餘額已建立，帳本會在居民完成活動後更新。</p>';
+      life.set(item.id, state);
+      world()?.setCollection(item.id, state.souvenirs ?? []);
+      const area = $('#ledger-content');
+      const newArea = document.createElement('div');
+      newArea.innerHTML = `<dl class="facts ledger-totals"><div><dt>餘額</dt><dd>${state.balance} 島幣</dd></div><div><dt>收入</dt><dd>${state.income}</dd></div><div><dt>支出</dt><dd>${state.expenses}</dd></div><div><dt>活動</dt><dd>${state.activities} 次</dd></div></dl>
+        <p>${esc(state.phaseLabel)} · ${esc(placesById.get(state.destination)?.name ?? '')}</p><details><summary>島上日常與住宅</summary><p>職業：${esc(state.job)}。住所：${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室。休閒偏好：${esc(state.hobby)}。</p></details>${renderCollection(state.souvenirs)}${entries}`;
+      area.replaceWith(newArea);
+    } catch (error) { if (view === 'ledger' && version === economyRequest) $('#ledger-content').textContent = error.message; }
+  }
+
+  function plaza() {
+    const choices = islands.map(island => option(island.id, island.name)).join('');
+    present('想法廣場', `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>
+      <form id="plaza-form" class="stack-form">
+        <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
+        <label>議題 <select name="island">${choices}</select></label></div>
+        <label>你的想法 <textarea name="message" required minlength="2" maxlength="800" rows="3" placeholder="有哪個問題想繼續問下去？"></textarea></label>
+      <label class="checkbox"><input name="consent" type="checkbox" required> 同意這則留言在想法廣場和跑馬燈公開顯示</label>
+        <p class="form-status" role="status"></p><div class="action-row"><button class="button primary" name="submitPost">發布想法</button>${button('前往想法廣場', 'plaza-map')}${button('黃色小鴨船', 'transport', 'duck')}</div>
+      </form>
+      <div class="plaza-head"><h3>島上留言</h3><label>篩選議題 <select id="plaza-filter">${option('all', '全部議題')}${choices}</select></label></div>
+      <p id="plaza-status" class="form-status" role="status"></p><div id="plaza-feed" class="plaza-feed"></div>
+      <button class="button secondary" type="button" id="plaza-more" data-community="more" hidden>載入更多</button>`, 'plaza');
+    $('#plaza-filter').value = plazaTopic;
+    $('#plaza-filter').onchange = event => { plazaTopic = event.target.value; void readPlaza(); };
+    void readPlaza();
+  }
+
+  async function readPlaza(more = false) {
+    const version = ++plazaRequest;
+    const status = $('#plaza-status');
+    const feed = $('#plaza-feed');
+    const moreButton = $('#plaza-more');
+    if (!status || !feed || !moreButton) return;
+    status.textContent = '正在讀取留言…';
+    moreButton.disabled = true;
+    if (!more) feed.replaceChildren();
+    const args = new URLSearchParams({ topic: plazaTopic });
+    if (more && plazaNext) args.set('before', String(plazaNext));
+    try {
+      const data = await api(`plaza?${args}`);
+      if (view !== 'plaza' || version !== plazaRequest) return;
+      feed.insertAdjacentHTML('beforeend', data.entries.map(item => `<article data-post="${item.id}">
+        <header><strong>${esc(item.nickname)}</strong><span>${esc(islandById.get(item.island)?.name)}</span></header>
+        <p>${esc(item.message)}</p><time>${formatter.format(item.created)}</time>
+        <div class="action-row"><button class="button secondary" type="button" data-community="thread" data-value="${item.id}" aria-expanded="false" aria-controls="thread-${item.id}">回覆（${item.replies}）</button>
+        ${item.canDelete ? button('刪除留言', 'delete-plaza', '', 'secondary plaza-delete') : ''}</div>
+        <section class="plaza-thread" id="thread-${item.id}" aria-label="問題回覆" hidden></section></article>`).join(''));
+      plazaNext = data.next;
+      status.textContent = data.entries.length || more ? '' : '這個議題還沒有留言。';
+      moreButton.hidden = !plazaNext;
+    } catch (error) { if (version === plazaRequest) status.textContent = error.message; }
+    finally { moreButton.disabled = false; }
+  }
+
+  async function openThread(id, trigger) {
+    const thread = $('#thread-' + id);
+    const opening = thread.hidden;
+    thread.hidden = !opening;
+    trigger.setAttribute('aria-expanded', String(opening));
+    if (!opening || thread.childElementCount) return;
+    thread.innerHTML = `<p class="thread-status profile-note" role="status"></p><ol class="thread-list"></ol>
+      <button type="button" class="button secondary" data-community="thread-more" data-value="${id}" hidden>更多回覆</button>
+      <form class="stack-form reply-form" data-post="${id}">
+      <label>回覆暱稱 <input name="nickname" required maxlength="24"></label>
+      <label>你的回覆 <textarea name="message" required minlength="2" maxlength="800" rows="2"></textarea></label>
+      <label class="checkbox"><input name="consent" type="checkbox" required> 同意公開顯示這則回覆</label>
+      <button class="button primary" type="submit">送出回覆</button></form>`;
+    await readThread(thread, id);
+  }
+
+  async function readThread(thread, id, after = 0) {
+    const request = Symbol();
+    threadRequests.set(thread, request);
+    const status = $('.thread-status', thread);
+    const list = $('.thread-list', thread);
+    const more = $('[data-community="thread-more"]', thread);
+    status.textContent = '正在讀取回覆…';
+    more.disabled = true;
+    try {
+      const data = await api(`plaza/${id}/replies?after=${after}`);
+      if (threadRequests.get(thread) !== request) return;
+      if (!after) list.replaceChildren();
+      list.insertAdjacentHTML('beforeend', data.entries.map(replyCard).join(''));
+      more.hidden = !data.next;
+      more.dataset.after = data.next ?? '';
+      status.textContent = list.childElementCount ? '' : '還沒有回覆。';
+    } catch (error) { if (threadRequests.get(thread) === request) status.textContent = error.message; }
+    finally { if (threadRequests.get(thread) === request) more.disabled = false; }
+  }
+
+  function adjustReplyCount(article, change) {
+    const toggle = $('[data-community="thread"]', article);
+    const count = Math.max(0, Number(toggle.textContent.match(/\d+/)?.[0] ?? 0) + change);
+    toggle.textContent = `回覆（${count}）`;
+    return toggle;
+  }
+
+  async function deleteMessage(trigger) {
+    const article = trigger.closest('[data-post]');
+    const id = article.dataset.post;
+    const reply = trigger.closest('[data-reply]');
+    const thread = reply?.closest('.plaza-thread');
+    if (!window.confirm(reply ? '確定要刪除這則回覆？' : '確定要刪除這則留言及其所有回覆？')) return;
+    trigger.disabled = true;
+    try {
+      await api(`plaza/${id}${reply ? '/replies/' + reply.dataset.reply : ''}`, 'DELETE');
+      if (reply) {
+        const toggle = adjustReplyCount(article, -1);
+        reply.remove();
+        if (thread.isConnected) {
+          toggle.focus();
+          await readThread(thread, id);
+        }
+      } else {
+        boardRevision++;
+        boardPosts = boardPosts.filter(post => String(post.id) !== id);
+        world()?.setPlazaPosts(boardPosts);
+        void refreshPlazaBoard();
+        if (view === 'plaza' && root.open) {
+          article.remove();
+          $('#plaza-filter').focus({ preventScroll: true });
+          await readPlaza();
+        }
+      }
+      toast(reply ? '已刪除回覆' : '已刪除留言');
+    } catch (error) {
+      const status = thread ? $('.thread-status', thread) : $('#plaza-status');
+      if (status) status.textContent = error.message;
+    } finally { trigger.disabled = false; }
+  }
+
+  async function submitReply(form) {
+    const id = form.dataset.post, thread = form.closest('.plaza-thread');
+    const trigger = form.querySelector('button'), status = $('.thread-status', thread);
+    const data = Object.fromEntries(new FormData(form));
+    trigger.disabled = true;
+    try {
+      const { entry } = await api(`plaza/${id}/replies`, 'POST', { ...data, consent: data.consent === 'on' });
+      const list = $('.thread-list', thread);
+      if ($('[data-community="thread-more"]', thread).hidden && !list.querySelector(`[data-reply="${entry.id}"]`)) {
+        list.insertAdjacentHTML('beforeend', replyCard(entry));
+      }
+      form.reset();
+      adjustReplyCount(thread.parentElement, 1);
+      status.textContent = '回覆已發布。';
+    } catch (error) { status.textContent = error.message; }
+    finally { trigger.disabled = false; }
+  }
+
+  async function submitPlaza(form) {
+    const notice = $('.form-status', form);
+    const data = Object.fromEntries(new FormData(form));
+    const trigger = form.elements.submitPost;
+    trigger.disabled = true;
+    notice.textContent = '正在發布…';
+    try {
+      const { entry } = await api('plaza', 'POST', { ...data, consent: data.consent === 'on' });
+      boardRevision++;
+      boardPosts = [entry, ...boardPosts.filter(post => post.id !== entry.id)].slice(0, 20);
+      world()?.setPlazaPosts(boardPosts);
+      form.elements.message.value = '';
+      form.elements.consent.checked = false;
+      plazaTopic = data.island;
+      if (view === 'plaza') { $('#plaza-filter').value = plazaTopic; await readPlaza(); }
+      notice.textContent = '想法已發布。';
+    } catch (error) { notice.textContent = error.message; }
+    finally { trigger.disabled = false; }
+  }
+
+  function showTransport(id = 'rail') {
+    if (id === 'rail') {
+      present('人權海岸線', `<p>三節列車取材自臺鐵 EMU900 型通勤電聯車，以銀灰車身和綠色微笑線沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
+        <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
+        <div class="action-row">${button('跟隨小火車', 'follow', 'rail', 'primary')}${button('看看穿山隧道', 'tunnel')}${button('查看環線全貌', 'overview')}</div>
+        <details><summary>沿線停靠站</summary><ol>${stations.map(item => `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}</li>`).join('')}</ol></details>
+        <p>${externalLink(['臺鐵 EMU900 造型參考', 'https://tip.railway.gov.tw/tra-tip-web/tip/tip00C/tipC21/view?subCode=8ae4cac38c017e9f018c243cd8673327'], 'source-link')}</p>`, 'rail');
+      updateRail();
+    } else {
+      const details = {
+        plane: ['CityJet CRJ-900 往返遷徙共融候機島與潮港海外島。', button('查看潮港全島', 'okinawa-map') + button('候機室資訊', 'place', 'airport')],
+        duck: ['黃色小鴨船停靠東吳人權學程後方的棧橋與想法廣場碼頭。每班四個座位。', button('查看學程後方碼頭', 'duck-dock') + button('想法廣場', 'open-plaza')],
+        shuttle: ['接駁車由潮港航空站開往手作商店，沿路經過潮港街區和北側山地。', button('查看潮港全島', 'okinawa-map')]
+      };
+      const [description, actions] = details[id] ?? ['從海面看群島的海岸與遠山。', button('港灣資訊', 'place', 'harbor')];
+      present(transportLabels[id] ?? '島上交通', `<p>${description}</p>${id === 'plane' ? departureLine() : ''}
+        <div class="action-row">${button('跟隨交通工具', 'follow', id, 'primary')}${actions}</div>`, 'transport');
+    }
+  }
+
+  function bridge(id) {
+    const item = bridgeDesigns[id];
+    if (!item) return;
+    present(item.name, `<p class="detail-meta">${esc(item.form)} · ${esc(groundById.get(id).name)}</p><p>${esc(item.note)}</p>
+      <div class="action-row">${button('去現場看看', 'bridge-map', id, 'primary')}</div>
+      ${externalLink(['橋梁造型參考', item.url], 'source-link')}`, 'bridge');
+  }
+
+  function departureLabel() {
+    const trip = lastLife && nextTrip(lastLife.epoch, lastLife.travelEpoch, originalResidents.length, Date.now() + lifeSkew);
+    return trip ? `下一班航班　${formatter.format(trip.start + 60_000)} ・ ${nameFor(profiles.get(residents[trip.index].id)) ?? residents[trip.index].name}` : '正在等候航班時間。';
+  }
+
+  function departureLine() {
+    return `<p class="profile-note" data-departure>${esc(departureLabel())}</p>`;
+  }
+
+  function travelPanel() {
+    return `${departureLine()}<div class="action-row">${button('潮港海外島', 'okinawa-map')}${button('查看航班', 'transport', 'plane')}</div>`;
+  }
+
+  function updateRail() {
+    if (view !== 'rail' || !root.open) return;
+    const rail = world()?.rail;
+    const text = rail ? (rail.stopped ? `停靠 ${rail.station.name}` : `行駛中 · 下一站 ${rail.next.name}`) : '環線共九站';
+    $('#rail-now').textContent = text;
+    $('#rail-riders').textContent = rail?.passengers.length
+      ? `同行島民　${rail.passengers.map(id => profiles.get(id)?.nickname ?? residentsById.get(id)?.name ?? figuresById.get(id)?.name).filter(Boolean).join('、')}`
+      : '這一段目前未觀察到同行島民。';
+  }
+
+  function renderWeather() {
+    present('台北天氣', `<div id="weather-details"></div>
+      <label class="checkbox"><input type="checkbox" id="weather-sync" ${synched ? 'checked' : ''}> 同步台北天氣與日夜到群島</label>
+      <div class="action-row">${button('更新天氣', 'refresh-weather')} ${externalLink(['Open-Meteo', 'https://open-meteo.com/'], 'source-link')}</div>`, 'weather');
+    weatherDetails();
+  }
+
+  function weatherDetails() {
+    if (view !== 'weather' || !root.open) return;
+    const details = $('#weather-details');
+    details.innerHTML = weather ? `<dl class="facts"><div><dt>目前</dt><dd>${Math.round(weather.temp)}°C · ${weatherLabel(weather.code)}</dd></div>
+      <div><dt>風速</dt><dd>${weather.wind ?? '—'} km/h</dd></div><div><dt>降水</dt><dd>${weather.rain ?? '—'} mm</dd></div><div><dt>高低溫</dt><dd>${weather.high ?? '—'}° / ${weather.low ?? '—'}°</dd></div></dl>
+      <p class="profile-note">${weather.stale ? '連線暫時中斷。下列為最近一次資料。 ' : ''}氣象模式時間 ${esc(weather.modelTime?.replace('T', ' ') ?? '—')}（台北）</p>`
+      : '<p>目前讀不到台北天氣，請稍後重試。仍可手動切換群島日夜。</p>';
+  }
+
+  let weatherLoading = false;
+  async function refreshWeather() {
+    if (weatherLoading) return;
+    weatherLoading = true;
+    try {
+      let data;
+      try { data = await api('weather'); }
+      catch {
+        const response = await fetch(directForecast, { signal: AbortSignal.timeout(4500), cache: 'no-store' });
+        if (!response.ok) throw new Error('weather_offline');
+        data = parseWeather(await response.json());
+      }
+      weather = data;
+      applyWeather(synched ? weather : null, synched);
+      $('#weather-label').textContent = `台北 ${Math.round(weather.temp)}°`;
+      $('#weather-label').parentElement.title = `台北 ${weatherLabel(weather.code)}`;
+    } catch {
+      if (weather) weather.stale = true;
+      else $('#weather-label').textContent = '台北天氣';
+    } finally {
+      weatherLoading = false;
+      weatherDetails();
+    }
+  }
+
+  root.addEventListener('submit', event => {
+    if (!['claim-form', 'plaza-form'].includes(event.target.id) && !event.target.matches('.reply-form')) return;
+    event.preventDefault();
+    if (event.target.id === 'claim-form') void saveClaim(event.target);
+    else if (event.target.id === 'plaza-form') void submitPlaza(event.target);
+    else void submitReply(event.target);
+  });
+
+  root.addEventListener('close', () => world()?.previewOutfit(null));
+
+  root.addEventListener('change', event => {
+    if (event.target.matches('#claim-form select[name="outfit"]')) {
+      const person = residentsById.get(event.target.form.dataset.id);
+      const next = event.target.value;
+      if (!person || !outfits[next]) return;
+      updateOutfitPreview(person, next);
+      return;
+    }
+    if (event.target.id !== 'weather-sync') return;
+    synched = event.target.checked;
+    storeLocal('scu-atlas-weather-sync', synched);
+    applyWeather(synched ? weather : null, synched);
+  });
+
+  root.addEventListener('click', event => {
+    const item = event.target.closest('[data-community]');
+    if (!item) return;
+    const id = item.dataset.value;
+    switch (item.dataset.community) {
+      case 'tab': {
+        tab = id;
+        renderDirectory();
+        break;
+      }
+      case 'directory': directory(id); break;
+      case 'refresh': void refreshShared(); break;
+      case 'person': person(figuresById.get(id) ?? residentsById.get(id) ?? servicePeople.find(person => person.id === id)); break;
+      case 'animal': animal(id); break;
+      case 'place': view = ''; openPlace(id); break;
+      case 'island': root.close(); goToMap(); openIsland(id); break;
+      case 'claim-resident': claimForm('resident', id); break;
+      case 'claim-animal': claimForm('animal', id); break;
+      case 'confirm-release': confirmRelease(id); break;
+      case 'release': void release(id, item); break;
+      case 'ledger': void ledger(id); break;
+      case 'resident-room': {
+        const person = residentsById.get(id);
+        if (!person) break;
+        root.close();
+        goToMap();
+        showMapContext?.(nameFor(profiles.get(id)) ?? person.name, `${person.floor + 1} 樓 ${person.room} 室 · 房間陳列`);
+        world()?.focusPlace(person.home, person.floor, person.room);
+        announce(`${person.name}的房間，第 ${person.floor + 1} 樓 ${person.room} 室`);
+        break;
+      }
+      case 'follow': root.close(); goToMap(); world()?.follow(id); break;
+      case 'tunnel': root.close(); goToMap(); world()?.tunnel(); break;
+      case 'overview': root.close(); goToMap(); resetMap(); break;
+      case 'transport': showTransport(id); break;
+      case 'bridge': bridge(id); break;
+      case 'bridge-map': root.close(); goToMap(); world()?.focusBridge(id); break;
+      case 'okinawa-map':
+        root.close();
+        goToMap();
+        world()?.focusOkinawa();
+        showMapContext?.('潮港海外島', '海港街區與北丘');
+        break;
+      case 'duck-dock': root.close(); goToMap(); world()?.focusDuckDock(); break;
+      case 'open-plaza': plaza(); break;
+      case 'more': void readPlaza(true); break;
+      case 'plaza-map':
+        root.close();
+        goToMap();
+        showMapContext?.('想法廣場', '小鴨船碼頭與交流廣場');
+        world()?.focusPlace('plaza');
+        break;
+      case 'thread': void openThread(id, item); break;
+      case 'thread-more': void readThread($('#thread-' + id), id, Number(item.dataset.after)); break;
+      case 'delete-plaza': void deleteMessage(item); break;
+      case 'refresh-weather': void refreshWeather(); break;
+    }
+  });
+  root.addEventListener('close', () => { view = ''; });
+  const railTimer = setInterval(() => { updateRail(); updateServices(); }, 1500);
+  root.addEventListener('atlas-dispose', () => { clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
+
+  return {
+    directory, plaza, person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    start() {
+      void refreshShared();
+      void refreshPlazaBoard();
+      void refreshWeather();
+      timer = setInterval(() => {
+        if (document.hidden) return;
+        void refreshShared();
+        void refreshPlazaBoard();
+      }, 27_000);
+      weatherTimer = setInterval(() => { if (!document.hidden) void refreshWeather(); }, 600_000);
+    },
+    manualNight() {
+      if (!synched) return;
+      synched = false;
+      storeLocal('scu-atlas-weather-sync', false);
+      applyWeather(null, false);
+      announce('已切換為手動日夜，台北天氣仍可查詢。');
+    }
+  };
+}

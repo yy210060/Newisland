@@ -1,0 +1,143 @@
+import { Box3, Color, Group, Quaternion, Vector3 } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { makeLimb } from './character-rig.js';
+import { humanStep } from './human-gait.js';
+import { guestResident } from './guest-resident-looks.js';
+
+const xAxis = new Vector3(1, 0, 0), up = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
+const elbows = new Vector3(0, -.06, -1);
+const sides = ['L', 'R'];
+const rotation = new Quaternion();
+
+function localDirection(root, parent, axis) {
+  const origin = parent.worldToLocal(root.getWorldPosition(new Vector3()));
+  return parent.worldToLocal(root.localToWorld(axis.clone())).sub(origin);
+}
+
+function jointAngles(root, bone) {
+  const rest = bone.quaternion.clone();
+  const pitchAxis = localDirection(root, bone.parent, xAxis).normalize();
+  const yawAxis = localDirection(root, bone.parent, up).normalize();
+  return (pitch, yaw) => {
+    bone.quaternion.copy(rest)
+      .premultiply(rotation.setFromAxisAngle(pitchAxis, pitch))
+      .premultiply(rotation.setFromAxisAngle(yawAxis, yaw));
+  };
+}
+
+const accentMasks = {
+  coat: 'smoothstep(0.055, 0.24, base.r - max(base.g, base.b))',
+  cloak: 'smoothstep(0.008, 0.075, base.g - max(base.r, base.b))',
+  tabard: '1.0'
+};
+
+function makeAccent(source, accent, tint, enabled) {
+  const material = source.clone();
+  material.customProgramCacheKey = () => 'resident-outfit-' + accent;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.residentOutfit = tint;
+    shader.uniforms.residentOutfitBlend = enabled;
+    shader.fragmentShader = 'uniform vec3 residentOutfit;\nuniform float residentOutfitBlend;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        vec3 base = diffuseColor.rgb;
+        float garmentMask = ${accentMasks[accent]};
+        float shading = clamp(max(max(base.r, base.g), base.b) * 2.8, 0.20, 1.30);
+        diffuseColor.rgb = mix(base, residentOutfit * shading, garmentMask * residentOutfitBlend);
+      `);
+  };
+  return material;
+}
+
+export function buildGuestResident(template, person) {
+  const config = guestResident(person);
+  if (!config) return null;
+  const model = new Group();
+  const visual = clone(template);
+  model.name = 'guest-' + person.id;
+  model.userData.person = person;
+  model.add(visual);
+  model.updateMatrixWorld(true);
+  const joints = new Map();
+  visual.traverse(part => { if (part.isBone) joints.set(part.name, part); });
+  const hips = joints.get('hips'), chest = joints.get('chest'), head = joints.get('head');
+  if (!hips || !chest || !head || sides.some(side =>
+    ['upperLeg', 'lowerLeg', 'foot', 'upperArm', 'lowerArm', 'hand'].some(label => !joints.has(label + side)))) return null;
+  const materials = [];
+  const skeletons = new Set();
+  const tint = { value: new Color() }, enabled = { value: 0 };
+  visual.traverse(part => {
+    if (!part.isMesh) return;
+    if (part.isSkinnedMesh) {
+      skeletons.add(part.skeleton);
+      part.frustumCulled = false;
+    }
+    const accent = 'outfit_' + config.accent;
+    const select = material => {
+      if (material.name !== accent) return material;
+      const copy = makeAccent(material, config.accent, tint, enabled);
+      materials.push(copy);
+      return copy;
+    };
+    part.material = Array.isArray(part.material) ? part.material.map(select) : select(part.material);
+  });
+  const bounds = new Box3().setFromObject(model, true);
+  const scale = config.height / (bounds.max.y - bounds.min.y);
+  const hipStart = hips.position.clone(), hipLift = localDirection(model, hips.parent, up);
+  const torso = jointAngles(model, chest), gaze = jointAngles(model, head);
+  const limbs = sides.map(side => {
+    const joint = label => joints.get(label + side);
+    const upperArm = joint('upperArm'), elbow = joint('lowerArm'), wrist = joint('hand');
+    const shoulder = model.worldToLocal(upperArm.getWorldPosition(new Vector3()));
+    const elbowPoint = model.worldToLocal(elbow.getWorldPosition(new Vector3()));
+    const wristPoint = model.worldToLocal(wrist.getWorldPosition(new Vector3()));
+    return {
+      leg: makeLimb(model, joint('upperLeg'), joint('lowerLeg'), joint('foot'), forward),
+      arm: makeLimb(model, upperArm, elbow, wrist, elbows),
+      shoulder,
+      armLength: shoulder.distanceTo(elbowPoint) + elbowPoint.distanceTo(wristPoint)
+    };
+  });
+
+  return {
+    model, materials, skeletons,
+    pose(point, gait, bodySize, outfit, mode, feet) {
+      const walking = mode === 'walk' || mode === 'umbrella';
+      const bike = mode === 'bike';
+      const seated = mode === 'seat' || bike;
+      const resting = mode === 'rest';
+      model.rotation.set(resting ? Math.PI / 2 : 0, gait.angle, 0, 'YXZ');
+      model.position.copy(point);
+      model.position.y += resting ? .19 : -bounds.min.y * scale * bodySize;
+      model.scale.setScalar(scale * bodySize);
+      const drop = seated ? -.10 : walking ? -.018 * gait.motion : 0;
+      hips.position.copy(hipStart).addScaledVector(hipLift, drop);
+      torso(bike ? .20 : 0, walking ? -.038 * Math.sin(gait.phase) * gait.motion : 0);
+      gaze(bike ? -.10 : 0, 0);
+      for (const [i, { leg, arm, shoulder, armLength }] of limbs.entries()) {
+        const sign = i ? -1 : 1;
+        const step = humanStep(gait.phase, sign, gait.motion, .78 / bodySize);
+        const { x, y, z } = leg.foot;
+        if (walking) {
+          const foot = feet?.[1 - i] ?? step;
+          const reach = foot.reach * .78 / scale;
+          const strideWidth = (foot.offset ?? 0) * .55 / scale;
+          leg.solve(x + strideWidth, y + step.lift / scale + Math.abs(step.pitch) * .032, z + reach, step.pitch);
+        } else if (seated) {
+          const cycle = gait.pedal + i * Math.PI;
+          const lift = bike ? .16 + Math.sin(cycle) * .071 : y + .045;
+          const reach = bike ? .043 + Math.cos(cycle) * .076 : z + .16;
+          leg.solve(x, lift, reach, bike ? .095 : 0);
+        } else leg.solve(x, y, z, 0);
+        const hold = mode === 'umbrella' && i === 0;
+        const armSide = shoulder.x + sign * (config.accent === 'tabard' ? .04 : .02);
+        const handHeight = hold ? shoulder.y - .025 : shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop;
+        const handReach = hold ? .18 : bike ? .24 : seated ? .12 : .025 + step.swing * .94;
+        arm.solve(armSide, handHeight, shoulder.z + handReach);
+      }
+      enabled.value = outfit ? .88 : 0;
+      if (outfit) tint.value.set(outfit);
+      model.updateMatrixWorld(true);
+    }
+  };
+}

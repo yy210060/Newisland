@@ -1,0 +1,470 @@
+import { $, escapeHtml as esc } from './ui.js';
+
+const defaultPromos = [
+  { id: 'guide-campus', title: '東吳人權學程', poster: '/guide/campus.webp', seconds: 8 },
+  { id: 'guide-atlas', title: '探索十座議題島', poster: '/guide/atlas.webp', seconds: 8 },
+  { id: 'guide-plaza', title: '想法廣場', poster: '/guide/plaza.webp', seconds: 8 }
+];
+
+const channelNames = { carousel: '頁面輪播', screen: '島上大螢幕' };
+
+function rotation(render, canAdvance) {
+  let items = [], current = -1, remaining = 0, timer, started, finished = false;
+  const failed = new Set();
+  const key = item => item && item.id + ':' + (item.version ?? '');
+  const item = () => items[current];
+  const usableCount = () => items.filter(entry => !failed.has(key(entry))).length;
+
+  function pause() {
+    clearTimeout(timer);
+    if (started !== undefined) remaining = Math.max(0, remaining - (performance.now() - started));
+    started = undefined;
+  }
+  function schedule() {
+    pause();
+    if (document.hidden || !canAdvance() || usableCount() < 2) return;
+    if (finished) {
+      step(1);
+    } else if (item() && item().kind !== 'video') {
+      started = performance.now();
+      timer = setTimeout(() => step(1), Math.max(1, remaining));
+    }
+  }
+  function paint() { render(item(), usableCount()); }
+  function select(index) {
+    pause();
+    current = index;
+    remaining = (item()?.seconds || 8) * 1000;
+    finished = false;
+  }
+  function find(start, direction) {
+    for (let i = 0; i < items.length; i++) {
+      const index = ((start + i * direction) % items.length + items.length) % items.length;
+      if (!failed.has(key(items[index]))) return index;
+    }
+    return -1;
+  }
+  function step(direction) {
+    const next = find(current + direction, direction);
+    if (next !== current) {
+      select(next);
+      paint();
+    }
+    schedule();
+  }
+  return {
+    load(next) {
+      const previous = key(item()), position = Math.max(0, current);
+      items = next;
+      const known = new Set(items.map(key));
+      for (const missing of failed) if (!known.has(missing)) failed.delete(missing);
+      const same = items.findIndex(entry => key(entry) === previous && !failed.has(previous));
+      if (same >= 0) current = same;
+      else select(find(Math.min(position, items.length - 1), 1));
+      paint();
+      schedule();
+    },
+    finish(entry) {
+      if (!entry || key(entry) !== key(item())) return;
+      finished = true;
+      schedule();
+    },
+    fail(entry = item()) {
+      if (!entry || key(entry) !== key(item())) return;
+      failed.add(key(entry));
+      step(1);
+    },
+    paint, step, schedule
+  };
+}
+
+export function promoApp({ scene, dialog, goToScreen, reduced }) {
+  let canSignIn = false, canManage = false, channel = 'carousel';
+  let held = false, hovered = false, focused = false;
+  const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
+  const arrows = [...strip.querySelectorAll('[data-promo]')];
+  const carousel = rotation((current, count) => {
+    if (current) {
+      thumb.hidden = false;
+      const src = current.poster ?? current.src;
+      if (thumb.getAttribute('src') !== src) thumb.src = src;
+      thumb.alt = current.title;
+    } else {
+      thumb.hidden = true;
+    }
+    for (const arrow of arrows) arrow.hidden = count < 2;
+  }, () => !held && !hovered && !focused && !reduced());
+  const screen = rotation((current, count) => {
+    scene()?.setPromotion(current ?? null, {
+      playing: !reduced() && !document.hidden,
+      loop: count < 2,
+      onEnd: () => screen.finish(current),
+      onError: () => screen.fail(current)
+    });
+  }, () => !reduced());
+
+  function paint() {
+    carousel.paint();
+    screen.paint();
+  }
+
+  function url(path) { return '/api/promo' + path; }
+
+  async function request(path = '', method = 'GET', body, headers = {}) {
+    const raw = body instanceof FormData || body instanceof Blob;
+    const options = { method, headers };
+    if (body !== undefined) {
+      options.body = raw ? body : JSON.stringify(body);
+      if (!raw) options.headers = { 'content-type': 'application/json', ...headers };
+    }
+    const response = await fetch(url(path), options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error ?? '宣傳看板暫時無法連線。');
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  async function reload() {
+    const data = await request();
+    canSignIn = data.canSignIn;
+    canManage = data.canManage;
+    carousel.load(data.items?.length ? data.items : defaultPromos);
+    screen.load(data.screenItems ?? []);
+  }
+
+  function managementMessage(text) {
+    dialog('宣傳素材管理', '<p id="promo-entry-status" role="status"></p>');
+    $('#promo-entry-status').textContent = text;
+  }
+
+  async function openManagement() {
+    managementMessage('正在確認管理權限…');
+    const status = $('#promo-entry-status');
+    try {
+      await reload();
+      if (!root.open || !status.isConnected) return;
+      if (!canSignIn) { status.textContent = '只有島嶼管理者可以登入管理宣傳素材。'; return; }
+      await manage();
+    } catch (error) {
+      if (status.isConnected) status.textContent = error.message;
+    }
+  }
+
+  function signIn() {
+    dialog('登入宣傳素材管理', `<form class="stack-form" id="promo-login">
+      <label>帳號<input name="username" required autocomplete="username" maxlength="80"></label>
+      <label>密碼<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+      <p class="form-status" role="status"></p>
+      <div class="action-row"><button type="submit" class="button primary">登入</button>
+        <button type="button" class="button secondary" data-promo="back">返回地圖</button></div>
+    </form>`);
+  }
+
+  async function logIn(form) {
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const { username, password } = form.elements;
+      await request('/login', 'POST', { username: username.value, password: password.value });
+      canManage = true;
+      form.reset();
+      if (form.isConnected && root.open) await manage();
+    } catch (error) {
+      $('.form-status', form).textContent = error.message;
+      form.elements.password.select();
+    } finally { submit.disabled = false; }
+  }
+
+  async function logOut() {
+    try {
+      await request('/logout', 'POST');
+      canManage = false;
+      if ($('#promo-manage') && root.open) signIn();
+    } catch (error) {
+      const status = $('#promo-manage .form-status');
+      if (status) status.textContent = error.message;
+    }
+  }
+
+  async function manage() {
+    if (!canManage) { signIn(); return; }
+    dialog('宣傳素材管理', `<div id="promo-manage">
+      <div class="action-row" role="group" aria-label="播放位置">
+        ${Object.entries(channelNames).map(([key, name]) => `<button type="button" class="button ${key === channel ? 'primary' : 'secondary'}" data-promo="channel" data-value="${key}" aria-pressed="${key === channel}">${name}</button>`).join('')}
+      </div>
+      <p class="form-status" role="status">正在讀取清單…</p>
+      <div id="promo-editor"></div><ul class="promo-admin-list"></ul>
+      <div class="action-row"><button type="button" class="button secondary" data-promo="back">返回地圖</button>
+        <button type="button" class="button secondary" data-promo="logout">登出</button></div></div>`);
+    const area = $('#promo-manage');
+    try {
+      const data = await request('/manage?channel=' + channel);
+      if (!area.isConnected) return;
+      const list = $('.promo-admin-list', area);
+      list.innerHTML = data.items.map((entry, index) => `<li>${entry.kind === 'image'
+        ? `<img src="${esc(entry.poster ?? entry.src)}" alt="" loading="lazy">`
+        : '<span class="promo-video-preview" aria-hidden="true">影片</span>'}<div>
+        <strong>${esc(entry.title)}</strong><small>${entry.kind === 'video' ? '影片' : '海報'} · ${entry.source === 'link' ? '連結' : '檔案'} · ${entry.enabled ? '播放中' : '已停用'}</small>
+        <div class="action-row">
+        <button class="plain" type="button" data-promo="up" data-item="${entry.id}" ${index === 0 ? 'disabled' : ''}>↑ 上移</button>
+        <button class="plain" type="button" data-promo="down" data-item="${entry.id}" ${index === data.items.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+        <button class="plain" type="button" data-promo="enable" data-item="${entry.id}" data-value="${!entry.enabled}">${entry.enabled ? '停用' : '啟用'}</button>
+        <button class="plain" type="button" data-promo="replace" data-item="${entry.id}" data-version="${esc(entry.version)}" data-title="${esc(entry.title)}">${channel === 'carousel' ? '更換圖片' : '更換圖片或影片'}</button>
+        <button class="plain promo-delete" type="button" data-promo="delete" data-item="${entry.id}" data-version="${esc(entry.version)}" aria-label="刪除 ${esc(entry.title)}">刪除</button></div></div></li>`).join('');
+      $('.form-status', area).textContent = data.items.length ? '' : '清單目前沒有素材。';
+      edit();
+    } catch (error) {
+      if (error.status === 401 && area.isConnected) { canManage = false; signIn(); }
+      else $('.form-status', area).textContent = error.message;
+    }
+  }
+
+  function edit(id = '', title = '', version = '') {
+    const imageTypes = 'image/jpeg,image/png,image/webp';
+    const allowedTypes = channel === 'screen' ? imageTypes + ',video/mp4' : imageTypes;
+    $('#promo-editor').innerHTML = `<form class="stack-form" id="promo-form" data-item="${id}" data-version="${esc(version)}">
+      <label>素材標題<input name="title" required maxlength="80" value="${esc(title)}"></label>
+      <label>素材來源<select name="sourceType"><option value="file">上傳檔案</option><option value="link">貼上連結</option></select></label>
+      <label id="promo-file-field">選擇檔案<input name="asset" required type="file" accept="${allowedTypes}"></label>
+      <div id="promo-link-fields" class="stack-form" hidden>
+        <label>素材網址<input name="source" type="url" placeholder="https://" maxlength="4096"></label>
+        <label>素材類型<select name="kind"><option value="image">圖片</option>
+          ${channel === 'screen' ? '<option value="video">MP4 影片</option>' : ''}</select></label>
+      </div>
+      <progress class="promo-upload-progress" aria-label="影片上傳進度" value="0" max="100" hidden></progress>
+      <div class="action-row"><button type="submit" class="button primary">${id ? '儲存替換' : '加入素材'}</button>
+      <button type="button" class="button secondary" data-promo="cancel-upload" hidden>取消上傳</button>
+      ${id ? '<button type="button" class="button secondary" data-promo="cancel">取消替換</button>' : ''}</div>
+      <p role="status" class="form-status"></p></form>`;
+    const form = $('#promo-form');
+    form.elements.sourceType.onchange = () => {
+      const linked = form.elements.sourceType.value === 'link';
+      $('#promo-file-field').hidden = linked;
+      $('#promo-link-fields').hidden = !linked;
+      form.elements.asset.required = !linked;
+      form.elements.source.required = linked;
+    };
+  }
+
+  function isVideo(file) {
+    return Boolean(file && (file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4')));
+  }
+
+  // The same part number replaces a failed or unacknowledged part on R2.
+  async function retry(operation) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await operation(); }
+      catch (error) {
+        if (attempt === 2 || error.status && error.status < 500) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+      }
+    }
+  }
+
+  const uploads = new WeakMap();
+  async function saveVideo(form, title, file, status) {
+    let task = uploads.get(form);
+    if (task && (task.file !== file || task.title !== title)) {
+      await request(task.path, 'DELETE').catch(() => {});
+      uploads.delete(form);
+      task = null;
+    }
+    if (!task) {
+      const data = await request('/manage/uploads', 'POST', {
+        title, channel, size: file.size, item: form.dataset.item, version: form.dataset.version
+      });
+      task = { path: '/manage/uploads/' + data.upload, partSize: data.partSize, file, title, next: 1 };
+      uploads.set(form, task);
+    }
+    const progress = $('.promo-upload-progress', form);
+    progress.hidden = false;
+    const cancel = $('[data-promo="cancel-upload"]', form);
+    cancel.hidden = false;
+    const updateProgress = () => {
+      progress.value = Math.floor(Math.min(file.size, (task.next - 1) * task.partSize) / file.size * 100);
+      status.textContent = '正在上傳影片… ' + progress.value + '%';
+    };
+    updateProgress();
+    while (!task.cancelled && (task.next - 1) * task.partSize < file.size) {
+      const number = task.next;
+      const from = (number - 1) * task.partSize;
+      const part = file.slice(from, from + task.partSize);
+      await retry(() => task.cancelled ? undefined : request(task.path + '/parts/' + number, 'PUT', part));
+      if (task.cancelled) return false;
+      task.next++;
+      updateProgress();
+    }
+    if (task.cancelled) return false;
+    cancel.hidden = true;
+    status.textContent = '正在合併影片並更新播放清單…';
+    await retry(() => request(task.path + '/complete', 'POST'));
+    uploads.delete(form);
+    return true;
+  }
+
+  async function cancelUpload(form) {
+    const task = uploads.get(form);
+    if (!task) return;
+    task.cancelled = true;
+    try {
+      await request(task.path, 'DELETE');
+      uploads.delete(form);
+      $('.promo-upload-progress', form).hidden = true;
+      $('[data-promo="cancel-upload"]', form).hidden = true;
+      $('.form-status', form).textContent = '已取消上傳。';
+    } catch (error) {
+      $('.form-status', form).textContent = error.message;
+    }
+  }
+
+  async function save(form) {
+    const status = $('.form-status', form), submit = form.querySelector('[type="submit"]');
+    const data = new FormData(form), file = form.elements.asset.files[0];
+    const title = form.elements.title.value.trim();
+    const location = channel;
+    const editing = form.dataset.item;
+    const path = '/manage' + (editing ? '/' + editing : '');
+    submit.disabled = true;
+    status.textContent = '正在儲存素材…';
+    try {
+      if (data.get('sourceType') === 'link') {
+        await request(path, 'POST', { title, channel: location, source: data.get('source'), kind: data.get('kind') });
+      } else if (isVideo(file)) {
+        if (!await saveVideo(form, title, file, status)) return;
+      } else {
+        data.delete('sourceType');
+        data.delete('source');
+        data.delete('kind');
+        data.set('channel', location);
+        await request(path, 'POST', data);
+      }
+      await reload();
+      if (form.isConnected && root.open) await manage();
+    } catch (error) {
+      if (error.status === 401 && form.isConnected) { canManage = false; signIn(); }
+      else if (!uploads.get(form)?.cancelled && form.isConnected) status.textContent = uploads.has(form) && (!error.status || error.status >= 500)
+        ? error.message + ' 可再按「加入素材」或「儲存替換」繼續。' : error.message;
+    } finally { submit.disabled = false; }
+  }
+
+  function confirmDelete(button) {
+    const area = button.parentElement;
+    if (area.querySelector('[data-promo="confirm-delete"]')) return;
+    const confirm = document.createElement('button');
+    const cancel = document.createElement('button');
+    confirm.type = cancel.type = 'button';
+    confirm.className = cancel.className = 'plain';
+    confirm.textContent = '確認刪除';
+    cancel.textContent = '取消';
+    confirm.classList.add('promo-delete');
+    confirm.dataset.promo = 'confirm-delete';
+    confirm.dataset.item = button.dataset.item;
+    confirm.dataset.version = button.dataset.version;
+    cancel.addEventListener('click', () => { confirm.remove(); cancel.remove(); button.hidden = false; button.focus(); }, { once: true });
+    button.hidden = true;
+    area.append(confirm, cancel);
+    confirm.focus();
+  }
+
+  async function remove(button) {
+    const area = $('#promo-manage');
+    button.disabled = true;
+    try {
+      await request('/manage/' + button.dataset.item, 'DELETE', undefined, { 'if-match': button.dataset.version });
+      await reload();
+      if (area.isConnected && root.open) await manage();
+    } catch (error) {
+      if (error.status === 401 && area.isConnected) { canManage = false; signIn(); }
+      else if (area.isConnected) $('.form-status', area).textContent = error.message;
+    } finally { button.disabled = false; }
+  }
+
+  async function modify(action, item, button) {
+    const content = action === 'enable' ? { enabled: button.dataset.value === 'true' } : { move: action };
+    const area = $('#promo-manage');
+    button.disabled = true;
+    try {
+      await request('/manage/' + item, 'PATCH', content);
+      await reload();
+      if (area.isConnected && root.open) await manage();
+    } catch (error) {
+      if (error.status === 401 && area.isConnected) { canManage = false; signIn(); }
+      else $('.form-status', area).textContent = error.message;
+    }
+    finally { button.disabled = false; }
+  }
+
+  root.addEventListener('submit', event => {
+    if (event.target.id === 'promo-login') {
+      event.preventDefault();
+      void logIn(event.target);
+    } else if (event.target.id === 'promo-form') {
+      event.preventDefault();
+      void save(event.target);
+    }
+  });
+  function handleControl(event) {
+    const button = event.target.closest('[data-promo]');
+    if (!button) return;
+    const { promo, item: id, title } = button.dataset;
+    switch (promo) {
+      case 'channel':
+        if (button.dataset.value !== channel) {
+          channel = button.dataset.value;
+          void manage();
+          $('[data-promo="channel"][aria-pressed="true"]', root)?.focus();
+        }
+        break;
+      case 'logout': void logOut(); break;
+      case 'replace': edit(id, title, button.dataset.version); $('#promo-form [name="title"]').focus(); break;
+      case 'cancel': {
+        const form = $('#promo-form');
+        if (uploads.has(form)) void cancelUpload(form);
+        edit();
+        break;
+      }
+      case 'cancel-upload': void cancelUpload(button.form); break;
+      case 'delete': confirmDelete(button); break;
+      case 'confirm-delete': void remove(button); break;
+      case 'back': root.close(); break;
+      case 'up': case 'down': case 'enable': void modify(promo, id, button); break;
+    }
+  }
+  root.addEventListener('click', handleControl);
+  strip.addEventListener('click', event => {
+    const button = event.target.closest('[data-promo]');
+    if (button) {
+      held = true;
+      carousel.step(button.dataset.promo === 'previous' ? -1 : 1);
+    }
+  });
+  strip.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    held = true;
+    carousel.step(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  strip.addEventListener('mouseenter', () => { hovered = true; carousel.schedule(); });
+  strip.addEventListener('mouseleave', () => { hovered = false; carousel.schedule(); });
+  strip.addEventListener('focusin', () => { focused = true; carousel.schedule(); });
+  strip.addEventListener('focusout', event => {
+    if (strip.contains(event.relatedTarget)) return;
+    focused = false;
+    carousel.schedule();
+  });
+  function schedule() { carousel.schedule(); screen.schedule(); }
+  document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
+  thumb.addEventListener('error', () => carousel.fail());
+  return {
+    goToScreen, openManagement, paint,
+    start() {
+      carousel.load(defaultPromos);
+      void reload().catch(() => {});
+      setInterval(() => { if (!document.hidden) void reload().catch(() => {}); }, 45_000);
+    },
+    updateMotion() { paint(); schedule(); }
+  };
+}

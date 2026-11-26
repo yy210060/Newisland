@@ -1,0 +1,248 @@
+import { checkoutAt, displayAt, tripSchedule, souvenirs } from '../src/travel-schedule.js';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import worker, { advance } from '../worker/worker.js';
+import { dueEvents, residentPhase, villageOpening } from '../src/life-data.js';
+import { originalResidents, residents } from '../src/citizens.js';
+
+const migrationDir = new URL('../migrations/', import.meta.url);
+const SQL = readdirSync(migrationDir).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, migrationDir), 'utf8')).join('\n');
+
+function database() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(SQL);
+  function prepare(query, args = []) {
+    const q = sql.prepare(query);
+    return {
+      bind: (...values) => prepare(query, values),
+      first: async () => q.get(...args) ?? null,
+      all: async () => ({ results: q.all(...args) }),
+      run: async () => ({ meta: { changes: q.run(...args).changes } })
+    };
+  }
+  return {
+    sql, prepare,
+    async batch(queries) {
+      sql.exec('BEGIN');
+      try {
+        for (const statement of queries) await statement.run();
+        sql.exec('COMMIT');
+      } catch (error) { sql.exec('ROLLBACK'); throw error; }
+    }
+  };
+}
+
+const endpoint = request => new URL(request, 'https://atlas.example');
+async function call(db, url, method = 'GET', body, cookie) {
+  return worker.fetch(new Request(endpoint(url), {
+    method,
+    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }), { DB: db });
+}
+
+test('recognition is unique, visible to visitors and tied to the claiming browser', async () => {
+  const db = database();
+  const [first, second] = await Promise.all([
+    call(db, '/api/residents', 'POST', { id: 'resident-04', nickname: '南岸', mobility: 'wheelchair', interests: ['gender', 'gender', 'housing', 'bogus'] }),
+    call(db, '/api/residents', 'POST', { id: 'resident-04', nickname: '東岸' })
+  ]);
+  assert.deepEqual([first.status, second.status].sort(), [201, 409]);
+  const cookie = [first, second].find(response => response.status === 201).headers.get('set-cookie').split(';')[0];
+  const publicList = await (await call(db, '/api/residents')).json();
+  assert.equal(publicList.records.length, 1);
+  assert.equal(publicList.records[0].mine, false);
+  assert.equal('mobility' in publicList.records[0], false);
+  const saved = JSON.parse(db.sql.prepare('SELECT profile FROM claims').get().profile);
+  db.sql.prepare('UPDATE claims SET profile=?').run(JSON.stringify({ ...saved, mobility: 'wheelchair' }));
+  assert.equal('mobility' in (await (await call(db, '/api/residents')).json()).records[0], false);
+  assert.match(publicList.records[0].nickname, /岸$/);
+  assert.equal((await call(db, '/api/residents', 'PUT', { id: 'resident-04', nickname: '換名' })).status, 403);
+  assert.equal((await call(db, '/api/residents', 'PUT', { id: 'resident-04', nickname: '換名' }, cookie)).status, 200);
+  assert.equal((await call(db, '/api/animals', 'POST', { id: 'pet-1', nickname: '白豆' }, cookie)).status, 201);
+  const pet = (await (await call(db, '/api/animals')).json()).records[0];
+  assert.equal(pet.companion, 'resident-04');
+  assert.equal((await call(db, '/api/residents', 'DELETE', { id: 'resident-04' }, cookie)).status, 200);
+  assert.equal((await (await call(db, '/api/animals')).json()).records[0].companion, null);
+});
+
+test('plaza messages are consent-based and shared across a filtered paginated feed', async () => {
+  const db = database();
+  const draft = { nickname: '走讀的人', island: 'disability', message: '教室附近有坡道嗎？' };
+  assert.equal((await call(db, '/api/plaza', 'POST', draft)).status, 400);
+  assert.equal((await call(db, '/api/plaza', 'POST', { ...draft, consent: true, island: 'foo' })).status, 400);
+  for (let n = 0; n < 13; n++) assert.equal((await call(db, '/api/plaza', 'POST', { ...draft, consent: true, message: draft.message + n })).status, 201);
+  const page = await (await call(db, '/api/plaza?topic=disability')).json();
+  assert.equal(page.entries.length, 12);
+  assert.equal((await (await call(db, '/api/plaza?topic=gender')).json()).entries.length, 0);
+  assert.equal((await (await call(db, `/api/plaza?topic=disability&before=${page.next}`)).json()).entries.length, 1);
+});
+
+test('the twenty village residents can be claimed and post local events only after opening', async t => {
+  const db = database(), epoch = villageOpening - 600_000;
+  await advance(db, epoch);
+  await advance(db, villageOpening - 1);
+  const villageEntries = () => db.sql.prepare("SELECT event_id, kind, place FROM ledger WHERE resident = 'resident-50' ORDER BY occurred").all();
+  assert.equal(villageEntries().length, 0);
+  const claim = await call(db, '/api/residents', 'POST', { id: 'resident-50', nickname: '福木鄰居' });
+  assert.equal(claim.status, 201);
+  assert.equal((await call(db, '/api/residents', 'POST', { id: 'resident-50', nickname: '另一位' })).status, 409);
+  const when = villageOpening + 900_000;
+  t.mock.method(Date, 'now', () => when);
+  await advance(db, when);
+  const entries = villageEntries();
+  assert.ok(entries.some(entry => entry.kind === 'shop' && entry.place === 'village-store'));
+  assert.ok(entries.every(entry => entry.event_id.includes(':paced:')));
+  await advance(db, when);
+  assert.deepEqual(villageEntries(), entries);
+  const { states } = await (await call(db, '/api/life')).json();
+  assert.equal(states.length, 50);
+  assert.equal(states.find(state => state.id === 'resident-50').home, 'red-tile-home-10');
+});
+
+test('scheduled catch-up is idempotent and wages post at the completion of a whole shift', async () => {
+  const db = database();
+  const epoch = 1_760_000_000_000;
+  await advance(db, epoch);
+  db.sql.prepare('UPDATE simulation_clock SET travel_epoch=?').run(epoch + 960_000);
+  const person = residents[0];
+  assert.equal(residentPhase(person, 0, epoch, epoch + 172_000).phase, 'work');
+  assert.equal(dueEvents(epoch, epoch, epoch + 293_999).some(event => event.id === 'resident-01:0:shift'), false);
+  await advance(db, epoch + 294_000);
+  await advance(db, epoch + 294_000);
+  await advance(db, epoch + 360_000);
+  await advance(db, epoch + 360_000);
+  const rows = db.sql.prepare("SELECT * FROM ledger WHERE resident = 'resident-01' ORDER BY occurred").all();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].amount, person.job.wage);
+  assert.equal(rows[1].kind, 'shop');
+  assert.ok(120 + rows[0].amount + rows[1].amount > 0);
+});
+
+test('plaza replies are tied to their original question and visible to every reader', async () => {
+  const db = database(), post = await (await call(db, '/api/plaza', 'POST', {
+    nickname: '訪客甲', island: 'children', message: '如何一起規劃遊戲場？', consent: true
+  })).json();
+  const link = `/api/plaza/${post.entry.id}/replies`;
+  const reply = { nickname: '訪客乙', message: '可以一起走訪校園。', consent: true };
+  assert.equal((await call(db, link, 'POST', { ...reply, consent: false })).status, 400);
+  assert.equal((await call(db, link, 'POST', reply)).status, 201);
+  assert.equal((await call(db, '/api/plaza/9999/replies', 'POST', reply)).status, 404);
+  const thread = await (await call(db, link)).json();
+  assert.equal(thread.entries[0].message, reply.message);
+  const feed = await (await call(db, '/api/plaza')).json();
+  assert.equal(feed.entries[0].replies, 1);
+});
+
+test('plaza authors can delete their own posts and replies and deletion respects the thread', async () => {
+  const db = database();
+  const draft = { nickname: '島民', island: 'children', message: '如何改善遊戲場？', consent: true };
+  const postResponse = await call(db, '/api/plaza', 'POST', draft);
+  const postCookie = postResponse.headers.get('set-cookie').split(';')[0];
+  const { entry: post } = await postResponse.json();
+  const path = `/api/plaza/${post.id}`;
+  const replyResponse = await call(db, `${path}/replies`, 'POST', { ...draft, message: '可以先訪問附近的居民。' });
+  const replyCookie = replyResponse.headers.get('set-cookie').split(';')[0];
+  const { entry: reply } = await replyResponse.json();
+  const replyPath = `${path}/replies/${reply.id}`;
+
+  assert.equal(post.canDelete, true);
+  assert.equal(reply.canDelete, true);
+  assert.equal('owner' in post || 'owner' in reply, false);
+  assert.equal((await (await call(db, '/api/plaza', 'GET', undefined, replyCookie)).json()).entries[0].canDelete, false);
+  assert.equal((await (await call(db, '/api/plaza', 'GET', undefined, postCookie)).json()).entries[0].canDelete, true);
+  assert.equal((await (await call(db, `${path}/replies`, 'GET', undefined, postCookie)).json()).entries[0].canDelete, false);
+  assert.equal((await call(db, path, 'DELETE')).status, 403);
+  assert.equal((await call(db, path, 'DELETE', undefined, replyCookie)).status, 403);
+  assert.equal((await call(db, replyPath, 'DELETE', undefined, postCookie)).status, 403);
+  assert.equal((await call(db, `/api/plaza/${post.id + 1}/replies/${reply.id}`, 'DELETE', undefined, replyCookie)).status, 403);
+  assert.equal((await call(db, replyPath, 'DELETE', undefined, replyCookie)).status, 200);
+  assert.equal((await (await call(db, '/api/plaza')).json()).entries[0].replies, 0);
+  assert.equal((await call(db, `${path}/replies`, 'POST', draft, replyCookie)).status, 201);
+  assert.equal((await call(db, path, 'DELETE', undefined, postCookie)).status, 200);
+  assert.equal((await (await call(db, '/api/plaza')).json()).entries.length, 0);
+  assert.equal((await call(db, `${path}/replies`)).status, 404);
+  assert.equal(db.sql.prepare('SELECT count(*) AS count FROM plaza_replies').get().count, 0);
+});
+
+test('the signed-in site owner can remove legacy plaza content', async () => {
+  const db = database();
+  db.sql.exec(`INSERT INTO plaza_messages (nickname, island, message, created) VALUES ('訪客', 'children', '舊留言', 0);
+    INSERT INTO plaza_replies (post, nickname, message, created) VALUES (1, '訪客', '舊回覆', 0);`);
+  const route = '/api/plaza/1';
+  const headers = { 'oai-authenticated-user-id': 'qa-owner', 'oai-authenticated-user-email': 'owner@example.test' };
+  const run = (path, method, identity = headers) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: identity }),
+    { DB: db, PROMO_LOCAL_AUTH: '1', PROMO_ADMIN_EMAIL: 'owner@example.test' });
+  assert.equal((await (await call(db, '/api/plaza')).json()).entries[0].canDelete, false);
+  assert.equal((await (await run('/api/plaza', 'GET')).json()).entries[0].canDelete, true);
+  assert.equal((await run(route, 'DELETE', { ...headers, 'oai-authenticated-user-email': 'guest@example.test' })).status, 403);
+  assert.equal((await run(`${route}/replies/1`, 'DELETE')).status, 200);
+  assert.equal((await run(route, 'DELETE')).status, 200);
+});
+
+test('checkout spends at completion only and never overdraws or duplicates a transaction', async () => {
+  const db = database(), epoch = 1_760_000_000_000;
+  await advance(db, epoch);
+  db.sql.prepare('UPDATE simulation_clock SET travel_epoch=?').run(epoch + 1_440_000);
+  const entries = () => db.sql.prepare("SELECT * FROM ledger WHERE resident = 'resident-01' AND kind = 'shop' ORDER BY occurred").all();
+  await advance(db, epoch + 355_999);
+  assert.equal(entries().length, 0);
+  await advance(db, epoch + 356_000);
+  assert.equal(entries().length, 1);
+  const drain = db.sql.prepare("INSERT INTO ledger(event_id, resident, kind, amount, label, place, occurred) VALUES (?, 'resident-01', 'adjustment', ?, '試驗', 'tower', ?)");
+  drain.run('qa-adjustment', -169, epoch + 600_000);
+  await advance(db, epoch + 836_000);
+  await advance(db, epoch + 836_000);
+  assert.equal(entries().length, 1);
+  await advance(db, epoch + 1_316_000);
+  assert.equal(entries().length, 2);
+});
+
+test('an overseas purchase appears at checkout and reaches the public shelf only after arrival', async t => {
+  const db = database(), epoch = 1_760_000_000_000;
+  await advance(db, epoch);
+  const trip = tripSchedule(epoch, epoch, originalResidents.length, 0);
+  const resident = residents[trip.index].id;
+  const purchase = souvenirs[trip.itemKey];
+  const clock = t.mock.method(Date, 'now', () => epoch);
+  const read = async at => {
+    clock.mock.mockImplementation(() => at);
+    const result = await call(db, `/api/life?resident=${resident}`);
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const earlier = await read(trip.start + checkoutAt - 1);
+  assert.equal(earlier.states[0].tripStep, 'souvenir-shop');
+  assert.equal(earlier.states[0].balance, 120);
+  const checkout = await read(trip.start + checkoutAt);
+  assert.equal(checkout.states[0].balance, 120 - purchase.price);
+  assert.equal(checkout.entries.filter(event => event.kind === 'souvenir').length, 1);
+  assert.deepEqual(checkout.states[0].souvenirs, []);
+  const arrival = trip.start + displayAt;
+  assert.deepEqual((await read(arrival - 1)).states[0].souvenirs, []);
+  const after = await read(arrival);
+  assert.deepEqual(after.states[0].souvenirs, [{ item: trip.itemKey, copies: 1 }]);
+  assert.equal(after.states[0].expenses, purchase.price);
+  const repeated = await read(arrival);
+  assert.deepEqual(repeated.entries, after.entries);
+  assert.deepEqual(repeated.states[0].souvenirs, after.states[0].souvenirs);
+  assert.equal(after.entries.length, 1);
+});
+
+test('migration does not grant historic souvenirs and a resident cannot overdraw for one', async () => {
+  const db = database(), epoch = 1_760_000_000_000;
+  const activation = epoch + 960_000;
+  db.sql.prepare('INSERT INTO simulation_clock(singleton, epoch, accounted_until) VALUES (1, ?, ?)').run(epoch, activation - 1);
+  const { travelEpoch } = await advance(db, activation);
+  assert.equal(travelEpoch, activation);
+  const trip = tripSchedule(epoch, travelEpoch, originalResidents.length, 0);
+  const item = residents[trip.index];
+  db.sql.prepare("INSERT INTO ledger(event_id,resident,kind,amount,label,place,occurred) VALUES ('spent', ?, 'shop', -118, '備品', 'tower', ?)")
+    .run(item.id, activation - 1);
+  await advance(db, trip.start + displayAt);
+  assert.equal(db.sql.prepare("SELECT count(*) AS count FROM ledger WHERE kind='souvenir'").get().count, 0);
+  assert.equal(db.sql.prepare('SELECT sum(amount) AS total FROM ledger WHERE resident = ?').get(item.id).total, -118);
+});
