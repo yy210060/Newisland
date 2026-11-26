@@ -11,6 +11,7 @@ import { civicServices } from './service-clock.js';
 import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
+import { facilityLearning, harborOverview, nodeNotes, updatedNote, villageOverview } from './editorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
 import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
 import { setupMapDock } from './map-dock.js';
@@ -293,7 +294,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
 
 function detailNode(node) {
   return `<div class="reading-note">${node[4] ? `<p class="detail-meta">${escapeHtml(node[4])}</p>` : ''}<p>${escapeHtml(node[2])}</p>
-    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}</div>`;
+    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}${nodeNotes(node[5])}</div>`;
 }
 
 function readingFrame() {
@@ -327,7 +328,7 @@ function renderDetail() {
       <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
       <p class="detail-meta">${escapeHtml(island.category)}</p>
       <h2 id="issue-title" tabindex="-1"${guided ? ' aria-describedby="tour-progress"' : ''}>${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
-      ${activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p><p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
+      ${activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         <div class="detail-actions">
           <button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : '展開島嶼模型'}</button>
           <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="收藏島嶼" title="收藏島嶼">${icon('bookmark', 17)}</button>
@@ -459,7 +460,9 @@ function openPlace(id, floor = null) {
     clearMapSelection();
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
+  const overview = id === 'naha-airport' ? harborOverview : place.model === 'village-home' ? villageOverview : '';
   showDialog(place.name, `<p class="detail-meta">${place.type}</p><p>${place.intro}</p>
+    ${overview ? `<p class="profile-note">${escapeHtml(overview)}</p>` : ''}${facilityLearning(id)}
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
@@ -650,7 +653,10 @@ document.addEventListener('keydown', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.island) openIsland(button.dataset.island);
+  if (button.dataset.island) {
+    if (button.closest('#dialog')?.open) $('#dialog').close();
+    openIsland(button.dataset.island);
+  }
   if (button.dataset.node !== undefined) openNode(Number(button.dataset.node));
   if (button.dataset.filter) {
     filter = button.dataset.filter;

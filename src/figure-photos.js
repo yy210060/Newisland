@@ -181,6 +181,7 @@ const photos = {
   }
 };
 export function figurePhoto(id) { return photos[id]; }
+export function directoryFigurePhoto(id) { return id === 'figure-22' ? undefined : figurePhoto(id); }
 
 export function figurePortrait(person, { selectable = false } = {}) {
   const photo = figurePhoto(person.id);
@@ -189,8 +190,9 @@ export function figurePortrait(person, { selectable = false } = {}) {
   const descriptionId = `${selectable ? 'atlas' : 'profile'}-portrait-description-${person.id}`;
   const name = esc(person.name);
   const textBlock = selectable ? ' ' + textBlockAttributes : '';
-  return `<figure class="figure-photo">
-    <img src="${esc(photo.src)}" alt="${name}的照片"${description ? ` aria-details="${descriptionId}"` : ''} width="360" height="360" loading="lazy">
+  const childhood = person.id === 'figure-22';
+  const portrait = `<figure class="figure-photo">
+    <img src="${esc(photo.src)}" alt="${name}${childhood ? '初中時期的照片' : '的照片'}"${description ? ` aria-details="${descriptionId}"` : ''} width="360" height="360" loading="lazy">
     <figcaption${textBlock}>${externalLink([photo.credit, photo.source], 'source-link')}
       · ${photo.licenseUrl ? externalLink([photo.license, photo.licenseUrl], 'source-link') : esc(photo.license)} · 展示尺寸已調整</figcaption>
   </figure>${description ? `<div class="portrait-description">
@@ -200,6 +202,9 @@ export function figurePortrait(person, { selectable = false } = {}) {
     </details>
     <p id="${descriptionId}"${textBlock}>${esc(description)}</p>
   </div>` : ''}`;
+  if (!childhood) return portrait;
+  return `<p class="profile-note"${textBlock}>${externalLink(['查看鄭南榕成年影像與刊物典藏', 'https://www.drnh.gov.tw/p/405-1003-16400%2Cc183.php?Lang=zh-tw'], 'source-link')}</p>
+    <details><summary>補充資料　鄭南榕初中時期的照片</summary>${portrait}</details>`;
 }
 
 export function pausePortraitAudio(root) {

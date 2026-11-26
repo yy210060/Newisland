@@ -1,0 +1,25 @@
+name: Check editorial links
+
+on:
+  schedule:
+    - cron: '22 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check and summarize public sources
+        run: |
+          set -o pipefail
+          node scripts/check-editorial-links.mjs | tee "$GITHUB_STEP_SUMMARY"

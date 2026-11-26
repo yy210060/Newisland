@@ -1,5 +1,6 @@
 import { residentPortrait } from './resident-portraits.js';
-import { figurePhoto, figurePortrait } from './figure-photos.js';
+import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
+import { contentNotice } from './editorial.js';
 import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
 import { archiveDetails, biographyArchive } from './history.js';
@@ -133,7 +134,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     let list;
     switch (tab) {
       case 'representatives':
-        list = representatives.map(item => ({ id: item.id, title: item.name, caption: item.role, keywords: [item.bio, ...biographyArchive[item.id].flat(2)].join(' '), action: 'person', photo: figurePhoto(item.id), color: outfits[item.outfit].color })); break;
+        list = representatives.map(item => ({ id: item.id, title: item.name, caption: item.role, keywords: [item.bio, ...biographyArchive[item.id].flat(2)].join(' '), action: 'person', photo: directoryFigurePhoto(item.id), color: outfits[item.outfit].color })); break;
       case 'unclaimed':
       case 'claimed':
         list = residents.filter(item => tab === 'claimed' ? profiles.has(item.id) : !profiles.has(item.id)).map(item => ({
@@ -222,7 +223,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
     const shopping = current && shopState(current, now);
     const representative = item.kind === 'representative';
+    const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
+      ${notice}
       ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
       <p class="detail-meta">${esc(item.role)} · ${esc(islandById.get(item.island)?.name)}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>` : `
