@@ -1,5 +1,4 @@
 import { memorialId } from './memorial.js';
-import { volcanoShore, volcanoBounds, volcanoWaterline } from './volcano-shore.js';
 
 export const regularIslands = [
   { id: 'soochow', name: '東吳人權學程', category: '學程主島', symbol: '學', color: '#efc176', biome: 'campus', x: 1, z: -1, radius: 15.2, along: .94, seed: 8, labelX: .3, labelZ: 5, summary: '從人權教育、研究到公共實踐，認識東吳的人權學習路徑。' },
@@ -55,19 +54,10 @@ export const districtLinks = [
 export const villageLink = ['okinawa', 'red-tile-village'];
 export const dailyLinks = [['migration', 'harbor-island'], ...districtLinks, villageLink];
 
-const volcanoScale = 1.6;
-const volcanoOffsetY = volcanoWaterline * (1 - volcanoScale);
-const volcanoElevation = y => y * volcanoScale + volcanoOffsetY;
-export const volcanoIsland = { x: -118, z: 52, radius: 20 * volcanoScale, along: 1, seed: 67, biome: 'volcano', profile: 'volcano',
-  peak: volcanoElevation(volcanoBounds[1][1]), height: volcanoElevation(.36),
-  modelScale: volcanoScale, modelOffsetY: volcanoOffsetY,
-  shoreline: volcanoShore.map(radius => radius * volcanoScale),
-  modelBounds: volcanoBounds.map(([x, y, z]) => [x * volcanoScale, volcanoElevation(y), z * volcanoScale]) };
-
 export const ranges = [
   { x: -113, z: -66, radius: 23, along: 1.65, seed: 48, biome: 'mountain', profile: 'qixing', peak: 16, height: 1 },
   { x: 112, z: -54, radius: 18, along: 1.35, seed: 59, biome: 'mountain', profile: 'shamao', peak: 12, height: 1 },
-  volcanoIsland,
+  { x: -114, z: 52, radius: 19, along: 1.45, seed: 67, biome: 'mountain', profile: 'hehuan', peak: 11, height: 1 },
   { x: 109, z: 80, radius: 19, along: 1.47, seed: 56, biome: 'mountain', profile: 'tashan', peak: 13, height: 1 }
 ];
 

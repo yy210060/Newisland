@@ -1,5 +1,5 @@
 東吳人權島外圍山景地形資料
-九份與基隆山、烏來南勢溪、阿里山與塔山的高程以 Copernicus GLO-30 裁切、重採樣和正規化。道路、聚落、河道與平台配合遊戲尺度配置。
+九份與基隆山、烏來南勢溪、合歡山武嶺、阿里山與塔山的高程以 Copernicus GLO-30 裁切、重採樣和正規化。道路、聚落、河道與平台配合遊戲尺度配置。
 
 Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 EO data provided under COPERNICUS by the European Union and ESA.

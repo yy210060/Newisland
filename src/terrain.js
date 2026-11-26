@@ -21,7 +21,6 @@ export function shore(angle, radius, seed) {
 const groundColors = {
   village: ['#dfcfaa', '#d3c09b', '#b59c78', '#998a68'],
   beach: ['#d8bd79', '#dbc984', '#c9ae76'], 'harbor-outpost': ['#94af76', '#a2b486', '#7e9c73'],
-  volcano: ['#8e6c55', '#ac815d', '#726556'],
   campus: ['#89a963', '#92ac67', '#819f61'], gender: ['#89ae75', '#91b279', '#82a36c'],
   justice: ['#8da577', '#98aa80', '#829b71'], harbor: ['#90b576', '#a7c080', '#679568'],
   access: ['#95b78c', '#b0cb95', '#6f9c83'], childhood: ['#a4c87b', '#bfce83', '#79a263'],
@@ -50,16 +49,10 @@ const surfaceMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true, roughness: .96, side: THREE.DoubleSide, map: groundDetail
 });
 const mountainRock = new THREE.Color('#8b8d7a');
+const summitGrass = new THREE.Color('#9eaa72');
 
 export function elevation(x, z, island) {
   if (island.biome === 'beach') return beachHeight(z);
-  if (island.biome === 'volcano') {
-    const scale = island.modelScale;
-    const radius = Math.hypot(x / scale - 1.8, z / scale - .5);
-    const foothill = 1 - THREE.MathUtils.smoothstep(radius, 4.2, 12.8);
-    const crater = 2.8 * scale * (1 - THREE.MathUtils.smoothstep(radius, .9, 3.6));
-    return island.height + foothill * (island.peak - island.height - crater);
-  }
   if (island.id === 'soochow') {
     const { door, approach, width } = campusEntrance;
     const side = 1 - THREE.MathUtils.smoothstep(Math.abs(x - door[0]), width / 2, width / 2 + .50);
@@ -90,7 +83,7 @@ export function elevation(x, z, island) {
 function makeRing(island, scale, shift) {
   return Array.from({ length: ringCount }, (_, i) => {
     const a = i / ringCount * Math.PI * 2;
-    const r = (island.shoreline?.[i] ?? shore(a, island.radius, island.seed)) * scale;
+    const r = shore(a, island.radius, island.seed) * scale;
     const x = Math.cos(a) * r;
     let z = Math.sin(a) * r * island.along;
     let y = shift === null ? elevation(x, z, island) : shift + Math.sin(a * 6 + island.seed) * .13;
@@ -184,10 +177,16 @@ export function makeTerrain(island) {
     normal.set(elevation(x - r, z, island) - elevation(x + r, z, island),
       r * 2, elevation(x, z - r, island) - elevation(x, z + r, island)).normalize();
     if (island.biome === 'mountain') {
+      const relativeHeight = (y - island.height) / island.peak;
       const slope = 1 - normal.y;
-      const strata = .45 + .55 * Math.sin(y * 2.8 + x * .16 + z * .07) ** 2;
-      const band = island.profile === 'tashan' ? strata : .32;
-      tint.lerp(mountainRock, band * THREE.MathUtils.smoothstep(slope, .11, .36));
+      if (island.profile === 'hehuan') {
+        tint.lerp(summitGrass, .43 + .48 * THREE.MathUtils.smoothstep(relativeHeight, .22, .78));
+        tint.lerp(mountainRock, .42 * THREE.MathUtils.smoothstep(slope, .12, .53));
+      } else {
+        const strata = .45 + .55 * Math.sin(y * 2.8 + x * .16 + z * .07) ** 2;
+        const band = island.profile === 'tashan' ? strata : .32;
+        tint.lerp(mountainRock, band * THREE.MathUtils.smoothstep(slope, .11, .36));
+      }
     }
     const index = vertex(x, y, z, tint, normal, x / 9, z / 9);
     vertices.set(key, index);
@@ -268,7 +267,7 @@ const armorForm = new THREE.DodecahedronGeometry(.5, 0);
 const armorPaint = new THREE.MeshStandardMaterial({ roughness: .91 });
 
 export function addShallows(group, island, material, level) {
-  const [width, rock] = reefProfiles[island.id] ?? (island.shoreline ? [.38, .51] : island.biome === 'mountain' ? [.54, .83] : [.72, .49]);
+  const [width, rock] = reefProfiles[island.id] ?? (island.biome === 'mountain' ? [.54, .83] : [.72, .49]);
   const inner = makeRing(island, .95, level);
   const edge = makeRing(island, 1.47, level);
   const positions = [], uv = [], rockiness = [], indices = [];

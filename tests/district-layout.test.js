@@ -10,18 +10,16 @@ import { districtDesigns, waterCourt } from '../src/district-designs.js';
 import { buildDistrictFeature } from '../src/district-features.js';
 import { createOcean, createSky } from '../src/ocean.js';
 import { forestLapSeconds, forestRailCurve, forestRailPose } from '../src/forest-rail.js';
-import { regularIslands, groundById, ranges, volcanoIsland } from '../src/islands.js';
-import { alishanStation, jiufenTerraces, wulaiLevel } from '../src/mountains.js';
+import { regularIslands, ranges } from '../src/islands.js';
+import { alishanStation, jiufenTerraces, wulingTerrace, wulaiLevel } from '../src/mountains.js';
 import { makeLandmarks } from '../src/models.js';
-import { makeVolcanoIsland } from '../src/mountain-scenery.js';
 import { setNightLights } from '../src/night-lighting.js';
 import { placesById } from '../src/places.js';
 import { towerCenter, towerElevation, towerFacadeDepth, towerTop } from '../src/tower-layout.js';
 import { coastalCarTurn } from '../src/transport.js';
 import { railFrame, railPoint, trainState, tunnel } from '../src/rail-geometry.js';
 import { lap, stations } from '../src/rail-data.js';
-import { addShallows, coastOutline, elevation, shore } from '../src/terrain.js';
-import { volcanoWaterline } from '../src/volcano-shore.js';
+import { elevation, makeTerrain, shore } from '../src/terrain.js';
 
 async function bundledModel(name) {
   const data = await readFile(new URL('../public/art/' + name + '.glb', import.meta.url));
@@ -123,12 +121,14 @@ test('sun and moon occupy world space, and the rendering ocean keeps its establi
 });
 
 test('outer ranges have different summits and descend smoothly to the existing coastline', () => {
-  const [qixing, shamao, tashan] = ranges.filter(range => range.biome === 'mountain');
+  const [qixing, shamao, hehuan, tashan] = ranges;
   assert.ok(elevation(-6, 14, qixing) > elevation(4.65, -6.9, qixing) + 6, 'Keelung Mountain rises beside the town');
   assert.ok(elevation(-.55, 0, shamao) < wulaiLevel(0));
   assert.ok(elevation(-8, 0, shamao) > wulaiLevel(0) + 5 && elevation(8, 0, shamao) > wulaiLevel(0) + 5);
+  assert.ok(elevation(-8.5, -6, hehuan) > wulingTerrace.height + 1.8 &&
+    elevation(8.5, 5, hehuan) > wulingTerrace.height + 1.8, 'two peaks flank the saddle');
   assert.ok(elevation(-.3, -11.6, tashan) > alishanStation.height + 6, 'Tashan rises above the railway and station');
-  for (const mountain of [qixing, shamao, tashan]) for (let i = 0; i < 24; i++) {
+  for (const mountain of ranges) for (let i = 0; i < 24; i++) {
     const angle = i / 24 * Math.PI * 2;
     const radius = shore(angle, mountain.radius, mountain.seed) * .925;
     assert.equal(elevation(Math.cos(angle) * radius, Math.sin(angle) * radius * mountain.along, mountain), mountain.height);
@@ -137,13 +137,13 @@ test('outer ranges have different summits and descend smoothly to the existing c
 
 test('mountain scenery follows graded terraces and has working night geometry', () => {
   const scene = makeLandmarks();
-  for (const range of ranges.filter(range => range.biome === 'mountain')) {
+  for (const range of ranges) {
     const model = scene.getObjectByName('mountain-' + range.profile);
     assert.ok(model.children.length > 4, range.profile);
     const bounds = new Box3().setFromObject(model);
     assert.ok(bounds.min.y >= .4 && bounds.max.y < range.peak + 5, range.profile);
   }
-  for (const [range, terraces] of [[ranges[0], jiufenTerraces], [ranges[3], [alishanStation]]]) {
+  for (const [range, terraces] of [[ranges[0], jiufenTerraces], [ranges[2], [wulingTerrace]], [ranges[3], [alishanStation]]]) {
     for (const { x, z, height } of terraces) assert.ok(Math.abs(elevation(x, z, range) - height) < .35, range.profile);
   }
   const waterfall = scene.getObjectByName('mountain-shamao').children.find(part => part.userData.waterfall);
@@ -153,48 +153,31 @@ test('mountain scenery follows graded terraces and has working night geometry', 
   for (const street of ['qingbian', 'jishan', 'shuqi']) assert.ok(jiufen.getObjectByName('jiufen-' + street));
   for (const name of ['wulai-nanshi-river', 'wulai-lovers-trail', 'alishan-giant-tree-boardwalk', 'harbor-sculpture-court'])
     assert.ok(scene.getObjectByName(name), name);
-});
-
-test('the school-side volcano uses the supplied shoreline and a lit LOVE terrace', async () => {
-  const model = await bundledModel('atlas-volcano-island');
-  const { modelScale, modelOffsetY } = volcanoIsland;
-  model.scale.setScalar(modelScale);
-  model.position.y = modelOffsetY;
-  assert.ok(Math.abs(volcanoWaterline * modelScale + modelOffsetY - volcanoWaterline) < 1e-6);
-  for (const name of ['Volcano_Base', 'Volacano_Sand', 'Volcanic_lava', 'Pyramid', 'Palm_tree_1']) {
-    assert.ok(model.getObjectByName(name), name);
-  }
-  for (const name of ['Clouds', 'Ocean', 'Sun']) assert.equal(model.getObjectByName(name), undefined);
-  const bounds = new Box3().setFromObject(model);
-  assert.ok(bounds.min.distanceTo(new Vector3(...volcanoIsland.modelBounds[0])) < .02);
-  assert.ok(bounds.max.distanceTo(new Vector3(...volcanoIsland.modelBounds[1])) < .02);
-  assert.ok(bounds.getSize(new Vector3()).x > 70);
-  const school = placesById.get('school'), ground = groundById.get(school.island);
-  const facing = new Vector3(ground.x + school.local[0], 0, ground.z + school.local[1]);
-  const volcano = makeVolcanoIsland(volcanoIsland, facing);
-  const love = volcano.group.getObjectByName('volcano-love');
+  const love = scene.getObjectByName('wuling-love');
   assert.equal(love.children.filter(part => part.geometry?.type === 'ExtrudeGeometry').length, 4);
   const lamp = love.children.find(part => part.isPointLight);
   assert.equal(lamp.visible, false);
-  setNightLights(volcano.group, true);
-  volcano.light(true);
-  assert.ok(lamp.visible && love.userData.loveMaterial.emissiveIntensity > 0);
-  const deck = love.parent;
-  volcano.group.updateMatrixWorld(true);
-  const from = deck.getWorldPosition(new Vector3());
-  assert.ok(facing.sub(from).normalize().dot(deck.getWorldDirection(new Vector3())) > .999);
-  assert.equal(deck.scale.x, modelScale);
-  const ray = new Raycaster(new Vector3(deck.position.x, 30, deck.position.z), new Vector3(0, -1, 0));
-  assert.ok(ray.intersectObject(model.getObjectByName('Volacano_Sand'))[0]?.point.y > 0);
-  addShallows(volcano.group, volcanoIsland, undefined, -.5);
-  const foam = volcano.group.getObjectByName('coastal-shallows').geometry.getAttribute('position');
-  assert.ok(volcanoIsland.shoreline.every((radius, i) => Math.abs(Math.hypot(foam.getX(i), foam.getZ(i)) - radius * .95) < 1e-5));
-  const schoolCoast = coastOutline(ground);
-  assert.ok(volcanoIsland.shoreline.every((radius, i, shoreline) => {
-    const angle = i * Math.PI * 2 / shoreline.length;
-    const x = volcanoIsland.x + radius * Math.cos(angle), z = volcanoIsland.z + radius * Math.sin(angle);
-    return schoolCoast.every(point => Math.hypot(point.x - x, point.z - z) > 7);
-  }));
+  setNightLights(scene, true);
+  assert.equal(lamp.visible, true);
+
+  const ground = makeTerrain(ranges[2]);
+  ground.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const name of ['wuling-road', 'wuling-platform-approach']) {
+    const road = scene.getObjectByName(name);
+    const vertices = road.geometry.getAttribute('position'), indices = road.geometry.getIndex();
+    for (let i = 0; i < indices.count; i += 3) {
+      a.fromBufferAttribute(vertices, indices.getX(i));
+      b.fromBufferAttribute(vertices, indices.getX(i + 1));
+      c.fromBufferAttribute(vertices, indices.getX(i + 2));
+      a.add(b).add(c).divideScalar(3).applyMatrix4(road.matrixWorld);
+      ray.ray.origin.set(a.x, 50, a.z);
+      const land = ray.intersectObject(ground)[0]?.point.y;
+      assert.ok(a.y - land > .01, `${name} must stay above the rendered terrain`);
+    }
+  }
 });
 
 test('Alishan railway stays on land and both cars move across the loop seam twice', () => {

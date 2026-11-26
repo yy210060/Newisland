@@ -526,9 +526,10 @@ function landscape(k, island, facilities) {
     if (!mountain && !streetSpaceOpen(island, x, z, 1.16, 1.16)) continue;
     if (!usesNaturalSurface(island, x, z)) k.part('cylinder', x, elevation(x, z, island) + .09, z, .88, .12, .88, '#848271', 0, 0, 'stone');
     const y = island.id === okinawa.id ? groundHeight(x, z) : elevation(x, z, island);
+    if (island.profile === 'hehuan' && y > island.height + 1.9) continue;
     if (mountain) {
       const crest = (y - island.height) / island.peak > .66;
-      const open = island.profile === 'tashan';
+      const open = island.profile === 'hehuan' || island.profile === 'tashan';
       if (crest && rng() < (open ? .88 : .58)) continue;
     }
     const size = mountain ? .88 + rng() * 1.38 : 1.22 + rng() * 1.36;
@@ -550,7 +551,7 @@ export function makeLandmarks(invalidate) {
   const scene = new THREE.Group();
   const interactive = new THREE.Group();
   scene.add(interactive);
-  for (const island of [...islands, ...dailyIslands, ...ranges.filter(range => range.biome === 'mountain'), inset, ...overseasIslands]) {
+  for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
     const k = kit();
     const localPlaces = places.filter(place => place.island === island.id);
     if (island.biome === 'village') buildVillageScenery(k, island);

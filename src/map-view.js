@@ -17,26 +17,10 @@ export function legacyMapSize(aspect) {
   return Math.max(67, 50 / aspect);
 }
 
-export function modelBoundsPoints({ x, z, modelBounds: [min, max] }) {
-  const points = [];
-  for (const dx of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const dz of [min[2], max[2]]) {
-    points.push(new THREE.Vector3(x + dx, y, z + dz));
-  }
-  return points;
-}
-
 function bounds(grounds) {
   const position = new THREE.Vector3();
   const half = { x: 0, y: 0 };
   for (const ground of grounds) {
-    if (ground.modelBounds) {
-      for (const point of modelBoundsPoints(ground)) {
-        point.sub(mapTarget);
-        half.x = Math.max(half.x, Math.abs(point.dot(horizontal)));
-        half.y = Math.max(half.y, Math.abs(point.dot(vertical)));
-      }
-      continue;
-    }
     for (let index = 0; index < 48; index++) {
       const angle = index * Math.PI / 24;
       const radius = shore(angle, ground.radius, ground.seed) * 1.1;
