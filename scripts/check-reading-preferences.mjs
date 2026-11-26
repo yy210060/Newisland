@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { contrastRatio } from './contrast-ratio.mjs';
 
 const base = process.env.ATLAS_QA_URL ?? 'http://127.0.0.1:4173';
 const proxyURL = new URL(base).protocol === 'https:' ? process.env.HTTPS_PROXY : undefined;
@@ -8,15 +9,6 @@ const browser = await chromium.launch({
   proxy: proxyURL ? { server: new URL(proxyURL).origin } : undefined,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 });
-
-const luminance = channels => channels.slice(0, 3).map(value => {
-  const c = value / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}).reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
-const contrast = (one, two) => {
-  const a = luminance(one), b = luminance(two);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-};
 
 async function palette(page, selector, minRatio, checkBorder = false) {
   const { foreground, background, border } = await page.locator(selector).first().evaluate(element => {
@@ -31,9 +23,9 @@ async function palette(page, selector, minRatio, checkBorder = false) {
     return { foreground: channels(style.color), background, border: channels(style.borderTopColor) };
   });
   assert.equal(background[3] ?? 1, 1, selector + ' requires an opaque background');
-  const ratio = contrast(foreground, background);
+  const ratio = contrastRatio(foreground, background);
   assert.ok(ratio >= minRatio, selector + ' contrast ' + ratio);
-  if (checkBorder) assert.ok(contrast(border, background) >= 3, selector + ' border contrast');
+  if (checkBorder) assert.ok(contrastRatio(border, background) >= 3, selector + ' border contrast');
   return Number(ratio.toFixed(2));
 }
 
@@ -60,8 +52,12 @@ try {
     await context.route('**/api/**', route => {
       if (route.request().method() !== 'GET') return route.abort();
       const path = new URL(route.request().url()).pathname;
-      const weather = { city: '台北', temp: 24, code: 2, isDay: true, cloud: 25, rain: 0, wind: 8, fetchedAt: Date.now() };
-      return route.fulfill({ json: path === '/api/weather' ? weather : {} });
+      const now = Date.now();
+      const weather = { city: '台北', temp: 24, code: 2, isDay: true, cloud: 25, rain: 0, wind: 8, fetchedAt: now };
+      return route.fulfill({ json: {
+        '/api/weather': weather, '/api/residents': { records: [] }, '/api/animals': { records: [] },
+        '/api/life': { states: [], now, epoch: now, travelEpoch: now }, '/api/plaza': { entries: [] }
+      }[path] ?? {} });
     });
 
     const page = await context.newPage();

@@ -292,9 +292,8 @@ function openIsland(id, { guided = false, focus = true } = {}) {
   if (focus) focusDetail();
 }
 
-function detailNode(node, withHeading = true) {
-  return `<div class="reading-note">${node[4] ? `<p class="detail-meta">${escapeHtml(node[4])}</p>` : ''}
-    ${withHeading ? `<h3>${escapeHtml(node[1])}</h3>` : ''}<p>${escapeHtml(node[2])}</p>
+function detailNode(node) {
+  return `<div class="reading-note">${node[4] ? `<p class="detail-meta">${escapeHtml(node[4])}</p>` : ''}<p>${escapeHtml(node[2])}</p>
     ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}</div>`;
 }
 
@@ -327,7 +326,7 @@ function renderDetail() {
       <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
       <p class="detail-meta">${escapeHtml(island.category)}</p>
       <h2 id="issue-title" tabindex="-1">${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
-      ${activeNode ? detailNode(activeNode, false) : `<p class="detail-lead">${escapeHtml(data.lead)}</p><p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
+      ${activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p><p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         <div class="detail-actions">
           <button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : '展開島嶼模型'}</button>
           <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="收藏島嶼" title="收藏島嶼">${icon('bookmark', 17)}</button>

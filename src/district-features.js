@@ -7,6 +7,7 @@ const metal = '#415969';
 const warm = '#e9ba7b';
 const timber = '#8b593c';
 const pale = '#f0e2c4';
+const ink = '#101318';
 
 export function buildDistrictFeature(kit, island) {
   const design = districtDesigns[island.id];
@@ -21,9 +22,9 @@ export function buildDistrictFeature(kit, island) {
   const box = (dx, y, dz, w, h, d, color, finish = 'paint') => part('box', dx, y, dz, w, h, d, color, finish);
   const post = (dx, dz, height, color = metal) => box(dx, height / 2 + .015, dz, .024, height, .049, color, 'metal');
   const light = (dx, y, dz, w = .08, color = warm) => kit.lamp(x + dx * width, base + y, z + dz * depth, w * width, .057, .089, color);
-  const sign = (dx, y, dz, w, h, text, color = '#2b4651') => {
+  const sign = (dx, y, dz, w, h, text, color = '#2b4651', foreground = pale) => {
     box(dx, y, dz, w, h, .045, color, 'metal');
-    labels.push({ x: x + dx * width, y: base + y, z: z + (dz + .025) * depth, width: w * width, height: h, text, color });
+    labels.push({ x: x + dx * width, y: base + y, z: z + (dz + .025) * depth, width: w * width, height: h, text, color, foreground });
   };
   const seat = (dx, dz, w = .32, color = timber) => {
     box(dx, .24, dz, w, .13, .19, color, 'timber');
@@ -111,9 +112,9 @@ export function buildDistrictFeature(kit, island) {
       box(-.25, .16, -.29, .43, .32, .31, '#ab714d', 'timber');
       box(-.27, .69, -.34, .105, .79, .15, '#764f43', 'timber');
       box(-.27, 1.09, -.34, .21, .12, .17, '#d4aa82', 'timber');
-      for (const [dx, color] of [[.03, '#db805f'], [.29, '#614d92']]) {
+      for (const [dx, color, foreground] of [[.03, '#db805f', ink], [.29, '#614d92', pale]]) {
         post(dx, -.33, 1.1);
-        sign(dx, .94, -.33, .19, .35, ['公開發言'], color);
+        sign(dx, .94, -.33, .19, .35, ['公開發言'], color, foreground);
       }
       light(-.22, .40, -.11, .23);
       break;
@@ -262,7 +263,7 @@ export function buildDistrictFeature(kit, island) {
       box(-.02, .34, 0, .48, .13, .20, '#438583', 'timber');
       for (const [dx, color] of [[-.39,'#e39d55'],[.36,'#cf7359']]) {
         post(dx, -.11, 1.24);
-        sign(dx, 1.05, -.11, .17, .37, ['想法'], color);
+        sign(dx, 1.05, -.11, .17, .37, ['想法'], color, ink);
       }
       light(.36, 1.26, -.08, .11);
       break;
@@ -283,14 +284,14 @@ export function buildDistrictFeature(kit, island) {
 
 export function addDistrictSigns(group, labels) {
   if (!labels.length || typeof document === 'undefined') return;
-  for (const { x, y, z, width, height, text, color } of labels) {
+  for (const { x, y, z, width, height, text, color, foreground = pale } of labels) {
     const paper = document.createElement('canvas');
     paper.width = 192;
     paper.height = 96;
     const ctx = paper.getContext('2d');
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, 192, 96);
-    ctx.fillStyle = pale;
+    ctx.fillStyle = foreground;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 29px sans-serif';

@@ -49,9 +49,10 @@ export function newsArticle(id, concise = true) {
   if (!item) return '';
   const [date, place, title, body, meaning, sources] = item;
   const attributes = concise ? '' : ' ' + textBlockAttributes;
+  const label = concise ? '<h3 class="detail-meta">重大歷史新聞</h3>' : `<p class="detail-meta"${attributes}>重大歷史新聞</p>`;
   const preview = `<p${attributes}>${esc(body)}</p><p${attributes}>${esc(meaning)}</p><p class="news-sources">${sources.map(source => externalLink(source, 'source-link')).join(' ')}</p>`;
   return `<article class="historical-news" aria-label="重大歷史新聞">
-    <p class="detail-meta"${attributes}>重大歷史新聞</p>
+    ${label}
     <p class="news-date"${attributes}><time datetime="${date}">${date.replaceAll('-', '.')}</time> · ${esc(place)}</p>
     ${concise ? `<details><summary>${esc(title)}</summary>${preview}</details>` : `<h3${attributes}>${esc(title)}</h3>${preview}`}
   </article>`;

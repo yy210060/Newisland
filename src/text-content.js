@@ -17,14 +17,14 @@ export function textArticle() {
     ${newsArticle(island.id, false)}
     ${content[island.id].nodes.map(([type, title, body, source, date]) => `<div class="text-node"><h3 ${textBlock}>${esc(type)}｜${esc(title)}</h3>
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>
-      ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { selectable: true })}</div>`).join('')}
+      ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { selectable: true, subheading: 'h4' })}</div>`).join('')}
   </section>`).join('');
   return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li></ul></nav>
     ${sections}
     <section id="text-people" tabindex="-1"><h2 ${textBlock}>代表人物</h2>
       ${representatives.map(person => `<h3 ${textBlock}>${esc(person.name)}</h3>${figurePortrait(person, { selectable: true })}
         <p ${textBlock}>${esc(person.role)}。 ${esc(person.bio)}</p>
-        ${archiveDetails(biographyArchive[person.id], ['人物介紹來源', person.source], { person: true, selectable: true })}`).join('')}
+        ${archiveDetails(biographyArchive[person.id], ['人物介紹來源', person.source], { person: true, selectable: true, subheading: 'h4' })}`).join('')}
     </section>
     <section id="text-places" tabindex="-1"><h2 ${textBlock}>公共設施</h2>
       ${places.map(place => {

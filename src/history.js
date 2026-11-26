@@ -87,14 +87,15 @@ const biographies = [
 
 export const biographyArchive = Object.fromEntries(biographies.map((entry, i) => [`figure-${i + 1}`, entry]));
 
-export function archiveDetails(record, source, { person = false, selectable = false } = {}) {
+export function archiveDetails(record, source, { person = false, selectable = false, subheading = 'h3' } = {}) {
   if (!record) return source ? externalLink(source, 'source-link') : '';
   const [background, timeline, rights] = record;
   const attributes = selectable ? ' ' + textBlockAttributes : '';
+  const heading = label => `<${subheading} class="archive-label"${attributes}>${label}</${subheading}>`;
   return `<div class="archive-detail">
-    <p class="archive-label"${attributes}>${person ? '生平背景' : '事件背景'}</p><p${attributes}>${esc(background)}</p>
-    <p class="archive-label"${attributes}>時間線</p><ol class="archive-timeline">${timeline.map(([date, note]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span></li>`).join('')}</ol>
-    <p class="archive-label"${attributes}>${person ? '貢獻與權利' : '結果與權利影響'}</p><p${attributes}>${esc(rights)}</p>
+    ${heading(person ? '生平背景' : '事件背景')}<p${attributes}>${esc(background)}</p>
+    ${heading('時間線')}<ol class="archive-timeline">${timeline.map(([date, note]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span></li>`).join('')}</ol>
+    ${heading(person ? '貢獻與權利' : '結果與權利影響')}<p${attributes}>${esc(rights)}</p>
     ${source ? externalLink(source, 'source-link') : ''}
   </div>`;
 }
