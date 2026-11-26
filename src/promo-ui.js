@@ -1,4 +1,4 @@
-import { $, announce, escapeHtml as esc } from './ui.js';
+import { $, announce, escapeHtml as esc, readLocal, storeLocal } from './ui.js';
 import { youtubeWatchUrl } from './youtube.js';
 
 const defaultPromos = [
@@ -8,6 +8,7 @@ const defaultPromos = [
 ];
 
 const channelNames = { carousel: '頁面輪播', screen: '島上大螢幕' };
+const carouselClosedKey = 'scu-atlas-promo-carousel-closed';
 
 function rotation(render, canAdvance, timed = entry => entry.kind !== 'video') {
   let items = [], current = -1, remaining = 0, timer, started, finished = false;
@@ -86,8 +87,15 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let held = false, hovered = false, focused = false;
   let thumbnailRevision = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
+  const close = $('#promo-close'), reopen = $('#promo-reopen'), tools = $('#collapse-tools');
+  function setCarouselClosed(closed) {
+    strip.hidden = closed;
+    reopen.hidden = !closed;
+  }
+  setCarouselClosed(readLocal(carouselClosedKey, false) === true);
   const arrows = [...strip.querySelectorAll('[data-promo]')];
   const carousel = rotation((current, count) => {
+    if (strip.hidden) return;
     const src = current?.poster || current?.src || null;
     thumb.alt = current?.title ?? '';
     if (thumb.getAttribute('src') !== src) {
@@ -107,7 +115,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       }
     }
     for (const arrow of arrows) arrow.hidden = count < 2;
-  }, () => !thumb.hidden && !held && !hovered && !focused && autoplay());
+  }, () => !strip.hidden && !thumb.hidden && !held && !hovered && !focused && autoplay());
   const screen = rotation((current, count) => {
     const key = current && `${current.id}:${current.version}`;
     if (key !== screenKey) {
@@ -488,6 +496,22 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   root.addEventListener('click', handleControl);
   root.addEventListener('close', () => {
     if (!root.open) $('#promo-youtube-player', root)?.remove();
+  });
+  close.addEventListener('click', () => {
+    setCarouselClosed(true);
+    storeLocal(carouselClosedKey, true);
+    hovered = focused = false;
+    carousel.schedule();
+    tools.focus({ preventScroll: true });
+    announce('已關閉宣傳輪播，可從地圖工具重新顯示。');
+  });
+  reopen.addEventListener('click', () => {
+    setCarouselClosed(false);
+    storeLocal(carouselClosedKey, false);
+    carousel.paint();
+    carousel.schedule();
+    (getComputedStyle(strip).visibility === 'visible' ? close : tools).focus({ preventScroll: true });
+    announce('已顯示宣傳輪播。');
   });
   function advanceCarousel(direction) {
     held = true;

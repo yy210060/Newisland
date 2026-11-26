@@ -547,22 +547,23 @@ body.full-map-open { overflow: hidden; }
   border: 1px solid #88b4b583;
   border-radius: 8px;
 }
-.promo-arrow {
+.promo-control {
   position: absolute;
   z-index: 1;
-  bottom: 0;
   display: grid;
   place-items: center;
   width: 44px;
-  height: 44px;
+  height: min(44px, 50%);
+  min-height: 24px;
   border: 0;
   background: transparent;
   color: inherit;
 }
-.promo-arrow[hidden] { display: none; }
-.promo-arrow > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #123847; }
-.promo-arrow:hover > span, .promo-arrow:focus-visible > span { background: #326470; }
-.promo-arrow:focus-visible { outline: 2px solid #ffe1a7; outline-offset: -3px; }
+.promo-control > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #123847; }
+.promo-control:hover > span, .promo-control:focus-visible > span { background: #326470; }
+.promo-control:focus-visible { outline: 2px solid #ffe1a7; outline-offset: -3px; }
+.promo-close { top: 0; right: 0; }
+.promo-arrow { bottom: 0; }
 .promo-arrow[data-promo="previous"] { left: 0; }
 .promo-arrow[data-promo="next"] { right: 0; }
 .promo-arrow[data-promo="previous"] span { transform: rotate(180deg); }
@@ -780,7 +781,7 @@ body.full-map-open { overflow: hidden; }
 .high-contrast button:disabled { opacity: 1; border-style: dashed; cursor: not-allowed; }
 
 .high-contrast :is(.map-button, .map-id, .map-legend, .map-hint, .tool-panel, .promo-strip,
-  .promo-arrow > span, .world-status, .service-hud, .floor-control, .model-controls select, .island-pin, .place-pin, .compass) {
+  .promo-control > span, .world-status, .service-hud, .floor-control, .model-controls select, .island-pin, .place-pin, .compass) {
   color: #fff;
   background: var(--contrast-night);
   border-color: var(--contrast-edge);
@@ -798,7 +799,7 @@ body.full-map-open { overflow: hidden; }
 .high-contrast .map-legend i:nth-child(3) { background: #fff; }
 .high-contrast :is(.hub-pin, .satellite-pin, .island-pin.selected, .island-pin:hover,
   .place-pin:hover, .place-pin:focus-visible, .map-button:hover, .map-button[aria-pressed="true"],
-  .map-controls [aria-expanded="true"], .promo-arrow:hover > span, .promo-arrow:focus-visible > span) {
+  .map-controls [aria-expanded="true"], .promo-control:hover > span, .promo-control:focus-visible > span) {
   color: var(--contrast-night);
   background: var(--contrast-highlight);
   border-color: var(--contrast-night);
@@ -818,7 +819,7 @@ body.full-map-open { overflow: hidden; }
   box-shadow: 0 0 0 2px var(--contrast-night);
 }
 .high-contrast .map canvas:focus-visible { outline-offset: -5px; }
-.high-contrast .map .promo-arrow:focus-visible { outline-offset: -3px; }
+.high-contrast .map .promo-control:focus-visible { outline-offset: -3px; }
 .high-contrast .index :is(button, [tabindex]):focus-visible {
   outline-color: var(--ink);
   outline-offset: -3px;
@@ -829,7 +830,7 @@ body.full-map-open { overflow: hidden; }
 
 @media (forced-colors: active) {
   ::selection { color: HighlightText; background: Highlight; }
-  .map-button, .island-pin, .place-pin, .promo-arrow > span { border: 1px solid ButtonText; }
+  .map-button, .island-pin, .place-pin, .promo-control > span { border: 1px solid ButtonText; }
   .tab.active, .filter.active, .map-button[aria-pressed="true"], .island-pin.selected {
     border: 2px solid Highlight;
   }

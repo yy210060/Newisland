@@ -12,8 +12,8 @@ const browser = await chromium.launch({
 });
 
 try {
-  for (const contrast of [false, true]) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: Boolean(proxy) });
+  for (const [width, contrast] of [[390, false], [390, true], [1280, false]]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, ignoreHTTPSErrors: Boolean(proxy) });
     try {
       await context.addInitScript(value => {
         localStorage.setItem('scu-atlas-access-v1', JSON.stringify({ contrast: value }));
@@ -82,10 +82,24 @@ try {
       await next.press('Enter');
       await loaded('甲');
 
+      const strip = page.getByRole('region', { name: '宣傳看板輪播' });
+      const close = page.getByRole('button', { name: '關閉宣傳輪播' });
+      const tools = page.locator('#collapse-tools');
+      await close.press('Enter');
+      await strip.waitFor({ state: 'hidden' });
+      assert.ok(await tools.evaluate(element => document.activeElement === element));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#promo-strip[hidden]').waitFor({ state: 'attached' });
+      assert.equal(await thumb.getAttribute('src'), null);
+      await tools.press('Enter');
+      await page.getByRole('button', { name: '顯示宣傳輪播' }).press('Enter');
+      await loaded('甲');
+      assert.ok(await close.evaluate(element => document.activeElement === element));
+
       await context.route('**/api/promo', route => route.fulfill({ status: 503, json: {} }));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await loaded('東吳人權學程');
-      console.log(`contrast=${contrast}: initial black, delayed images, navigation, and fallbacks passed`);
+      console.log(`${width}px, contrast=${contrast}: loading, arrows, close, persistence, keyboard reopening, and fallbacks passed`);
     } finally {
       await context.close();
     }
