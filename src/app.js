@@ -46,7 +46,7 @@ const promo = promoApp({ scene: () => world, dialog: showDialog,
     if ($('#dialog').open) $('#dialog').close();
     goToMap();
     showMapContext('宣傳看板', '島上螢幕',
-      `<button class="map-button" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>播放 YouTube 影片</button>
+      `<button class="map-button" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button>
        <button class="map-button" data-action="promo-question">人權提問</button>`);
     world?.focusPromo();
   }
@@ -58,7 +58,8 @@ const initWorld = async () => {
   try {
     const { createWorld } = await import('./world.js');
     if (!$('#text-view').hidden) return;
-    world = createWorld($('#viewport'), islands, { onSelect: openIsland, onPlace: openPlace, onNode: openNode,
+    world = createWorld($('#viewport'), islands, { onSelect: openIsland,
+      onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
@@ -495,8 +496,8 @@ function openPlace(id, floor = null) {
   }
   if (id === 'promo') {
     showDialog('宣傳看板', `${facilityLearning(id)}<div class="action-row">
-      <button class="button primary" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>播放 YouTube 影片</button>
-      <button class="button secondary" data-action="promo">前往宣傳看板</button></div>`);
+      <button class="button primary" data-action="promo">前往宣傳看板</button>
+      <button class="button secondary" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button></div>`);
     return;
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);

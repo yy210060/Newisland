@@ -200,7 +200,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   promoGround.userData.area = promoIsland.id;
   islandGroup.add(promoGround);
   const audio = makeMapAudio();
-  const screen = createPromoScreen(invalidate, audio.attachVideo);
+  const screen = createPromoScreen(invalidate, audio.attachVideo, root);
   screen.group.userData.area = promoIsland.id;
   const plazaBoard = createPlazaBoard(invalidate);
   islandGroup.add(screen.group, plazaBoard.group);
@@ -1029,6 +1029,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     frameCamera();
     ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior);
     renderer.render(scene, camera);
+    screen.project(camera, overviewViewport, !memorial && !interior && !model, (x, y) => {
+      const rect = root.getBoundingClientRect();
+      return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
+    });
     if (labelsDirty) {
       for (const label of labelGroup.children) {
         const distance = Math.hypot(label.position.x - controls.target.x, label.position.z - controls.target.z);
@@ -1049,7 +1053,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   return {
     focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
     audio: {
-      setMuted: audio.setMuted,
+      setMuted(value) { audio.setMuted(value); if (value) screen.mute(); },
       setVisible: audio.setVisible,
       start() { audio.start(); screen.resume(); }
     },

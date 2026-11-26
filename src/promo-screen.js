@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { nightBatch } from './night-lighting.js';
+import { createYouTubeBillboard } from './youtube-billboard.js';
 
 export const promoIsland = { id: 'promo-island', x: -20, z: -44, radius: 8.6, along: .80, seed: 27, biome: 'plaza' };
 export const promoDisplay = { width: 14.60, height: 7.76, y: 6.83, frameWidth: 15.48, top: 11.19 };
 
-export function createPromoScreen(invalidate, onVideo) {
+export function createPromoScreen(invalidate, onVideo, viewport) {
   const group = new THREE.Group();
   group.position.set(promoIsland.x, 0, promoIsland.z);
   group.userData.place = 'promo';
@@ -24,13 +25,13 @@ export function createPromoScreen(invalidate, onVideo) {
     box(x, 1.99, 2.5, 1.57, .40, .58, '#9d8b67');
   }
 
-  function signTexture(title, subtitle) {
+  function signTexture(title, subtitle, height = 416) {
     const canvas = document.createElement('canvas');
     canvas.width = 768;
-    canvas.height = 416;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#174a4c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#88a9a1'; ctx.strokeRect(28, 28, 712, 360);
+    ctx.strokeStyle = '#88a9a1'; ctx.strokeRect(28, 28, 712, height - 56);
     ctx.fillStyle = '#e9d7a9'; ctx.textAlign = 'center'; ctx.font = 'bold 56px sans-serif';
     ctx.fillText(title, 384, 188, 640);
     ctx.fillStyle = '#e8ede2'; ctx.font = '32px sans-serif';
@@ -45,6 +46,7 @@ export function createPromoScreen(invalidate, onVideo) {
   const display = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   display.position.set(0, promoDisplay.y, .317);
   group.add(display);
+  const youtube = createYouTubeBillboard(viewport);
 
   let revision = 0, video, player, listeners, texture, onFrame, current, options = {};
   let watchdog;
@@ -89,6 +91,7 @@ export function createPromoScreen(invalidate, onVideo) {
   }
   function show(item, playback) {
     options = playback ?? {};
+    youtube.show(item?.youtubeId ? item : null, options);
     const key = item ? item.id + ':' + item.version : 'placeholder';
     if (key === current) {
       syncVideo(revision);
@@ -98,8 +101,8 @@ export function createPromoScreen(invalidate, onVideo) {
     const active = ++revision;
     exitVideo();
     if (item?.youtubeId) {
-      texture = signTexture(item.title, '▶ 點選看板播放 YouTube 影片');
-      fit(texture, 768 / 416);
+      texture = signTexture(item.title, 'YouTube 影片', 432);
+      fit(texture, 16 / 9);
       return;
     }
     fit(placeholder, 768 / 416);
@@ -172,6 +175,8 @@ export function createPromoScreen(invalidate, onVideo) {
   fit(placeholder, 768 / 416);
   return {
     group, show,
+    project(camera, view, exterior, see) { youtube.project(camera, display.matrixWorld, view, exterior, see); },
+    mute: youtube.mute,
     resume() { syncVideo(revision); },
     get playing() { return Boolean(video && !video.paused && typeof video.requestVideoFrameCallback !== 'function'); }
   };

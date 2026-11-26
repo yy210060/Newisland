@@ -9,7 +9,7 @@ const defaultPromos = [
 
 const channelNames = { carousel: '頁面輪播', screen: '島上大螢幕' };
 
-function rotation(render, canAdvance) {
+function rotation(render, canAdvance, timed = entry => entry.kind !== 'video') {
   let items = [], current = -1, remaining = 0, timer, started, finished = false;
   const failed = new Set();
   const key = item => item && item.id + ':' + (item.version ?? '');
@@ -26,7 +26,7 @@ function rotation(render, canAdvance) {
     if (document.hidden || !canAdvance() || usableCount() < 2) return;
     if (finished) {
       step(1);
-    } else if (item() && (item().kind !== 'video' || item().youtubeId)) {
+    } else if (item() && timed(item())) {
       started = performance.now();
       timer = setTimeout(() => step(1), Math.max(1, remaining));
     }
@@ -82,7 +82,7 @@ function rotation(render, canAdvance) {
 export function promoApp({ scene, dialog, goToScreen, autoplay }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
-  let youtubeItems = [];
+  let youtubeItems = [], youtubeInView = false, screenKey;
   let held = false, hovered = false, focused = false;
   let thumbnailRevision = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
@@ -109,13 +109,19 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
     for (const arrow of arrows) arrow.hidden = count < 2;
   }, () => !thumb.hidden && !held && !hovered && !focused && autoplay());
   const screen = rotation((current, count) => {
+    const key = current && `${current.id}:${current.version}`;
+    if (key !== screenKey) {
+      youtubeInView = false;
+      screenKey = key;
+    }
     scene()?.setPromotion(current ?? null, {
       playing: autoplay() && !document.hidden,
       loop: count < 2,
       onEnd: () => screen.finish(current),
-      onError: () => screen.fail(current)
+      onError: () => { if (!current?.youtubeId || count > 1) screen.fail(current); },
+      onVisible: visible => { youtubeInView = visible; screen.schedule(); }
     });
-  }, autoplay);
+  }, autoplay, item => item.youtubeId ? !youtubeInView : item.kind !== 'video');
 
   function paint() {
     carousel.paint();
