@@ -12,8 +12,11 @@ const browser = await chromium.launch({
 });
 
 try {
-  for (const [width, contrast, size] of [[320, true, 'extra'], [390, false, 'normal'], [390, true, 'normal'], [1280, false, 'normal']]) {
-    const context = await browser.newContext({ viewport: { width, height: 844 }, ignoreHTTPSErrors: Boolean(proxy) });
+  for (const [width, contrast, size, height = 844, hasTouch = false] of [
+    [320, true, 'extra'], [390, false, 'normal'], [390, true, 'normal'],
+    [844, false, 'normal', 390, true], [768, true, 'extra', 540], [1280, false, 'normal']
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch, ignoreHTTPSErrors: Boolean(proxy) });
     try {
       await context.addInitScript(settings => {
         localStorage.setItem('scu-atlas-access-v1', JSON.stringify(settings));
@@ -29,7 +32,8 @@ try {
       ];
       await context.route('**/api/promo', async route => {
         await listing.promise;
-        await route.fulfill({ json: { items: cards, screenItems: [] } });
+        await route.fulfill({ json: { items: cards,
+          screenItems: [{ id: 'youtube-fixture', kind: 'video', youtubeId: 'M7lc1UVf-VE' }] } });
       });
       await context.route(/\/api\/(?!promo)/, route => {
         const path = new URL(route.request().url()).pathname;
@@ -59,6 +63,7 @@ try {
       const loaded = title => cover.locator(`img[alt="${title}"]:not([hidden])`).waitFor();
       await page.goto(base.href, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(value => document.documentElement.classList.contains('high-contrast') === value, contrast);
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.promo-cover')).backgroundColor === 'rgb(0, 0, 0)');
       await black();
       assert.equal(await thumb.getAttribute('src'), null);
 
@@ -86,43 +91,46 @@ try {
       const close = page.getByRole('button', { name: '關閉宣傳輪播' });
       const tools = page.locator('#collapse-tools');
       const showBillboard = () => page.locator('.promo-entry').evaluate(button => button.click());
+      const desktop = width > 650 && !hasTouch;
       const positions = () => page.evaluate(() => Object.fromEntries(
-        ['.map-header', '.map-context-bar', '.map-hud-left', '.map-header-actions', '#promo-strip']
+        ['.map-header', '.map-context-bar', '.map-hud-left', '.map-overview', '.map-header-actions', '#promo-strip']
           .map(selector => [selector, document.querySelector(selector).getBoundingClientRect().toJSON()])
       ));
-      const belowCarousel = async () => {
-        const rect = await positions();
-        assert.ok(rect['.map-context-bar'].top >= rect['#promo-strip'].bottom);
-      };
-      const atTop = async () => {
+      const checkContext = async (carouselOpen, toolsOpen = false) => {
         const rect = await positions();
         const bar = rect['.map-context-bar'];
+        if (carouselOpen && !desktop) {
+          assert.ok(bar.top >= rect['#promo-strip'].bottom);
+          return;
+        }
         assert.equal(bar.top, rect['.map-header'].top);
         assert.ok(bar.left >= rect['.map-hud-left'].right);
         assert.ok(bar.right <= rect['.map-header-actions'].left);
+        if (desktop && !toolsOpen) assert.ok(bar.left - rect['.map-overview'].right <= 12);
+        if (carouselOpen) assert.ok(bar.right <= rect['#promo-strip'].left);
       };
       await showBillboard();
-      await belowCarousel();
+      await checkContext(true);
       await close.press('Enter');
       await strip.waitFor({ state: 'hidden' });
-      await atTop();
+      await checkContext(false);
       assert.ok(await tools.evaluate(element => document.activeElement === element));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#promo-strip[hidden]').waitFor({ state: 'attached' });
       assert.equal(await thumb.getAttribute('src'), null);
       await showBillboard();
-      await atTop();
+      await checkContext(false);
       await tools.press('Enter');
-      await atTop();
+      await checkContext(false, true);
       await page.getByRole('button', { name: '顯示宣傳輪播' }).press('Enter');
       await loaded('甲');
-      await belowCarousel();
+      await checkContext(true, true);
       assert.ok(await close.evaluate(element => document.activeElement === element));
 
       await context.route('**/api/promo', route => route.fulfill({ status: 503, json: {} }));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await loaded('東吳人權學程');
-      console.log(`${width}px, contrast=${contrast}, size=${size}: carousel layout and controls passed`);
+      console.log(`${width}×${height}, touch=${hasTouch}, contrast=${contrast}, size=${size}: carousel layout and controls passed`);
     } finally {
       await context.close();
     }
