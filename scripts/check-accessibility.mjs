@@ -93,9 +93,11 @@ async function guidedTour(page) {
       assert.equal(await page.locator('#viewport[data-memorial-view]').count(), 0);
       const footprint = await page.locator('#progress-count').textContent();
       await previous.press('Enter');
+      await focused(page, '#issue-title');
+      await page.locator('#viewport[data-memorial-view]').waitFor();
+      await page.locator('#promo-strip').waitFor({ state: 'hidden' });
       assert.equal(await page.locator('#progress-count').textContent(), footprint);
       await save(page, `${frame}-memorial-entrance`);
-      assert.equal(await page.locator('#promo-strip').isVisible(), false);
       await page.getByRole('button', { name: '閱讀展覽' }).press('Enter');
       await audit(page);
       await page.getByRole('button', { name: '檔案閱覽館 · 雷震' }).press('Enter');
