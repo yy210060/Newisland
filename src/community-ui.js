@@ -1,6 +1,7 @@
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
-import { contentNotice } from './editorial.js';
+import { contentNotice, facilityLearning } from './editorial.js';
+import { facilityExhibits, transportLabels } from './facility-questions.js';
 import { memorialId } from './memorial.js';
 import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
@@ -17,7 +18,6 @@ import { directForecast, parseWeather, weatherLabel } from './weather.js';
 import { $, announce, escapeHtml as esc, externalLink, readLocal, storeLocal } from './ui.js';
 import { icon } from './icons.js';
 
-const transportLabels = { rail: '人權海岸線', plane: '往返潮港的 CityJet 航班', duck: '黃色小鴨船', shuttle: '潮港接駁車', ferry: '海岸接駁渡輪', sail: '群島帆船', wheel: '海風摩天輪' };
 const nameFor = record => record?.nickname;
 const option = (value, label, selected = false) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
 const button = (text, action, value = '', kind = 'secondary') =>
@@ -151,7 +151,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         })); break;
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
-          ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: '轉型正義島', action: 'island', color: '#b9c6bd' })),
+          Object.entries(facilityExhibits).map(([id, exhibit]) => ({ id, title: exhibit.name,
+            caption: exhibit.action ? '島上展品' : '轉型正義島', action: 'place', color: '#b9c6bd' })),
           Object.entries(bridgeDesigns).map(([id, item]) => ({
             id, title: item.name, caption: `${item.form} · ${groundById.get(id).name}`, action: 'bridge', color: item.color
           }))
@@ -370,7 +371,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function plaza() {
     const choices = islands.map(island => option(island.id, island.name)).join('');
-    present('想法廣場', `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>
+    present('想法廣場', `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza')}
       <form id="plaza-form" class="stack-form">
         <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
         <label>議題 <select name="island">${choices}</select></label></div>
@@ -528,12 +529,17 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     finally { trigger.disabled = false; }
   }
 
-  function showTransport(id = 'rail') {
+  function showTransport(id = 'rail', railFacility) {
     if (id === 'rail') {
+      const facilityName = railFacility === 'rail-tunnel' ? '穿山隧道' : stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
+        ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail')}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
         <div class="action-row">${button('跟隨小火車', 'follow', 'rail', 'primary')}${button('看看穿山隧道', 'tunnel')}${button('查看環線全貌', 'overview')}</div>
-        <details><summary>沿線停靠站</summary><ol>${stations.map(item => `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}</li>`).join('')}</ol></details>`, 'rail');
+        <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
+          const key = 'station-' + item.island;
+          return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key)}</li>`;
+        }).join('')}</ol></details>`, 'rail');
       updateRail();
     } else {
       const details = {
@@ -542,7 +548,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         shuttle: ['接駁車由潮港航空站開往手作商店，沿路經過潮港街區和北側山地。', button('查看潮港全島', 'okinawa-map')]
       };
       const [description, actions] = details[id] ?? ['從海面看群島的海岸與遠山。', button('港灣資訊', 'place', 'harbor')];
-      present(transportLabels[id] ?? '島上交通', `<p>${description}</p>${id === 'plane' ? departureLine() : ''}
+      present(transportLabels[id] ?? '島上交通', `<p>${description}</p>${facilityLearning(id)}${id === 'plane' ? departureLine() : ''}
         <div class="action-row">${button('跟隨交通工具', 'follow', id, 'primary')}${actions}</div>`, 'transport');
     }
   }
@@ -550,7 +556,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   function bridge(id) {
     const item = bridgeDesigns[id];
     if (!item) return;
-    present(item.name, `<p class="detail-meta">${esc(item.form)} · ${esc(groundById.get(id).name)}</p><p>${esc(item.note)}</p>
+    present(item.name, `<p class="detail-meta">${esc(item.form)} · ${esc(groundById.get(id).name)}</p><p>${esc(item.note)}</p>${facilityLearning('bridge-' + id)}
       <div class="action-row">${button('去現場看看', 'bridge-map', id, 'primary')}</div>
       ${externalLink(['橋梁造型參考', item.url], 'source-link')}`, 'bridge');
   }

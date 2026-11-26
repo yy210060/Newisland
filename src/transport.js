@@ -97,6 +97,7 @@ function track(parent, invalidate) {
     const stop = new THREE.Group();
     stop.name = 'station-' + station.island;
     stop.userData.transport = 'rail';
+    stop.userData.railFacility = stop.name;
     stop.position.copy(platform);
     stop.rotation.y = angle;
     group.add(stop);
@@ -147,6 +148,7 @@ function track(parent, invalidate) {
 function makeTunnel(parent) {
   const group = new THREE.Group();
   group.userData.transport = 'rail';
+  group.userData.railFacility = 'rail-tunnel';
   const bands = [[], [], []], segments = 23, columns = 12;
   function profile(step, edge) {
     const turn = THREE.MathUtils.lerp(tunnel.start, tunnel.end, step / segments);

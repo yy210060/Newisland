@@ -861,7 +861,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (direct?.node !== undefined) { onNode?.(direct.node); return; }
     if (direct?.place && !model) { onPlace?.(direct.place); return; }
     if (direct?.bridge && !model) { onBridge?.(direct.bridge); return; }
-    if (direct?.transport) { onTransport?.(direct.transport); return; }
+    if (direct?.transport) { onTransport?.(direct.transport, direct.railFacility); return; }
     if (model) return;
     const near = nearbyResident(x, y, rect, event.pointerType === 'touch' ? 22 : 10);
     if (near) { onPerson?.(near); return; }

@@ -1,4 +1,5 @@
 import { islandById } from './islands.js';
+import { facilityQuestions } from './facility-questions.js';
 import { memorialId, memorialNotice, memorialSetting, memorialSources } from './memorial.js';
 import { textBlockAttributes } from './text-selection.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
@@ -33,20 +34,12 @@ export const villageSource = 'https://kunishitei.bunka.go.jp/bsys/maindetails/10
 
 export const harborOverview = '潮港海外島取材自沖繩那霸。從琉球王國的歷史到跨海移居的故事，這些港口街區讓人看見人的移動如何改變語言、工作與社區生活。島上的設施與人物活動是教學情境。';
 
-const learning = {
-  court: ['尖峰時段怎麼分配場地，才能讓不同年齡、經驗和能力的人都能上場？請先看看共用半場的入口和候場空間。', ['children'], ['《兒童權利公約》第 31 條', 'https://www.ohchr.org/en/instruments-mechanisms/instruments/convention-rights-child']],
-  wheel: ['從排隊、登乘到緊急撤離，輪椅使用者在哪一步可能遇到障礙？看看入口和車廂的高差，再想一項能讓更多人自主參與的改法。', ['disability'], ['《身心障礙者權利公約》第 30 條', 'https://www.un.org/development/desa/disabilities/convention-on-the-rights-of-persons-with-disabilities/article-30-participation-in-cultural-life-recreation-leisure-and-sport.html']],
-  'naha-airport': ['沖繩縣公文書館記錄了移居夏威夷、南美等地的歷史。從航空站想想，離開故鄉的人到新地方後，會需要哪些語言、工作與家庭支持？', ['migration'], ['沖繩縣公文書館：土地與移民', 'https://www.archives.pref.okinawa.jp/event_information/past_exhibitions/6246']],
-  kokusai: ['走過商街時，留意交通指引、店家招牌和求助資訊。如果你剛抵達、看不懂本地文字，哪些圖示或多語資訊能幫你找到路？', ['migration']],
-  shureimon: ['守禮門讓人從建築認識琉球王國。1879 年，日本政府廢除琉球藩並設置沖繩縣。對照公文書，想想制度改變如何影響地方的身分與文化。', [], ['沖繩縣公文書館：沖繩縣設置', 'https://www.archives.pref.okinawa.jp/news/that_day/4631']]
-};
-
 export function facilityLearning(id, selectable = false) {
-  const entry = learning[id];
+  const entry = facilityQuestions[id];
   if (!entry) return '';
   const [body, topics, source] = entry;
   const links = [topicLinks(topics, selectable), source ? editorialLinks([source]) : ''].filter(Boolean).join(' ');
-  return `<p${block(selectable)}>${esc(body)}</p>${links ? `<p class="detail-meta">${links}</p>` : ''}`;
+  return `<div class="facility-learning" data-rights-question="${esc(id)}"><p${block(selectable)}><strong>人權提問</strong>　${esc(body)}</p>${links ? `<p class="detail-meta">${links}</p>` : ''}</div>`;
 }
 
 export function contentNotice(subject, skip, selectable = false) {

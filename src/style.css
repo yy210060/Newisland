@@ -267,6 +267,9 @@ dialog::backdrop { background: #132e38a8; }
 .reading-note h3 { margin-top: 6px; font-size: 1.05em; }
 .reading-note .detail-meta { font-size: calc(0.75rem * var(--reading-scale)); }
 .source-link { display: inline-block; font-size: .90em; font-weight: 640; overflow-wrap: anywhere; }
+.facility-learning { margin-block: 1em; padding-inline-start: .8em; border-inline-start: .2rem solid currentColor; }
+.facility-learning > p { margin: 0; }
+.facility-learning > .detail-meta { margin-top: .35em; }
 .map-context-bar { grid-area: 2 / 2 / 3 / -1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .map-context-bar .map-id { flex: 0 1 auto; min-width: 0; }
 .model-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; pointer-events: auto; }

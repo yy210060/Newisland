@@ -9,6 +9,7 @@ import { content, officialProgram, tour } from './content.js';
 import { placesById } from './places.js';
 import { civicServices } from './service-clock.js';
 import { facilityReferences, landmarks } from './building-references.js';
+import { facilityExhibits } from './facility-questions.js';
 import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
 import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
@@ -45,7 +46,7 @@ const promo = promoApp({ scene: () => world, dialog: showDialog,
   goToScreen() {
     if ($('#dialog').open) $('#dialog').close();
     goToMap();
-    showMapContext('宣傳看板', '島上螢幕');
+    showMapContext('宣傳看板', '島上螢幕', '<button class="map-button" data-action="exhibit-question" data-value="promo">人權提問</button>');
     world?.focusPromo();
   }
 });
@@ -353,7 +354,8 @@ function renderDetail() {
       ${introOnly
         ? `<p class="profile-note">${escapeHtml(memorialSetting)}</p><button type="button" class="button primary" data-action="read-memorial">閱讀展覽</button>`
         : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
-        ${memorial ? memorialCredits(data.scope) : ''}
+        ${memorial ? memorialCredits(data.scope) + ['memorial-courtyard', 'memorial-archive'].map(id =>
+          `<h3>${facilityExhibits[id].name}</h3>${facilityLearning(id)}`).join('') : facilityLearning(island.id === 'soochow' ? 'campus' : 'landmark-' + island.id)}
         <div class="detail-actions">
           ${memorial
             ? '<button type="button" class="button secondary" data-action="memorial-profile">檔案閱覽館 · 雷震</button>'
@@ -483,13 +485,19 @@ export function showDialog(title, body) {
 }
 
 function openPlace(id, floor = null) {
-  if (id === 'promo') { promo.goToScreen(); return; }
+  const exhibit = facilityExhibits[id];
   const place = placesById.get(id);
-  if (!place) return;
+  if (!place && !exhibit) return;
   if (id === 'plaza') { community.plaza(); return; }
   if (selected) {
     world?.exitModel(false);
     clearMapSelection();
+  }
+  if (exhibit) {
+    const actions = exhibit.action ? `<button class="button primary" data-action="${exhibit.action}">${exhibit.label}</button>`
+      : `<button class="button primary" data-island="${memorialId}">前往轉型正義島</button>`;
+    showDialog(exhibit.name, `${exhibit.action ? '' : contentNotice(memorialId, '')}${facilityLearning(id)}<div class="action-row">${actions}</div>`);
+    return;
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
   const overview = id === 'naha-airport' ? harborOverview : place.model === 'village-home' ? villageOverview : '';
@@ -726,6 +734,7 @@ document.addEventListener('click', event => {
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;
     case 'promo': promo.goToScreen(); break;
+    case 'exhibit-question': openPlace(button.dataset.value); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
     case 'rail': community.transport('rail'); break;
@@ -734,7 +743,7 @@ document.addEventListener('click', event => {
       if ($('#dialog').open) $('#dialog').close();
       goToMap();
       world?.focusMagician();
-      showMapContext('黑魔導士雕像', '潮港海外島');
+      showMapContext('黑魔導士雕像', '潮港海外島', '<button class="map-button" data-action="exhibit-question" data-value="magician">人權提問</button>');
       break;
     case 'village':
     case 'village-region': {
