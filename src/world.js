@@ -13,7 +13,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { applyStreetSurface, showPavementDetails } from './streets.js';
 import { createOcean, createSky, seaLevel } from './ocean.js';
-import { addShallows, coastOutline, elevation, makeTerrain } from './terrain.js';
+import { addShallows, coastOutline, elevation, makeTerrain, setInteriorGroundOpening } from './terrain.js';
+import { interiorFloorSize } from './interior-art.js';
 import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
 import { memorialId } from './memorial.js';
 import { villageRoom } from './village-layout.js';
@@ -132,7 +133,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const terrain = new THREE.Group();
   terrain.name = 'archipelago-terrain-and-roads';
   const streetEdges = [];
+  const grounds = new Map();
   function addPaving(island, ground) {
+    grounds.set(island.id, ground);
     const edges = applyStreetSurface(island, ground, invalidate);
     if (edges) streetEdges.push({ edges, island });
   }
@@ -628,6 +631,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function clearInterior() {
     controls.maxZoom = 4.8 * focusScale;
     if (!interior) return;
+    setInteriorGroundOpening(grounds.get(interior.userData.groundOpening));
     shadowDirty = true;
     scene.remove(interior);
     interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
@@ -653,6 +657,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       interior = makeInterior(place, island, floor, collection);
       interior.userData.cutaway = id;
       interior.userData.room = room;
+      if (floor === 0) {
+        const [localX, localZ] = place.local;
+        const [width, depth] = interiorFloorSize(place);
+        setInteriorGroundOpening(grounds.get(island.id),
+          [localX - width / 2, localZ - depth / 2, localX + width / 2, localZ + depth / 2]);
+        interior.userData.groundOpening = island.id;
+      }
       controls.maxZoom = (room ? 11 : 7.4) * focusScale;
       setNightLights(interior, Boolean(nightActive));
       landmarks.traverse(part => { if (part.userData.exterior === id) part.visible = false; });

@@ -6,6 +6,8 @@ import { nightBatch } from './night-lighting.js';
 import { makeBridgeDesign } from './bridge-designs.js';
 import { shorePoint } from './terrain.js';
 import { reflectMaterial } from './art-light.js';
+import { bridgeRibbon } from './bridge-deck.js';
+import { groundHeight } from './okinawa.js';
 
 const stone = new THREE.MeshStandardMaterial({ color: '#898c84', roughness: .91 });
 const road = new THREE.MeshStandardMaterial({ color: '#c9ad83', roughness: .98 });
@@ -15,8 +17,12 @@ const glass = reflectMaterial(new THREE.MeshStandardMaterial({
 const box = new THREE.BoxGeometry(1, 1, 1);
 const cylinder = new THREE.CylinderGeometry(.24, .39, 1, 6);
 const elevation = 4.60;
+const platformDepth = 1.48;
+const liftWidth = 2.05;
 const isPlazaChannel = (from, to) => from === 'migration' && to === 'gender';
 const districtDestinations = new Set(districtLinks.map(([, to]) => to));
+const spans = [...links, ...dailyLinks];
+const bridgeWidth = to => to === 'red-tile-village' ? 2.6 : districtDestinations.has(to) ? liftWidth : 1.35;
 const centerline = Array.from({ length: 720 }, (_, i) => railPoint(i / 720));
 const liftLandings = districtLinks.flatMap(([from, to]) => {
   const points = bridgePath(from, to);
@@ -32,18 +38,13 @@ function slab(group, point, width, height, depth, material, angle = 0) {
   return mesh;
 }
 
-function span(group, a, b, y, width, height, material) {
-  const point = a.clone().lerp(b, .5).setY(y);
-  const length = a.distanceTo(b);
-  const mesh = slab(group, point, width, height, length + .08, material, Math.atan2(b.x - a.x, b.z - a.z));
-  mesh.rotation.order = 'YXZ';
-  mesh.rotation.x = -Math.asin((b.y - a.y) / length);
-  return mesh;
-}
-
 export function bridgePath(fromId, toId) {
   const from = groundById.get(fromId), to = groundById.get(toId);
-  const approaches = (a, b) => shorePoint(a, b, a.id === 'environment' && b.id === 'beach-island' ? .60 : .84);
+  const approaches = (a, b) => {
+    const point = shorePoint(a, b, a.id === 'environment' && b.id === 'beach-island' ? .60 : .84);
+    if (a.biome === 'okinawa') point.y = groundHeight(point.x - a.x, point.z - a.z);
+    return point;
+  };
   const start = approaches(from, to), end = approaches(to, from);
   if (districtDestinations.has(fromId) || districtDestinations.has(toId)) {
     return [start, start.clone().setY(elevation), end.clone().setY(elevation), end];
@@ -54,14 +55,36 @@ export function bridgePath(fromId, toId) {
   const middle = start.clone().lerp(end, .5).addScaledVector(perpendicular, Math.min(2, length * .10));
   if (isPlazaChannel(fromId, toId)) {
     const height = 3.05;
-    return [start, start.clone().lerp(middle, .67).setY(height), middle.setY(height),
-      middle.clone().lerp(end, .30).setY(height), end];
+    const near = start.clone().lerp(middle, .67).setY(height);
+    const far = middle.clone().lerp(end, .30).setY(height);
+    const landing = (a, b) => a.clone().addScaledVector(b.clone().sub(a).setY(0).normalize(), 1.40);
+    return [start, landing(start, near), near, middle.setY(height), far, landing(end, far), end];
   }
   return [start, middle, end];
 }
 
 export function bridgeLiftAt(point) {
   return liftLandings.some(dock => Math.abs(point.x - dock.x) <= .08 && Math.abs(point.z - dock.z) <= .08);
+}
+
+export function bridgeStreetEnds(island) {
+  return spans.filter(span => span.includes(island.id)).map(([from, to]) => {
+    const path = bridgePath(from, to);
+    if (to === island.id) path.reverse();
+    const lifted = districtDestinations.has(to);
+    const first = path[0];
+    const line = [first];
+    let remaining = lifted ? platformDepth / 2 : 3.6;
+    for (const b of (lifted ? [path.at(-1)] : path.slice(1))) {
+      const a = line.at(-1);
+      const distance = Math.hypot(b.x - a.x, b.z - a.z);
+      if (distance <= 0) continue;
+      line.push(a.clone().lerp(b, Math.min(1, remaining / distance)));
+      remaining -= distance;
+      if (remaining <= 0) break;
+    }
+    return { line: line.map(({ x, z }) => [x - island.x, z - island.z]), width: bridgeWidth(to) };
+  });
 }
 
 function post(group, point, top) {
@@ -71,7 +94,7 @@ function post(group, point, top) {
   group.add(mesh);
 }
 
-function lift(group, base, direction) {
+function lift(group, base, direction, island) {
   const angle = Math.atan2(direction.x, direction.z);
   const up = elevation - base.y;
   const transverse = new THREE.Vector3(direction.z, 0, -direction.x);
@@ -84,26 +107,62 @@ function lift(group, base, direction) {
     slab(group, wall, .05, up + .70, 1.51, glass, angle);
   }
   slab(group, base.clone().setY(elevation + 1.17), 2.22, .16, 1.90, stone, angle);
-  slab(group, base.clone().setY(base.y - .09), 2.13, .18, 1.87, road, angle);
-  const floor = slab(group, base.clone().setY(base.y - .05), 1.82, .10, 1.48, road, angle);
+  slab(group, base.clone().setY(base.y - .40), 2.13, .18, 1.87, stone, angle);
+  const landing = [-1, 1].map(sign => base.clone().addScaledVector(direction, sign * platformDepth / 2));
+  addRibbon(group, landing, liftWidth, road, [island], { thickness: .14 }).name = 'bridge-lift-landing';
+  const floor = slab(group, base.clone().setY(base.y - .05), liftWidth, .10, platformDepth, road, angle);
+  floor.name = 'bridge-lift-platform';
+  floor.visible = false;
+  floor.receiveShadow = true;
   return { base, floor };
+}
+
+function addRibbon(group, path, width, material, land, profile) {
+  const mesh = new THREE.Mesh(bridgeRibbon(path, width, land, profile), material);
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return mesh;
+}
+
+function extendToLand(path) {
+  function inland(a, b) {
+    const direction = new THREE.Vector3(a.x - b.x, 0, a.z - b.z).normalize();
+    return a.clone().addScaledVector(direction, 2);
+  }
+  return [inland(path[0], path[1]), ...path, inland(path.at(-1), path.at(-2))];
 }
 
 export function makeBridges() {
   const group = new THREE.Group();
   const lifts = [];
   const lamps = [];
-  for (const [from, to] of [...links, ...dailyLinks]) {
+  for (const [from, to] of spans) {
     const points = bridgePath(from, to);
     const surface = bridgeSurface(from, to);
     const raised = districtDestinations.has(to);
     const channel = isPlazaChannel(from, to);
+    const village = to === 'red-tile-village';
+    const width = bridgeWidth(to);
+    const land = [groundById.get(from), groundById.get(to)];
     const deck = raised ? points.slice(1, -1) : points;
-    const design = makeBridgeDesign(to, deck, to === 'red-tile-village' ? 2.6 : raised ? 2.05 : 1.35);
-    if (design) group.add(design);
     if (raised) {
-      const direction = points.at(-1).clone().sub(points[0]).normalize();
-      lifts.push(lift(group, points[0], direction), lift(group, points.at(-1), direction));
+      const direction = deck[1].clone().sub(deck[0]).normalize();
+      deck[0] = deck[0].clone().addScaledVector(direction, platformDepth / 2);
+      deck[1] = deck[1].clone().addScaledVector(direction, -platformDepth / 2);
+      lifts.push(lift(group, points[0], direction, land[0]), lift(group, points.at(-1), direction, land[1]));
+    }
+    const design = makeBridgeDesign(to, deck, width);
+    if (design) group.add(design);
+    const ribbon = raised ? deck : extendToLand(deck);
+    const coastlines = raised ? [] : land;
+    const floor = addRibbon(group, ribbon, width, surface.deck, coastlines);
+    floor.name = 'bridge-deck:' + from + ':' + to;
+    if (design) floor.userData.bridge = to;
+    for (const side of [-1, 1]) {
+      addRibbon(group, ribbon, .12, surface.rail, coastlines,
+        { offset: side * (width / 2 - .07), rise: .24, thickness: .24 });
+    }
+    if (raised) {
       const length = deck[0].distanceTo(deck[1]);
       const sections = Math.ceil(length / 7);
       for (let index = 1; index < sections; index++) {
@@ -111,31 +170,11 @@ export function makeBridges() {
         if (centerline.every(railPoint => Math.hypot(railPoint.x - point.x, railPoint.z - point.z) > 3.4)) post(group, point, elevation - .26);
       }
     }
+    if (channel) for (const support of [deck[2], deck.at(-3)]) post(group, support, support.y - .3);
     for (let index = 1; index < deck.length; index++) {
       const a = deck[index - 1], b = deck[index];
-      const village = to === 'red-tile-village';
-      const width = village ? 2.6 : raised ? 2.05 : 1.35;
-      const floor = span(group, a, b, (a.y + b.y) / 2 - .16, width, .32, surface.deck);
-      if (design || village) floor.userData.bridge = to;
-      floor.receiveShadow = true;
       const offset = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
-      if (village) {
-        for (const [shift, paint, stripeWidth] of [[-.65, '#77988c', 1.24], [.65, '#d1b992', 1.24], [0, '#e6d8ab', .055]]) {
-          const delta = offset.clone().multiplyScalar(shift);
-          span(group, a.clone().add(delta), b.clone().add(delta), a.y + .011, stripeWidth, .022,
-            new THREE.MeshStandardMaterial({ color: paint, roughness: .94 }));
-        }
-      }
-      for (const side of [-1, 1]) {
-        const shift = side * (width / 2 - .07);
-        span(group, a.clone().addScaledVector(offset, shift), b.clone().addScaledVector(offset, shift), (a.y + b.y) / 2 + .12, .12, .24, surface.rail);
-      }
-      if (channel) {
-        if (index === 1 || index === deck.length - 1) {
-          const support = index === 1 ? b : a;
-          post(group, support, support.y - .3);
-        }
-      } else if (!raised && (!village || index < deck.length - 1)) post(group, village ? b : a.clone().lerp(b, .68), 1.48);
+      if (!channel && !raised && (!village || index < deck.length - 1)) post(group, village ? b : a.clone().lerp(b, .68), 1.48);
       const count = Math.max(1, Math.floor(a.distanceTo(b) / 5.3));
       const angle = Math.atan2(b.x - a.x, b.z - a.z);
       for (let slot = 0; slot < count; slot++) {
@@ -158,6 +197,7 @@ export function makeBridges() {
           break;
         }
         floor.position.y = y - .05;
+        floor.visible = y > base.y + .025;
       }
     }
   };

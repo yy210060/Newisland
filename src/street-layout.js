@@ -5,6 +5,7 @@ import { duckStops } from './plaza-ferry.js';
 import { islandFootways } from './routes.js';
 import { fireCourse } from './service-routes.js';
 import { harborWalks } from './streetscape-plan.js';
+import { bridgeStreetEnds } from './bridges.js';
 
 export const footwayWidth = 1.26;
 export const harborStreetWidth = 2.06;
@@ -27,6 +28,9 @@ export function streetLayout(island) {
   if (island.id === 'soochow') {
     const { door, approach, width } = campusEntrance;
     walks.push({ lines: [[[door[0], door[2]], [approach[0], approach[2]]]], width });
+  }
+  for (const { line, width } of bridgeStreetEnds(island)) {
+    walks.push({ lines: [line], width });
   }
   const protectedWalks = walks.flatMap(({ lines, width }) => lines.flatMap(segments).map(line => ({ line, width })));
   if (island.id === 'soochow' || island.id === 'plaza') {

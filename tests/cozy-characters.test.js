@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { Bone, Box3, Group, MathUtils, Vector3 } from 'three';
+import { Bone, Box3, Group, MathUtils, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { makeLimb } from '../src/character-rig.js';
@@ -12,7 +12,7 @@ import { residentAppearance } from '../src/resident-appearance.js';
 import { buildGuestResident } from '../src/guest-residents.js';
 import { guestResident } from '../src/guest-resident-looks.js';
 import { residentPortrait } from '../src/resident-portraits.js';
-import { makeBridges } from '../src/bridges.js';
+import { bridgePath, makeBridges } from '../src/bridges.js';
 import { villageHomeOpening } from '../src/village-layout.js';
 import { mountWheelchair, poseCozyWheelchair, rollWheelchair, wheelchairModel } from '../src/wheelchair-art.js';
 
@@ -133,8 +133,11 @@ test('the manual wheelchair aligns the rider and clears the village entrance and
     return (await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')).scene;
   };
   const [chair, wardrobe] = await Promise.all([load(wheelchairModel), load('cozy-wardrobe')]);
-  const decks = makeBridges().group.children.filter(part => part.userData.bridge === 'red-tile-village' && part.scale.y === .32);
-  assert.ok(decks.length > 0);
+  const deck = makeBridges().group.getObjectByName('bridge-deck:okinawa:red-tile-village');
+  assert.ok(deck);
+  const [, a, b] = bridgePath('okinawa', 'red-tile-village');
+  const middle = a.clone().lerp(b, .5).setY(10);
+  const lateral = new Vector3(b.z - a.z, 0, a.x - b.x).normalize();
   for (const person of [...residents, ...representatives].filter(item => item.usesWheelchair)) {
     const appearance = residentAppearance(person);
     const rig = buildCozyPerson(wardrobe, person, cozyLook(person, appearance.index), appearance);
@@ -158,7 +161,10 @@ test('the manual wheelchair aligns the rider and clears the village entrance and
     const sweptWidth = Math.hypot(size.x, size.z);
     assert.ok(Math.abs(wheelBounds.min.y) < .008, 'tires are grounded');
     assert.ok(sweptWidth < villageHomeOpening.width - .15, 'the chair clears the Qingyu doorway even while turning');
-    assert.ok(decks.every(deck => sweptWidth * 2 < deck.scale.x - .26), 'the bridge has space for two chairs to pass');
+    for (const sign of [-1, 1]) {
+      const ray = new Raycaster(middle.clone().addScaledVector(lateral, sign * (sweptWidth + .13)), new Vector3(0, -1, 0));
+      assert.ok(ray.intersectObject(deck).length, 'the bridge has space for two chairs to pass');
+    }
     const get = name => rig.model.getObjectByName(name).getWorldPosition(new Vector3());
     for (const [suffix, side] of [['L', 'left'], ['R', 'right']]) {
       const foot = get('foot' + suffix), rest = get('foot_' + side);

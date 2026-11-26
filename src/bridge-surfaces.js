@@ -69,24 +69,21 @@ export function bridgeSurface(from, to) {
   if (cache.has(key)) return cache.get(key);
   const [paint, marking, rail, pattern] = districts[to] ?? city[key];
   const base = new THREE.Color(paint), highlight = new THREE.Color(marking), color = new THREE.Color();
+  const lanes = key === 'red-tile-village' ? ['#77988c', '#d1b992', '#e6d8ab'].map(value => new THREE.Color(value)) : null;
   const size = 64, bytes = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    color.copy(base).lerp(highlight, markings(pattern, (x + .5) / size, (y + .5) / size));
+    const u = (x + .5) / size;
+    if (lanes) color.copy(lanes[Math.abs(u - .5) < .012 ? 2 : u < .5 ? 0 : 1]);
+    else color.copy(base).lerp(highlight, markings(pattern, u, (y + .5) / size));
     bytes.set([color.r * 255, color.g * 255, color.b * 255, 255], (y * size + x) * 4);
   }
   const map = new THREE.DataTexture(bytes, size, size);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
   map.generateMipmaps = true;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   const deck = new THREE.MeshStandardMaterial({ map, roughness: .86 });
-  deck.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
-      #include <uv_vertex>
-      vMapUv.y *= max(1.0,length(modelMatrix[2].xyz)*0.43);
-    `);
-  };
   const result = { deck, rail: new THREE.MeshStandardMaterial({ color: rail, roughness: .76, metalness: .12 }) };
   cache.set(key, result);
   return result;

@@ -95,8 +95,15 @@ function makeRing(island, scale, shift) {
   });
 }
 
+const topRing = island => makeRing(island, .925, null);
+
+export function islandTopOutline(island) {
+  return topRing(island).map(([x, y, z]) => new THREE.Vector3(island.x + x, y, island.z + z));
+}
+
 export function coastOutline(island) {
-  return [...makeRing(island, .925, null), ...makeRing(island, 1.045, -.42)].map(([x, y, z]) => new THREE.Vector3(island.x + x, y, island.z + z));
+  return [...islandTopOutline(island),
+    ...makeRing(island, 1.045, -.42).map(([x, y, z]) => new THREE.Vector3(island.x + x, y, island.z + z))];
 }
 
 // Clip the coastline triangulation into square cells. Only the clipped edge
@@ -123,7 +130,7 @@ export function makeTerrain(island) {
   const group = new THREE.Group();
   group.position.set(island.x, 0, island.z);
   const palette = (groundColors[island.biome] ?? groundColors.campus).map(code => new THREE.Color(code));
-  const outline = makeRing(island, .925, null);
+  const outline = topRing(island);
   const shoreRings = [
     [makeRing(island, 1.08, -.65), '#527f6e'],
     [makeRing(island, 1.01, .08), '#667a76'],
@@ -221,6 +228,34 @@ export function makeTerrain(island) {
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);
   return group;
+}
+
+export function setInteriorGroundOpening(ground, bounds) {
+  if (!ground) return;
+  const terrain = ground.children[0];
+  let opening = terrain.userData.interiorOpening;
+  if (!opening) {
+    if (!bounds) return;
+    const materials = terrain.material;
+    if (materials[1] === surfaceMaterial) materials[1] = surfaceMaterial.clone();
+    const top = materials[1];
+    opening = { value: new THREE.Vector4() };
+    terrain.userData.interiorOpening = opening;
+    const compile = top.onBeforeCompile, key = top.customProgramCacheKey();
+    top.customProgramCacheKey = () => key + ':interior-opening';
+    top.onBeforeCompile = (shader, renderer) => {
+      compile.call(top, shader, renderer);
+      shader.uniforms.interiorOpening = opening;
+      shader.vertexShader = 'varying vec2 openingXZ;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nopeningXZ = position.xz;');
+      shader.fragmentShader = 'varying vec2 openingXZ;\nuniform vec4 interiorOpening;\n' +
+        shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+          if (all(greaterThan(openingXZ, interiorOpening.xy)) && all(lessThan(openingXZ, interiorOpening.zw))) discard;
+        `);
+    };
+    top.needsUpdate = true;
+  }
+  opening.value.set(...(bounds ?? [1, 1, -1, -1]));
 }
 
 const reefProfiles = {

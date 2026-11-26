@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { airportIslandId, dailyIslands, districtLinks, groundById, inset, islands, mainMapIslands, okinawa, ranges, village } from '../src/islands.js';
+import { airportIslandId, dailyIslands, dailyLinks, districtLinks, groundById, inset, islands, links, mainMapIslands, okinawa, ranges, village } from '../src/islands.js';
 import { airportRunway, flightPosition } from '../src/flight.js';
 import { okinawaRunway } from '../src/okinawa.js';
 import { bridgePath, makeBridges } from '../src/bridges.js';
@@ -68,6 +68,76 @@ test('raised bridges connect grounded lifts across a clear railway corridor', ()
   }
   assert.equal(bridges.group.children.filter(part => part.geometry?.type === 'BoxGeometry' && part.material.transparent).length, 32);
   assert.equal(new Set(bridges.group.children.filter(part => part.isGroup && part.userData.bridge).map(part => part.userData.bridge)).size, 10);
+});
+
+test('every bridge approach and bend has one continuous walking surface', () => {
+  const { group } = makeBridges();
+  const land = new Map([...groundById].map(([id, island]) => {
+    const terrain = makeTerrain(island);
+    terrain.updateMatrixWorld(true);
+    return [id, terrain.children[0]];
+  }));
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  for (const [from, to] of [...links, ...dailyLinks]) {
+    const deck = group.getObjectByName('bridge-deck:' + from + ':' + to);
+    const path = bridgePath(from, to);
+    if (districtLinks.some(([, destination]) => destination === to)) continue;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i], lateral = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
+      const count = Math.max(13, Math.ceil(a.distanceTo(b) * 8));
+      for (let j = 0; j < count; j++) for (const offset of [-.43, 0, .43]) {
+        const point = a.clone().lerp(b, (j + .37) / count).addScaledVector(lateral, offset);
+        ray.set(point.clone().setY(10), down);
+        const ground = ray.intersectObjects([land.get(from), land.get(to)]).find(hit => hit.face.materialIndex === 1);
+        const top = ray.intersectObject(deck).filter(hit => hit.face.normal.y > .5);
+        assert.equal(top.length + Number(Boolean(ground)), 1, [from, to, i, j, offset].join(' '));
+      }
+    }
+  }
+});
+
+test('bridge lifts have a separate ground landing and meet the deck at the upper stop', () => {
+  const bridges = makeBridges();
+  const platforms = bridges.group.children.filter(mesh => mesh.name === 'bridge-lift-platform');
+  const landings = bridges.group.children.filter(mesh => mesh.name === 'bridge-lift-landing');
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  assert.equal(platforms.length, 16);
+  assert.equal(landings.length, platforms.length);
+  assert.ok(platforms.every(mesh => !mesh.visible));
+  for (const [index, [from, to]] of districtLinks.entries()) {
+    const [baseA, up, across, baseB] = bridgePath(from, to);
+    const pair = platforms.slice(index * 2, index * 2 + 2);
+    bridges.syncLifts([baseA, baseB]);
+    assert.ok(pair.every(mesh => !mesh.visible));
+    const halfway = baseA.clone().lerp(up, .5);
+    bridges.syncLifts([halfway]);
+    assert.ok(pair[0].visible && !pair[1].visible);
+    assert.ok(Math.abs(pair[0].position.y + pair[0].scale.y / 2 - halfway.y) < 1e-6);
+    bridges.syncLifts([up, across]);
+    const dir = across.clone().sub(up).normalize();
+    const lateral = new THREE.Vector3(dir.z, 0, -dir.x);
+    const deck = bridges.group.getObjectByName('bridge-deck:' + from + ':' + to);
+    const vertices = deck.geometry.getAttribute('position');
+    const distances = Array.from({ length: vertices.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(vertices, i).sub(up).dot(dir));
+    assert.ok(pair.every(mesh => mesh.visible && Math.abs(mesh.position.y + mesh.scale.y / 2 - up.y) < 1e-6));
+    assert.ok(Math.abs(Math.min(...distances) - pair[0].scale.z / 2) < 1e-5);
+    assert.ok(Math.abs(up.distanceTo(across) - Math.max(...distances) - pair[1].scale.z / 2) < 1e-5);
+    for (const [i, [id, base]] of [[from, baseA], [to, baseB]].entries()) {
+      const terrain = makeTerrain(groundById.get(id));
+      terrain.updateMatrixWorld(true);
+      const apron = landings[index * 2 + i];
+      for (const along of [-.67, -.19, .33, .68]) for (const offset of [-.94, -.37, .13, .92]) {
+        ray.set(base.clone().addScaledVector(dir, along).addScaledVector(lateral, offset).setY(10), down);
+        const ground = ray.intersectObject(terrain.children[0]).find(hit => hit.face.materialIndex === 1);
+        const landing = ray.intersectObject(apron).find(hit => hit.face.normal.y > .5);
+        assert.notEqual(Boolean(ground), Boolean(landing), id);
+        assert.ok(Math.abs((ground ?? landing).point.y - base.y) < .026, id);
+      }
+      terrain.children[0].geometry.dispose();
+    }
+  }
+  bridges.syncLifts([]);
+  assert.ok(platforms.every(mesh => !mesh.visible));
 });
 
 test('the village bridge has three low spans and connects every village destination to the existing overseas landing', () => {

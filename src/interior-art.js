@@ -1,4 +1,5 @@
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
+import { buildingAccess } from './places.js';
 
 const oak = '#a38265', walnut = '#765847', cream = '#efe2c9', metal = '#667477', cinder = '#617575';
 const colors = ['#b78572', '#7e9d8b', '#ab915f', '#7695a8', '#9a7990'];
@@ -100,6 +101,17 @@ function entryWidth(place) {
   return place.size[0] * .24;
 }
 
+function entrySides(place) {
+  const [w] = place.size;
+  const center = buildingAccess(place).door[0] - place.local[0];
+  const halfOpening = entryWidth(place) / 2;
+  return [[-w / 2, center - halfOpening], [center + halfOpening, w / 2]];
+}
+
+export function interiorFloorSize(place) {
+  return [place.size[0] + .12, place.size[1] + .15];
+}
+
 export function interiorFloor(k, place, y, floor) {
   const p = pieces(k, y);
   const [w,d] = place.size;
@@ -108,17 +120,13 @@ export function interiorFloor(k, place, y, floor) {
     place.model === 'village-home' ? '#c5a277' : place.id === 'villa-east' ? '#aeba9d' : '#b9a181', 'timber'
   ];
   const paint = place.id === 'tower' ? ['#b6ad91','#bd9d82','#a8b8a4','#bbac9d','#a6adb3'][floor] : base;
-  p.detail(0, -.10, 0, w + .21, .20, d + .21, '#a79d86', 'stone');
-  p.box(0, -.018, 0, w + .12, .039, d + .15, paint, material);
+  const [width, depth] = interiorFloorSize(place);
+  p.box(0, -.09, 0, width, .18, depth, paint, material);
   for (const side of [-1,1]) {
     p.box(side * w * .50, .052, 0, .08, .105, d + .026, cream);
-    if (place.model.startsWith('village-') && side > 0) {
-      const opening = entryWidth(place);
-      for (const sign of [-1, 1]) p.box(sign * (w + opening) / 4, .052, d * .50, (w - opening) * .5, .105, .08, cream);
-    } else {
-      p.box(0, .052, side * d * .50, w, .105, .08, cream);
-    }
   }
+  p.box(0, .052, -d * .50, w, .105, .08, cream);
+  for (const [left, right] of entrySides(place)) p.box((left + right) / 2, .052, d * .50, right - left, .105, .08, cream);
   if (housing) rug(p, 0, d * .28, w * .86, d * .28, place.id === 'villa-east' ? '#638d88' : '#9d725d');
   if (place.id === 'fire') for (const x of [-w * .47, -w * .15]) p.box(x, .011, 0, .054, .020, d * .94, '#f0c253');
 }
@@ -134,8 +142,9 @@ export function interiorWall(k, place, y, side) {
   const wTo = lateral ? .10 : w + .12, dTo = lateral ? d + .12 : .101;
   const x = lateral ? w * .5 * direction : 0, z = lateral ? 0 : d * .51 * direction;
   if (side === 'front') {
-    const opening = entryWidth(place);
-    for (const sign of [-1, 1]) p.box(sign * (w + opening) / 4, height * .5, z, (w - opening) * .5, height, dTo, paint, 'concrete');
+    for (const [left, right] of entrySides(place)) {
+      p.box((left + right) / 2, height * .5, z, right - left, height, dTo, paint, 'concrete');
+    }
   } else {
     p.box(x, height * .5, z, wTo, height, dTo, paint, 'concrete');
     p.box(x, height + .026, z, wTo + .035, .064, dTo + .035, cream, 'stone');
@@ -190,8 +199,12 @@ function housing(p, place, floor, collection, keep) {
     }
   }
   if (!village) {
-    p.detail(-w * .30, .61, d * .45, .55, 1.21, .25, '#81908a', 'metal');
-    p.box(-w * .30, .87, d * .31, .12, .16, .033, cinder);
+    const [liftX, , liftZ] = buildingAccess(place, floor).lift;
+    const x = liftX - place.local[0], z = liftZ - place.local[1];
+    for (const side of [-1, 1]) p.box(x + side * .40, .64, z, .055, 1.28, .27, '#81908a', 'metal');
+    p.box(x, 1.31, z, .855, .06, .27, '#81908a', 'metal');
+    p.box(x, .64, z - .15, .86, 1.28, .035, '#74837d', 'metal');
+    p.box(x + .52, .87, z + .02, .12, .16, .033, cinder);
   }
 }
 
