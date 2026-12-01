@@ -87,7 +87,7 @@ async function mobileHotline(page) {
 
 async function guidedTour(page) {
   const frame = page.viewportSize().width < 600 ? 'mobile' : 'desktop';
-  const start = page.getByRole('button', { name: '開始十一島導覽' });
+  const start = page.locator('#map.is-full-map [data-action="tour"]');
   const progress = page.locator('#tour-progress');
   const previous = page.getByRole('button', { name: '上一站', exact: true });
   const next = page.locator('[data-action="tour-next"]');
@@ -134,7 +134,7 @@ async function guidedTour(page) {
   await page.getByRole('button', { name: '結束導覽' }).press('Enter');
   await progress.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#issue-detail').isVisible(), false);
-  await focused(page, '[data-action="tour"]');
+  await focused(page, '#map.is-full-map [data-action="tour"]');
 }
 
 async function fullscreenPlaza(page) {
