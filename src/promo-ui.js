@@ -80,7 +80,7 @@ function rotation(render, canAdvance, timed = entry => entry.kind !== 'video') {
   };
 }
 
-export function promoApp({ scene, dialog, goToScreen, autoplay }) {
+export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagement }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
   let youtubeItems = [], youtubeInView = false, screenKey;
@@ -195,32 +195,37 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
     select(videos[start]);
   }
 
-  function managementMessage(text) {
-    dialog('宣傳素材管理', '<p id="promo-entry-status" role="status"></p>');
-    $('#promo-entry-status').textContent = text;
-  }
-
-  async function openManagement() {
-    managementMessage('正在確認管理權限…');
+  async function openManagement(section = 'promo') {
+    dialog(section === 'plaza' ? '想法廣場留言管理' : '宣傳素材管理',
+      '<p id="promo-entry-status" role="status">正在確認管理權限…</p>');
     const status = $('#promo-entry-status');
     try {
       await reload();
       if (!root.open || !status.isConnected) return;
-      if (!canSignIn) { status.textContent = '只有島嶼管理者可以登入管理宣傳素材。'; return; }
-      await manage();
+      if (!canSignIn) {
+        status.textContent = section === 'plaza' ? '只有島嶼管理者可以登入管理留言。' : '只有島嶼管理者可以登入管理宣傳素材。';
+        return;
+      }
+      await showManagement(section);
     } catch (error) {
       if (status.isConnected) status.textContent = error.message;
     }
   }
 
-  function signIn() {
-    dialog('登入宣傳素材管理', `<form class="stack-form" id="promo-login">
+  function showManagement(section) {
+    if (!canManage) return signIn(section);
+    return section === 'plaza' ? openPlazaManagement() : manage();
+  }
+
+  function signIn(section = 'promo') {
+    dialog(section === 'plaza' ? '登入想法廣場管理' : '登入宣傳素材管理', `<form class="stack-form" id="promo-login" data-section="${section}">
       ${deviceAuthorized === false ? '<p class="profile-note">第一次請使用專用密碼登入，授權這個瀏覽器。下次即可用 admin 當密碼。</p>' : ''}
       <label>帳號<input name="username" required autocomplete="username" maxlength="80"></label>
       <label>密碼<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
       <p class="form-status" role="status"></p>
       <div class="action-row"><button type="submit" class="button primary">登入</button>
-        <button type="button" class="button secondary" data-promo="back">返回地圖</button></div>
+        ${section === 'plaza' ? '<button type="button" class="button secondary" data-community="open-plaza">返回想法廣場</button>'
+          : '<button type="button" class="button secondary" data-promo="back">返回地圖</button>'}</div>
     </form>`);
   }
 
@@ -233,20 +238,20 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       canManage = true;
       deviceAuthorized = data.deviceAuthorized;
       form.reset();
-      if (form.isConnected && root.open) await manage();
+      if (form.isConnected && root.open) await showManagement(form.dataset.section);
     } catch (error) {
       $('.form-status', form).textContent = error.message;
       form.elements.password.select();
     } finally { submit.disabled = false; }
   }
 
-  async function logOut() {
+  async function logOut(trigger) {
+    const status = $('#dialog-body .form-status');
     try {
       await request('/logout', 'POST');
       canManage = false;
-      if ($('#promo-manage') && root.open) signIn();
+      if (trigger.isConnected && root.open) signIn(trigger.dataset.value);
     } catch (error) {
-      const status = $('#promo-manage .form-status');
       if (status) status.textContent = error.message;
     }
   }
@@ -260,6 +265,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
       <p class="form-status" role="status">正在讀取清單…</p>
       <div id="promo-editor"></div><ul class="promo-admin-list"></ul>
       <div class="action-row"><button type="button" class="button secondary" data-promo="back">返回地圖</button>
+        <button type="button" class="button secondary" data-action="plaza-manage">管理想法廣場留言</button>
         <button type="button" class="button secondary" data-promo="logout">登出</button></div></div>`);
     const area = $('#promo-manage');
     try {
@@ -480,7 +486,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay }) {
           $('[data-promo="channel"][aria-pressed="true"]', root)?.focus();
         }
         break;
-      case 'logout': void logOut(); break;
+      case 'logout': void logOut(button); break;
       case 'replace': edit(id, title, button.dataset.version); $('#promo-form [name="title"]').focus(); break;
       case 'cancel': {
         const form = $('#promo-form');

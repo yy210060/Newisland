@@ -39,7 +39,7 @@ let skySynced = readLocal('scu-atlas-weather-sync', true);
 const community = communityApp({ dialog: showDialog, world: () => world, openPlace, openIsland, goToMap, showMapContext, resetMap,
   applyWeather(data, synced = true) { sceneWeather = data; skySynced = synced; world?.setWeather(data, synced); }, toast: showToast });
 
-const promo = promoApp({ scene: () => world, dialog: showDialog,
+const promo = promoApp({ scene: () => world, dialog: showDialog, openPlazaManagement: community.managePlaza,
   autoplay: () => !reduceMotion() && !activityPaused && settings.autoMedia !== false &&
     !$('#main').hidden && !$('#dialog').open && (selected !== memorialId || indexPanel.hidden || $('#issue-detail').hidden),
   goToScreen() {
@@ -756,6 +756,7 @@ document.addEventListener('click', event => {
     case 'full-map': void toggleFullMap(); break;
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;
+    case 'plaza-manage': void promo.openManagement('plaza'); break;
     case 'promo': promo.goToScreen(); break;
     case 'promo-watch': promo.watch(); break;
     case 'promo-question': openPlace('promo'); break;

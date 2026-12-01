@@ -53,7 +53,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     try { value = await response.json(); } catch { throw new Error('暫時無法連接共享服務。'); }
     if (!response.ok) {
       if (value.code === 'daily-limit' && Number.isFinite(value.retryAt)) retryAt = value.retryAt;
-      throw new Error(value.error ?? '暫時無法連接共享服務。');
+      const error = new Error(value.error ?? '暫時無法連接共享服務。');
+      error.status = response.status;
+      throw error;
     }
     return value;
   }
@@ -397,22 +399,42 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     } catch (error) { if (view === 'ledger' && version === economyRequest) $('#ledger-content').textContent = error.message; }
   }
 
-  function plaza() {
+  const plazaEndpoint = () => view === 'plaza-management' ? 'promo/plaza' : 'plaza';
+
+  function plaza(moderating = false) {
     const choices = islands.map(island => option(island.id, island.name)).join('');
-    present('想法廣場', `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza')}
+    present(moderating ? '想法廣場留言管理' : '想法廣場', `${moderating
+      ? `<p>可依議題篩選留言，展開留言即可查看和刪除回覆。刪除主留言時會一併刪除該串回覆。</p>
+        <div class="action-row">${button('返回想法廣場', 'open-plaza')}
+        <button class="button secondary" type="button" data-promo="logout" data-value="plaza">登出</button>
+        <button class="button primary" type="button" data-action="plaza-manage" id="plaza-sign-in" hidden>重新登入</button></div>`
+      : `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza')}
       <form id="plaza-form" class="stack-form">
         <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
         <label>議題 <select name="island">${choices}</select></label></div>
         <label>你的想法 <textarea name="message" required minlength="2" maxlength="800" rows="3" placeholder="有哪個問題想繼續問下去？"></textarea></label>
       <label class="checkbox"><input name="consent" type="checkbox" required> 同意這則留言在想法廣場和跑馬燈公開顯示</label>
         <p class="form-status" role="status"></p><div class="action-row"><button class="button primary" name="submitPost">發布想法</button>${button('前往想法廣場', 'plaza-map')}${button('黃色小鴨船', 'transport', 'duck')}</div>
-      </form>
+      </form>`}
       <div class="plaza-head"><h3>島上留言</h3><label>篩選議題 <select id="plaza-filter">${option('all', '全部議題')}${choices}</select></label></div>
       <p id="plaza-status" class="form-status" role="status"></p><div id="plaza-feed" class="plaza-feed"></div>
-      <button class="button secondary" type="button" id="plaza-more" data-community="more" hidden>載入更多</button>`, 'plaza');
+      <button class="button secondary" type="button" id="plaza-more" data-community="more" hidden>載入更多</button>
+      ${moderating ? '' : `<div class="plaza-footer">
+        <button class="button secondary" type="button" data-action="plaza-manage">登入／管理留言</button>
+        <p>想法廣場的留言與回覆，以及島上跑馬燈顯示的發言，均為發言者個人意見，不代表東吳大學人權學程立場。</p></div>`}`,
+      moderating ? 'plaza-management' : 'plaza');
     $('#plaza-filter').value = plazaTopic;
     $('#plaza-filter').onchange = event => { plazaTopic = event.target.value; void readPlaza(); };
     void readPlaza();
+  }
+
+  function showPlazaError(status, error) {
+    if (!status?.isConnected) return;
+    const login = $('#plaza-sign-in');
+    if (error.status === 401 && login) {
+      status.textContent = '管理員登入目前無效，請重新登入。';
+      login.hidden = false;
+    } else status.textContent = error.message;
   }
 
   async function readPlaza(more = false) {
@@ -423,12 +445,16 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (!status || !feed || !moreButton) return;
     status.textContent = '正在讀取留言…';
     moreButton.disabled = true;
-    if (!more) feed.replaceChildren();
+    if (!more) {
+      feed.replaceChildren();
+      moreButton.hidden = true;
+      plazaNext = null;
+    }
     const args = new URLSearchParams({ topic: plazaTopic });
     if (more && plazaNext) args.set('before', String(plazaNext));
     try {
-      const data = await api(`plaza?${args}`);
-      if (view !== 'plaza' || version !== plazaRequest) return;
+      const data = await api(`${plazaEndpoint()}?${args}`);
+      if (version !== plazaRequest || !feed.isConnected) return;
       feed.insertAdjacentHTML('beforeend', data.entries.map(item => `<article data-post="${item.id}">
         <header><strong>${esc(item.nickname)}</strong><span>${esc(islandById.get(item.island)?.name)}</span></header>
         <p>${esc(item.message)}</p><time>${formatter.format(item.created)}</time>
@@ -438,8 +464,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       plazaNext = data.next;
       status.textContent = data.entries.length || more ? '' : '這個議題還沒有留言。';
       moreButton.hidden = !plazaNext;
-    } catch (error) { if (version === plazaRequest) status.textContent = error.message; }
-    finally { moreButton.disabled = false; }
+    } catch (error) { if (version === plazaRequest) showPlazaError(status, error); }
+    finally { if (version === plazaRequest) moreButton.disabled = false; }
   }
 
   async function openThread(id, trigger) {
@@ -450,11 +476,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (!opening || thread.childElementCount) return;
     thread.innerHTML = `<p class="thread-status profile-note" role="status"></p><ol class="thread-list"></ol>
       <button type="button" class="button secondary" data-community="thread-more" data-value="${id}" hidden>更多回覆</button>
-      <form class="stack-form reply-form" data-post="${id}">
+      ${view === 'plaza-management' ? '' : `<form class="stack-form reply-form" data-post="${id}">
       <label>回覆暱稱 <input name="nickname" required maxlength="24"></label>
       <label>你的回覆 <textarea name="message" required minlength="2" maxlength="800" rows="2"></textarea></label>
       <label class="checkbox"><input name="consent" type="checkbox" required> 同意公開顯示這則回覆</label>
-      <button class="button primary" type="submit">送出回覆</button></form>`;
+      <button class="button primary" type="submit">送出回覆</button></form>`}`;
     await readThread(thread, id);
   }
 
@@ -467,14 +493,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     status.textContent = '正在讀取回覆…';
     more.disabled = true;
     try {
-      const data = await api(`plaza/${id}/replies?after=${after}`);
-      if (threadRequests.get(thread) !== request) return;
+      const data = await api(`${plazaEndpoint()}/${id}/replies?after=${after}`);
+      if (threadRequests.get(thread) !== request || !thread.isConnected) return;
       if (!after) list.replaceChildren();
       list.insertAdjacentHTML('beforeend', data.entries.map(replyCard).join(''));
       more.hidden = !data.next;
       more.dataset.after = data.next ?? '';
       status.textContent = list.childElementCount ? '' : '還沒有回覆。';
-    } catch (error) { if (threadRequests.get(thread) === request) status.textContent = error.message; }
+    } catch (error) { if (threadRequests.get(thread) === request) showPlazaError(status, error); }
     finally { if (threadRequests.get(thread) === request) more.disabled = false; }
   }
 
@@ -490,10 +516,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const id = article.dataset.post;
     const reply = trigger.closest('[data-reply]');
     const thread = reply?.closest('.plaza-thread');
+    const status = thread ? $('.thread-status', thread) : $('#plaza-status');
     if (!window.confirm(reply ? '確定要刪除這則回覆？' : '確定要刪除這則留言及其所有回覆？')) return;
     trigger.disabled = true;
     try {
-      await api(`plaza/${id}${reply ? '/replies/' + reply.dataset.reply : ''}`, 'DELETE');
+      await api(`${plazaEndpoint()}/${id}${reply ? '/replies/' + reply.dataset.reply : ''}`, 'DELETE');
       if (reply) {
         const toggle = adjustReplyCount(article, -1);
         reply.remove();
@@ -506,16 +533,19 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         boardPosts = boardPosts.filter(post => String(post.id) !== id);
         world()?.setPlazaPosts(boardPosts);
         void refreshPlazaBoard();
-        if (view === 'plaza' && root.open) {
+        if (article.isConnected && root.open) {
+          const adjacent = article.nextElementSibling ?? article.previousElementSibling;
+          const moreButton = $('#plaza-more');
           article.remove();
-          $('#plaza-filter').focus({ preventScroll: true });
-          await readPlaza();
+          const nextFocus = adjacent?.querySelector('[data-community="thread"]')
+            ?? (moreButton.hidden ? $('#plaza-filter') : moreButton);
+          nextFocus.focus();
+          if (!adjacent && moreButton.hidden) status.textContent = '這個議題還沒有留言。';
         }
       }
       toast(reply ? '已刪除回覆' : '已刪除留言');
     } catch (error) {
-      const status = thread ? $('.thread-status', thread) : $('#plaza-status');
-      if (status) status.textContent = error.message;
+      showPlazaError(status, error);
     } finally { trigger.disabled = false; }
   }
 
@@ -740,7 +770,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   root.addEventListener('atlas-dispose', () => { clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
 
   return {
-    directory, plaza, person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    directory, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();

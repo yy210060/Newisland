@@ -2,7 +2,7 @@ import { animals, animalsById, outfits, residents, residentsById } from '../src/
 import { islandById } from '../src/islands.js';
 import { advance, residentLedger, residentLife } from './resident-life.js';
 import { promotion, promoImageRequestLimit } from './promo.js';
-import { ownerId } from './promo-auth.js';
+import { hasSession, ownerId, promoManager } from './promo-auth.js';
 import { directForecast, parseWeather } from '../src/weather.js';
 
 export { advance };
@@ -87,35 +87,35 @@ async function claims(request, db, kind) {
   return result.meta.changes ? json({ ok: true, id: value.id }) : reject('只有認領者可編輯。', 403);
 }
 
-async function plazaActor(request, env, url, create = false) {
-  return { ...await ownerFor(request, create), moderator: Boolean(ownerId(request, env, url)) };
+async function plazaActor(request, env, url, { create = false, moderator = false } = {}) {
+  return { ...await ownerFor(request, create), moderator: moderator || Boolean(ownerId(request, env, url)) };
 }
 
 function plazaEntry({ owner, ...entry }, actor) {
   return { ...entry, canDelete: actor.moderator || Boolean(owner && owner === actor.owner) };
 }
 
-async function deletePlaza(request, env, url, post, reply) {
+async function deletePlaza(request, env, url, post, reply, moderator) {
   if (request.method !== 'DELETE') return reject('不支援此操作。', 405);
   if (!Number.isSafeInteger(post) || post < 1 || (reply !== undefined && (!Number.isSafeInteger(reply) || reply < 1)))
     return reject('找不到這則留言。', 404);
-  const { owner, moderator } = await plazaActor(request, env, url);
+  const actor = await plazaActor(request, env, url, { moderator });
   const denied = () => reject('找不到可刪除的留言，或你沒有刪除權限。', 403);
-  if (!owner && !moderator) return denied();
+  if (!actor.owner && !actor.moderator) return denied();
   const statement = reply === undefined
-    ? env.DB.prepare('DELETE FROM plaza_messages WHERE id = ? AND (owner = ? OR ?)').bind(post, owner, Number(moderator))
-    : env.DB.prepare('DELETE FROM plaza_replies WHERE post = ? AND id = ? AND (owner = ? OR ?)').bind(post, reply, owner, Number(moderator));
+    ? env.DB.prepare('DELETE FROM plaza_messages WHERE id = ? AND (owner = ? OR ?)').bind(post, actor.owner, Number(actor.moderator))
+    : env.DB.prepare('DELETE FROM plaza_replies WHERE post = ? AND id = ? AND (owner = ? OR ?)').bind(post, reply, actor.owner, Number(actor.moderator));
   return (await statement.run()).meta.changes ? json({ ok: true }) : denied();
 }
 
-async function replies(request, env, url, post) {
+async function replies(request, env, url, post, moderator) {
   const db = env.DB;
   if (!Number.isSafeInteger(post) || post < 1) return reject('找不到這則問題。', 404);
   if (request.method === 'GET') {
     if (!await db.prepare('SELECT id FROM plaza_messages WHERE id = ?').bind(post).first()) return reject('找不到這則問題。', 404);
     const after = Number(url.searchParams.get('after') ?? 0);
     if (!Number.isSafeInteger(after) || after < 0) return reject('無效的回覆頁碼。');
-    const [actor, { results }] = await Promise.all([plazaActor(request, env, url),
+    const [actor, { results }] = await Promise.all([plazaActor(request, env, url, { moderator }),
       db.prepare('SELECT * FROM plaza_replies WHERE post = ? AND id > ? ORDER BY id LIMIT 21').bind(post, after).all()]);
     const entries = results.slice(0, 20).map(entry => plazaEntry(entry, actor));
     return json({ entries, next: results.length > 20 ? entries.at(-1).id : null });
@@ -126,7 +126,7 @@ async function replies(request, env, url, post) {
   const message = typeof value?.message === 'string' ? value.message.trim() : '';
   if (!nickname || [...message].length < 2 || [...message].length > 800 || value?.consent !== true)
     return reject('請填寫暱稱、輸入 2 至 800 字，並確認同意公開。');
-  const actor = await plazaActor(request, env, url, true);
+  const actor = await plazaActor(request, env, url, { create: true });
   const entry = await db.prepare(`INSERT INTO plaza_replies(post, nickname, message, created, owner)
     SELECT id, ?, ?, ?, ? FROM plaza_messages WHERE id = ? RETURNING *`)
     .bind(nickname, message, Date.now(), actor.owner, post).first();
@@ -134,7 +134,7 @@ async function replies(request, env, url, post) {
   return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
 }
 
-async function plaza(request, env, url) {
+async function plaza(request, env, url, moderator) {
   const db = env.DB;
   if (request.method === 'GET') {
     const island = url.searchParams.get('topic') ?? 'all';
@@ -144,7 +144,7 @@ async function plaza(request, env, url) {
     const query = island === 'all'
       ? db.prepare('SELECT p.*, (SELECT count(*) FROM plaza_replies WHERE post = p.id) AS replies FROM plaza_messages p WHERE p.id < ? ORDER BY id DESC LIMIT ?').bind(before, feedSize + 1)
       : db.prepare('SELECT p.*, (SELECT count(*) FROM plaza_replies WHERE post = p.id) AS replies FROM plaza_messages p WHERE p.island = ? AND p.id < ? ORDER BY id DESC LIMIT ?').bind(island, before, feedSize + 1);
-    const [actor, { results }] = await Promise.all([plazaActor(request, env, url), query.all()]);
+    const [actor, { results }] = await Promise.all([plazaActor(request, env, url, { moderator }), query.all()]);
     const entries = results.slice(0, feedSize).map(entry => plazaEntry(entry, actor));
     return json({ entries, next: results.length > feedSize ? entries.at(-1).id : null });
   }
@@ -154,7 +154,7 @@ async function plaza(request, env, url) {
   const message = typeof value?.message === 'string' ? value.message.trim() : '';
   if (!nickname || !islandById.has(value?.island) || [...message].length < 2 || [...message].length > 800 || value?.consent !== true)
     return reject('請填寫暱稱、選擇議題、輸入 2 至 800 字，並確認同意公開。');
-  const actor = await plazaActor(request, env, url, true);
+  const actor = await plazaActor(request, env, url, { create: true });
   const entry = await db.prepare('INSERT INTO plaza_messages(nickname, island, message, created, owner) VALUES (?, ?, ?, ?, ?) RETURNING *')
     .bind(nickname, value.island, message, Date.now(), actor.owner).first();
   return json({ entry: plazaEntry(entry, actor) }, 201, actor.setCookie ? { 'set-cookie': actor.setCookie } : {});
@@ -202,14 +202,20 @@ export default {
     try {
       if (url.pathname === '/api/life' && !mutating) return await life(env, url);
       if (!env.DB) return reject('共享服務暫時無法連線。', 503);
-      if (promoPath) return await promotion(request, env, url);
+      const moderationPath = url.pathname === '/api/promo/plaza' || url.pathname.startsWith('/api/promo/plaza/');
+      if (moderationPath) {
+        const manager = promoManager(request, env, url);
+        if (!await hasSession(request, env, manager?.id)) return reject('請先登入管理員帳號。', 401);
+        if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
+      } else if (promoPath) return await promotion(request, env, url);
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
-      const message = url.pathname.match(/^\/api\/plaza\/(\d+)(?:\/replies\/(\d+))?$/);
-      if (message) return await deletePlaza(request, env, url, Number(message[1]), message[2] && Number(message[2]));
-      const thread = url.pathname.match(/^\/api\/plaza\/(\d+)\/replies$/);
-      if (thread) return await replies(request, env, url, Number(thread[1]));
-      if (url.pathname === '/api/plaza') return await plaza(request, env, url);
+      const plazaPath = moderationPath ? '/api' + url.pathname.slice('/api/promo'.length) : url.pathname;
+      const message = plazaPath.match(/^\/api\/plaza\/(\d+)(?:\/replies\/(\d+))?$/);
+      if (message) return await deletePlaza(request, env, url, Number(message[1]), message[2] && Number(message[2]), moderationPath);
+      const thread = plazaPath.match(/^\/api\/plaza\/(\d+)\/replies$/);
+      if (thread) return await replies(request, env, url, Number(thread[1]), moderationPath);
+      if (plazaPath === '/api/plaza') return await plaza(request, env, url, moderationPath);
       if (url.pathname === '/api/health' && !mutating) return json({ ok: true, residents: residents.length, animals: animals.length });
       return reject('查無此服務。', 404);
     } catch (error) {

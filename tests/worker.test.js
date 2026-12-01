@@ -1,5 +1,6 @@
 import { checkoutAt, displayAt, tripSchedule, souvenirs } from '../src/travel-schedule.js';
 import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -184,6 +185,36 @@ test('the signed-in site owner can remove legacy plaza content', async () => {
   assert.equal((await run(route, 'DELETE', { ...headers, 'oai-authenticated-user-email': 'guest@example.test' })).status, 403);
   assert.equal((await run(`${route}/replies/1`, 'DELETE')).status, 200);
   assert.equal((await run(route, 'DELETE')).status, 200);
+});
+
+test('the Pages material login authorizes plaza moderation and logout revokes access', async () => {
+  const db = database();
+  db.sql.exec(`INSERT INTO plaza_messages (nickname, island, message, created) VALUES ('訪客', 'children', '舊留言', 0);
+    INSERT INTO plaza_replies (post, nickname, message, created) VALUES (1, '訪客', '舊回覆', 0);`);
+  const password = randomBytes(32).toString('base64url');
+  const env = { DB: db, PROMO_PAGES_HOST: 'atlas.example', PROMO_PAGES_ACCESS_HASH: createHash('sha256').update(password).digest('hex') };
+  const request = (path, init) => worker.fetch(new Request(endpoint(`/api/promo${path}`), init), env);
+  const post = '/plaza/1';
+  const reply = `${post}/replies/1`;
+  assert.equal((await request('/plaza')).status, 401);
+  assert.equal((await request(reply, { method: 'DELETE' })).status, 401);
+
+  const login = await request('/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password }) });
+  assert.equal(login.status, 200);
+  const [session, device] = login.headers.getSetCookie();
+  const headers = { cookie: session.split(';')[0] };
+  assert.equal((await request('/plaza', { headers: { cookie: device.split(';')[0] } })).status, 401);
+  const feed = await (await request('/plaza?topic=children', { headers })).json();
+  assert.equal(feed.entries[0].canDelete, true);
+  const thread = await (await request(`${post}/replies`, { headers })).json();
+  assert.equal(thread.entries[0].canDelete, true);
+  assert.equal((await request(reply, { method: 'DELETE', headers: { ...headers, origin: 'https://other.example' } })).status, 403);
+  assert.equal((await request(reply, { method: 'DELETE', headers })).status, 200);
+  assert.equal((await (await call(db, '/api/plaza')).json()).entries[0].replies, 0);
+  assert.equal((await request(post, { method: 'DELETE', headers })).status, 200);
+  assert.equal((await (await call(db, '/api/plaza')).json()).entries.length, 0);
+  assert.equal((await request('/logout', { method: 'POST', headers })).status, 200);
+  assert.equal((await request('/plaza', { headers })).status, 401);
 });
 
 test('checkout spends at completion only and never overdraws or duplicates a transaction', async () => {
