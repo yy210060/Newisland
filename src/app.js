@@ -255,10 +255,12 @@ function focusPlaza() {
   }
 }
 
-stylePicker.addEventListener('change', () => {
-  selectMapStyle(stylePicker.value, true);
+function chooseMapStyle(style) {
+  selectMapStyle(style, true);
   announce('地圖樣式已切換為' + stylePicker.selectedOptions[0].textContent + '。');
-});
+}
+
+stylePicker.addEventListener('change', () => chooseMapStyle(stylePicker.value));
 document.addEventListener('visibilitychange', syncInkMotion);
 
 function restoreFullscreenElements() {
@@ -891,6 +893,11 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
+    case 'ink-map':
+      goToMap();
+      chooseMapStyle('ink');
+      inkMap.reset();
+      break;
     case 'full-map': void toggleFullMap(); break;
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;

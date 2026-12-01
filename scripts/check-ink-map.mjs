@@ -61,6 +61,18 @@ async function check(width, height, reduced) {
     assert.deepEqual(worldLoads, []);
     assert.equal(await map.locator('#viewport').isVisible(), false);
 
+    const shortcut = button(page.locator('.intro-buttons'), '山水長卷');
+    await shortcut.press('Enter');
+    assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await button(map, '沿線列車').press('Enter');
+    const rail = page.getByRole('dialog', { name: '人權海岸線', exact: true });
+    await rail.waitFor();
+    assert.equal(await rail.locator('[data-community="follow"]').count(), 0);
+    await rail.getByText('沿線停靠站', { exact: true }).waitFor();
+    await button(rail, '關閉').press('Enter');
+    assert.equal(await map.getAttribute('data-map-style'), 'ink');
+
     if (mobile) {
       assert.deepEqual(await pin('soochow').evaluate(element => {
         const css = getComputedStyle(element);
@@ -173,10 +185,13 @@ async function check(width, height, reduced) {
       assert.equal(await map.locator('#viewport').isVisible(), false);
       assert.equal(await pin('gender').getAttribute('aria-current'), 'true');
       assert.equal(worldLoads.length, 1);
+      await (await tools(page)).selectOption('3d');
       await button(map, '沿線列車').press('Enter');
-      await button(page, '以 3D 跟隨小火車').press('Enter');
+      await button(rail, '跟隨小火車').press('Enter');
       await page.locator('#map[data-map-style="3d"] canvas').waitFor();
-      await (await tools(page)).selectOption('ink');
+      await shortcut.press('Enter');
+      await view.waitFor();
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-map-style-v1'))), 'ink');
       await page.locator('.main-nav').getByRole('button', { name: '島民與設施', exact: true }).press('Enter');
       await button(page, '公共設施').press('Enter');
       await page.locator('[data-community="place"][data-value="tower"]').press('Enter');

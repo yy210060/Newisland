@@ -590,11 +590,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function showTransport(id = 'rail', railFacility) {
     if (id === 'rail') {
+      const ink = isInkMap();
       const facilityName = stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail')}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
-        <div class="action-row">${button(isInkMap() ? '以 3D 跟隨小火車' : '跟隨小火車', 'follow', 'rail', 'primary')}${button(isInkMap() ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(isInkMap() ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
+        <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;
           return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key)}</li>`;
@@ -635,10 +636,13 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function updateRail() {
     if (view !== 'rail' || !root.open) return;
-    const rail = world()?.rail;
+    const ink = isInkMap();
+    const rail = ink ? null : world()?.rail;
     const text = rail ? (rail.stopped ? `停靠 ${rail.station.name}` : `行駛中 · 下一站 ${rail.next.name}`) : '環線共九站';
     if ($('#rail-now').textContent !== text) $('#rail-now').textContent = text;
-    $('#rail-riders').textContent = rail?.passengers.length
+    const riders = $('#rail-riders');
+    riders.hidden = ink;
+    riders.textContent = rail?.passengers.length
       ? `同行島民　${rail.passengers.map(id => profiles.get(id)?.nickname ?? residentsById.get(id)?.name ?? figuresById.get(id)?.name).filter(Boolean).join('、')}`
       : '這一段目前未觀察到同行島民。';
   }
@@ -739,7 +743,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         announce(`${person.name}的房間，第 ${person.floor + 1} 樓 ${person.room} 室`);
         break;
       }
-      case 'follow': root.close(); goToMap(); with3D(scene => scene.follow(id)); break;
+      case 'follow':
+        if (id === 'rail' && isInkMap()) break;
+        root.close(); goToMap(); with3D(scene => scene.follow(id));
+        break;
       case 'tunnel': root.close(); goToMap(); with3D(scene => scene.tunnel()); break;
       case 'overview': root.close(); goToMap(); with3D(() => resetMap()); break;
       case 'transport': showTransport(id); break;

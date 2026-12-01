@@ -55,6 +55,8 @@ h1 { font-family: var(--serif); font-size: calc(clamp(2.125rem, 4.1vw, 3.9375rem
 h1 em { font-style: normal; color: var(--teal); }
 .intro-actions { display: flex; align-items: center; gap: clamp(14px, 2.7vw, 40px); padding-bottom: 4px; }
 .intro-actions p { margin: 0; font-size: calc(0.875rem * var(--reading-scale)); color: var(--muted); line-height: 1.8; white-space: nowrap; }
+.intro-buttons { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.intro-buttons .button { white-space: nowrap; }
 .button { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 8px; border: 1px solid transparent; padding: 10px 15px; min-height: 44px; font-size: calc(0.875rem * var(--reading-scale)); font-weight: 700; text-decoration: none; width: fit-content; }
 .button svg { width: 17px; height: 17px; flex: none; }
 .primary { background: var(--teal-deep); color: #fffaf0; border-color: var(--teal-deep); }
