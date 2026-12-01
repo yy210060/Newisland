@@ -898,6 +898,10 @@ document.addEventListener('click', event => {
       chooseMapStyle('ink');
       inkMap.reset();
       break;
+    case 'return-3d':
+      chooseMapStyle('3d');
+      $('.map-overview').focus({ preventScroll: true });
+      break;
     case 'full-map': void toggleFullMap(); break;
     case 'people': community.directory(); break;
     case 'plaza': community.plaza(); break;

@@ -47,6 +47,8 @@ async function check(width, height, reduced) {
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (/\/assets\/world-[^/]+\.js/.test(request.url())) worldLoads.push(request.url()); });
     const map = page.locator('#map');
+    const railButton = button(map, '沿線列車');
+    const return3D = button(map, '回到 3D');
     const view = page.getByRole('region', { name: '山水長卷', exact: true });
     const scroll = () => view.evaluate(element => element.scrollLeft);
     const pin = id => view.locator(`[data-ink-island="${id}"]`);
@@ -65,13 +67,8 @@ async function check(width, height, reduced) {
     await shortcut.press('Enter');
     assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await button(map, '沿線列車').press('Enter');
-    const rail = page.getByRole('dialog', { name: '人權海岸線', exact: true });
-    await rail.waitFor();
-    assert.equal(await rail.locator('[data-community="follow"]').count(), 0);
-    await rail.getByText('沿線停靠站', { exact: true }).waitFor();
-    await button(rail, '關閉').press('Enter');
-    assert.equal(await map.getAttribute('data-map-style'), 'ink');
+    assert.equal(await railButton.isVisible(), false);
+    await return3D.waitFor();
 
     if (mobile) {
       assert.deepEqual(await pin('soochow').evaluate(element => {
@@ -185,8 +182,9 @@ async function check(width, height, reduced) {
       assert.equal(await map.locator('#viewport').isVisible(), false);
       assert.equal(await pin('gender').getAttribute('aria-current'), 'true');
       assert.equal(worldLoads.length, 1);
-      await (await tools(page)).selectOption('3d');
-      await button(map, '沿線列車').press('Enter');
+      await return3D.press('Enter');
+      await railButton.press('Enter');
+      const rail = page.getByRole('dialog', { name: '人權海岸線', exact: true });
       await button(rail, '跟隨小火車').press('Enter');
       await page.locator('#map[data-map-style="3d"] canvas').waitFor();
       await shortcut.press('Enter');
@@ -199,6 +197,20 @@ async function check(width, height, reduced) {
       await map.locator('#floor-picker').waitFor();
       assert.equal(await view.isVisible(), false);
     }
+
+    await shortcut.press('Enter');
+    await map.locator('.map-full-toggle').press('Enter');
+    await page.locator('#map.is-full-map[data-map-style="ink"]').waitFor();
+    assert.equal(await railButton.isVisible(), false);
+    if (mobile) await return3D.tap();
+    else await return3D.click();
+    await page.locator('#map.is-full-map[data-map-style="3d"]').waitFor();
+    await railButton.waitFor();
+    assert.equal(await return3D.isVisible(), false);
+    assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#map[data-map-style="3d"]').waitFor();
+    await railButton.waitFor();
     assert.deepEqual(errors, []);
     console.log(`${width}×${height}: long scroll, movement, access, discussion, twelve tour stops and persisted state passed`);
   } finally { await context.close(); }
