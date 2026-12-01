@@ -23,6 +23,8 @@ async function palette(page, selector, minRatio, checkBorder = false) {
     return { foreground: channels(style.color), background, border: channels(style.borderTopColor) };
   });
   assert.equal(background[3] ?? 1, 1, selector + ' requires an opaque background');
+  assert.deepEqual(foreground, [11, 23, 44], selector + ' requires dark navy text');
+  assert.deepEqual(background.slice(0, 3), [255, 255, 255], selector + ' requires a white background');
   const ratio = contrastRatio(foreground, background);
   assert.ok(ratio >= minRatio, selector + ' contrast ' + ratio);
   if (checkBorder) assert.ok(contrastRatio(border, background) >= 3, selector + ' border contrast');
@@ -88,6 +90,9 @@ try {
     await night.click();
     await palette(page, '.map-overview', 7, true);
     await palette(page, '.hub-pin', 7, true);
+    await page.locator('#collapse-tools').press('Enter');
+    await palette(page, '#map-reading-size', 7, true);
+    await page.locator('#collapse-tools').press('Enter');
 
     const lanes = ['.map-overview', '.promo-strip', '.map-header-actions'];
     const [left, banner, right] = await Promise.all(lanes.map(selector => page.locator(selector).boundingBox()));
@@ -112,6 +117,11 @@ try {
     await page.waitForURL(url => /^\/text(?:\.html)?$/.test(url.pathname));
     const archiveRatio = await palette(page, '.text-view .news-date', 7);
     await verifyScale(page, [16], ['.text-view article'], 1.5);
+    const attribution = await context.newPage();
+    await attribution.goto(new URL('/art/character-attribution.html', base).href, { waitUntil: 'domcontentloaded' });
+    await attribution.locator('html.high-contrast').waitFor();
+    await palette(attribution, 'main h1', 7);
+    await attribution.close();
     await reflow(page, width);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await verifyScale(page, [16], ['.text-view article'], 1.5);

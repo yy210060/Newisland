@@ -184,7 +184,7 @@ async function check(width, height, size) {
     }
 
     const dialog = page.locator('#dialog');
-    await page.getByRole('button', { name: '想法廣場', exact: true }).click();
+    await page.getByRole('navigation', { name: '主要選單' }).getByRole('button', { name: '想法廣場', exact: true }).click();
     await dialog.getByText('測試留言', { exact: true }).waitFor();
     await headingOrder(dialog, 2);
     await textContrast(dialog, '對話框及表單');

@@ -3,11 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D 素材來源｜東吳人權島</title>
+<link rel="stylesheet" href="/src/style.css">
 <style>
-  body { background: #f3f2ea; color: #24413c; font: 1rem/1.65 system-ui, sans-serif; margin: 0; }
+  :root:not(.high-contrast) { --paper: #f3f2ea; --ink: #24413c; --teal: #195b53; }
+  body { font-family: system-ui, sans-serif; line-height: 1.65; }
   main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem; }
-  h1 { line-height: 1.3; }
-  a { color: #195b53; text-underline-offset: .18em; }
+  h1 { font: bold 2em/1.3 system-ui, sans-serif; margin-block: .67em; letter-spacing: normal; }
+  a { text-underline-offset: .18em; }
   li + li { margin-top: .85rem; }
 </style>
 <main>
@@ -36,4 +38,10 @@
     <li>兩條鐵路的路軌、海岸線月台、阿里山月台及童年站桌上展示使用使用者提供的 Train Track Modular Pack、Train Ride、Train Station Test 2 Hours 和 Train Station 模型。</li>
   </ul>
 </main>
+<script type="module">
+  import { applyReadingPreferences, readAccessSettings, watchReadingPreferences } from '/src/reading-preferences.js';
+
+  applyReadingPreferences(readAccessSettings());
+  watchReadingPreferences(applyReadingPreferences);
+</script>
 </html>

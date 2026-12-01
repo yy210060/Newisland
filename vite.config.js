@@ -12,6 +12,10 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 650,
-    rollupOptions: { input: { atlas: local('./index.html'), text: local('./text.html') } }
+    rollupOptions: { input: {
+      atlas: local('./index.html'),
+      text: local('./text.html'),
+      attribution: local('./art/character-attribution.html')
+    } }
   }
 });

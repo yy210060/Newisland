@@ -777,92 +777,87 @@ body.full-map-open { overflow: hidden; }
 :root.high-contrast {
   --paper: #fff;
   --surface: #fff;
-  --ink: #101318;
-  --muted: #323c44;
-  --teal: #003e55;
-  --teal-deep: #002c40;
-  --line: #4c5961;
-  --contrast-tint: #e1eff8;
-  --contrast-night: #0b1923;
-  --contrast-edge: #fff;
-  --contrast-highlight: #ffdd74;
+  --ink: #0b172c;
+  --muted: var(--ink);
+  --teal: var(--ink);
+  --teal-deep: var(--ink);
+  --line: var(--ink);
 }
-.high-contrast .site-header, .high-contrast .skip { background: var(--surface); }
-.high-contrast .tab, .high-contrast .header-actions .plain { color: var(--ink); }
-.high-contrast .program-link, .high-contrast .site-footer a { color: var(--teal); text-decoration: underline; }
-.high-contrast .primary { background: var(--teal-deep); color: #fff; }
-.high-contrast .primary:hover { background: var(--teal); }
-.high-contrast .tab:hover, .high-contrast .plain:hover, .high-contrast .secondary:hover,
-.high-contrast .icon-button:hover, .high-contrast .filter:hover, .high-contrast .issue-row:hover,
-.high-contrast .node-row:hover, .high-contrast .directory-row:hover,
-.high-contrast .tab.active, .high-contrast .filter.active, .high-contrast .issue-row.selected,
-.high-contrast .directory-tabs .selected, .high-contrast .detail-actions .is-saved {
+.high-contrast ::selection { color: var(--ink); background: #cbdcff; }
+.high-contrast .map { color: var(--ink); background: var(--surface); border-color: var(--line); }
+.high-contrast :is(.site-header, .skip, .button, .toast, .icon-button, .index-header > span, .facts > div,
+  .historical-news, .island-swatch, .avatar-chip, .issue-row, .search, .tab, .plain, .filter, .node-row, .directory-row) {
   color: var(--ink);
-  background: var(--contrast-tint);
-}
-.high-contrast .tab.active, .high-contrast .filter.active { box-shadow: inset 0 -3px var(--teal); }
-.high-contrast .index-header > span, .high-contrast .facts > div,
-.high-contrast .historical-news, .high-contrast .island-swatch, .high-contrast .avatar-chip {
-  background: var(--contrast-tint);
-  color: var(--ink);
+  background: var(--surface);
   border-color: var(--line);
 }
-.high-contrast .issue-row, .high-contrast .detail-actions .is-saved,
-.high-contrast .directory-tabs .selected, .high-contrast .stack-form :is(input, select, textarea),
+.high-contrast a:not(.brand) { text-decoration: underline; text-underline-offset: .15em; }
+.high-contrast :is(.button, .tab, .plain, .filter, .map-button):hover,
+.high-contrast :is(.tab.active, .filter.active, .directory-tabs .selected, .issue-row.selected .row-info,
+  .issue-row:hover .row-info, .node-row:hover strong, .directory-row:hover strong, .island-pin.selected) {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.high-contrast :is(.tab.active, .filter.active) { box-shadow: inset 0 -3px var(--ink); }
+.high-contrast .stack-form :is(input, select, textarea),
 .high-contrast .plaza-head select, .high-contrast .copy-area { border-color: var(--line); }
-.high-contrast .detail-actions .is-saved svg { fill: var(--teal); }
-.high-contrast .issue-row.hub-row:not(.selected, :hover),
-.high-contrast .search { color: var(--ink); background: var(--surface); }
-.high-contrast .search { border-color: var(--line); }
+.high-contrast input::file-selector-button {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.high-contrast .detail-actions .is-saved svg { fill: var(--ink); }
 .high-contrast .news-date, .high-contrast .row-arrow,
-.high-contrast :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+.high-contrast :is(input, textarea)::placeholder { color: var(--ink); opacity: 1; }
+.high-contrast .issue-list { scrollbar-color: var(--ink) var(--surface); }
+.high-contrast .toast { border: 1px solid var(--line); }
 .high-contrast .progress progress { border: 1px solid var(--line); background: var(--surface); }
 .high-contrast .progress progress::-webkit-progress-bar { background: var(--surface); }
-.high-contrast .progress progress::-webkit-progress-value { background: var(--teal); }
-.high-contrast .progress progress::-moz-progress-bar { background: var(--teal); }
-.high-contrast .promo-delete, .high-contrast .plaza-delete { color: #831a16; }
+.high-contrast .progress progress::-webkit-progress-value { background: var(--ink); }
+.high-contrast .progress progress::-moz-progress-bar { background: var(--ink); }
 .high-contrast button:disabled { opacity: 1; border-style: dashed; cursor: not-allowed; }
 
 .high-contrast :is(.map-button, .map-id, .map-legend, .map-hint, .tool-panel, .promo-strip,
-  .promo-control > span, .world-status, .service-hud, .floor-control, .model-controls select, .tool-text-size select, .island-pin, .place-pin, .compass) {
-  color: #fff;
-  background: var(--contrast-night);
-  border-color: var(--contrast-edge);
+  .promo-control > span, .world-status, .service-hud, .floor-control, .model-controls select,
+  .tool-text-size select, .island-pin, .place-pin, .compass) {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
 }
-.high-contrast :is(.island-pin, .place-pin, .map-button, .map-id, .map-legend, .promo-strip) {
-  box-shadow: 0 0 0 1px var(--contrast-night);
+.high-contrast :is(.promo-control > span, .world-status, .compass, .tool-panel) { border: 1px solid var(--line); }
+.high-contrast :is(.map-button, .island-pin, .place-pin, .promo-control > span) {
+  box-shadow: 0 0 0 1px var(--surface);
 }
-.high-contrast :is(.map-hint, .compass, .floor-control) { border: 1px solid var(--contrast-edge); border-radius: 6px; padding: 4px; }
-.high-contrast :is(.map-hint, .compass)[hidden] { display: none; }
+.high-contrast .tool-text-size select { color-scheme: light; }
 .high-contrast :is(.map-id small, .map-id > [data-icon], .sky-button svg, .rail-button svg, .compass b, .compass svg),
 .high-contrast [data-action="night"][aria-pressed="true"] svg { color: inherit; }
-.high-contrast .map-legend i { outline: 1px solid #fff; }
-.high-contrast .map-legend i:first-child { background: var(--contrast-highlight); }
-.high-contrast .map-legend i:nth-child(2) { background: #fff; }
-.high-contrast .map-legend i:nth-child(3) { background: #fff; }
-.high-contrast :is(.hub-pin, .satellite-pin, .island-pin.selected, .island-pin:hover,
-  .place-pin:hover, .place-pin:focus-visible, .map-button:hover, .map-button[aria-pressed="true"],
-  .map-controls [aria-expanded="true"], .promo-control:hover > span, .promo-control:focus-visible > span) {
-  color: var(--contrast-night);
-  background: var(--contrast-highlight);
-  border-color: var(--contrast-night);
-  box-shadow: 0 0 0 1px var(--contrast-edge);
+.high-contrast :is(.pin-dot, .map-legend i) { background: var(--ink); }
+.high-contrast :is(.island-pin:not(.hub-pin) .pin-dot, .map-legend i:nth-child(2)) {
+  background: var(--surface);
+  border: 1px solid var(--ink);
 }
-.high-contrast .map-button:is([aria-pressed="true"], [aria-expanded="true"]) { border-style: double; border-width: 3px; }
-.high-contrast .map-labels .island-pin::after { background: var(--contrast-edge); }
-.high-contrast .hub-pin .pin-dot { background: var(--contrast-night); }
+.high-contrast :is(.map-button[aria-pressed="true"], .map-button[aria-expanded="true"], .island-pin.selected, .hub-pin,
+  .place-pin:hover, .island-pin:hover, .promo-control:hover > span) {
+  box-shadow: inset 0 0 0 1px var(--ink), 0 0 0 1px var(--surface);
+}
+.high-contrast .map-labels .island-pin::after { background: var(--ink); box-shadow: 0 1px var(--surface); }
 .high-contrast :is(button, a, input, select, textarea, canvas, [tabindex], summary):focus-visible {
-  outline: 3px solid #101318;
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--surface);
 }
-.high-contrast .map :is(button, select, canvas, [tabindex]):focus-visible {
-  outline-color: var(--contrast-highlight);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--contrast-night);
+.high-contrast .map canvas:focus-visible {
+  outline-color: var(--surface);
+  outline-offset: -5px;
 }
-.high-contrast .map canvas:focus-visible { outline-offset: -5px; }
-.high-contrast .map .promo-control:focus-visible { outline-offset: -3px; }
+.high-contrast .viewport:has(canvas:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ink);
+  pointer-events: none;
+}
+.high-contrast .map :is(.promo-control, .tool-text-size select):focus-visible { outline-offset: -3px; }
 .high-contrast .index :is(button, [tabindex]):focus-visible {
   outline-color: var(--ink);
   outline-offset: -3px;
