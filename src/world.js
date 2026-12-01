@@ -1185,6 +1185,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       labelRenderer.domElement.hidden = !labelVisible;
       invalidateView();
     },
+    refreshLabelLayout: scheduleLabelLayout,
     pinKeyboard(on) {
       pinTabs = on;
       for (const button of visiblePins) button.tabIndex = on ? 0 : -1;

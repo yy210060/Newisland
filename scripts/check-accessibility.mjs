@@ -149,6 +149,21 @@ async function fullscreenPlaza(page) {
   await focused(page, '#map [data-action="plaza"]');
 }
 
+async function fullscreenReadingSize(page) {
+  const map = page.locator('#map.is-full-map');
+  const tools = map.locator('#collapse-tools');
+  const open = await tools.getAttribute('aria-expanded') === 'true';
+  if (!open) await tools.press('Enter');
+  const size = map.getByRole('combobox', { name: '文字大小' });
+  const previous = await size.inputValue();
+  await size.selectOption('extra');
+  await page.locator('html[data-enlarged-text]').waitFor();
+  assert.equal(await size.evaluate(() => document.documentElement.style.getPropertyValue('--reading-scale')), '1.5');
+  assert.equal(await size.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-access-v1')).size), 'extra');
+  await size.selectOption(previous);
+  if (!open) await tools.press('Enter');
+}
+
 async function memorialTextSkip(page) {
   const memorial = page.locator('#text-transitional-justice');
   await memorial.waitFor();
@@ -247,6 +262,7 @@ try {
   assert.equal(await canvas.evaluate(element => element === document.activeElement), false);
 
   await page.getByRole('button', { name: '全螢幕地圖' }).press('Enter');
+  await fullscreenReadingSize(page);
   await fullscreenPlaza(page);
   await guidedTour(page);
   await page.getByRole('button', { name: '離開全螢幕地圖' }).press('Enter');
@@ -304,6 +320,7 @@ try {
   await save(phone, 'mobile-keyboard-fullscreen-index');
   await phone.keyboard.press('Escape');
   await focused(phone, '.index-jump');
+  await fullscreenReadingSize(phone);
   await fullscreenPlaza(phone);
   await guidedTour(phone);
   await phone.keyboard.press('Escape');

@@ -19,7 +19,7 @@ import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
 import { setupMapDock } from './map-dock.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
-import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
+import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, readingSizeOptions, watchReadingPreferences } from './reading-preferences.js';
 import { $, announce, escapeHtml, externalLink, readLocal, storeLocal, updatePressed } from './ui.js';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -94,6 +94,14 @@ const initWorld = async () => {
 installIcons();
 installPortraitAudio();
 setupMapDock();
+const mapReadingSize = $('#map-reading-size');
+mapReadingSize.innerHTML = readingSizeOptions(settings.size);
+mapReadingSize.addEventListener('change', () => {
+  settings.size = mapReadingSize.value;
+  storeLocal(accessSettingsKey, { ...readAccessSettings(), size: settings.size });
+  applyAccess();
+  announce(`文字大小已調整為 ${mapReadingSize.selectedOptions[0].textContent}。`);
+});
 applyAccess();
 watchReadingPreferences(({ size, contrast, reduceMotion: preference, autoMedia }) => {
   const wasReduced = reduceMotion();
@@ -586,7 +594,9 @@ function syncActivity() {
 }
 
 function applyAccess() {
-  applyReadingPreferences(settings);
+  if (applyReadingPreferences(settings)) world?.refreshLabelLayout();
+  mapReadingSize.value = settings.size ?? 'normal';
+  if (!mapReadingSize.value) mapReadingSize.value = 'normal';
   document.documentElement.toggleAttribute('data-full-motion', settings.reduceMotion === false);
   document.body.classList.toggle('reduce-motion', reduceMotion());
   world?.reduce(reduceMotion());

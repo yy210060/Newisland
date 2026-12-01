@@ -10,17 +10,23 @@ export function readAccessSettings() {
 
 export function applyReadingPreferences({ size, contrast }) {
   const root = document.documentElement;
-  const scale = readingSizes.get(size) ?? 1;
+  const scale = String(readingSizes.get(size) ?? 1);
+  const sizeChanged = root.style.getPropertyValue('--reading-scale') !== scale;
   root.style.setProperty('--reading-scale', scale);
-  root.toggleAttribute('data-enlarged-text', scale > 1);
+  root.toggleAttribute('data-enlarged-text', scale !== '1');
   root.classList.toggle('high-contrast', Boolean(contrast));
   document.body.classList.toggle('high-contrast', Boolean(contrast));
+  return sizeChanged;
+}
+
+export function readingSizeOptions(size) {
+  return Array.from(readingSizes, ([value, scale]) =>
+    `<option value="${value}" ${size === value ? 'selected' : ''}>${scale * 100}%</option>`).join('');
 }
 
 export function readingPreferenceFields({ size, contrast }) {
   return `<label class="checkbox"><input name="contrast" type="checkbox" ${contrast ? 'checked' : ''}> 高對比配色</label>
-    <label>閱讀字級<select name="size">${Array.from(readingSizes, ([value, scale]) =>
-    `<option value="${value}" ${size === value ? 'selected' : ''}>${scale * 100}%</option>`).join('')}</select></label>`;
+    <label>閱讀字級<select name="size">${readingSizeOptions(size)}</select></label>`;
 }
 
 export function watchReadingPreferences(refresh) {

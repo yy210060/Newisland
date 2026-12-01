@@ -563,6 +563,19 @@ body.full-map-open { overflow: hidden; }
 }
 .tool-panel[hidden] { display: none; }
 .tool-panel > .map-button { min-height: 30px; padding-inline: 6px; }
+.tool-text-size { display: grid; gap: 3px; min-width: 0; padding: 2px; font-size: calc(0.6875rem * var(--reading-scale)); }
+.tool-text-size select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px;
+  border: 1px solid #79a7a9;
+  border-radius: 7px;
+  color: #faf5e8;
+  background: #143b47;
+  color-scheme: dark;
+}
+.tool-text-size select:focus-visible { outline-color: #fff; outline-offset: -3px; }
 .map-controls [aria-expanded="true"] { color: #ffdaa2; background: #286372; }
 .promo-strip {
   position: relative;
@@ -809,7 +822,7 @@ body.full-map-open { overflow: hidden; }
 .high-contrast button:disabled { opacity: 1; border-style: dashed; cursor: not-allowed; }
 
 .high-contrast :is(.map-button, .map-id, .map-legend, .map-hint, .tool-panel, .promo-strip,
-  .promo-control > span, .world-status, .service-hud, .floor-control, .model-controls select, .island-pin, .place-pin, .compass) {
+  .promo-control > span, .world-status, .service-hud, .floor-control, .model-controls select, .tool-text-size select, .island-pin, .place-pin, .compass) {
   color: #fff;
   background: var(--contrast-night);
   border-color: var(--contrast-edge);
