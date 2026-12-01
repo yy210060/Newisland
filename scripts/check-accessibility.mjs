@@ -137,6 +137,18 @@ async function guidedTour(page) {
   await focused(page, '[data-action="tour"]');
 }
 
+async function fullscreenPlaza(page) {
+  const map = page.locator('#map.is-full-map');
+  const plaza = map.locator('.map-footer [data-action="plaza"]');
+  await plaza.press('Enter');
+  const dialog = map.getByRole('dialog', { name: '想法廣場' });
+  await dialog.locator('#plaza-form').waitFor();
+  await focused(page, '#dialog-title');
+  await dialog.getByRole('button', { name: '關閉', exact: true }).press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  await focused(page, '#map [data-action="plaza"]');
+}
+
 async function memorialTextSkip(page) {
   const memorial = page.locator('#text-transitional-justice');
   await memorial.waitFor();
@@ -234,7 +246,11 @@ try {
   await page.keyboard.press('Tab');
   assert.equal(await canvas.evaluate(element => element === document.activeElement), false);
 
+  await page.getByRole('button', { name: '全螢幕地圖' }).press('Enter');
+  await fullscreenPlaza(page);
   await guidedTour(page);
+  await page.getByRole('button', { name: '離開全螢幕地圖' }).press('Enter');
+  await page.locator('#map:not(.is-full-map)').waitFor();
 
   const access = page.getByRole('button', { name: '無障礙', exact: true });
   await access.press('Enter');
@@ -288,10 +304,11 @@ try {
   await save(phone, 'mobile-keyboard-fullscreen-index');
   await phone.keyboard.press('Escape');
   await focused(phone, '.index-jump');
+  await fullscreenPlaza(phone);
+  await guidedTour(phone);
   await phone.keyboard.press('Escape');
   await focused(phone, '.map-full-toggle');
   assert.equal(await phone.locator('.site-header').evaluate(element => element.inert), false);
-  await guidedTour(phone);
   console.log('Mobile fullscreen keyboard path passed.');
   await phone.goto(new URL('/text.html', base).href, { waitUntil: 'domcontentloaded' });
   await textSelection(phone);

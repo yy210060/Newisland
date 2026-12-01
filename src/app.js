@@ -466,7 +466,12 @@ function renderModelBar() {
 
 function moveTour(direction) {
   const index = tourIndex + direction;
-  if (index >= tour.length) { resetMap(); $('[data-action="tour"]').focus(); return; }
+  if (index >= tour.length) {
+    resetMap();
+    const tourEntry = map.classList.contains('is-full-map') ? map : $('.intro');
+    $('[data-action="tour"]', tourEntry).focus({ preventScroll: true });
+    return;
+  }
   tourIndex = Math.max(0, index);
   openIsland(tour[tourIndex], { guided: true });
 }
@@ -803,7 +808,7 @@ document.addEventListener('click', event => {
       break;
     }
     case 'share': void copy(location.href, '分享網址已複製'); break;
-    case 'tour': tourIndex = -1; moveTour(1); break;
+    case 'tour': goToMap(); moveTour(1); break;
     case 'tour-prev': moveTour(-1); break;
     case 'tour-next': moveTour(1); break;
     case 'text': showText(); break;
