@@ -54,6 +54,7 @@ async function check(width, height, reduced) {
       document.querySelector('#ink-view').hasAttribute('data-ink-animated') === expected, expected);
     const heading = name => page.getByRole('heading', { name, exact: true });
     await page.goto(base.href, { waitUntil: 'domcontentloaded' });
+    await view.waitFor();
     await view.locator('.ink-status').waitFor({ state: 'hidden' });
     assert.deepEqual(await view.locator('.ink-panels img').evaluateAll(images => images.map(image => image.naturalWidth)), [724, 724, 724]);
     assert.deepEqual(await view.getByRole('button').allTextContents(), mainMapIslands.map(island => island.name));
