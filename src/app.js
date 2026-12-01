@@ -4,8 +4,8 @@ import { archiveDetails, eventArchive } from './history.js';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/noto-sans-tc';
 import '@fontsource-variable/noto-serif-tc';
-import { islands, islandById, links, regularIslands } from './islands.js';
-import { content, officialProgram, tour } from './content.js';
+import { islands, islandById, links, regularIslands, topicName } from './islands.js';
+import { chapterIntroduction, content, officialProgram, tour } from './content.js';
 import { placesById } from './places.js';
 import { civicServices } from './service-clock.js';
 import { facilityReferences, landmarks } from './building-references.js';
@@ -13,7 +13,7 @@ import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
 import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
 import { figuresById } from './citizens.js';
-import { memorialId, memorialSetting } from './memorial.js';
+import { memorialId, memorialSetting, memorialChapterSetting } from './memorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
 import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
 import { setupMapDock } from './map-dock.js';
@@ -215,10 +215,21 @@ function selectMapStyle(style, remember = false) {
     inkMap.pinKeyboard(indexPanel.hidden);
   }
   map.dataset.mapStyle = style;
-  map.setAttribute('aria-label', ink ? '台灣人權群島山水長卷' : '台灣人權群島三維地圖');
-  $('.map-overview').textContent = ink ? '回到學程主島' : '群島全景';
+  map.setAttribute('aria-label', ink ? '台灣人權山水長卷' : '台灣人權群島三維地圖');
+  $('.map-overview').textContent = ink ? '回到學程' : '群島全景';
+  const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
+  const indexLabel = ink ? '篇章索引' : '議題索引';
+  $('[data-tour-start]').textContent = '開始' + tourLabel;
+  $('[data-tour-label]').textContent = tourLabel;
+  $('[data-action="tour"]', map).setAttribute('aria-label', '開始' + tourLabel);
+  for (const label of map.querySelectorAll('[data-index-label]')) label.textContent = indexLabel;
+  indexPanel.setAttribute('aria-label', ink ? '篇章目錄' : '議題目錄');
+  $('#skip-index').textContent = '跳到' + indexLabel;
+  $('[data-people-label]').textContent = ink ? '居民與設施' : '島民與設施';
+  $('[data-residents-label]').textContent = ink ? '居民' : '島民';
   $('#viewport').hidden = ink;
   inkView.hidden = !ink;
+  renderList();
   if (!indexPanel.hidden && !$('#issue-detail').hidden && selected) renderDetail();
   if (restoreFocus) $('.map-overview').focus({ preventScroll: true });
   measureMapPanels();
@@ -382,18 +393,26 @@ function persistProgress() {
   storeLocal(progressKey, { visited: [...visited], saved: [...saved], night });
 }
 
+function issueContent(id) {
+  return mapStyle === 'ink' && id === 'soochow' ? chapterIntroduction : content[id];
+}
+
 function renderList() {
+  const chapters = mapStyle === 'ink';
   const query = $('#search').value.trim().toLowerCase();
-  const list = islands.filter(item =>
-    (filter === 'all' || (eligibleForProgress(item.id) && (filter === 'saved' ? saved.has(item.id) : !visited.has(item.id)))) &&
-    [item.name, item.category, item.summary, content[item.id].keywords, content[item.id].nodes.flat().filter(part => typeof part === 'string').join(' '), eventArchive[item.id]?.flat(2).join(' ') ?? '', historicalNews[item.id]?.slice(0, 5).join(' ') ?? ''].some(value => value.toLowerCase().includes(query)));
-  const count = `${list.length} 座島嶼`;
+  const list = islands.filter(item => {
+    const data = issueContent(item.id);
+    return (filter === 'all' || (eligibleForProgress(item.id) && (filter === 'saved' ? saved.has(item.id) : !visited.has(item.id)))) &&
+      [item.name, topicName(item, true), item.category, item.summary, data.keywords, data.nodes.flat().filter(part => typeof part === 'string').join(' '),
+        eventArchive[item.id]?.flat(2).join(' ') ?? '', historicalNews[item.id]?.slice(0, 5).join(' ') ?? ''].some(value => value.toLowerCase().includes(query));
+  });
+  const count = `${list.length} ${chapters ? '項' : '座島嶼'}`;
   if ($('#island-count').textContent !== count) $('#island-count').textContent = count;
   $('#issue-list').innerHTML = list.map(island => `<button type="button" class="issue-row ${island.id === 'soochow' ? 'hub-row' : ''} ${selected === island.id ? 'selected' : ''}" data-island="${island.id}">
     <span class="island-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
-    <span class="row-info"><strong>${island.name}</strong><small>${island.category}</small></span>
+    <span class="row-info"><strong>${topicName(island, chapters)}</strong><small>${chapters && island.id === 'soochow' ? '學程導讀' : island.category}</small></span>
     <span class="row-arrow">${icon(visited.has(island.id) ? 'check' : 'chevron', 17)}</span>${visited.has(island.id) ? '<span class="visually-hidden">已探索</span>' : ''}
-  </button>`).join('') || '<p class="empty">找不到符合條件的島嶼。</p>';
+  </button>`).join('') || `<p class="empty">找不到符合條件的${chapters ? '篇章' : '島嶼'}。</p>`;
   $('#progress-count').textContent = `${visited.size} / ${regularIslands.length}`;
   $('#progress-bar').value = visited.size;
   $('[data-action="undo-progress"]').hidden = !undoVisits;
@@ -448,7 +467,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
 
 function detailNode(node) {
   return `<div class="reading-note">${node[4] ? `<p class="detail-meta">${escapeHtml(node[4])}</p>` : ''}<p>${escapeHtml(node[2])}</p>
-    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}${nodeNotes(node[5])}</div>`;
+    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}${nodeNotes(node[5], false, mapStyle === 'ink')}</div>`;
 }
 
 function readingFrame() {
@@ -465,56 +484,61 @@ function readingFrame() {
 function renderDetail() {
   const island = islandById.get(selected);
   if (!island) return;
-  const data = content[island.id];
+  const chapters = mapStyle === 'ink';
+  const data = issueContent(island.id);
   const activeNode = data.nodes[nodeIndex];
   const [buildingName, buildingSource, features] = landmarks[island.id];
   const guided = tourIndex >= 0;
   const memorial = island.id === memorialId;
   const introOnly = memorial && !memorialReading;
-  const tourProgress = tourIndex === 0 ? '出發點' : `第 ${tourIndex} / ${tour.length - 1} 站`;
+  const tourProgress = tourIndex === 0 ? (chapters ? '學程導讀' : '出發點') : `第 ${tourIndex} / ${tour.length - 1} ${chapters ? '篇' : '站'}`;
+  const next = chapters ? '前往下一篇' : '前往下一站';
+  const saveLabel = chapters ? '收藏篇章' : '收藏島嶼';
   const description = [guided ? 'tour-progress' : '', memorial ? 'notice-' + memorialId : ''].filter(Boolean).join(' ');
   $('#index-home').hidden = true;
   setIndexOpen(true);
   const region = $('#issue-detail');
   region.hidden = false;
   region.innerHTML = `
-    <div class="detail-top"><button class="plain" data-action="${activeNode ? 'back-node' : 'index'}">${icon('chevron', 15)} ${activeNode ? '回到島嶼' : '議題索引'}</button>
+    <div class="detail-top"><button class="plain" data-action="${activeNode ? 'back-node' : 'index'}">${icon('chevron', 15)} ${activeNode
+      ? (chapters ? '回到篇章' : '回到島嶼') : (chapters ? '篇章索引' : '議題索引')}</button>
     <button class="icon-button" data-action="close-detail" aria-label="關閉議題">${icon('close', 18)}</button></div>
     <div class="detail-scroll">
-      ${guided ? `<p id="tour-progress" class="detail-meta">十一島導覽　${tourProgress}</p>` : ''}
+      ${guided ? `<p id="tour-progress" class="detail-meta">${chapters ? '十一篇導覽' : '十一島導覽'}　${tourProgress}</p>` : ''}
       <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
-      <p class="detail-meta">${escapeHtml(island.category)}</p>
-      <h2 id="issue-title" tabindex="-1"${description ? ` aria-describedby="${description}"` : ''}>${escapeHtml(activeNode?.[1] ?? island.name)}</h2>
+      <p class="detail-meta">${escapeHtml(chapters && island.id === 'soochow' ? '學程導讀' : island.category)}</p>
+      <h2 id="issue-title" tabindex="-1"${description ? ` aria-describedby="${description}"` : ''}>${escapeHtml(activeNode?.[1] ?? topicName(island, chapters))}</h2>
       ${memorial ? contentNotice(memorialId, introOnly && !guided ? '<button class="plain" type="button" data-action="close-detail">略過本展</button>' : '') : ''}
       ${introOnly
-        ? `<p class="profile-note">${escapeHtml(memorialSetting)}</p><button type="button" class="button primary" data-action="read-memorial">閱讀展覽</button>`
+        ? `<p class="profile-note">${escapeHtml(chapters ? memorialChapterSetting : memorialSetting)}</p><button type="button" class="button primary" data-action="read-memorial">閱讀展覽</button>`
         : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
-        ${memorial ? memorialCredits(data.scope) : ''}
+        ${memorial ? memorialCredits(data.scope, false, chapters) : ''}
         <div class="detail-actions">
           ${memorial
             ? '<button type="button" class="button secondary" data-action="memorial-profile">檔案閱覽館 · 雷震</button>'
-            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : mapStyle === 'ink' ? '以 3D 查看島嶼模型' : '展開島嶼模型'}</button>
-              <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="收藏島嶼" title="收藏島嶼">${icon('bookmark', 17)}</button>`}
+            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : chapters ? '以 3D 查看模型' : '展開島嶼模型'}</button>
+              <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="${saveLabel}" title="${saveLabel}">${icon('bookmark', 17)}</button>`}
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
         ${newsArticle(island.id)}
         <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
         <div class="related">${island.id === 'soochow' ? externalLink(officialProgram, 'source-link') : relatedLinks(island.id)}</div>`}
     </div>
-    ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>上一站</button><button class="button primary" data-action="tour-next">${tourIndex === tour.length - 1 ? '結束導覽' : introOnly ? '略過本展，前往下一站' : '前往下一站'} ${icon('arrow', 16)}</button></div>` : ''}
+    ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>${chapters ? '上一篇' : '上一站'}</button><button class="button primary" data-action="tour-next">${tourIndex === tour.length - 1 ? '結束導覽' : introOnly ? '略過本展，' + next : next} ${icon('arrow', 16)}</button></div>` : ''}
   `;
 }
 
 function relatedLinks(id) {
   const related = links.filter(([a, b]) => a === id || b === id).slice(0, 3);
-  return `<h3>沿著橋探索</h3>${related.map(([a, b, label]) => {
+  const chapters = mapStyle === 'ink';
+  return `<h3>${chapters ? '相關篇章' : '沿著橋探索'}</h3>${related.map(([a, b, label]) => {
     const other = islandById.get(a === id ? b : a);
-    return `<button class="related-link" data-island="${other.id}"><strong>${other.name}</strong><small>${escapeHtml(label)}</small></button>`;
+    return `<button class="related-link" data-island="${other.id}"><strong>${topicName(other, chapters)}</strong><small>${escapeHtml(label)}</small></button>`;
   }).join('')}`;
 }
 
 function openNode(index) {
-  if (!selected || !content[selected].nodes[index]) return;
+  if (!selected || !issueContent(selected).nodes[index]) return;
   nodeIndex = index;
   renderDetail();
   focusDetail();
@@ -639,7 +663,7 @@ function openPlace(id, floor = null) {
     clearMapSelection();
   }
   if (id === 'promo') {
-    showDialog('宣傳看板', `${facilityLearning(id)}<div class="action-row">
+    showDialog('宣傳看板', `${facilityLearning(id, false, mapStyle === 'ink')}<div class="action-row">
       <button class="button primary" data-action="promo">前往宣傳看板</button>
       <button class="button secondary" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button></div>`);
     return;
@@ -647,7 +671,7 @@ function openPlace(id, floor = null) {
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
   const overview = id === 'naha-airport' ? harborOverview : place.model === 'village-home' ? villageOverview : '';
   showDialog(place.name, `<p class="detail-meta">${place.type}</p><p>${place.intro}</p>
-    ${overview ? `<p class="profile-note">${escapeHtml(overview)}</p>` : ''}${facilityLearning(id)}
+    ${overview ? `<p class="profile-note">${escapeHtml(overview)}</p>` : ''}${facilityLearning(id, false, mapStyle === 'ink')}
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}

@@ -84,6 +84,10 @@ export const links = [
 
 export const islandById = new Map(islands.map(island => [island.id, island]));
 
+export function topicName(island, chapters = false) {
+  return chapters ? island?.name.replace(/島$/, '篇') : island?.name;
+}
+
 export const okinawa = { id: 'okinawa', name: '潮港海外島', x: 44, z: -166, radius: 31, along: .97, biome: 'okinawa', seed: 52 };
 
 export const village = { id: 'red-tile-village', name: '紅瓦村島', x: 96, z: -205, radius: 17, along: .93, biome: 'village', seed: 162 };

@@ -1,6 +1,7 @@
 export const memorialId = 'transitional-justice';
 export const memorialNotice = '本展涉及國家暴力、政治迫害與喪親。';
 export const memorialSetting = '本島取材自白色恐怖景美紀念園區，非實景重現。';
+export const memorialChapterSetting = '本篇場景取材自白色恐怖景美紀念園區，非實景重現。';
 export const memorialSources = {
   incident: ['二二八事件紀念基金會：二二八事件', 'https://www.228.org.tw/228-incident'],
   compensation: ['總統府公報：二二八事件處理及補償條例', 'https://www.president.gov.tw/Page/294/36575'],

@@ -129,6 +129,15 @@ const fieldNotes = {
 };
 
 export const content = { ...fieldNotes, [memorialId]: memorialContent };
+export const chapterIntroduction = {
+  ...fieldNotes.soochow,
+  lead: '從東吳大學的跨領域課程、研究與參訪出發，循著長卷的篇章，把課堂上的問題帶到日常生活。',
+  nodes: [
+    ...fieldNotes.soochow.nodes.slice(0, -1),
+    ['延伸閱讀', '從課堂走進篇章', '讀完國際人權法的公平審判概念，可以閱讀〈司法正義篇〉，對照程序與救濟。從當代人權議題出發，也可以在〈障礙平權篇〉檢查校園路線與活動安排。', null, null,
+      fieldNotes.soochow.nodes.at(-1)[5]]
+  ]
+};
 export const tour = ['soochow', 'gender', 'migration', 'justice', memorialId, 'expression', 'housing',
   'indigenous', 'environment', 'labor', 'children', 'disability'];
 export { officialProgram };

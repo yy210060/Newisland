@@ -1,4 +1,4 @@
-import { mainMapIslands } from './islands.js';
+import { mainMapIslands, topicName } from './islands.js';
 import { memorialId } from './memorial.js';
 
 const artWidth = 2172, artHeight = 724;
@@ -50,7 +50,7 @@ export function createInkMap(view, { onReset, onPlaza }) {
   function panelFinished() {
     if (--remaining > 0) return;
     status.hidden = !failed;
-    status.textContent = '長卷插畫暫時無法載入。仍可選擇島嶼，或從議題索引探索。';
+    status.textContent = '長卷插畫暫時無法載入。仍可選擇篇章，或從篇章索引探索。';
     view.toggleAttribute('data-art-unavailable', failed);
   }
   for (const panel of panelNames) {
@@ -74,7 +74,7 @@ export function createInkMap(view, { onReset, onPlaza }) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ink-pin';
-    button.textContent = island.name;
+    button.textContent = topicName(island, true);
     button.dataset.inkIsland = island.id;
     button.style.left = x / artWidth * 100 + '%';
     button.style.top = y / artHeight * 100 + '%';

@@ -1,6 +1,6 @@
-import { islandById } from './islands.js';
+import { islandById, topicName } from './islands.js';
 import { facilityCases, facilityQuestions } from './facility-questions.js';
-import { memorialId, memorialNotice, memorialSetting, memorialSources } from './memorial.js';
+import { memorialId, memorialNotice, memorialSetting, memorialChapterSetting, memorialSources } from './memorial.js';
 import { textBlockAttributes } from './text-selection.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
 
@@ -10,18 +10,18 @@ export function editorialLinks(sources) {
   return (sources ?? []).map(source => externalLink(source, 'source-link')).join(' ');
 }
 
-export function topicLinks(ids, selectable = false) {
+export function topicLinks(ids, selectable = false, chapters = false) {
   return (ids ?? []).map(id => {
-    const name = esc(islandById.get(id)?.name);
+    const name = esc(topicName(islandById.get(id), chapters));
     return selectable ? `<a class="source-link" href="#text-${id}">${name}</a>`
       : `<button type="button" class="plain" data-island="${id}">${name}</button>`;
   }).join(' ');
 }
 
-export function nodeNotes(notes, selectable = false) {
+export function nodeNotes(notes, selectable = false, chapters = false) {
   if (!notes) return '';
   const items = notes.items?.map(item => `<li${block(selectable)}>${esc(item)}</li>`).join('');
-  const links = [editorialLinks(notes.sources), topicLinks(notes.topics, selectable)].filter(Boolean).join(' ');
+  const links = [editorialLinks(notes.sources), topicLinks(notes.topics, selectable, chapters)].filter(Boolean).join(' ');
   return `${items ? `<ul>${items}</ul>` : ''}${links ? `<p class="detail-meta">${links}</p>` : ''}`;
 }
 
@@ -34,10 +34,10 @@ export const villageSource = 'https://kunishitei.bunka.go.jp/bsys/maindetails/10
 
 export const harborOverview = '潮港海外島取材自沖繩那霸。從琉球王國的歷史到跨海移居的故事，這些港口街區讓人看見人的移動如何改變語言、工作與社區生活。島上的設施與人物活動是教學情境。';
 
-export function facilityLearning(id, selectable = false) {
+export function facilityLearning(id, selectable = false, chapters = false) {
   const study = facilityCases[id];
   if (study) {
-    const links = [topicLinks(study.topics, selectable), editorialLinks(study.sources)].filter(Boolean).join(' ');
+    const links = [topicLinks(study.topics, selectable, chapters), editorialLinks(study.sources)].filter(Boolean).join(' ');
     return `<div class="facility-learning" data-rights-case="${esc(id)}">
       <p${block(selectable)}><strong>真實案例</strong>　${esc(study.title)}</p>
       <p class="detail-meta"${block(selectable)}>${esc(study.context)}</p>
@@ -48,7 +48,7 @@ export function facilityLearning(id, selectable = false) {
   const entry = facilityQuestions[id];
   if (!entry) return '';
   const [body, topics, source] = entry;
-  const links = [topicLinks(topics, selectable), source ? editorialLinks([source]) : ''].filter(Boolean).join(' ');
+  const links = [topicLinks(topics, selectable, chapters), source ? editorialLinks([source]) : ''].filter(Boolean).join(' ');
   return `<div class="facility-learning" data-rights-question="${esc(id)}"><p${block(selectable)}><strong>人權提問</strong>　${esc(body)}</p>${links ? `<p class="detail-meta">${links}</p>` : ''}</div>`;
 }
 
@@ -62,8 +62,10 @@ export function contentNotice(subject, skip, selectable = false) {
   </aside>`;
 }
 
-export function memorialCredits(scope, selectable = false) {
-  return `<p class="profile-note"${block(selectable)}>${esc(memorialSetting)}</p>
-    <p${block(selectable)}>${esc(scope)}</p>
-    <p class="detail-meta">${topicLinks(['indigenous'], selectable)} ${editorialLinks([memorialSources.indigenous])}</p>`;
+export function memorialCredits(scope, selectable = false, chapters = false) {
+  const originalTopic = islandById.get('indigenous');
+  const readingScope = chapters ? scope.replace(originalTopic.name, topicName(originalTopic, true)) : scope;
+  return `<p class="profile-note"${block(selectable)}>${esc(chapters ? memorialChapterSetting : memorialSetting)}</p>
+    <p${block(selectable)}>${esc(readingScope)}</p>
+    <p class="detail-meta">${topicLinks(['indigenous'], selectable, chapters)} ${editorialLinks([memorialSources.indigenous])}</p>`;
 }

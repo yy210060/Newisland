@@ -8,7 +8,7 @@ import { nextTrip, souvenirs } from './travel-schedule.js';
 import { archiveDetails, biographyArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
-import { groundById, inset, islandById, islands, mainMapIslands } from './islands.js';
+import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { places, placesById } from './places.js';
 import { modeLabels } from './trips.js';
 import { residentPhase, shopState } from './life-data.js';
@@ -25,7 +25,6 @@ const button = (text, action, value = '', kind = 'secondary') =>
 const replyCard = entry => `<li data-reply="${entry.id}"><strong>${esc(entry.nickname)}</strong>
   <time>${formatter.format(entry.created)}</time><p>${esc(entry.message)}</p>
   ${entry.canDelete ? button('刪除回覆', 'delete-plaza', '', 'secondary plaza-delete') : ''}</li>`;
-const listNames = list => list?.length ? list.map(id => islandById.get(id)?.name ?? id).join('、') : '尚未選擇';
 const formatter = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
 const lifeCacheKey = 'scu-atlas-resident-snapshot-v1';
 const lifeRefreshMs = 120_000;
@@ -42,6 +41,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   let timer = null, weatherTimer = null;
   let retryAt = 0, nextLifeAt = 0;
   const root = $('#dialog');
+  const topicLabel = id => topicName(islandById.get(id), isInkMap());
 
   async function api(path, method = 'GET', data = null) {
     const response = await fetch(`/api/${path}`, {
@@ -124,13 +124,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   function directory(next = tab) {
     tab = next;
     query = '';
+    const chapters = isInkMap();
     const tabs = [
       ['representatives', '代表人物'], ['unclaimed', '等待認領'], ['claimed', '已認領居民'],
-      ['places', '公共設施'], ['islands', '人權島嶼'], ['animals', '貓狗名冊'], ['economy', '居民生活與島幣'], ['wishes', '造型願望']
+      ['places', '公共設施'], ['islands', chapters ? '人權篇章' : '人權島嶼'], ['animals', '貓狗名冊'], ['economy', '居民生活與島幣'], ['wishes', '造型願望']
     ];
-    present('島民與公共生活', `
-      <div class="directory-tabs" role="group" aria-label="島民名冊分類">${tabs.map(([id, label]) => button(label, 'tab', id)).join('')}</div>
-      <label class="search community-search">${icon('search', 18)}<input id="directory-search" type="search" aria-label="搜尋島民、設施及島嶼" placeholder="搜尋名字、設施或人權議題"></label>
+    present(chapters ? '居民與公共生活' : '島民與公共生活', `
+      <div class="directory-tabs" role="group" aria-label="${chapters ? '居民' : '島民'}名冊分類">${tabs.map(([id, label]) => button(label, 'tab', id)).join('')}</div>
+      <label class="search community-search">${icon('search', 18)}<input id="directory-search" type="search" aria-label="${chapters ? '搜尋居民、設施及人權篇章' : '搜尋島民、設施及島嶼'}" placeholder="搜尋名字、設施或人權議題"></label>
       <p class="form-status" id="directory-status" role="status"></p>
       <div id="directory-list" class="directory-list"></div>
       <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
@@ -170,13 +171,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         })); break;
       case 'islands':
         list = mainMapIslands.map(island => ({
-          id: island.id, title: island.name, caption: island.category, symbol: island.symbol, color: island.color,
-          keywords: island.id === inset.id ? '公共交流 討論 黃色小鴨船' : `${island.summary} ${content[island.id].keywords}`,
+          id: island.id, title: topicName(island, isInkMap()),
+          caption: isInkMap() && island.id === 'soochow' ? '學程導讀' : island.category, symbol: island.symbol, color: island.color,
+          keywords: island.id === inset.id ? '公共交流 討論 黃色小鴨船' : `${island.name} ${island.summary} ${content[island.id].keywords}`,
           action: island.id === inset.id ? 'open-plaza' : 'island'
         })); break;
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
-          ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: '轉型正義島', action: 'island', color: '#b9c6bd' })),
+          ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: topicLabel(memorialId), action: 'island', color: '#b9c6bd' })),
           [{ id: 'promo', title: '宣傳看板', caption: '島上展品', action: 'place', color: '#b9c6bd' },
             { id: 'magician', title: '黑魔導士雕像', caption: '島上展品', action: 'place', color: '#b9c6bd' }],
           Object.entries(bridgeDesigns).map(([id, item]) => ({
@@ -256,14 +258,15 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
     const shopping = current && shopState(current, now);
     const representative = item.kind === 'representative';
+    const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
       ${notice}
       ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
-      <p class="detail-meta">${esc(item.role)} · ${esc(islandById.get(item.island)?.name)}</p>
+      <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
-      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(listNames(claim?.interests))}</dd></div>
+      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
       ${renderCollection(snapshot?.souvenirs)}
@@ -282,7 +285,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const claim = pets.get(id);
     const companion = nameFor(profiles.get(claim?.companion)) ?? residentsById.get(claim?.companion)?.name;
     present(nameFor(claim) ?? item.name, `
-      <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(islandById.get(item.island)?.name)}</p>
+      <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(item.island))}</p>
       <p>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
       <p>${companion ? `與${esc(companion)}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。` : '同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。'}</p>
       <div class="action-row">
@@ -308,7 +311,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <label>想說的話 <textarea name="message" maxlength="260" rows="3">${esc(previous?.message)}</textarea></label>
         <div class="form-grid"><label>服裝<select name="outfit">${Object.entries(outfits).map(([key, value]) => option(key, value.name, key === (previous?.outfit ?? item.outfit))).join('')}</select></label>
         <label>雨天裝備<select name="rain">${option('umbrella', '雨傘', previous?.rain !== 'coat')}${option('coat', '雨衣', previous?.rain === 'coat')}</select></label></div>
-        <fieldset><legend>關心的議題（最多三項）</legend><div class="choice-grid">${islands.slice(1).map(island => `<label><input type="checkbox" name="interests" value="${island.id}" ${previous?.interests?.includes(island.id) ? 'checked' : ''}> ${island.name}</label>`).join('')}</div></fieldset>
+        <fieldset><legend>關心的議題（最多三項）</legend><div class="choice-grid">${islands.slice(1).map(island => `<label><input type="checkbox" name="interests" value="${island.id}" ${previous?.interests?.includes(island.id) ? 'checked' : ''}> ${topicName(island, isInkMap())}</label>`).join('')}</div></fieldset>
         <label>造型願望 <input name="wishes" maxlength="180" value="${esc(previous?.wishes)}" placeholder="例如想佩戴某種樣式的帽子"></label>`}
         <p class="form-status" role="status"></p>
         <div class="action-row"><button class="button primary" name="save">${previous ? '儲存更改' : '確認認領'}</button>
@@ -403,13 +406,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   const plazaEndpoint = () => view === 'plaza-management' ? 'promo/plaza' : 'plaza';
 
   function plaza(moderating = false) {
-    const choices = islands.map(island => option(island.id, island.name)).join('');
+    const chapters = isInkMap();
+    const choices = islands.map(island => option(island.id, topicName(island, chapters))).join('');
     present(moderating ? '想法廣場留言管理' : '想法廣場', `${moderating
       ? `<p>可依議題篩選留言，展開留言即可查看和刪除回覆。刪除主留言時會一併刪除該串回覆。</p>
         <div class="action-row">${button('返回想法廣場', 'open-plaza')}
         <button class="button secondary" type="button" data-promo="logout" data-value="plaza">登出</button>
         <button class="button primary" type="button" data-action="plaza-manage" id="plaza-sign-in" hidden>重新登入</button></div>`
-      : `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza')}
+      : `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza', false, chapters)}
       <form id="plaza-form" class="stack-form">
         <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
         <label>議題 <select name="island">${choices}</select></label></div>
@@ -417,7 +421,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <label class="checkbox"><input name="consent" type="checkbox" required> 同意這則留言在想法廣場和跑馬燈公開顯示</label>
         <p class="form-status" role="status"></p><div class="action-row"><button class="button primary" name="submitPost">發布想法</button>${button('前往想法廣場', 'plaza-map')}${button('黃色小鴨船', 'transport', 'duck')}</div>
       </form>`}
-      <div class="plaza-head"><h3>島上留言</h3><label>篩選議題 <select id="plaza-filter">${option('all', '全部議題')}${choices}</select></label></div>
+      <div class="plaza-head"><h3>${chapters ? '廣場留言' : '島上留言'}</h3><label>篩選議題 <select id="plaza-filter">${option('all', '全部議題')}${choices}</select></label></div>
       <p id="plaza-status" class="form-status" role="status"></p><div id="plaza-feed" class="plaza-feed"></div>
       <button class="button secondary" type="button" id="plaza-more" data-community="more" hidden>載入更多</button>
       ${moderating ? '' : `<div class="plaza-footer">
@@ -457,7 +461,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const data = await api(`${plazaEndpoint()}?${args}`);
       if (version !== plazaRequest || !feed.isConnected) return;
       feed.insertAdjacentHTML('beforeend', data.entries.map(item => `<article data-post="${item.id}">
-        <header><strong>${esc(item.nickname)}</strong><span>${esc(islandById.get(item.island)?.name)}</span></header>
+        <header><strong>${esc(item.nickname)}</strong><span>${esc(topicLabel(item.island))}</span></header>
         <p>${esc(item.message)}</p><time>${formatter.format(item.created)}</time>
         <div class="action-row"><button class="button secondary" type="button" data-community="thread" data-value="${item.id}" aria-expanded="false" aria-controls="thread-${item.id}">回覆（${item.replies}）</button>
         ${item.canDelete ? button('刪除留言', 'delete-plaza', '', 'secondary plaza-delete') : ''}</div>
@@ -593,12 +597,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const ink = isInkMap();
       const facilityName = stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
-        ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail')}
+        ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail', false, ink)}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
         <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;
-          return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key)}</li>`;
+          return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key, false, ink)}</li>`;
         }).join('')}</ol></details>`, 'rail');
       updateRail();
     } else {
@@ -608,7 +612,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         shuttle: ['接駁車由潮港航空站開往手作商店，沿路經過潮港街區和北側山地。', button('查看潮港全島', 'okinawa-map')]
       };
       const [description, actions] = details[id] ?? ['從海面看群島的海岸與遠山。', button('港灣資訊', 'place', 'harbor')];
-      present(transportLabels[id] ?? '島上交通', `<p>${description}</p>${facilityLearning(id)}${id === 'plane' ? departureLine() : ''}
+      present(transportLabels[id] ?? '島上交通', `<p>${description}</p>${facilityLearning(id, false, isInkMap())}${id === 'plane' ? departureLine() : ''}
         <div class="action-row">${button('跟隨交通工具', 'follow', id, 'primary')}${actions}</div>`, 'transport');
     }
   }
