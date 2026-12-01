@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { tour } from '../src/content.js';
+import { mainMapIslands } from '../src/islands.js';
+
+const base = new URL(process.env.ATLAS_QA_URL ?? 'http://127.0.0.1:4196');
+const proxy = base.protocol === 'https:' && process.env.HTTPS_PROXY
+  ? { server: new URL(process.env.HTTPS_PROXY).origin } : undefined;
+const test3D = process.env.ATLAS_QA_3D === '1';
+const shots = process.env.ATLAS_QA_SCREENSHOTS;
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE ?? '/usr/bin/chromium', proxy,
+  args: ['--no-sandbox', ...(test3D ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-webgl'])]
+});
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+async function tools(page) {
+  const toggle = page.locator('#collapse-tools');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.press('Enter');
+  return page.getByRole('combobox', { name: '地圖樣式', exact: true });
+}
+
+async function check(width, height, reduced) {
+  const mobile = width < 500;
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile,
+    ignoreHTTPSErrors: Boolean(proxy), reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  try {
+    await context.addInitScript(({ mobile }) => {
+      const styleKey = 'scu-atlas-map-style-v1';
+      if (!localStorage.getItem(styleKey)) localStorage.setItem(styleKey, JSON.stringify('ink'));
+      if (mobile) localStorage.setItem('scu-atlas-access-v1', JSON.stringify({ size: 'extra', contrast: true }));
+    }, { mobile });
+    await context.route('**/api/**', route => {
+      const now = Date.now();
+      const path = new URL(route.request().url()).pathname;
+      return route.fulfill({ json: {
+        '/api/residents': { records: [] }, '/api/animals': { records: [] },
+        '/api/life': { states: [], now, epoch: now, travelEpoch: now },
+        '/api/promo': { items: [], screenItems: [] }, '/api/plaza': { entries: [] },
+        '/api/weather': { city: '台北', temp: 24, code: 2, isDay: true, cloud: 25, rain: 0, wind: 8, fetchedAt: now }
+      }[path] ?? {} });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12_000);
+    const errors = [], worldLoads = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => { if (/\/assets\/world-[^/]+\.js/.test(request.url())) worldLoads.push(request.url()); });
+    const map = page.locator('#map');
+    const view = page.getByRole('region', { name: '山水長卷', exact: true });
+    const scroll = () => view.evaluate(element => element.scrollLeft);
+    const pin = id => view.locator(`[data-ink-island="${id}"]`);
+    const animated = expected => page.waitForFunction(expected =>
+      document.querySelector('#ink-view').hasAttribute('data-ink-animated') === expected, expected);
+    const heading = name => page.getByRole('heading', { name, exact: true });
+    await page.goto(base.href, { waitUntil: 'domcontentloaded' });
+    await view.locator('.ink-status').waitFor({ state: 'hidden' });
+    assert.deepEqual(await view.locator('.ink-panels img').evaluateAll(images => images.map(image => image.naturalWidth)), [724, 724, 724]);
+    assert.deepEqual(await view.getByRole('button').allTextContents(), mainMapIslands.map(island => island.name));
+    assert.deepEqual(worldLoads, []);
+    assert.equal(await map.locator('#viewport').isVisible(), false);
+
+    if (mobile) {
+      assert.deepEqual(await pin('soochow').evaluate(element => {
+        const css = getComputedStyle(element);
+        return [css.color, css.backgroundColor, css.fontSize];
+      }), ['rgb(11, 23, 44)', 'rgb(255, 255, 255)', '18px']);
+      await animated(false);
+      const picker = await tools(page);
+      assert.equal(await picker.inputValue(), 'ink');
+      assert.ok(await button(map, '已減少行人動態').isDisabled());
+      await button(map, '收合地圖工具').press('Enter');
+    } else {
+      await animated(true);
+      const desktopWalker = view.locator('.ink-walker').first();
+      const initial = await desktopWalker.evaluate(element => element.style.left);
+      await page.waitForFunction(initial => document.querySelector('.ink-walker').style.left !== initial, initial);
+      await tools(page);
+      await button(map, '暫停畫中行人').press('Enter');
+      await animated(false);
+      const paused = await desktopWalker.evaluate(element => element.style.left);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await desktopWalker.evaluate(element => element.style.left), paused);
+      await button(map, '播放畫中行人').press('Enter');
+      await animated(true);
+      await button(map, '收合地圖工具').press('Enter');
+    }
+    if (shots) {
+      await mkdir(shots, { recursive: true });
+      await map.screenshot({ path: `${shots}/ink-${width}.png` });
+    }
+
+    await view.press('Home');
+    const campus = await scroll();
+    await view.press('ArrowRight');
+    assert.ok(await scroll() > campus, 'ArrowRight moves the scroll');
+    await view.press('Home');
+    assert.equal(await scroll(), campus);
+    if (mobile) {
+      const area = await view.boundingBox();
+      const cdp = await context.newCDPSession(page);
+      const y = area.y + area.height * .57;
+      const touch = (type, x) => cdp.send('Input.dispatchTouchEvent',
+        { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+      await touch('touchStart', area.x + area.width * .80);
+      for (const step of [.68, .53, .36, .20]) await touch('touchMove', area.x + area.width * step);
+      await touch('touchEnd');
+      await page.waitForFunction(campus => document.querySelector('#ink-view').scrollLeft > campus + 20, campus);
+    } else {
+      const area = await view.boundingBox();
+      const y = area.y + area.height * .61;
+      await page.mouse.move(area.x + area.width * .67, y);
+      await page.mouse.down();
+      await page.mouse.move(area.x + area.width * .53, y, { steps: 6 });
+      await page.mouse.up();
+      assert.ok(await scroll() > campus + 20, 'pointer drag moves the scroll');
+    }
+    await view.press('Home');
+    if (mobile) await pin('soochow').tap();
+    else await pin('soochow').click();
+    await heading('東吳人權學程').waitFor();
+    assert.equal(await pin('soochow').getAttribute('aria-current'), 'true');
+    await button(page, '關閉議題').press('Enter');
+    await pin('plaza').press('Enter');
+    const plaza = page.getByRole('dialog', { name: '想法廣場', exact: true });
+    await plaza.locator('#plaza-form').waitFor();
+    await animated(false);
+    await button(plaza, '關閉').press('Enter');
+    if (!reduced) await animated(true);
+
+    await map.locator('.map-full-toggle').press('Enter');
+    await page.locator('#map.is-full-map[data-map-style="ink"]').waitFor();
+    assert.equal(await (await tools(page)).inputValue(), 'ink');
+    await button(map, '收合地圖工具').press('Enter');
+    await button(map, '開始十一島導覽').press('Enter');
+    for (const id of tour) {
+      const island = mainMapIslands.find(item => item.id === id);
+      await heading(island.name).waitFor();
+      assert.equal(await pin(id).getAttribute('aria-current'), 'true');
+      const next = map.locator('[data-action="tour-next"]');
+      if (id === 'transitional-justice') {
+        assert.match(await next.textContent(), /略過本展/);
+        await animated(false);
+      }
+      await next.press('Enter');
+    }
+    await map.locator('#issue-detail').waitFor({ state: 'hidden' });
+    await map.locator('.map-full-toggle').press('Enter');
+    await page.locator('#map:not(.is-full-map)').waitFor();
+    await page.goto(new URL('#housing', base).href, { waitUntil: 'domcontentloaded' });
+    await heading('居住權利島').waitFor();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await heading('居住權利島').waitFor();
+    assert.equal(await pin('housing').getAttribute('aria-current'), 'true');
+    await page.goto(new URL('#text', base).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#text-content').waitFor();
+    await button(page, '回到地圖').press('Enter');
+    await view.waitFor();
+    assert.deepEqual(worldLoads, []);
+
+    if (test3D && !mobile) {
+      await page.goto(new URL('#gender', base).href, { waitUntil: 'domcontentloaded' });
+      await button(page, '以 3D 查看島嶼模型').press('Enter');
+      await map.locator('#model-picker').waitFor();
+      await map.locator('#viewport canvas').waitFor({ timeout: 40_000 });
+      await map.locator('#world-status').waitFor({ state: 'hidden', timeout: 60_000 });
+      assert.equal(await map.locator('#model-picker').inputValue(), 'gender');
+      assert.equal(await view.isVisible(), false);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-map-style-v1'))), 'ink');
+      await (await tools(page)).selectOption('ink');
+      await view.waitFor();
+      assert.equal(await map.locator('#viewport').isVisible(), false);
+      assert.equal(await pin('gender').getAttribute('aria-current'), 'true');
+      assert.equal(worldLoads.length, 1);
+      await button(map, '沿線列車').press('Enter');
+      await button(page, '以 3D 跟隨小火車').press('Enter');
+      await page.locator('#map[data-map-style="3d"] canvas').waitFor();
+      await (await tools(page)).selectOption('ink');
+      await page.locator('.main-nav').getByRole('button', { name: '島民與設施', exact: true }).press('Enter');
+      await button(page, '公共設施').press('Enter');
+      await page.locator('[data-community="place"][data-value="tower"]').press('Enter');
+      await button(page, '以 3D 觀看室內').press('Enter');
+      await map.locator('#floor-picker').waitFor();
+      assert.equal(await view.isVisible(), false);
+    }
+    assert.deepEqual(errors, []);
+    console.log(`${width}×${height}: long scroll, movement, access, discussion, twelve tour stops and persisted state passed`);
+  } finally { await context.close(); }
+}
+
+try {
+  await check(1440, 960, false);
+  await check(320, 720, true);
+} finally { await browser.close(); }

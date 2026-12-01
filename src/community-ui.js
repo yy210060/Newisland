@@ -31,7 +31,8 @@ const lifeCacheKey = 'scu-atlas-resident-snapshot-v1';
 const lifeRefreshMs = 120_000;
 const settlementLate = (snapshot, now) => Number.isFinite(snapshot.accountedThrough) && now - snapshot.accountedThrough > 600_000;
 
-export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast }) {
+export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast,
+  with3D, isInkMap, focusPlaza }) {
   let profiles = new Map(), pets = new Map(), life = new Map(), weather = null;
   let tab = 'representatives', query = '', view = '', connectivity = '正在連接共享名冊…';
   let plazaTopic = 'all', plazaNext = null, plazaRequest = 0, economyRequest = 0;
@@ -593,7 +594,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail')}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
-        <div class="action-row">${button('跟隨小火車', 'follow', 'rail', 'primary')}${button('看看穿山隧道', 'tunnel')}${button('查看環線全貌', 'overview')}</div>
+        <div class="action-row">${button(isInkMap() ? '以 3D 跟隨小火車' : '跟隨小火車', 'follow', 'rail', 'primary')}${button(isInkMap() ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(isInkMap() ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;
           return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key)}</li>`;
@@ -734,30 +735,29 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         root.close();
         goToMap();
         showMapContext?.(nameFor(profiles.get(id)) ?? person.name, `${person.floor + 1} 樓 ${person.room} 室 · 房間陳列`);
-        world()?.focusPlace(person.home, person.floor, person.room);
+        with3D(scene => scene.focusPlace(person.home, person.floor, person.room));
         announce(`${person.name}的房間，第 ${person.floor + 1} 樓 ${person.room} 室`);
         break;
       }
-      case 'follow': root.close(); goToMap(); world()?.follow(id); break;
-      case 'tunnel': root.close(); goToMap(); world()?.tunnel(); break;
-      case 'overview': root.close(); goToMap(); resetMap(); break;
+      case 'follow': root.close(); goToMap(); with3D(scene => scene.follow(id)); break;
+      case 'tunnel': root.close(); goToMap(); with3D(scene => scene.tunnel()); break;
+      case 'overview': root.close(); goToMap(); with3D(() => resetMap()); break;
       case 'transport': showTransport(id); break;
       case 'bridge': bridge(id); break;
-      case 'bridge-map': root.close(); goToMap(); world()?.focusBridge(id); break;
+      case 'bridge-map': root.close(); goToMap(); with3D(scene => scene.focusBridge(id)); break;
       case 'okinawa-map':
         root.close();
         goToMap();
-        world()?.focusOkinawa();
+        with3D(scene => scene.focusOkinawa());
         showMapContext?.('潮港海外島', '海港街區與北丘');
         break;
-      case 'duck-dock': root.close(); goToMap(); world()?.focusDuckDock(); break;
+      case 'duck-dock': root.close(); goToMap(); with3D(scene => scene.focusDuckDock()); break;
       case 'open-plaza': plaza(); break;
       case 'more': void readPlaza(true); break;
       case 'plaza-map':
         root.close();
         goToMap();
-        showMapContext?.('想法廣場', '小鴨船碼頭與交流廣場');
-        world()?.focusPlace('plaza');
+        focusPlaza();
         break;
       case 'thread': void openThread(id, item); break;
       case 'thread-more': void readThread($('#thread-' + id), id, Number(item.dataset.after)); break;

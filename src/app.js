@@ -17,6 +17,7 @@ import { memorialId, memorialSetting } from './memorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
 import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
 import { setupMapDock } from './map-dock.js';
+import { createInkMap } from './ink-map.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
 import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, readingSizeOptions, watchReadingPreferences } from './reading-preferences.js';
@@ -25,6 +26,9 @@ import { $, announce, escapeHtml, externalLink, readLocal, storeLocal, updatePre
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const settings = readAccessSettings();
 const reduceMotion = () => settings.reduceMotion ?? motion.matches;
+const mapStyleKey = 'scu-atlas-map-style-v1';
+let mapStyle = readLocal(mapStyleKey, '3d') === 'ink' ? 'ink' : '3d';
+let inkMap, inkPaused = false, worldRequest, sceneIntent = 0;
 let activityPaused = reduceMotion(), labelsOn = true, orbiting = false;
 const progressKey = 'scu-atlas-progress-v1';
 const oldProgress = readLocal('hr-issue-islands-v1', {});
@@ -33,14 +37,15 @@ const eligibleForProgress = id => id !== memorialId && islandById.has(id);
 const visited = new Set((Array.isArray(stored?.visited) ? stored.visited : []).filter(eligibleForProgress));
 const saved = new Set((Array.isArray(stored?.saved) ? stored.saved : []).filter(eligibleForProgress));
 
-let world, worldLoading = false, selected = null, filter = 'all', night = Boolean(stored.night);
+let world, selected = null, filter = 'all', night = Boolean(stored.night);
 let undoVisits, tourIndex = -1, modelId, nodeIndex, dialogFocus, sceneWeather = null, memorialReading = false;
 let skySynced = readLocal('scu-atlas-weather-sync', true);
 const community = communityApp({ dialog: showDialog, world: () => world, openPlace, openIsland, goToMap, showMapContext, resetMap,
+  with3D, isInkMap: () => mapStyle === 'ink', focusPlaza,
   applyWeather(data, synced = true) { sceneWeather = data; skySynced = synced; world?.setWeather(data, synced); }, toast: showToast });
 
 const promo = promoApp({ scene: () => world, dialog: showDialog, openPlazaManagement: community.managePlaza,
-  autoplay: () => !reduceMotion() && !activityPaused && settings.autoMedia !== false &&
+  autoplay: () => mapStyle === '3d' && !reduceMotion() && !activityPaused && settings.autoMedia !== false &&
     !$('#main').hidden && !$('#dialog').open && (selected !== memorialId || indexPanel.hidden || $('#issue-detail').hidden),
   goToScreen() {
     if ($('#dialog').open) $('#dialog').close();
@@ -48,16 +53,25 @@ const promo = promoApp({ scene: () => world, dialog: showDialog, openPlazaManage
     showMapContext('宣傳看板', '島上螢幕',
       `<button class="map-button" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button>
        <button class="map-button" data-action="promo-question">人權提問</button>`);
-    world?.focusPromo();
+    with3D(scene => scene.focusPromo());
   }
 });
 
-const initWorld = async () => {
-  if (world || worldLoading) return world;
-  worldLoading = true;
+function initWorld() {
+  if (mapStyle !== '3d' || $('#main').hidden) return Promise.resolve(null);
+  if (worldRequest) return worldRequest;
+  if (world) return Promise.resolve(world);
+  worldRequest = loadWorld().finally(() => { worldRequest = null; });
+  return worldRequest;
+}
+
+async function loadWorld() {
+  const status = $('#world-status');
+  status.textContent = '正在繪製群島…';
+  status.hidden = false;
   try {
     const { createWorld } = await import('./world.js');
-    if (!$('#text-view').hidden) return;
+    if (mapStyle !== '3d' || $('#main').hidden) return null;
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
@@ -70,26 +84,27 @@ const initWorld = async () => {
     world.pinKeyboard(indexPanel.hidden);
     world.setWeather(sceneWeather, skySynced);
     world.audio.setMuted(audioMuted);
-    world.audio.setVisible(mapVisible);
-    world.audio.start();
+    syncMapVisibility();
     community.publishWorld();
     promo.paint();
     await world.ready;
-    $('#world-status').hidden = true;
-    if (modelId) world.enterModel(modelId, content[modelId].nodes, readingFrame());
-    else if (selected) {
-      world.setMemorial(selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden);
-      if (selected !== memorialId || !indexPanel.hidden && !$('#issue-detail').hidden) world.focus(selected, readingFrame());
-    }
+    status.hidden = true;
+    if (mapStyle === '3d' && !$('#main').hidden) restoreWorldFocus();
     return world;
   } catch (error) {
-    $('#world-status').textContent = '3D 地圖目前無法顯示，請從議題索引繼續探索。';
-    $('#world-status').append(document.createElement('br'), Object.assign(document.createElement('button'), {
-      type: 'button', className: 'map-button', textContent: '開啟純文字探索', onclick: () => showText()
-    }));
+    status.textContent = '3D 地圖目前無法顯示，請從議題索引繼續探索。';
+    status.append(document.createElement('br'),
+      Object.assign(document.createElement('button'), {
+        type: 'button', className: 'map-button', textContent: '改用山水長卷', onclick: () => selectMapStyle('ink', true)
+      }),
+      document.createTextNode(' '),
+      Object.assign(document.createElement('button'), {
+        type: 'button', className: 'map-button', textContent: '開啟純文字探索', onclick: () => showText()
+      }));
     console.warn('3D 地圖初始化未完成', error.message);
-  } finally { worldLoading = false; }
-};
+    return null;
+  }
+}
 
 installIcons();
 installPortraitAudio();
@@ -119,6 +134,8 @@ function setNight(on) {
 
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
+const stylePicker = $('#map-style');
+const inkView = $('#ink-view');
 const soundButton = $('[data-action="sound"]');
 const audioKey = 'scu-atlas-muted';
 let audioMuted = readLocal(audioKey, false) === true;
@@ -134,17 +151,115 @@ function updateSoundButton() {
 updateSoundButton();
 new IntersectionObserver(([entry]) => {
   mapVisible = entry.isIntersecting;
-  world?.audio.setVisible(mapVisible);
-  if (mapVisible) world?.audio.start();
+  syncMapVisibility();
 }).observe(map);
 for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) map.addEventListener(type, event => {
-  if (!event.target.closest?.('[data-action="sound"]')) world?.audio.start();
+  if (mapStyle === '3d' && !event.target.closest?.('[data-action="sound"]')) world?.audio.start();
 }, true);
 const indexPanel = $('#index');
 const fullscreenButton = $('[data-action="full-map"]');
 const fullscreenElements = [$('#dialog'), $('#announcement')];
 const outsideMap = document.querySelectorAll('.skip, .site-header, #main > .intro, .site-footer');
 let nativeFullscreen = false, fullscreenScroll = 0;
+
+function syncInkMotion() {
+  if (!inkMap) return;
+  const reduced = reduceMotion();
+  const button = $('[data-action="ink-pause"]');
+  button.disabled = reduced;
+  button.textContent = reduced ? '已減少行人動態' : inkPaused ? '播放畫中行人' : '暫停畫中行人';
+  inkMap.animate(mapStyle === 'ink' && mapVisible && !$('#main').hidden && !document.hidden
+    && !$('#dialog').open && !reduced && !inkPaused && !(selected === memorialId && !$('#issue-detail').hidden && !indexPanel.hidden));
+}
+
+function syncMapVisibility() {
+  const showWorld = mapStyle === '3d' && !$('#main').hidden;
+  world?.setVisible(showWorld);
+  world?.audio.setVisible(showWorld && mapVisible);
+  if (showWorld && mapVisible) world?.audio.start();
+  syncInkMotion();
+}
+
+function restoreWorldFocus() {
+  if (!world) return;
+  if (modelId) world.enterModel(modelId, content[modelId].nodes, readingFrame());
+  else if (selected) {
+    const readingMemorial = selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden;
+    world.setMemorial(readingMemorial);
+    if (selected !== memorialId || readingMemorial) world.focus(selected, readingFrame());
+  }
+}
+
+function focusInk(id, smooth = false) {
+  inkMap?.focus(id, { ...readingFrame(), smooth: smooth && !reduceMotion() });
+}
+
+function selectMapStyle(style, remember = false) {
+  if (style !== 'ink' && style !== '3d') return;
+  if (remember) storeLocal(mapStyleKey, style);
+  const changed = map.dataset.mapStyle !== style;
+  mapStyle = style;
+  stylePicker.value = style;
+  if (!changed) return;
+  sceneIntent++;
+  const ink = style === 'ink';
+  const oldSurface = ink ? $('#viewport') : inkView;
+  const restoreFocus = oldSurface.contains(document.activeElement);
+  if (ink) {
+    world?.reset();
+    if (modelId) currentHash('#' + modelId);
+    modelId = null;
+    orbiting = false;
+    renderModelBar();
+    inkMap ??= createInkMap(inkView, { onReset: resetMap, onPlaza: () => community.plaza() });
+    inkMap.pinKeyboard(indexPanel.hidden);
+  }
+  map.dataset.mapStyle = style;
+  map.setAttribute('aria-label', ink ? '台灣人權群島山水長卷' : '台灣人權群島三維地圖');
+  $('.map-overview').textContent = ink ? '回到學程主島' : '群島全景';
+  $('#viewport').hidden = ink;
+  inkView.hidden = !ink;
+  if (!indexPanel.hidden && !$('#issue-detail').hidden && selected) renderDetail();
+  if (restoreFocus) $('.map-overview').focus({ preventScroll: true });
+  measureMapPanels();
+  syncMapVisibility();
+  syncActivity();
+  if (ink) {
+    if (selected) focusInk(selected);
+    else inkMap.reset();
+  } else {
+    if (world) restoreWorldFocus();
+    void initWorld();
+  }
+}
+
+function with3D(action) {
+  if (mapStyle === 'ink') {
+    selectMapStyle('3d');
+    announce('已切換至 3D 群島。');
+  }
+  const intent = ++sceneIntent;
+  if (world) action(world);
+  else void initWorld().then(scene => {
+    if (scene && intent === sceneIntent && mapStyle === '3d' && !$('#main').hidden) action(scene);
+  });
+}
+
+function focusPlaza() {
+  if (mapStyle === 'ink') {
+    focusInk('plaza', true);
+    $('[data-ink-island="plaza"]').focus({ preventScroll: true });
+  } else {
+    showMapContext('想法廣場', '小鴨船碼頭與交流廣場');
+    with3D(scene => scene.focusPlace('plaza'));
+  }
+}
+
+stylePicker.addEventListener('change', () => {
+  selectMapStyle(stylePicker.value, true);
+  announce('地圖樣式已切換為' + stylePicker.selectedOptions[0].textContent + '。');
+});
+document.addEventListener('visibilitychange', syncInkMotion);
 
 function restoreFullscreenElements() {
   for (const element of fullscreenElements) {
@@ -201,6 +316,7 @@ document.addEventListener('fullscreenchange', () => {
 const portraitPanel = matchMedia('(max-width: 650px) and (orientation: portrait)');
 function measureMapPanels() {
   const { top, bottom } = map.getBoundingClientRect();
+  map.style.setProperty('--map-height', (bottom - top) + 'px');
   const endpoints = ['.promo-strip', '.map-header-actions', '.map-context-bar', ...(portraitPanel.matches ? ['.map-hud-left'] : [])]
     .map(selector => $(selector)).filter(element => !element.hidden)
     .map(element => element.getBoundingClientRect().bottom);
@@ -215,8 +331,10 @@ function setIndexOpen(open) {
   if (open && portraitPanel.matches && moreTools.getAttribute('aria-expanded') === 'true') moreTools.click();
   indexPanel.hidden = !open;
   world?.pinKeyboard(!open);
+  inkMap?.pinKeyboard(!open);
   $('[data-action="index"]').setAttribute('aria-expanded', String(open));
   if (open) measureMapPanels();
+  syncInkMotion();
 }
 
 function showIndex() {
@@ -284,9 +402,11 @@ function currentHash(hash) {
 }
 
 function focusDetail() {
-  requestAnimationFrame(() => {
+  function focusHeading() {
     if (!indexPanel.hidden && !$('#issue-detail').hidden) $('#issue-title')?.focus();
-  });
+  }
+  if (mapStyle === 'ink') focusHeading();
+  else requestAnimationFrame(focusHeading);
 }
 
 function openIsland(id, { guided = false, focus = true } = {}) {
@@ -297,6 +417,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
     focusText(id);
     return;
   }
+  sceneIntent++;
   if (modelId && id !== modelId) {
     world?.exitModel(false);
     modelId = null;
@@ -313,10 +434,12 @@ function openIsland(id, { guided = false, focus = true } = {}) {
   currentHash(`#${id}`);
   renderList();
   renderDetail();
-  if (!modelId && world) {
+  if (mapStyle === 'ink') focusInk(id, true);
+  else if (!modelId && world) {
     world.setMemorial(id === memorialId);
     world.focus(id, readingFrame());
   }
+  syncInkMotion();
   promo.updateMotion();
   if (focus) focusDetail();
 }
@@ -329,7 +452,7 @@ function detailNode(node) {
 function readingFrame() {
   if (indexPanel.hidden) return null;
   const panel = indexPanel.getBoundingClientRect();
-  const map = $('#viewport').getBoundingClientRect();
+  const map = (mapStyle === 'ink' ? inkView : $('#viewport')).getBoundingClientRect();
   if (panel.right <= map.left || panel.left >= map.right || panel.top >= map.bottom || panel.bottom <= map.top) return null;
   const side = panel.width < map.width * .78 && panel.left > map.left;
   const top = Math.min(map.height * .46, Number.parseFloat($('#map').style.getPropertyValue('--panel-top')) || 0);
@@ -368,7 +491,7 @@ function renderDetail() {
         <div class="detail-actions">
           ${memorial
             ? '<button type="button" class="button secondary" data-action="memorial-profile">檔案閱覽館 · 雷震</button>'
-            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : '展開島嶼模型'}</button>
+            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : mapStyle === 'ink' ? '以 3D 查看島嶼模型' : '展開島嶼模型'}</button>
               <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="收藏島嶼" title="收藏島嶼">${icon('bookmark', 17)}</button>`}
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
@@ -405,6 +528,7 @@ function backToIsland() {
 }
 
 function clearMapSelection() {
+  sceneIntent++;
   const detailsOpen = !indexPanel.hidden && !$('#issue-detail').hidden;
   if (detailsOpen) closePanel($('#issue-detail').contains(document.activeElement));
   const modelControlsFocused = $('#model-controls').contains(document.activeElement);
@@ -422,11 +546,13 @@ function clearMapSelection() {
   currentHash('');
   renderList();
   renderModelBar();
+  syncInkMotion();
   if (modelControlsFocused) $('[data-action="reset"]').focus({ preventScroll: true });
 }
 
 function resetMap() {
-  world?.reset();
+  if (mapStyle === 'ink') inkMap?.reset();
+  else world?.reset();
   clearMapSelection();
 }
 
@@ -436,6 +562,8 @@ function openModel(id = selected, focus = true) {
     openIsland(id, { guided: id === selected && tourIndex >= 0, focus });
     return;
   }
+  if (mapStyle === 'ink') selectMapStyle('3d');
+  sceneIntent++;
   world?.setMemorial(false);
   if (id !== selected) {
     tourIndex = -1;
@@ -495,6 +623,7 @@ export function showDialog(title, body) {
   }
   dialog.scrollTop = 0;
   $('#dialog-title').focus({ preventScroll: true });
+  syncInkMotion();
   promo.updateMotion();
 }
 
@@ -520,18 +649,18 @@ function openPlace(id, floor = null) {
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
-    <div class="action-row"><button class="button primary" data-look="${id}">去現場看看</button>
+    <div class="action-row"><button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
     ${place.island === 'okinawa' ? '<button class="button secondary" data-action="village">前往紅瓦村</button>' : ''}
     ${id === 'shureimon' ? '<button class="button secondary" data-action="magician">觀看黑魔導士</button>' : ''}
     ${place.island === 'red-tile-village' ? '<button class="button secondary" data-action="village-region">查看潮港一帶</button>' : ''}
-    ${place.interior ? `<button class="button secondary" data-interior="${id}">觀看室內</button>` : ''}
+    ${place.interior ? `<button class="button secondary" data-interior="${id}">${mapStyle === 'ink' ? '以 3D 觀看室內' : '觀看室內'}</button>` : ''}
 </div>`);
 }
 
 function goToMagician() {
   if ($('#dialog').open) $('#dialog').close();
   goToMap();
-  world?.focusMagician();
+  with3D(scene => scene.focusMagician());
   showMapContext('黑魔導士雕像', '潮港海外島');
 }
 
@@ -551,6 +680,7 @@ function showText(id = null) {
   }
   $('#skip-main').href = '#text-title';
   $('#skip-index').hidden = true;
+  syncMapVisibility();
   syncActivity();
   currentHash(id ? `#text-${id}` : '#text');
   if (id) focusText(id);
@@ -574,8 +704,12 @@ function returnMap() {
   $('#skip-index').hidden = false;
   currentHash(modelId ? '#model-' + modelId : selected ? '#' + selected : '');
   syncActivity();
-  if (selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden) world?.focus(memorialId, readingFrame());
-  void initWorld();
+  selectMapStyle(mapStyle);
+  syncMapVisibility();
+  if (mapStyle === '3d') {
+    if (selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden) world?.focus(memorialId, readingFrame());
+    void initWorld();
+  }
   $('[data-action="map"]').focus();
 }
 
@@ -587,9 +721,10 @@ function syncActivity() {
     button.disabled = reduceMotion();
     updatePressed(button, orbiting);
   }
-  const paused = activityPaused || !$('#text-view').hidden;
+  const paused = activityPaused || mapStyle !== '3d' || !$('#text-view').hidden;
   world?.pause(paused);
   world?.orbit(orbiting && !paused);
+  syncInkMotion();
   promo.updateMotion();
 }
 
@@ -611,9 +746,9 @@ function accessDialog() {
       <option value="system">依裝置設定</option><option value="reduced">減少動態效果</option><option value="full">完整動態效果</option>
     </select></label>
     <label class="checkbox"><input name="autoMedia" type="checkbox" ${settings.autoMedia !== false ? 'checked' : ''}> 允許宣傳素材自動播放</label>
-    <p class="profile-note">減少動態效果會暫停自動運鏡、輪播和影片。可用箭頭切換圖片。</p>
+    <p class="profile-note">減少動態效果會暫停自動運鏡、畫中行人、輪播和影片。可用箭頭切換圖片。</p>
     ${readingPreferenceFields(settings)}
-    <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。地圖取得焦點後可用方向鍵旋轉、＋／－縮放，按 Home 返回全景。</p>
+    <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。3D 地圖可用方向鍵旋轉、＋／－縮放；山水長卷可用左右方向鍵展卷。</p>
     <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
     </form>`);
   const form = $('#access-form');
@@ -699,9 +834,11 @@ $('#dialog').addEventListener('close', event => {
   pausePortraitAudio(event.currentTarget);
   if (!map.classList.contains('is-full-map')) restoreFullscreenElements();
   if (document.activeElement === document.body) {
-    const target = dialogFocus?.isConnected && dialogFocus.getClientRects().length ? dialogFocus : $('[data-action="access"]');
+    const fallback = map.classList.contains('is-full-map') ? fullscreenButton : $('[data-action="access"]');
+    const target = dialogFocus?.isConnected && dialogFocus.getClientRects().length ? dialogFocus : fallback;
     target.focus({ preventScroll: true });
   }
+  syncInkMotion();
   promo.updateMotion();
 });
 document.addEventListener('keydown', event => {
@@ -733,6 +870,7 @@ document.addEventListener('click', event => {
     const place = placesById.get(id);
     const inside = Boolean(button.dataset.interior);
     const service = id === 'tower' || civicServices.includes(id);
+    if (mapStyle === 'ink') selectMapStyle('3d');
     $('#dialog').close();
     closePanel(false);
     if (inside || service) {
@@ -749,7 +887,7 @@ document.addEventListener('click', event => {
       renderModelBar();
       $('.map-overview').focus();
     }
-    world?.focusPlace(id, inside ? 0 : null);
+    with3D(scene => scene.focusPlace(id, inside ? 0 : null));
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
@@ -770,7 +908,7 @@ document.addEventListener('click', event => {
       if ($('#dialog').open) $('#dialog').close();
       goToMap();
       const region = button.dataset.action === 'village-region';
-      world?.focusVillage(region);
+      with3D(scene => scene.focusVillage(region));
       showMapContext(region ? '潮港一帶' : '紅瓦村島', '竹富島古村風貌');
       break;
     }
@@ -779,6 +917,9 @@ document.addEventListener('click', event => {
       else showIndex();
       break;
     case 'pause': activityPaused = !activityPaused; syncActivity(); break;
+    case 'ink-pause': inkPaused = !inkPaused; syncInkMotion(); break;
+    case 'ink-left': inkMap?.pan(-1, !reduceMotion()); break;
+    case 'ink-right': inkMap?.pan(1, !reduceMotion()); break;
     case 'labels': labelsOn = !labelsOn; world?.labels(labelsOn); updatePressed(button, labelsOn); break;
     case 'zoom-in': world?.zoom(1.24); break;
     case 'zoom-out': world?.zoom(1 / 1.24); break;
@@ -831,7 +972,7 @@ document.addEventListener('click', event => {
 window.addEventListener('hashchange', handleLocation);
 renderList();
 handleLocation();
-if ($('#text-view').hidden) void initWorld();
+if ($('#text-view').hidden) selectMapStyle(mapStyle);
 
 community.start();
 promo.start();

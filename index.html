@@ -61,18 +61,20 @@
             <button type="button" class="map-button map-overview" data-action="reset">群島全景</button>
             <div id="tool-dock" class="tool-dock" role="group" aria-label="地圖工具">
               <div id="map-controls" class="map-controls">
-                <button class="map-button icon-only" data-action="zoom-in" aria-label="放大地圖" title="放大"><span data-icon="plus"></span></button>
-                <button class="map-button icon-only" data-action="zoom-out" aria-label="縮小地圖" title="縮小"><span data-icon="minus"></span></button>
+                <button class="map-button icon-only" data-map-3d data-action="zoom-in" aria-label="放大地圖" title="放大"><span data-icon="plus"></span></button>
+                <button class="map-button icon-only" data-map-3d data-action="zoom-out" aria-label="縮小地圖" title="縮小"><span data-icon="minus"></span></button>
                 <button id="collapse-tools" class="map-button icon-only" type="button" aria-label="更多地圖工具" title="更多地圖工具" aria-expanded="false" aria-controls="tool-panel"><span data-icon="settings"></span></button>
               </div>
               <div id="tool-panel" class="tool-panel" hidden>
+                <label class="tool-text-size">地圖樣式<select id="map-style"><option value="3d">3D 群島</option><option value="ink">山水長卷</option></select></label>
                 <label class="tool-text-size">文字大小<select id="map-reading-size"></select></label>
-                <button class="map-button" data-action="pause">暫停活動</button>
-                <button class="map-button" data-action="orbit" aria-pressed="false">環繞</button>
-                <button class="map-button" data-action="labels" aria-pressed="true">島名</button>
+                <button class="map-button" data-map-3d data-action="pause">暫停活動</button>
+                <button class="map-button" data-map-ink data-action="ink-pause">暫停畫中行人</button>
+                <button class="map-button" data-map-3d data-action="orbit" aria-pressed="false">環繞</button>
+                <button class="map-button" data-map-3d data-action="labels" aria-pressed="true">島名</button>
                 <button class="map-button" data-action="people">島民</button>
                 <button id="promo-reopen" class="map-button" type="button" aria-controls="promo-strip" hidden>顯示宣傳輪播</button>
-                <div class="map-button zoom-level"><span class="visually-hidden">地圖縮放</span> <span id="zoom-level">100%</span></div>
+                <div class="map-button zoom-level" data-map-3d><span class="visually-hidden">地圖縮放</span> <span id="zoom-level">100%</span></div>
               </div>
             </div>
           </div>
@@ -87,10 +89,10 @@
           <div class="map-header-actions">
             <button class="map-button sky-button" data-action="weather" title="台北天氣"><span data-icon="sun"></span><span id="weather-label">台北天氣</span></button>
             <div class="map-quick-actions">
-              <button class="map-button icon-only" data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="moon"></span></button>
+              <button class="map-button icon-only" data-map-3d data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="moon"></span></button>
               <button class="map-button icon-only map-full-toggle" type="button" data-action="full-map" aria-label="全螢幕地圖" title="全螢幕地圖"><span data-icon="maximize"></span></button>
             </div>
-            <div class="map-quick-actions">
+            <div class="map-quick-actions" data-map-3d>
               <button class="map-button icon-only" type="button" data-action="sound" aria-label="靜音" aria-pressed="false" title="靜音"><span data-icon="speaker"></span></button>
               <div class="compass" aria-hidden="true"><b>N</b><span data-icon="navigation"></span></div>
             </div>
@@ -102,12 +104,16 @@
         </div>
         <div id="world-status" class="world-status" role="status">正在繪製群島…</div>
         <div class="map-footer">
-          <div class="map-legend"><i></i> 學程主島 <i></i> 議題島 <i></i> 交通路線</div>
+          <div class="map-legend" data-map-3d><i></i> 學程主島 <i></i> 議題島 <i></i> 交通路線</div>
           <button class="map-button full-map-action" type="button" data-action="tour" aria-label="開始十一島導覽"><span data-icon="play"></span>十一島導覽</button>
           <button class="map-button full-map-action" type="button" data-action="plaza" aria-label="開啟想法廣場"><span data-icon="message"></span>想法廣場</button>
           <button class="map-button index-jump" data-action="index" aria-expanded="false" aria-controls="index"><span data-icon="book"></span>議題索引</button>
           <button class="map-button rail-button" data-action="rail"><span data-icon="train"></span> 沿線列車</button>
-          <div class="map-hint"><span data-icon="mouse"></span> 拖曳旋轉 · 滾輪或雙指縮放</div>
+          <div class="map-hint" data-map-3d><span data-icon="mouse"></span> 拖曳旋轉 · 滾輪或雙指縮放</div>
+          <div class="ink-scroll-tools" data-map-ink role="group" aria-label="展卷方向">
+            <button class="map-button icon-only" type="button" data-action="ink-left" aria-label="向左展卷">←</button>
+            <button class="map-button icon-only" type="button" data-action="ink-right" aria-label="向右展卷">→</button>
+          </div>
         </div>
       <aside id="index" class="index" aria-label="議題目錄" hidden>
         <div id="index-home" class="index-home">
@@ -136,6 +142,8 @@
         <section id="issue-detail" class="issue-detail" aria-labelledby="issue-title" hidden></section>
       </aside>
         <div id="viewport" class="viewport"></div>
+        <div id="ink-view" class="ink-view" role="region" aria-label="山水長卷" aria-describedby="ink-keyboard-help" tabindex="0" hidden></div>
+        <p id="ink-keyboard-help" class="visually-hidden">拖曳、左右滑動或按方向鍵展卷。按 Tab 選擇島嶼或離開長卷，按 Home 返回學程主島。</p>
       </section>
     </div>
 

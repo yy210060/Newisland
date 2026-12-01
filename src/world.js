@@ -904,7 +904,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const ready = Promise.allSettled([transit.ready, offshore.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
     airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
     .then(() => { assetsLoaded = true; primeLife = true; invalidate(); });
-  renderer.setAnimationLoop(time => {
+  let sceneVisible = true;
+  function renderFrame(time) {
     if (!assetsLoaded) return;
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
@@ -1049,9 +1050,17 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       onZoom?.(Math.round(camera.zoom * 100));
     }
     sceneDirty = false;
-  });
+  }
+  renderer.setAnimationLoop(renderFrame);
   return {
     focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
+    setVisible(visible) {
+      if (sceneVisible === visible) return;
+      sceneVisible = visible;
+      lastFrame = 0;
+      renderer.setAnimationLoop(visible ? renderFrame : null);
+      if (visible) invalidateView();
+    },
     audio: {
       setMuted(value) { audio.setMuted(value); if (value) screen.mute(); },
       setVisible: audio.setVisible,
