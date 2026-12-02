@@ -215,6 +215,7 @@ function selectMapStyle(style, remember = false) {
     inkMap.pinKeyboard(indexPanel.hidden);
   }
   map.dataset.mapStyle = style;
+  $('[data-map-style-label]').textContent = ink ? '回到 3D' : '山水長卷';
   map.setAttribute('aria-label', ink ? '台灣人權山水長卷' : '台灣人權群島三維地圖');
   $('.map-overview').textContent = ink ? '回到學程' : '群島全景';
   const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
@@ -367,14 +368,18 @@ function closePanel(focus = true) {
   if (focus) $('[data-action="index"]').focus({ preventScroll: true });
 }
 
+function focusMapOverview() {
+  if (!map.classList.contains('is-full-map')) map.scrollIntoView({ block: 'nearest' });
+  $('.map-overview').focus({ preventScroll: true });
+}
+
 function goToMap() {
   if ($('#main').hidden) $('[data-action="return-map"]').click();
   world?.exitModel(false);
   world?.clearInterior();
   clearMapSelection();
   closePanel(false);
-  if (!map.classList.contains('is-full-map')) map.scrollIntoView({ block: 'nearest' });
-  $('.map-overview').focus({ preventScroll: true });
+  focusMapOverview();
 }
 
 function showMapContext(title, description, actions = '') {
@@ -917,10 +922,9 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
-    case 'ink-map':
-      goToMap();
-      chooseMapStyle('ink');
-      inkMap.reset();
+    case 'switch-map-style':
+      chooseMapStyle(mapStyle === 'ink' ? '3d' : 'ink');
+      focusMapOverview();
       break;
     case 'return-3d':
       chooseMapStyle('3d');

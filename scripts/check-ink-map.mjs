@@ -64,9 +64,8 @@ async function check(width, height, reduced) {
     assert.deepEqual(worldLoads, []);
     assert.equal(await map.locator('#viewport').isVisible(), false);
 
-    const shortcut = button(page.locator('.intro-buttons'), '山水長卷');
-    await shortcut.press('Enter');
-    assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
+    const shortcut = page.locator('.intro-buttons [data-action="switch-map-style"]');
+    assert.equal(await shortcut.textContent(), '回到 3D');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await railButton.isVisible(), false);
     await return3D.waitFor();
@@ -217,7 +216,17 @@ async function check(width, height, reduced) {
       assert.equal(await view.isVisible(), false);
     }
 
+    if (await map.getAttribute('data-map-style') === '3d') await shortcut.press('Enter');
+    await view.waitFor();
+    assert.equal(await shortcut.textContent(), '回到 3D');
+    if (mobile) await shortcut.tap();
+    else await shortcut.click();
+    await page.locator('#map[data-map-style="3d"]').waitFor();
+    assert.equal(await shortcut.textContent(), '山水長卷');
+    assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
     await shortcut.press('Enter');
+    await view.waitFor();
+    assert.equal(await shortcut.textContent(), '回到 3D');
     await map.locator('.map-full-toggle').press('Enter');
     await page.locator('#map.is-full-map[data-map-style="ink"]').waitFor();
     assert.equal(await railButton.isVisible(), false);
@@ -226,12 +235,13 @@ async function check(width, height, reduced) {
     await page.locator('#map.is-full-map[data-map-style="3d"]').waitFor();
     await railButton.waitFor();
     await button(map, '開始十一島導覽').waitFor();
-    await button(map, '議題索引').waitFor();
+    await button(map.locator('.map-footer'), '議題索引').waitFor();
     assert.equal(await return3D.isVisible(), false);
     assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#map[data-map-style="3d"]').waitFor();
     await railButton.waitFor();
+    assert.equal(await shortcut.textContent(), '山水長卷');
     assert.deepEqual(errors, []);
     console.log(`${width}×${height}: long scroll, movement, access, discussion, twelve tour stops and persisted state passed`);
   } finally { await context.close(); }
