@@ -18,7 +18,7 @@ import { dailyPosition } from './daily-activity.js';
 import { surfaceMode } from './trips.js';
 import { bridgeLiftAt } from './bridges.js';
 
-import { residentPhase } from './life-data.js';
+import { residentPhase, cycle as residentDay } from './life-data.js';
 import { serviceState } from './service-clock.js';
 import { firefighterPosition, officerPosition } from './service-routes.js';
 
@@ -77,6 +77,27 @@ function personAt(person, index, now, activitySeconds, state, result, bike) {
   const r = state.phase === 'work' ? .4 : .95;
   const motion = state.phase === 'shop' || state.phase === 'hobby' ? stroll * .65 : Math.min(stroll, 10) * .16;
   return result.set(island.x + place.local[0] + Math.cos(motion + index) * r, 1.70, island.z + place.local[1] + place.size[1] * .57 + Math.sin(motion + index) * r * .6);
+}
+
+// Posture changes move joints, not the whole model. Only the miniature beds
+// need a smaller fit. Blend on the room leg, independent of frame rate and zoom.
+export function residentScale(person, state, now) {
+  if (person.usesWheelchair) return 1;
+  if (!state) return standingScale;
+  let away;
+  switch (state.phase) {
+    case 'sleep': return 1;
+    case 'commute-work': away = now - state.startsAt; break;
+    case 'commute-home':
+    case 'duck-outing': away = state.endsAt - now; break;
+    case 'okinawa': {
+      const elapsed = now - state.tripStart;
+      away = Math.min(elapsed, residentDay - 8000 - elapsed);
+      break;
+    }
+    default: return standingScale;
+  }
+  return THREE.MathUtils.lerp(1, standingScale, THREE.MathUtils.smoothstep(away, 0, 2300));
 }
 
 export function createWalkers(transit, invalidate) {
@@ -217,9 +238,7 @@ export function createWalkers(transit, invalidate) {
         (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
         (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
-      const indoor = ['tower', 'airport', 'hospital', 'school', 'office', 'market', 'fire', 'police'].includes(state?.destination)
-        && ['work', 'shop', 'hobby'].includes(state?.phase);
-      const bodySize = resting || seated || cycle || wheelchair || indoor ? 1 : standingScale;
+      const bodySize = residentScale(person, state, now);
       const detailed = peopleArt.active(index);
       const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
       const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
@@ -235,7 +254,7 @@ export function createWalkers(transit, invalidate) {
       const swing = walking ? gait.motion : 0;
       const step = Math.cos(gait.phase) * .12 * swing;
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
-      const low = (seated ? .22 : wheelchair ? .14 : 0) - motion.rise;
+      const low = (seated || cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
         let length = Math.hypot(endX - x, by - ay, bz - az);
         if (length < .001) length = 1;

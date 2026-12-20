@@ -909,6 +909,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
     .then(() => { assetsLoaded = true; primeLife = true; invalidate(); });
   let sceneVisible = true;
+  let nearArt = false;
   function renderFrame(time) {
     if (!assetsLoaded) return;
     if (animation) {
@@ -931,7 +932,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
     lastFrame = time;
     const clockNow = Date.now(), minute = Math.floor(clockNow / 60_000);
-    const nearArt = !model && !interior && camera.zoom / focusScale >= 2.4;
+    // Give close models a separate exit threshold during pinch and wheel zoom.
+    nearArt = !model && !interior && camera.zoom / focusScale >= (nearArt ? 2.2 : 2.4);
     if (walkers.showDetails(controls.target, nearArt, followed, Boolean(interior))) primeLife = true;
     if (staff.showDetails(controls.target, nearArt)) primeLife = true;
     if (!memorial && clockMinute !== minute) {

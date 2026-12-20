@@ -74,7 +74,7 @@ export function buildCozyPerson(template, person, look, appearance) {
   const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
   const height = bounds.max.y - bounds.min.y;
   return { model, hips, chest, head, start, legs, arms, shoulder, armLengths, shirts,
-    skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.085 / height, ground: bounds.min.y, color: new Color() };
+    skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
 }
 
 export function disposeCozyPerson(rig) {
@@ -149,10 +149,10 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       if (typeof document !== 'undefined') {
         for (const index of persistent) chairAttached = select(index, next) || chairAttached;
       }
-      if (near && typeof document !== 'undefined') {
+      if ((near || followed) && typeof document !== 'undefined') {
         const candidates = people.map(({ id }, index) => ({
           index, distance: positions.get(id).distanceToSquared(target), followed: id === followed
-        })).filter(item => !persistentIndices.has(item.index) && (item.followed || item.distance < 95));
+        })).filter(item => !persistentIndices.has(item.index) && (item.followed || (near && item.distance < (old.has(item.index) ? 115 : 95))));
         const rank = item => item.distance - (old.has(item.index) ? 12 : 0);
         candidates.sort((a, b) => Number(b.followed) - Number(a.followed) || rank(a) - rank(b));
         for (const { index } of candidates.slice(0, budget)) {
