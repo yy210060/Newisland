@@ -6,17 +6,32 @@ import { buildingAccess, placesById } from './places.js';
 import { beachHeight, beachEntry, waterEntry } from './beach.js';
 import { villageStorePosition } from './village-store.js';
 
+import { residents } from './citizens.js';
 import { products, shopState } from './life-data.js';
 
 const shoppingPaths = new Map();
 const villagePaths = new Map();
+const workstations = new Map();
+const locations = new Map();
+for (const person of residents) {
+  for (const [phase, site] of [['work', person.job.at], ['hobby', person.hobby]]) {
+    const key = phase + ':' + site;
+    const slot = locations.get(key) ?? 0;
+    workstations.set(phase + ':' + person.id, slot);
+    locations.set(key, slot + 1);
+  }
+}
+const entrance = new THREE.Vector3();
+const lobby = new THREE.Vector3();
 
 function villageActivity(place, state, island, index, progress, result) {
-  const key = place.id + ':' + index % 2;
+  const slot = workstations.get(state.phase + ':' + state.id) ?? index % 2;
+  const key = place.id + ':' + state.phase + ':' + slot;
   if (!villagePaths.has(key)) {
     const [x, y, z] = buildingAccess(place).door;
-    const side = index % 2 === 0 ? 1 : -1;
-    const path = [[x, z], [x, z + .52], [x + side * place.size[0] * .24, z + .51]];
+    const row = state.phase === 'work' ? .48 : 1.22;
+    const offset = (slot - (state.phase === 'work' ? 1.5 : 2)) * .68;
+    const path = [[x, z], [x, z + row], [x + offset, z + row]];
     villagePaths.set(key, path.map(([atX, atZ]) => new THREE.Vector3(island.x + atX, y, island.z + atZ)));
   }
   const path = villagePaths.get(key);
@@ -27,8 +42,9 @@ function villageActivity(place, state, island, index, progress, result) {
   return place.id === 'village-hall' ? 'read' : 'ground';
 }
 
-function shoppingPath(place, product) {
-  if (shoppingPaths.has(product)) return shoppingPaths.get(product);
+function shoppingPath(place, product, lane) {
+  const key = product + ':' + lane;
+  if (shoppingPaths.has(key)) return shoppingPaths.get(key);
   const island = groundById.get(place.island);
   const [x, z] = place.local, [w, d] = place.size;
   const { door, lobby } = buildingAccess(place);
@@ -36,8 +52,8 @@ function shoppingPath(place, product) {
   const center = [x - w * .3, 1.66, z + .10];
   const display = [x + w * [-.23, .04, .30, .30][shelf], 1.66, z - d * .17];
   const aisle = [display[0], 1.66, z + .38];
-  const queue = [x - w * .13, 1.66, z + d * .39];
-  const register = [x + w * .095, 1.66, z + d * .39];
+  const queue = [x - w * .13 - lane * .67, 1.66, z + d * .40];
+  const register = [x + .43 + lane * .84, 1.66, z + d * .40];
   const paths = {
     enter: [door, lobby, center],
     browse: [center, aisle, display],
@@ -46,7 +62,7 @@ function shoppingPath(place, product) {
     exit: [register, queue, lobby, door]
   };
   for (const phase of Object.keys(paths)) paths[phase] = paths[phase].map(([px, py, pz]) => new THREE.Vector3(island.x + px, py, island.z + pz));
-  shoppingPaths.set(product, paths);
+  shoppingPaths.set(key, paths);
   return paths;
 }
 
@@ -79,6 +95,27 @@ function waterActivity(state, time, progress, place, island, result) {
 }
 
 export function dailyPosition(state, seconds, now, transit, index, result) {
+  const pose = activityPosition(state, seconds, now, transit, index, result);
+  if (!pose || state.phase === 'shop' || state.destination === 'airport' ||
+      state.destination.startsWith('village-') || pose === 'wheel') return pose;
+  const place = placesById.get(state.destination);
+  const island = groundById.get(place.island);
+  const elapsed = Math.min(now - state.startsAt, state.endsAt - now);
+  const duration = Math.min(place.id === 'wheel' ? 1800 : 3500, (state.endsAt - state.startsAt) * .15);
+  if (elapsed >= duration) return pose;
+  const access = buildingAccess(place);
+  const world = (point, [x,y,z]) => point.set(island.x + x, y, island.z + z);
+  world(entrance, access.door);
+  const t = Math.max(0, elapsed / duration);
+  if (place.interior && access.lobby) {
+    world(lobby, access.lobby);
+    if (t < .35) result.lerpVectors(entrance, lobby, t / .35);
+    else result.lerp(lobby, (1 - t) / .65);
+  } else result.lerp(entrance, 1 - t);
+  return 'ground';
+}
+
+function activityPosition(state, seconds, now, transit, index, result) {
   if (state.destination === 'village-store') return villageStorePosition(state, now, result);
   if (!['work', 'hobby', 'shop'].includes(state.phase)) return null;
   const place = placesById.get(state.destination);
@@ -90,7 +127,7 @@ export function dailyPosition(state, seconds, now, transit, index, result) {
   if (place.id === 'tower') {
     const shop = shopState(state, now);
     if (shop) {
-      const path = shoppingPath(place, state.product)[shop.phase];
+      const path = shoppingPath(place, state.product, state.checkoutLane ?? 0)[shop.phase];
       let fraction = shop.progress;
       if (shop.phase === 'queue') {
         const queuePosition = 1 - path[2].distanceTo(path[3]) / pathDistance(path);
@@ -100,8 +137,8 @@ export function dailyPosition(state, seconds, now, transit, index, result) {
       walkPosition(path, fraction, result);
       return shop.phase === 'checkout' ? 'working' : 'ground';
     }
-    const anchor = buildingAccess(place).room;
-    result.set(island.x + anchor[0] + .22, 1.66, island.z + z + place.size[1] * .12);
+    const station = workstations.get('work:' + state.id) ?? 0;
+    result.set(island.x + x + (station - 3) * .84, 1.66, island.z + z + .99);
     return 'working';
   }
   if (place.id === 'airport') {

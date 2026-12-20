@@ -1,3 +1,4 @@
+import { residentPhase } from '../src/life-data.js';
 import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
 import { islandById } from '../src/islands.js';
 import { advance, residentLedger, residentLife } from './resident-life.js';
@@ -219,6 +220,22 @@ async function life(env, url) {
     const target = new URL('https://ledger.internal/life');
     if (resident) target.searchParams.set('resident', resident);
     const response = await residentLedger(env).fetch(target);
+    // Pages and the persistent ledger can roll out independently. Keep financial
+    // data authoritative but use the same timetable as the rendered scene.
+    if (response.status === 200) {
+      const snapshot = await response.json();
+      const { epoch, now, travelEpoch } = snapshot;
+      if (Number.isFinite(epoch) && Number.isFinite(now) && Array.isArray(snapshot.states)) {
+        for (const state of snapshot.states) {
+          const person = residentsById.get(state.id);
+          if (!person) continue;
+          delete state.outing;
+          delete state.checkoutLane;
+          Object.assign(state, residentPhase(person, residents.indexOf(person), epoch, now, travelEpoch));
+        }
+      }
+      return json(snapshot);
+    }
     if (response.status !== 425) return response;
   }
   if (!env.DB) return reject('居民帳本暫時無法連線。', 503);

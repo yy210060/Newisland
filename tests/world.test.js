@@ -132,7 +132,7 @@ test('work, shopping, homes and each recreation site are connected by a walkable
       assert.ok(walkPosition(path, .46).toArray().every(Number.isFinite));
     }
     const path = residencePath(person.floor, person.home, person.room);
-    const [door, lobby, liftStart, liftEnd] = path;
+    const [door, lobby, , liftStart, liftEnd] = path;
     const room = path.at(-1);
     assert.ok(door.distanceTo(lobby) > 0);
     if (person.shop) {

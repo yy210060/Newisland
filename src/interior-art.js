@@ -177,7 +177,7 @@ function housing(p, place, floor, collection, keep) {
     const color = colors[(i + floor * 2 + (village ? Number(place.id.split('-').at(-1)) : 0)) % colors.length];
     const bedW = Math.min(.74, spacing * .73);
     bed(p, at.x, village ? at.z : at.z - .060, bedW, village ? at.bedDepth : .80, color);
-    const dresserZ = village ? at.dresserZ : -d * .12;
+    const dresserZ = village ? at.dresserZ : -d * .5 + .19;
     const dresserX = village ? at.dresserX : at.x;
     const width = village ? .54 : .48;
     cabinet(p, dresserX, dresserZ, width, .209, .34, tint);
@@ -185,8 +185,8 @@ function housing(p, place, floor, collection, keep) {
       keep(souvenir.item, dresserX + (slot - 1) * .15, .419, dresserZ, .75);
     }
     if (!collection[i]?.length) p.round(dresserX + width * .24, .443, dresserZ, .079, .094, color);
-    p.box(at.x, .042, dresserZ + .38, spacing * .80, .020, .26, tint);
-    if (!village) p.box(at.x, .34, .52, .24, .127, .039, '#caba98', 'timber');
+    p.box(at.x, .042, village ? dresserZ + .38 : at.z + .68, spacing * .80, .020, .26, tint);
+
     if (i < count - 1) {
       p.box(at.x + spacing * .50, .36, -d * .28, .053, .72, d * .36, '#bbaa8e');
       p.box(at.x + spacing * .50, .735, -d * .28, .085, .051, d * .36, '#dec9a9', 'timber');
@@ -203,8 +203,8 @@ function housing(p, place, floor, collection, keep) {
     const x = liftX - place.local[0], z = liftZ - place.local[1];
     for (const side of [-1, 1]) p.box(x + side * .40, .64, z, .055, 1.28, .27, '#81908a', 'metal');
     p.box(x, 1.31, z, .855, .06, .27, '#81908a', 'metal');
-    p.box(x, .64, z - .15, .86, 1.28, .035, '#74837d', 'metal');
-    p.box(x + .52, .87, z + .02, .12, .16, .033, cinder);
+    p.box(x, .64, z + .15, .86, 1.28, .035, '#74837d', 'metal');
+    p.box(x + .52, .87, z - .02, .12, .16, .033, cinder);
   }
 }
 

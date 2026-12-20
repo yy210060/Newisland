@@ -82,6 +82,31 @@ export function shopState(state, now) {
   return { phase, label: location, progress: Math.max(0, Math.min(1, (elapsed - start) / (end - start))) };
 }
 
+// The ferry and flight timetables repeat on 480 s boundaries. Residents
+// with longer workdays keep their normal itinerary instead of being cut off.
+function ferryTiming(index, start) {
+  if (start < villageOpening) return undefined;
+  const person = originalResidents[index];
+  const { phases, span } = residentSchedule(person);
+  if (span !== cycle) return false;
+  // Rounded up from the walking graph at 2 units/s plus disembarking and getting to bed.
+  return { leaveShop: phases[5][0], walkOut: 54_000, walkHome: person.home === 'villa' ? 67_000 : 80_000 };
+}
+
+// Stagger shoppers between three service positions in order of arrival.
+// Assign once at the phase boundary, independent of the rendering frame.
+function checkoutLane(index, epoch, start) {
+  let before = 0;
+  for (const [other, person] of originalResidents.entries()) {
+    const { phases, span } = residentSchedule(person);
+    const first = routeEpoch(other, epoch) + phases[4][0];
+    if (start < first) continue;
+    const elapsed = start - first;
+    before += Math.floor(elapsed / span) + Number(elapsed % span !== 0 || other < index);
+  }
+  return before % 3;
+}
+
 export function residentPhase(resident, index, epoch, now, travelEpoch) {
   const trip = activeTrip(epoch, travelEpoch, originalResidents.length, now);
   const activation = routeEpoch(index, epoch);
@@ -91,12 +116,13 @@ export function residentPhase(resident, index, epoch, now, travelEpoch) {
   const position = time % span;
   const i = plan.findLastIndex(([start]) => position >= start);
   const [start, phase, place] = plan[i];
-  const outing = index < originalResidents.length && Number.isFinite(travelEpoch) && now >= travelEpoch && trip?.index !== index ? duckTrip(index, epoch, now, originalResidents.length) : null;
+  const outing = index < originalResidents.length && Number.isFinite(travelEpoch) && now >= travelEpoch && trip?.index !== index ? duckTrip(index, epoch, now, originalResidents.length, ferryTiming) : null;
   const next = plan[i + 1]?.[0] ?? span;
   const destination = destinationsOf(resident);
   const fromKey = schedule[(i + schedule.length - 1) % schedule.length][2];
   const product = products[(index + Math.floor(time / span)) % products.length];
   return {
+    ...(modern && phase === 'shop' && !resident.shop ? { checkoutLane: checkoutLane(index, epoch, now - position + start) } : {}),
     id: resident.id, phase, phaseLabel: phase === 'hobby' ? resident.interest : resident.shop && phase.endsWith('shop') ? (phase === 'shop' ? '在紅瓦村店採買' : '前往紅瓦村店') : phaseLabels[phase], destination: destination[place], from: destination[fromKey],
     startsAt: now - (position - start), endsAt: now + next - position, floor: resident.floor, room: resident.room, home: resident.home,
     job: resident.job.name, hobby: resident.interest, product: product.name, productPrice: product.price,
@@ -137,8 +163,8 @@ export function dueEvents(epoch, from, through, travelEpoch) {
         const product = products[(index + step) % products.length];
         const start = origin + step * span;
         if (!modern && vacations.has(index + ':' + start)) continue;
-        const outing = !modern && index < originalResidents.length && Number.isFinite(travelEpoch) ?
-          duckTrip(index, epoch, start + 438_000, originalResidents.length) : null;
+        const outing = index < originalResidents.length && Number.isFinite(travelEpoch) ?
+          duckTrip(index, epoch, start + 438_000, originalResidents.length, ferryTiming) : null;
         const duck = outing && outing.from >= travelEpoch;
         const candidates = [
           ['shift', plan[3][0], resident.job.wage, `完成工作 · ${resident.job.name}`, resident.job.at],

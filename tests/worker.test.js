@@ -404,3 +404,17 @@ test('claim administration verifies sessions and moves profiles atomically witho
   assert.equal((await admin()).status, 401);
   assert.equal((await admin('DELETE', pet)).status, 401);
 });
+
+test('Pages refreshes old ledger movement without changing account data', async () => {
+  const epoch = Date.UTC(2026, 11, 1), now = epoch + 588263;
+  const states = [{ id: residents[8].id, balance: 150, souvenirs: ['cup'], phase: 'hobby' }];
+  const env = { RESIDENT_LEDGER: {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => Response.json({ states, epoch, now, travelEpoch: epoch }) })
+  } };
+  const response = await worker.fetch(new Request(endpoint('/api/life')), env);
+  const [state] = (await response.json()).states;
+  assert.equal(state.phase, 'duck-outing');
+  assert.equal(state.balance, 150);
+  assert.deepEqual(state.souvenirs, ['cup']);
+});

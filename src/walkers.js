@@ -11,7 +11,7 @@ import { outingPosition, overseasPosition } from './travel-motion.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { animals, outfits, representatives, residents, servicePeople } from './citizens.js';
-import { footPath, pathDistance, railItinerary, railPosition, residencePath, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
+import { footPath, pathDistance, railItinerary, railPosition, residencePosition, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
 import { dailyPosition } from './daily-activity.js';
@@ -58,12 +58,12 @@ function personAt(person, index, now, activitySeconds, state, result, bike) {
   }
   if (!state) return walkPosition(walkLoop(person.island), (stroll / 34 + index * .22) % 1, result);
   const elapsed = Math.max(0, now - state.startsAt);
-  const progress = THREE.MathUtils.clamp(elapsed / (state.endsAt - state.startsAt), 0, .999);
+  const progress = THREE.MathUtils.clamp(elapsed / (state.endsAt - state.startsAt), 0, 1);
   if (state.phase.startsWith('commute')) {
     const seconds = (state.endsAt - state.startsAt) / 1000;
     const homePortion = Math.min(.30, 7 / seconds);
-    if (state.phase === 'commute-work' && progress < homePortion) return walkPosition([...residencePath(state.floor, state.home, state.room)].reverse(), progress / homePortion, result);
-    if (state.phase === 'commute-home' && progress > 1 - homePortion) return walkPosition(residencePath(state.floor, state.home, state.room), (progress - (1 - homePortion)) / homePortion, result);
+    if (state.phase === 'commute-work' && progress < homePortion) return residencePosition(state, 1 - progress / homePortion, result);
+    if (state.phase === 'commute-home' && progress > 1 - homePortion) return residencePosition(state, (progress - (1 - homePortion)) / homePortion, result);
     const start = state.phase === 'commute-work' ? homePortion : 0;
     const end = state.phase === 'commute-home' ? 1 - homePortion : 1;
     const path = footPath(state.from, state.destination);
@@ -127,6 +127,7 @@ export function createWalkers(transit, invalidate) {
   const next = new THREE.Vector3(), heading = new THREE.Vector3();
   let epoch, travelEpoch, localEpoch, rain = false, states = new Map(), profiles = new Map(), companions = new Map();
   let outfitPreview = null;
+  let cutaway = null;
   let railRiders = [];
   const trips = new Map();
   const modes = new Map();
@@ -175,8 +176,10 @@ export function createWalkers(transit, invalidate) {
       advanceGait(gait, point, next, .78);
       point.copy(next);
       const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
-      peopleArt.setVisible(index, !onboard);
-      if (onboard) {
+      const otherFloor = cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
+        Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
+      peopleArt.setVisible(index, !onboard && !otherFloor);
+      if (onboard || otherFloor) {
         modes.set(person.id, onboard);
         if (!targets[index].hidden) {
           for (const [slots, meshes] of riderBatches) for (const mesh of meshes) {
@@ -408,6 +411,7 @@ export function createWalkers(transit, invalidate) {
       return petArt.show(target, close, petsAt, followed) || peopleChanged;
     },
     setLife(data) { states = new Map(data.states.map(state => [state.id, state])); epoch = data.epoch; travelEpoch = data.travelEpoch; },
+    setCutaway(view) { cutaway = view; },
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
     previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },

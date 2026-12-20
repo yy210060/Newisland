@@ -631,6 +631,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function clearInterior() {
     controls.maxZoom = 4.8 * focusScale;
     if (!interior) return;
+    walkers.setCutaway(null);
+    primeLife = true;
     setInteriorGroundOpening(grounds.get(interior.userData.groundOpening));
     shadowDirty = true;
     scene.remove(interior);
@@ -655,6 +657,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         if (resident.home === id && resident.floor === floor) collection[resident.room - 1] = lifeStates.get(resident.id)?.souvenirs ?? [];
       }
       interior = makeInterior(place, island, floor, collection);
+      walkers.setCutaway({ x, z, size: place.size, y: interior.userData.floorHeight });
+      primeLife = true;
       interior.userData.cutaway = id;
       interior.userData.room = room;
       if (floor === 0) {

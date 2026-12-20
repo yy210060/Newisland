@@ -4,7 +4,7 @@ import { airportGate, nahaGate } from './flight.js';
 import { shopStop, shuttleStep, groundHeight } from './okinawa.js';
 import { shuttleTimes } from './travel-schedule.js';
 import { buildingAccess, placesById } from './places.js';
-import { footPath, walkPosition, residencePath } from './routes.js';
+import { footPath, walkPosition, residencePosition } from './routes.js';
 import { duckLap, duckWait } from './duck-schedule.js';
 
 const stand = id => {
@@ -66,7 +66,7 @@ export function outingPosition(state, now, transit, point) {
     const homeWalk = dock + (duckLap + 2) * 1000;
     const finish = until - 6300;
     if (now < finish) walkPosition(back, (now - homeWalk) / (finish - homeWalk), point);
-    else walkPosition(residencePath(state.floor, state.home, state.room), (now - finish) / 6300, point);
+    else residencePosition(state, (now - finish) / 6300, point);
   }
   return null;
 }
@@ -74,10 +74,9 @@ export function outingPosition(state, now, transit, point) {
 export function overseasPosition(state, now, transit, point) {
   const time = Math.max(0, (now - state.tripStart) / 1000);
   const mix = (a, b) => (time - a) / (b - a);
-  const room = residencePath(state.floor, state.home, state.room);
   const walk = (path, start, end, reverse = false) => walkPosition(path, reverse ? 1 - mix(start, end) : mix(start, end), point);
   const route = footPath(state.home, 'airport');
-  if (time < 8) walk(room, 0, 8, true);
+  if (time < 8) residencePosition(state, 1 - mix(0, 8), point);
   else if (time < 45) walk(route, 8, 45);
   else if (time < 50) point.copy(gate);
   else if (time < 60) walk(boardAirport, 50, 60);
@@ -93,7 +92,6 @@ export function overseasPosition(state, now, transit, point) {
   else if (time < 425) { transit.rider('plane', 0, point); return 'plane'; }
   else if (time < 430) walk(alightAirport, 425, 430, true);
   else if (time < 465) walk(route, 430, 465, true);
-  else if (time < 472) walk(room, 465, 472);
-  else point.copy(room.at(-1));
+  else residencePosition(state, mix(465, 472), point);
   return null;
 }

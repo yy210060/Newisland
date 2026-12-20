@@ -152,7 +152,8 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
     for (let i = 0; i < count; i++) {
       const wx = x - w / 2 + w * (i + .5) / count;
       for (const side of [-1, 1]) {
-        if (side === 1 && (opts.openEntry && Math.abs(wx - (x - w * .30)) < w * .18 ||
+        if (side === 1 && (f === 0 && opts.doorOffset !== undefined && Math.abs(wx - x - opts.doorOffset) < .83 ||
+            opts.openEntry && Math.abs(wx - (x - w * .30)) < w * .18 ||
             opts.centerEntrance && f === 0 && Math.abs(wx - x) < 1.58)) continue;
         const facade = z + side * (d / 2);
         const wz = facade + side * (opts.recessed ? -.134 : .015);
@@ -300,13 +301,14 @@ function pathLamp(k, x, z) {
 
 function facilityModel(k, place) {
   const [x, z] = place.local, [w, d] = place.size;
+  const doorOffset = buildingAccess(place).door[0] - x;
   switch (place.model) {
     case 'campus':
     case 'plaza':
     case 'wheel': return;
     case 'school':
-      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, glass: '#65838a' });
-      for (let i = -3; i <= 3; i++) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
+      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, doorOffset, glass: '#65838a' });
+      for (let i = -3; i <= 3; i++) if (Math.abs(i * .92 - doorOffset) > .68) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
       k.part('box', x, 3.85, z + .96, w + .35, .24, 1.26, '#bf9c61');
       for (const s of [-1, 1]) k.part('column', x + s * w * .42, 2.55, z + 1.35, .25, 1.94, .25, '#b99859');
       break;
@@ -359,7 +361,7 @@ function facilityModel(k, place) {
       for (let i = 0; i < 6; i++) slab(k, x, z + d / 2 + i * .27, 1.07, .3, '#bca880', 1.98 - i * .055);
       break;
     case 'airport':
-      building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true });
+      building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true, doorOffset });
       k.part('box', x + .55, 2.43, z + d / 2 + .075, w * .61, .70, .13, '#638d90');
       for (let panel = -2; panel <= 2; panel++) {
         k.lamp(x + .55 + panel * w * .116, 2.44, z + d / 2 + .147, w * .098, .53, .026, '#ffe2af');
@@ -368,15 +370,15 @@ function facilityModel(k, place) {
       k.part('box', x, 2.86, z + d / 2 + .23, w * 1.01, .16, .66, '#b9c6b6');
       break;
     case 'housing':
-      building(k, x, 1.63, z, w, d, 4, place.color, '#8e8270', { flat: true });
-      for (let f = 0; f < 3; f++) for (const side of [-1, 1]) {
+      building(k, x, 1.63, z, w, d, 3, place.color, '#8e8270', { flat: true, doorOffset });
+      for (let f = 0; f < 2; f++) for (const side of [-1, 1]) {
         const px = x + side * .99 + (place.id === 'villa-east' && f % 2 ? .33 : 0);
         slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 2.55 + f * 1.15);
         k.part('box', px, 2.76 + f * 1.15, z + d / 2 + .43, 1.55, .28, .065, '#87978d');
       }
       break;
     case 'office':
-      building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, glass: '#58767a' });
+      building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, doorOffset, glass: '#58767a' });
       for (const side of [-1, 1]) k.part('box', x, 2.89, z + side * d * .55, w + .56, .23, .64, '#c4a181');
       break;
     case 'beach':

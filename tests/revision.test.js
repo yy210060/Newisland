@@ -32,8 +32,14 @@ test('resident rail movement includes waiting, boarding and walking after disemb
   const resident = residents[29];
   const commute = residentPhase(resident, 29, 0, 290_000);
   assert.equal(commute.phase, 'commute-shop');
-  const trip = railItinerary(commute, 0);
+  assert.equal(railItinerary(commute, 0), null, 'too little time for the station transfer');
+  const epoch = Date.UTC(2026, 11, 1);
+  const home = residentPhase(residents[5], 5, epoch, epoch + 3652039);
+  const trip = railItinerary(home, epoch, 0, 7);
   assert.ok(trip);
+  assert.ok(trip.finish <= home.endsAt - 7000);
+  const { pathDistance } = await import('../src/routes.js');
+  for (const leg of [trip.out, trip.back]) assert.ok(pathDistance(leg.path) / leg.seconds <= 2.401);
   const train = railPoint(trip.out.station.turn);
   assert.equal(railPosition(trip, trip.board, train, train.clone()).onboard, true);
   assert.equal(railPosition(trip, trip.disembark + 500, train, train.clone()).onboard, true);

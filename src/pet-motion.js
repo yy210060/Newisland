@@ -35,10 +35,10 @@ export function createPetMovement(pet, index) {
     previous = seconds;
     if (!dt) return result.copy(point);
     if (owner || following) {
-      if (owner && !wait && seconds >= readyAt && (!destination || owner.distanceToSquared(destination) > 1.1)) {
+      if (owner && !wait && seconds >= readyAt && (route?.returning || !destination || owner.distanceToSquared(destination) > 1.1)) {
         readyAt = seconds + .72;
         const from = districtAt(point), to = districtAt(owner);
-        const next = from && to && joinedFootRoute(from, point, to, owner);
+        const next = from && to && joinedFootRoute(from, point.clone(), to, owner);
         if (next?.length > 1) {
           route = next;
           routeLength = pathDistance(route);
@@ -47,19 +47,25 @@ export function createPetMovement(pet, index) {
           following = true;
         }
       }
-      if (owner && route) {
+      if (owner && route && !route.returning) {
         const remaining = Math.max(0, routeLength - travel - .65);
         travel += along(route, remaining, dt, wait || remaining < .025);
         walkPosition(route, Math.min(1, travel / routeLength), point);
       } else {
-        velocity = 0;
         if (!owner && following) {
-          const home = joinedFootRoute(districtAt(point), point, pet.island, loop[0]);
-          if (home?.length > 1 && !route?.returning) {
+          const home = !route?.returning && joinedFootRoute(districtAt(point), point.clone(), pet.island, loop[0]);
+          if (home?.length > 1) {
+            velocity = 0;
             route = home;
             route.returning = true;
             routeLength = pathDistance(route);
             travel = 0;
+          }
+          // Bridges have no island anchor. Retrace the approach until there
+          // is a valid route home instead of stopping in mid-crossing.
+          if (route && !route.returning && travel > 0) {
+            travel -= along(route, travel, dt, false);
+            walkPosition(route, travel / routeLength, point);
           }
           if (route?.returning) {
             travel += along(route, routeLength - travel, dt, false);

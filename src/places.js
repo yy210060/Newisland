@@ -52,8 +52,8 @@ export function buildingAccess(place, floor = 0) {
   }
   return {
     door: [x - width * .30, ground, z + depth / 2 + .24],
-    lobby: [x - width * .30, ground, z + depth * .24],
-    lift: [x - width * .30, y, z + depth * .04],
+    lobby: [x - width * .30, ground, z + (place.model === 'housing' ? .70 : depth * .24)],
+    lift: place.model === 'housing' ? [x + width * .34, y, z + 1.28] : [x - width * .30, y, z + depth * .04],
     room: [x + width * .23, y, z + depth * .04]
   };
 }

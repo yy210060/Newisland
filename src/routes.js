@@ -20,8 +20,8 @@ export const blockedOutdoorConnections = [];
 let waypoint = 0;
 const cache = new Map();
 const durations = new WeakMap();
-// Keep station transfers usable within the existing simulated commute windows.
-const feederSpeed = 9;
+// Never accelerate a transfer to catch a train. Reject connections outside the time budget.
+const feederSpeed = 2.4;
 
 function point(id, vector) {
   graph.set(id, { vector, edges: [] });
@@ -199,12 +199,12 @@ export function residencePath(floor, home = 'villa', room = 1) {
   const upper = buildingAccess(place, floor);
   const island = groundById.get(place.island);
   const [x, z] = place.local;
-  const door = [x + (room - 3) * .74, upper.room[1], z + .3];
-  const bed = [door[0], door[1], z - place.size[1] * .31];
+  const door = [x + (room - 3) * .74, upper.room[1], z + .70];
+  const bed = [door[0], door[1], z - place.size[1] * .31 + .72];
   const roomOffset = place.model === 'village-home' ? villageRoom(place, room) : null;
   const points = roomOffset ? [ground.door, ground.lobby, [x + roomOffset.x, ground.room[1], z + roomOffset.hallZ],
     [x + roomOffset.x, ground.room[1], z + roomOffset.bedsideZ]] :
-    [ground.door, ground.lobby, ground.lift, upper.lift, [upper.lift[0], door[1], door[2]], door, bed];
+    [ground.door, ground.lobby, [ground.lift[0], ground.lift[1], z + .70], ground.lift, upper.lift, [upper.lift[0], door[1], door[2]], door, bed];
   const path = points.map(([x, y, z]) => new THREE.Vector3(x + island.x, y, z + island.z));
   residenceCache.set(key, path);
   return path;
@@ -218,8 +218,18 @@ export function residenceSleepPosition(floor, home, room, result) {
     const layout = villageRoom(place, room);
     result.z += layout.sleepZ - layout.bedsideZ;
     result.y += .13;
+  } else {
+    result.z -= .72;
+    result.y += .18;
   }
   return result;
+}
+
+// Reserve the final tenth for moving from the foot of the bed onto the mattress.
+export function residencePosition({ floor, home, room }, progress, result) {
+  const path = residencePath(floor, home, room);
+  if (progress <= .9) return walkPosition(path, progress / .9, result);
+  return residenceSleepPosition(floor, home, room, result).lerp(path.at(-1), THREE.MathUtils.smoothstep(1 - progress, 0, .1));
 }
 
 export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0) {
