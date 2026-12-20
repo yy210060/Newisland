@@ -1,6 +1,7 @@
 import { animals, residents } from './citizens.js';
 import { $, escapeHtml as esc } from './ui.js';
 import { icon } from './icons.js';
+import { residentPortrait } from './resident-portraits.js';
 
 const catalog = [...residents, ...animals];
 const category = { resident: '居民', cat: '貓咪', dog: '狗狗' };
@@ -78,9 +79,10 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
         const record = claims.get(item.id);
         const status = !record ? '未認領' : record.manual ? '管理員登記' : '已認領';
         return `<button type="button" class="directory-row" data-claim="${item.id}">
-          <span class="avatar-chip" style="--avatar:#9eb2a0">${category[item.kind][0]}</span>
+          <span class="avatar-chip" aria-hidden="true" style="--avatar:${item.color ?? '#9eb2a0'}">${item.kind === 'resident'
+            ? residentPortrait(item, record?.outfit) : category[item.kind][0]}</span>
           <span><strong>${esc(item.name)}${record ? ' · ' + esc(record.nickname) : ''}</strong>
-          <small>${status} · ${item.id}</small></span>${icon('chevron', 16)}</button>`;
+          <small>${category[item.kind]} · ${status} · ${item.id}</small></span>${icon('chevron', 16)}</button>`;
       }).join('') || '<p class="empty">找不到符合的角色。</p>';
     }
     $('[data-reload]', area).onclick = () => load();
