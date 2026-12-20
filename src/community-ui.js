@@ -1,3 +1,4 @@
+import { claimManagement } from './claim-management.js';
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
 import { contentNotice, facilityLearning } from './editorial.js';
@@ -111,7 +112,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       connectivity = lastLife ? '暫時無法同步部分共享資料，居民狀態顯示上次載入的版本。' : '部分共享資料暫時無法更新。可稍後重試。';
     }
     publishWorld();
-    if (view === 'people' && root.open) renderDirectory();
+    if (view === 'people' && root.open && $('#directory-list')) renderDirectory();
     updateServices();
   }
 
@@ -295,6 +296,17 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       </div>`, 'animal');
   }
 
+  function claimFields(item, previous) {
+    const pet = item.kind !== 'resident';
+    return `<label>暱稱 <input name="nickname" required maxlength="24" value="${esc(previous?.nickname ?? '')}" autocomplete="off"></label>
+        ${pet ? `<label>毛孩介紹 <textarea name="note" maxlength="180" rows="3">${esc(previous?.note)}</textarea></label>` : `
+        <label>想說的話 <textarea name="message" maxlength="260" rows="3">${esc(previous?.message)}</textarea></label>
+        <div class="form-grid"><label>服裝<select name="outfit">${Object.entries(outfits).map(([key, value]) => option(key, value.name, key === (previous?.outfit ?? item.outfit))).join('')}</select></label>
+        <label>雨天裝備<select name="rain">${option('umbrella', '雨傘', previous?.rain !== 'coat')}${option('coat', '雨衣', previous?.rain === 'coat')}</select></label></div>
+        <fieldset><legend>關心的議題（最多三項）</legend><div class="choice-grid">${islands.slice(1).map(island => `<label><input type="checkbox" name="interests" value="${island.id}" ${previous?.interests?.includes(island.id) ? 'checked' : ''}> ${topicName(island, isInkMap())}</label>`).join('')}</div></fieldset>
+        <label>造型願望 <input name="wishes" maxlength="180" value="${esc(previous?.wishes)}" placeholder="例如想佩戴某種樣式的帽子"></label>`}`;
+  }
+
   function claimForm(kind, id) {
     const pet = kind === 'animal';
     const item = (pet ? animalsById : residentsById).get(id);
@@ -306,13 +318,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <form id="claim-form" class="stack-form" data-kind="${kind}" data-id="${id}" data-edit="${Boolean(previous)}">
         ${pet ? '' : `<div class="outfit-preview"><div id="outfit-art">${residentPortrait(item, initialOutfit, true)}</div>
           <div><span>服裝預覽</span><strong id="outfit-current" role="status">${esc(outfits[initialOutfit]?.name)}</strong></div></div>`}
-        <label>暱稱 <input name="nickname" required maxlength="24" value="${esc(previous?.nickname ?? '')}" autocomplete="off"></label>
-        ${pet ? `<label>毛孩介紹 <textarea name="note" maxlength="180" rows="3">${esc(previous?.note)}</textarea></label>` : `
-        <label>想說的話 <textarea name="message" maxlength="260" rows="3">${esc(previous?.message)}</textarea></label>
-        <div class="form-grid"><label>服裝<select name="outfit">${Object.entries(outfits).map(([key, value]) => option(key, value.name, key === (previous?.outfit ?? item.outfit))).join('')}</select></label>
-        <label>雨天裝備<select name="rain">${option('umbrella', '雨傘', previous?.rain !== 'coat')}${option('coat', '雨衣', previous?.rain === 'coat')}</select></label></div>
-        <fieldset><legend>關心的議題（最多三項）</legend><div class="choice-grid">${islands.slice(1).map(island => `<label><input type="checkbox" name="interests" value="${island.id}" ${previous?.interests?.includes(island.id) ? 'checked' : ''}> ${topicName(island, isInkMap())}</label>`).join('')}</div></fieldset>
-        <label>造型願望 <input name="wishes" maxlength="180" value="${esc(previous?.wishes)}" placeholder="例如想佩戴某種樣式的帽子"></label>`}
+        ${claimFields(item, previous)}
         <p class="form-status" role="status"></p>
         <div class="action-row"><button class="button primary" name="save">${previous ? '儲存更改' : '確認認領'}</button>
           ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', pet ? 'animal' : 'person', id)}</div>
@@ -781,6 +787,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   root.addEventListener('atlas-dispose', () => { clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
 
   return {
+    manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
     directory, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();

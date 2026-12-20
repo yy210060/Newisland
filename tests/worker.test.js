@@ -2,42 +2,11 @@ import { checkoutAt, displayAt, tripSchedule, souvenirs } from '../src/travel-sc
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { database, migrations } from '../scripts/qa-database.mjs';
 import worker, { advance } from '../worker/worker.js';
 import { ledgerDailyBudget } from '../worker/resident-life.js';
 import { dueEvents, residentPhase, villageOpening } from '../src/life-data.js';
 import { originalResidents, residents } from '../src/citizens.js';
-
-const migrationDir = new URL('../migrations/', import.meta.url);
-const migrations = readdirSync(migrationDir).filter(name => name.endsWith('.sql')).sort()
-  .map(name => readFileSync(new URL(name, migrationDir), 'utf8'));
-
-function database(schema = migrations.join('\n')) {
-  const sql = new DatabaseSync(':memory:');
-  sql.exec(schema);
-  function prepare(query, args = []) {
-    const q = sql.prepare(query);
-    return {
-      bind: (...values) => prepare(query, values),
-      first: async () => q.get(...args) ?? null,
-      all: async () => ({ results: q.all(...args) }),
-      run: () => q.columns().length ? { results: q.all(...args), meta: {} } : { meta: { changes: q.run(...args).changes } }
-    };
-  }
-  return {
-    sql, prepare,
-    async batch(queries) {
-      sql.exec('BEGIN');
-      try {
-        const results = [];
-        for (const statement of queries) results.push(statement.run());
-        sql.exec('COMMIT');
-        return results;
-      } catch (error) { sql.exec('ROLLBACK'); throw error; }
-    }
-  };
-}
 
 const endpoint = request => new URL(request, 'https://atlas.example');
 async function call(db, url, method = 'GET', body, cookie) {
@@ -379,4 +348,59 @@ test('resident gameplay and the interactive D1 features use independent storage'
   } };
   const response = await worker.fetch(new Request(endpoint('/api/life?resident=resident-01')), isolated);
   assert.deepEqual(await response.json(), { resident: 'resident-01' });
+});
+
+test('claim administration verifies sessions and moves profiles atomically without exposing or transferring browser ownership', async () => {
+  const db = database();
+  const password = randomBytes(32).toString('base64url');
+  const env = { DB: db, PROMO_PAGES_HOST: 'atlas.example', PROMO_PAGES_ACCESS_HASH: createHash('sha256').update(password).digest('hex') };
+  const login = await worker.fetch(new Request(endpoint('/api/promo/login'), {
+    method: 'POST', body: JSON.stringify({ username: 'admin', password })
+  }), env);
+  const [session, device] = login.headers.getSetCookie().map(cookie => cookie.split(';')[0]);
+  const admin = (method = 'GET', body, cookie = session, origin = 'https://atlas.example') =>
+    worker.fetch(new Request(endpoint('/api/promo/claims'), { method, headers: { cookie, origin }, body: JSON.stringify(body) }), env);
+  const records = async () => (await (await admin()).json()).records;
+  const id = 'resident-04', target = 'resident-50';
+  const draft = { id, nickname: '晨光', outfit: 'moss', interests: ['gender'], message: '你好' };
+  const visitor = (await call(db, '/api/residents', 'POST', draft)).headers.get('set-cookie').split(';')[0];
+  await call(db, '/api/animals', 'POST', { id: 'pet-1', nickname: '貓咪' }, visitor);
+  for (const token of ['', device, visitor]) {
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) assert.equal((await admin(method, undefined, token)).status, 401);
+  }
+  // Simulate a pre-upgrade profile without a revision or newer optional fields.
+  db.sql.prepare('UPDATE claims SET profile = ? WHERE item = ?').run(JSON.stringify({ ...draft, mobility: 'legacy' }), id);
+  const first = (await records()).find(item => item.id === id);
+  assert.match(first.version, /^legacy:/);
+  assert.equal('mobility' in first, false);
+  assert.equal(first.manual, false);
+  assert.equal('owner' in first, false);
+  assert.equal((await admin('DELETE', first, session, 'https://other.example')).status, 403);
+  assert.equal((await admin('DELETE', { id })).status, 400);
+  assert.equal((await admin('PUT', { ...first, target: 'pet-2' })).status, 400);
+  assert.equal((await admin('POST', { ...draft, id: 'figure-1' })).status, 404);
+  assert.equal((await admin('POST', { ...draft, id: 'resident-03' })).status, 201);
+  assert.equal((await admin('POST', { ...draft, id: 'resident-03' })).status, 409);
+  assert.equal((await admin('PUT', { ...first, target: 'resident-03' })).status, 409);
+  assert.equal((await admin('PUT', { ...first, nickname: '  ' })).status, 400);
+  assert.equal((await admin('PUT', { ...first, target, nickname: '新名字', owner: 'forged' })).status, 200);
+  const people = (await (await call(db, '/api/residents', 'GET', undefined, visitor)).json()).records;
+  assert.deepEqual(people.find(row => row.id === target), { ...draft, id: target, nickname: '新名字', rain: 'umbrella', wishes: '', mine: true });
+  assert.equal(people.find(row => row.id === 'resident-03').mine, false);
+  assert.equal((await (await call(db, '/api/animals')).json()).records[0].companion, target);
+  const moved = (await records()).find(row => row.id === target);
+  assert.equal((await call(db, '/api/residents', 'PUT', { ...draft, id: target }, visitor)).status, 200);
+  assert.equal((await admin('DELETE', moved)).status, 409);
+  assert.equal((await admin('PUT', moved)).status, 409);
+  const pet = (await records()).find(row => row.id === 'pet-1');
+  assert.equal((await admin('PUT', { ...pet, target: 'pet-2' })).status, 400);
+  assert.equal((await admin('PUT', { ...pet, note: '貓咪介紹' })).status, 200);
+  const manual = (await records()).find(row => row.id === 'resident-03');
+  assert.equal(manual.manual, true);
+  assert.equal((await admin('DELETE', manual)).status, 200);
+  assert.equal((await call(db, '/api/residents', 'POST', { ...draft, id: manual.id })).status, 201);
+  assert.equal((await admin('DELETE', manual)).status, 409);
+  db.sql.exec('UPDATE promo_sessions SET expires = 0');
+  assert.equal((await admin()).status, 401);
+  assert.equal((await admin('DELETE', pet)).status, 401);
 });

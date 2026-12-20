@@ -80,7 +80,7 @@ function rotation(render, canAdvance, timed = entry => entry.kind !== 'video') {
   };
 }
 
-export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagement }) {
+export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagement, openClaimManagement }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
   let youtubeItems = [], youtubeInView = false, screenKey;
@@ -195,15 +195,17 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
     select(videos[start]);
   }
 
+  const sectionTitles = { promo: '宣傳素材管理', plaza: '想法廣場留言管理', claims: '認領名單管理' };
+
   async function openManagement(section = 'promo') {
-    dialog(section === 'plaza' ? '想法廣場留言管理' : '宣傳素材管理',
+    dialog(sectionTitles[section],
       '<p id="promo-entry-status" role="status">正在確認管理權限…</p>');
     const status = $('#promo-entry-status');
     try {
       await reload();
       if (!root.open || !status.isConnected) return;
       if (!canSignIn) {
-        status.textContent = section === 'plaza' ? '只有島嶼管理者可以登入管理留言。' : '只有島嶼管理者可以登入管理宣傳素材。';
+        status.textContent = section === 'promo' ? '只有島嶼管理者可以登入管理宣傳素材。' : '只有管理員可以登入此功能。';
         return;
       }
       await showManagement(section);
@@ -214,11 +216,12 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
 
   function showManagement(section) {
     if (!canManage) return signIn(section);
+    if (section === 'claims') return openClaimManagement();
     return section === 'plaza' ? openPlazaManagement() : manage();
   }
 
   function signIn(section = 'promo') {
-    dialog(section === 'plaza' ? '登入想法廣場管理' : '登入宣傳素材管理', `<form class="stack-form" id="promo-login" data-section="${section}">
+    dialog('登入' + sectionTitles[section], `<form class="stack-form" id="promo-login" data-section="${section}">
       ${deviceAuthorized === false ? '<p class="profile-note">第一次請使用專用密碼登入，授權這個瀏覽器。下次即可用 admin 當密碼。</p>' : ''}
       <label>帳號<input name="username" required autocomplete="username" maxlength="80"></label>
       <label>密碼<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
@@ -265,6 +268,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
       <p class="form-status" role="status">正在讀取清單…</p>
       <div id="promo-editor"></div><ul class="promo-admin-list"></ul>
       <div class="action-row"><button type="button" class="button secondary" data-promo="back">返回地圖</button>
+        <button type="button" class="button secondary" data-action="claims-manage">管理認領名單</button>
         <button type="button" class="button secondary" data-action="plaza-manage">管理想法廣場留言</button>
         <button type="button" class="button secondary" data-promo="logout">登出</button></div></div>`);
     const area = $('#promo-manage');

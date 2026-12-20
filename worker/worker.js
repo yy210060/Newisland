@@ -49,15 +49,24 @@ function claimProfile(kind, value) {
   };
 }
 
+// A release and a new claim can share a millisecond. Older profiles predate
+// revisions and receive a UUID on their next write, without a data migration.
+const claimVersion = "COALESCE(json_extract(profile, '$.revision'), 'legacy:' || updated)";
+const serializeClaim = profile => JSON.stringify({ ...profile, revision: crypto.randomUUID() });
+
 async function claims(request, db, kind) {
   if (request.method === 'GET') {
     const { owner } = await ownerFor(request);
-    const { results } = await db.prepare(`SELECT c.item, c.owner, c.profile, r.item AS companion
-      FROM claims AS c LEFT JOIN claims AS r ON r.owner = c.owner AND r.kind = 'resident'
-      WHERE c.kind = ? ORDER BY c.item`).bind(kind).all();
+    const query = kind === 'resident'
+      ? 'SELECT item, owner, profile FROM claims WHERE kind = ? ORDER BY item'
+      : `SELECT c.item, c.owner, c.profile, r.item AS companion
+         FROM claims AS c LEFT JOIN claims AS r ON r.owner = c.owner AND r.kind = 'resident'
+         WHERE c.kind = ? ORDER BY c.item`;
+    const { results } = await db.prepare(query).bind(kind).all();
     return json({ records: results.map(row => {
       const profile = JSON.parse(row.profile);
       delete profile.mobility;
+      delete profile.revision;
       return { id: row.item, ...profile, mine: row.owner === owner,
         ...(kind === 'animal' ? { companion: row.companion } : {}) };
     }) });
@@ -75,7 +84,7 @@ async function claims(request, db, kind) {
   }
   const profile = claimProfile(kind, value);
   if (!profile) return reject('請輸入暱稱。');
-  const serialized = JSON.stringify(profile);
+  const serialized = serializeClaim(profile);
   if (request.method === 'POST') {
     const result = await db.prepare('INSERT OR IGNORE INTO claims(kind, item, owner, profile, updated) VALUES (?, ?, ?, ?, ?)')
       .bind(kind, value.id, owner, serialized, Date.now()).run();
@@ -85,6 +94,49 @@ async function claims(request, db, kind) {
   const result = await db.prepare('UPDATE claims SET profile = ?, updated = ? WHERE kind = ? AND item = ? AND owner = ?')
     .bind(serialized, Date.now(), kind, value.id, owner).run();
   return result.meta.changes ? json({ ok: true, id: value.id }) : reject('只有認領者可編輯。', 403);
+}
+
+// The admin session is scoped to /api/promo. Never send the browser owner key
+// to an editor or accept it back as part of a change.
+async function manageClaims(request, db) {
+  if (request.method === 'GET') {
+    const { results } = await db.prepare(`SELECT kind, item, profile, ${claimVersion} AS version,
+      owner LIKE 'manual:%' AS manual FROM claims ORDER BY kind, item`).all();
+    return json({ records: results.map(row => ({
+      ...claimProfile(row.kind, JSON.parse(row.profile)), id: row.item, version: row.version, manual: Boolean(row.manual)
+    })) });
+  }
+  if (!['POST', 'PUT', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
+  const value = await request.json();
+  const id = value?.id;
+  const item = residentsById.get(id) ?? animalsById.get(id);
+  if (!item) return reject('找不到認領對象。', 404);
+  const kind = item.kind === 'resident' ? 'resident' : 'animal';
+  const conflict = () => reject('名單已變動，請重新整理後再操作。', 409);
+  if (request.method !== 'POST' && typeof value.version !== 'string') return reject('缺少認領版本。');
+  if (request.method === 'DELETE') {
+    const result = await db.prepare(`DELETE FROM claims WHERE kind = ? AND item = ? AND ${claimVersion} = ?`)
+      .bind(kind, id, value.version).run();
+    return result.meta.changes ? json({ ok: true }) : conflict();
+  }
+  const profile = claimProfile(kind, value);
+  if (!profile) return reject('請輸入暱稱。');
+  const serialized = serializeClaim(profile);
+  if (request.method === 'POST') {
+    // A manual listing belongs to no visitor, including the signed-in administrator.
+    const result = await db.prepare('INSERT OR IGNORE INTO claims(kind, item, owner, profile, updated) VALUES (?, ?, ?, ?, ?)')
+      .bind(kind, id, 'manual:' + crypto.randomUUID(), serialized, Date.now()).run();
+    return result.meta.changes ? json({ ok: true, id }, 201) : conflict();
+  }
+  const target = value.target ?? id;
+  if ((residentsById.get(target) ?? animalsById.get(target))?.kind !== item.kind)
+    return reject('請選擇同類別的角色。');
+  // A single conditional update keeps the owner and companion links intact.
+  // The primary key prevents overwriting a newly claimed destination.
+  const result = await db.prepare(`UPDATE OR IGNORE claims SET item = ?, profile = ?, updated = ?
+    WHERE kind = ? AND item = ? AND ${claimVersion} = ?`)
+    .bind(target, serialized, Date.now(), kind, id, value.version).run();
+  return result.meta.changes ? json({ ok: true, id: target }) : conflict();
 }
 
 async function plazaActor(request, env, url, { create = false, moderator = false } = {}) {
@@ -203,9 +255,11 @@ export default {
       if (url.pathname === '/api/life' && !mutating) return await life(env, url);
       if (!env.DB) return reject('共享服務暫時無法連線。', 503);
       const moderationPath = url.pathname === '/api/promo/plaza' || url.pathname.startsWith('/api/promo/plaza/');
-      if (moderationPath) {
+      const claimManagement = url.pathname === '/api/promo/claims';
+      if (moderationPath || claimManagement) {
         const manager = promoManager(request, env, url);
         if (!await hasSession(request, env, manager?.id)) return reject('請先登入管理員帳號。', 401);
+        if (claimManagement) return await manageClaims(request, env.DB);
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
