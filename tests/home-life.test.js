@@ -1,35 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { database } from '../scripts/qa-database.mjs';
 import { Box3, Vector3 } from 'three';
 import api from '../worker/worker.js';
-import { ResidentLedger } from '../worker/resident-ledger-object.js';
+import { createHash } from 'node:crypto';
 import { residents, animals } from '../src/citizens.js';
 import { goods } from '../src/home-goods.js';
 import { meetings, visitPosition } from '../src/neighbourhood.js';
 import { curledPet } from '../src/sleeping-pet.js';
 
 function fixture() {
-  const db = new DatabaseSync(':memory:');
-  const storage = {
-    sql:{exec(query,...args) {
-      if (query.includes('CREATE TABLE simulation_clock')) db.exec(query);
-      else {
-        const rows = db.prepare(query).all(...args);
-        return { toArray:()=>rows, rowsWritten:0 };
-      }
-    }},
-    transactionSync(cb) {
-      db.exec('BEGIN');
-      try { const value=cb(); db.exec('COMMIT'); return value; }
-      catch(e){ db.exec('ROLLBACK'); throw e; }
-    }
-  };
-  const obj = new ResidentLedger({storage},{});
-  obj.open();
-  db.exec("INSERT INTO resident_import(singleton,source_commit,complete) VALUES (1,'',1); INSERT INTO simulation_clock(singleton,epoch,accounted_until) VALUES (1,1,1)");
-  const env = {DB: {prepare:()=>({bind:(id)=>({first:()=>id==='resident-01'?{}:null})})},
-    RESIDENT_LEDGER:{idFromName:()=>1,get:()=>({fetch:(url,opts)=>obj.fetch(new Request(url,opts))})}};
+  const DB=database();
+  const db=DB.sql;
+  db.exec('DROP TABLE home_collections');
+  db.prepare("INSERT INTO claims VALUES('resident','resident-01',?,'{}',0)").run(createHash('sha256').update('3'.repeat(64)).digest('hex'));
+  const env = {DB,base:120,RESIDENT_LEDGER:{idFromName:()=>1,get:()=>({fetch:()=>Response.json({
+    now:Date.now(),epoch:Date.now(),states:[{id:'resident-01',balance:env.base,expenses:0}],entries:[]
+  })})}};
   const request=(product,slot='bed',buy=true,id='resident-01',signed=true)=>api.fetch(new Request('https://local.test/api/home',{
     method:'POST',headers:signed?{cookie:'atlas-owner='+'3'.repeat(64)}:{},body:JSON.stringify({id,slot,buy,product,price:-100})
   }),env);
@@ -38,8 +25,6 @@ function fixture() {
 
 test('home goods require ownership and one explicit, funded debit per product',async()=>{
   const {db,request,env}=fixture();
-  const {ledgerTriggers}=await import('../worker/resident-ledger-schema.js');
-  db.exec(ledgerTriggers);
   assert.equal((await request('linen','bed',true,'resident-01',false)).status,403);
   assert.equal((await request('linen','bed',true,'resident-02')).status,403);
   assert.equal((await request('linen','bed',false)).status,409);
@@ -54,9 +39,9 @@ test('home goods require ownership and one explicit, funded debit per product',a
   assert.equal(life.states[0].decor.selected.bed,'linen');
   assert.equal(life.states[0].expenses,10);
   assert.equal(life.entries.length,1);
-  db.exec("UPDATE resident_latest SET balance_delta=-119");
+  env.base=11;
   assert.equal((await request('planet','display')).status,409);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM ledger').get().n,1);
+  assert.equal(JSON.parse(db.prepare('SELECT homes FROM home_collections').get().homes)['resident-01'].receipts.length,1);
   db.close();
 });
 

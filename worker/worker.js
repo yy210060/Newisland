@@ -1,3 +1,4 @@
+import { decorate, withHomes } from './home-store.js';
 import { residentPhase } from '../src/life-data.js';
 import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
 import { islandById } from '../src/islands.js';
@@ -234,12 +235,12 @@ async function life(env, url) {
           Object.assign(state, residentPhase(person, residents.indexOf(person), epoch, now, travelEpoch));
         }
       }
-      return json(snapshot);
+      return json(await withHomes(env.DB,snapshot,resident));
     }
     if (response.status !== 425) return response;
   }
   if (!env.DB) return reject('居民帳本暫時無法連線。', 503);
-  return json(await residentLife(env.DB, resident, Date.now()));
+  return json(await withHomes(env.DB,await residentLife(env.DB,resident,Date.now()),resident));
 }
 
 let weatherCache;
@@ -280,13 +281,18 @@ export default {
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);
       if (url.pathname === '/api/home' && request.method === 'POST') {
-        if (!env.RESIDENT_LEDGER) return reject('家居帳本暫時無法連線。',503);
         const input = await request.json();
         const {owner} = await ownerFor(request);
         if (!owner || !residentsById.has(input?.id) ||
           !await env.DB.prepare("SELECT 1 FROM claims WHERE kind='resident' AND item=? AND owner=?").bind(input.id,owner).first())
           return reject('只有這位居民的認領者可以布置。',403);
-        return await residentLedger(env).fetch('https://ledger.internal/home',{method:'POST',body:JSON.stringify(input)});
+        const result = await decorate(env.DB,owner,input,async()=>{
+          if (!env.RESIDENT_LEDGER) return (await residentLife(env.DB,input.id,Date.now())).states[0]?.balance;
+          const response = await residentLedger(env).fetch('https://ledger.internal/life?resident='+input.id);
+          if (!response.ok) return null;
+          return (await response.json()).states.find(s=>s.id===input.id)?.balance;
+        });
+        return json(result,result.error?409:200);
       }
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
