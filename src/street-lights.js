@@ -1,40 +1,64 @@
-import { districtPlots } from './district-layout.js';
-import { walkwayOpen } from './routes.js';
-import { vehicleRoadPoint } from './okinawa.js';
 import * as THREE from 'three';
-import { islands, dailyIslands, inset, okinawa, groundById } from './islands.js';
-import { elevation, shore } from './terrain.js';
+import { groundById, links, dailyLinks } from './islands.js';
+import { elevation } from './terrain.js';
 import { places } from './places.js';
-import { landmarkLots } from './architecture.js';
 import { bridgePath } from './bridges.js';
-import { links, dailyLinks } from './islands.js';
 import { markNightLight } from './night-lighting.js';
+import { pathStuds } from './night-streets.js';
 
-const overseasRoad = Array.from({length: 100}, (_, n) => vehicleRoadPoint(n / 99, new THREE.Vector3()));
-function usable(island, x, z) {
-  const plot = districtPlots[island.id];
-  if (plot && Math.abs(x - plot[0]) < plot[2] / 2 + .25 && Math.abs(z - plot[1]) < plot[3] / 2 + .25) return false;
-  if (!walkwayOpen(island, x, z, .25)) return false;
-  if (island === okinawa && overseasRoad.some(point => Math.hypot(point.x - island.x - x, point.z - island.z - z) < 1.45)) return false;
-  if (island.biome === 'beach' && z > .5 || island === okinawa && z > 10) return false;
-  const a = Math.atan2(z / island.along, x);
-  if (Math.hypot(x, z / island.along) >= shore(a, island.radius, island.seed) * .69) return false;
-  return !places.some(place => place.island === island.id &&
-    Math.abs(x - place.local[0]) < place.size[0] / 2 + .8 &&
-    Math.abs(z - place.local[1]) < place.size[1] / 2 + .8);
+// One depth-tested batch. Keep a small core visible in the aerial view, with
+// the softer halo taking over as the physical lantern fills the same pixels.
+function lightHalos(sources) {
+  const geometry = new THREE.PlaneGeometry(1,1);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    toneMapped: false, uniforms: { screenHeight: { value: 800 } },
+    vertexShader: `
+      uniform float screenHeight;
+      varying vec2 offset;
+      varying vec3 tint;
+      varying float farView;
+      void main() {
+        vec4 center = modelViewMatrix * instanceMatrix[3];
+        float pixels = projectionMatrix[1][1] * screenHeight * .5;
+        farView = 1. - smoothstep(3., 17., pixels);
+        float diameter = max(1.16, 13. / pixels) * instanceMatrix[0][0];
+        center.xy += position.xy * diameter;
+        center.z += .09;
+        gl_Position = projectionMatrix * center;
+        tint = instanceColor;
+        offset = position.xy * 2.;
+      }`,
+    fragmentShader: `
+      varying vec2 offset;
+      varying vec3 tint;
+      varying float farView;
+      void main() {
+        float r2 = dot(offset,offset);
+        float core = exp(-r2*36.);
+        float aura = exp(-r2*5.) * (1.-smoothstep(.6,1.,r2));
+        vec3 light = tint * (core * (.42 + farView*.62) + aura * (.29 + farView*.13));
+        gl_FragColor = vec4(light,1.);
+      }`
+  });
+  const halo = markNightLight(new THREE.InstancedMesh(geometry, material, sources.length));
+  halo.name = 'aerial-lantern-glow';
+  halo.frustumCulled = false;
+  halo.raycast = () => {};
+  const matrix = new THREE.Matrix4();
+  sources.forEach(({x,y,z,tint,scale},i) => {
+    halo.setMatrixAt(i,matrix.makeScale(scale,scale,scale).setPosition(x,y,z));
+    halo.setColorAt(i,new THREE.Color(...tint));
+  });
+  halo.onBeforeRender = renderer => { material.uniforms.screenHeight.value = renderer.domElement.height; };
+  return halo;
 }
 
-export function makeStreetLights(promoIsland) {
+export function makeStreetLights(posts, railLights) {
   const group = new THREE.Group();
-  const anchors = [];
-  for (const island of [...islands, ...dailyIslands, inset, okinawa, promoIsland]) {
-    const lot = landmarkLots[island.id];
-    for (const [x, z] of [[-3.5, 3.6], [3.5, 3.5], [-3.5, -3.6], [3.5, -3.5]]) {
-      const px = x * Math.min(1, island.radius / 8.5), pz = z * Math.min(1, island.radius / 8.5);
-      if (!usable(island, px, pz) || lot && Math.abs(px - lot[0]) < lot[2] / 2 + .4 && Math.abs(pz - lot[1]) < lot[3] / 2 + .4) continue;
-      anchors.push([island.x + px, elevation(px, pz, island) + .11, island.z + pz, 2.55, 1]);
-    }
-  }
+  const studs = [...groundById.values()].flatMap(island =>
+    pathStuds(island, posts.filter(p => p.island === island.id)));
+  const anchors = posts.map(({x,y,z,height}) => [x,y+.095,z,height<1 ? 1.6 : 2.28,height]);
   for (const place of places) {
     const island = groundById.get(place.island);
     const [x, z] = place.local;
@@ -64,10 +88,13 @@ export function makeStreetLights(promoIsland) {
   pools.raycast = () => {};
   const stamp = new THREE.Object3D();
   stamp.rotation.x = -Math.PI / 2;
-  const posts = anchors.filter(anchor => anchor[4] === 1);
-  const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035, .06, 1.5, 8), new THREE.MeshStandardMaterial({ color: '#627071' }), posts.length);
-  const tops = markNightLight(new THREE.InstancedMesh(new THREE.SphereGeometry(.10, 8, 5),
-    new THREE.MeshBasicMaterial({ color: '#ffdc96', toneMapped: false }), posts.length));
+
+  const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(.036, .064, 1, 8), new THREE.MeshStandardMaterial({ color: '#35505a' }), posts.length);
+  const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.179,.085,10), stems.material, posts.length);
+  const tops = new THREE.InstancedMesh(new THREE.CylinderGeometry(.124,.10,.215,10),
+    new THREE.MeshStandardMaterial({color:'#ffedbf', roughness:.35}), posts.length);
+  const markers = markNightLight(new THREE.InstancedMesh(new THREE.CylinderGeometry(.083,.089,.039,8),
+    new THREE.MeshBasicMaterial({color:'#ffc37e',toneMapped:false}), studs.length));
   anchors.forEach(([x, y, z, size], i) => {
     stamp.position.set(x, y, z);
     stamp.scale.set(size * 1.28, size * 1.28, 1);
@@ -76,15 +103,29 @@ export function makeStreetLights(promoIsland) {
   });
   stamp.rotation.x = 0;
   stamp.scale.setScalar(1);
-  posts.forEach(([x, y, z], i) => {
-    stamp.position.set(x, y + .65, z);
+  const sources = [];
+  posts.forEach(({x,y,z,height}, i) => {
+    stamp.position.set(x, y + height/2 - .06, z);
+    stamp.scale.set(1,height+.02,1);
     stamp.updateMatrix();
     stems.setMatrixAt(i, stamp.matrix);
-    stamp.position.y += .76;
+    stamp.scale.setScalar(1);
+    stamp.position.y = y + height;
     stamp.updateMatrix();
     tops.setMatrixAt(i, stamp.matrix);
+    stamp.position.y += .137;
+    stamp.updateMatrix();
+    caps.setMatrixAt(i, stamp.matrix);
+    sources.push({ x, y:y+height+.16, z, scale:height<1 ? .72 : 1, tint:[1,.71,.31] });
   });
-  group.add(pools, stems, tops);
+  studs.forEach(({x,y,z},i) => {
+    stamp.position.set(x,y,z);
+    stamp.updateMatrix();
+    markers.setMatrixAt(i,stamp.matrix);
+    sources.push({x,y,z,scale:.66,tint:[.88,.48,.16]});
+  });
+  for (const {x,y,z} of railLights) sources.push({x,y,z,scale:.79,tint:[.87,.82,.61]});
+  group.add(pools,stems,caps,tops,markers,lightHalos(sources));
   const lights = Array.from({ length: 4 }, () => {
     const light = new THREE.PointLight('#ffd8a1', 0, 10, 2);
     group.add(light);
@@ -93,11 +134,12 @@ export function makeStreetLights(promoIsland) {
   return {
     group,
     focus(target, night, close) {
+      tops.material.emissive.set(night ? 0xffc974 : 0x000000);
       const nearest = night && close ? anchors.filter(point => Math.hypot(point[0] - target.x, point[2] - target.z) < 19)
         .sort((a, b) => Math.hypot(a[0] - target.x, a[2] - target.z) - Math.hypot(b[0] - target.x, b[2] - target.z)) : [];
       for (const [i, light] of lights.entries()) {
         const point = nearest[i];
-        light.intensity = point ? 15 : 0;
+        light.intensity = point ? 10 : 0;
         if (point) light.position.set(point[0], point[1] + 1.46, point[2]);
       }
     }

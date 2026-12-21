@@ -152,7 +152,7 @@ function extendToLand(path) {
 export function makeBridges() {
   const group = new THREE.Group();
   const lifts = [];
-  const lamps = [];
+  const lamps = [], railLights = [];
   for (const [from, to] of spans) {
     const points = bridgePath(from, to);
     const surface = bridgeSurface(from, to);
@@ -194,17 +194,19 @@ export function makeBridges() {
       const a = deck[index - 1], b = deck[index];
       const offset = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
       if (!channel && !raised && (!village || index < deck.length - 1)) post(group, village ? b : a.clone().lerp(b, .68), 1.48);
-      const count = Math.max(1, Math.floor(a.distanceTo(b) / 5.3));
+      const count = Math.max(1, Math.round(a.distanceTo(b) / 3.15));
       const angle = Math.atan2(b.x - a.x, b.z - a.z);
       for (let slot = 0; slot < count; slot++) {
-        const pos = a.clone().lerp(b, (slot + .5) / count).addScaledVector(offset, (slot % 2 ? -1 : 1) * (width / 2 - .16));
-        lamps.push({ x: pos.x, y: pos.y + .17, z: pos.z, w: .14, h: .11, d: .22, paint: '#f8d5a1', angle });
+        const pos = a.clone().lerp(b, (slot + .5) / count).addScaledVector(offset, width / 2 - .07);
+        const light = { x: pos.x, y: pos.y + .285, z: pos.z, w: .14, h: .10, d: .24, paint: '#ffebc5', angle };
+        lamps.push(light);
+        railLights.push(light);
       }
     }
   }
   group.add(nightBatch(lamps));
   return {
-    group,
+    group, railLights,
     syncLifts(people, elapsed = Infinity) {
       for (const lift of lifts) {
         const { base, floor, direction, move } = lift;

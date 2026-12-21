@@ -149,8 +149,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     terrain.add(ground);
   }
   const bridges = makeBridges();
-  const streetLights = makeStreetLights(promoIsland);
-  scene.add(streetLights.group);
   terrain.add(bridges.group);
   for (const island of [...dailyIslands, ...overseasIslands]) {
     const ground = makeTerrain(island);
@@ -225,7 +223,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(walkers.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
-  const landmarks = makeLandmarks(invalidate);
+  const posts = [];
+  const landmarks = makeLandmarks(invalidate, posts);
+  const streetLights = makeStreetLights(posts, bridges.railLights);
+  scene.add(streetLights.group);
   islandGroup.add(landmarks);
   const updateWindows = windowSchedule(landmarks);
   const beach = groundById.get('beach-island');

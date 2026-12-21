@@ -1,3 +1,4 @@
+import { streetPosts } from './night-streets.js';
 import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
@@ -610,7 +611,7 @@ function landscape(k, island, facilities) {
   }
 }
 
-export function makeLandmarks(invalidate) {
+export function makeLandmarks(invalidate, streetPostsOut = []) {
   const scene = new THREE.Group();
   const interactive = new THREE.Group();
   scene.add(interactive);
@@ -619,8 +620,7 @@ export function makeLandmarks(invalidate) {
     const localPlaces = places.filter(place => place.island === island.id);
     const streetscape = kit(true);
     const details = buildPocketDetails(streetscape, island);
-    if (island.biome === 'village') buildVillageScenery(k, island, details);
-    else thematic(k, island);
+    if (island.biome !== 'village') thematic(k, island);
     const lot = landmarkLots[island.id];
     const clearings = [...localPlaces];
     if (island.id === inset.id) clearings.push(plazaScreenPlot);
@@ -652,7 +652,10 @@ export function makeLandmarks(invalidate) {
       clearings.push({ local: [landing.x - island.x, landing.z - island.z], size: [3.5, 3.6] });
     }
     clearings.push(...details);
-    if (island.biome !== 'village') landscape(k, island, clearings);
+    const posts = mountain ? [] : streetPosts(island, clearings);
+    streetPostsOut.push(...posts);
+    if (island.biome === 'village') buildVillageScenery(k, island, [...details, ...posts]);
+    else landscape(k, island, [...clearings, ...posts]);
     const group = k.build();
     group.position.set(island.x, 0, island.z);
     group.userData.area = island.id ?? 'range';
