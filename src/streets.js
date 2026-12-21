@@ -3,7 +3,8 @@ import { naturalSurfaceTest } from './city-surfaces.js';
 import { urbanPlots } from './city-beautification.js';
 import { places } from './places.js';
 import { waterEntry } from './beach.js';
-import { districtDesigns, patternCodes } from './district-designs.js';
+import { districtDesigns } from './district-designs.js';
+import { pavingParameters, pavingShader } from './paving.js';
 import { districtPlots } from './district-layout.js';
 import { forecourts, harborSquares } from './streetscape-plan.js';
 import { streetLayout } from './street-layout.js';
@@ -11,10 +12,10 @@ import { buildStreetEdges } from './street-edges.js';
 
 const layers = ['asphalt', 'concrete', 'stone', 'brick'];
 const textures = new Map();
-const pavementDetails = { value: true };
+const pavementDetails = { value: 1 };
 
-export function showPavementDetails(close) {
-  pavementDetails.value = close;
+export function showPavementDetails(amount) {
+  pavementDetails.value = amount;
 }
 
 function loadMaterialTiles(invalidate) {
@@ -35,8 +36,8 @@ function paintMask(island, extent) {
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const coverage = new Uint8Array(side * side * 4);
-  const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'court', 'court-mark'].map(layer => [layer, []]));
-  const natural = naturalSurfaceTest(island);
+  const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark'].map(layer => [layer, []]));
+  const natural = island.biome !== 'village' && naturalSurfaceTest(island);
   if (natural) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
     const x = ((col + .5) / side * 2 - 1) * extent;
     const z = ((row + .5) / side * 2 - 1) * extent;
@@ -64,7 +65,12 @@ function paintMask(island, extent) {
       ctx.stroke();
     });
   }
-  if (island.biome !== 'beach') {
+  if (island.biome === 'village') {
+    for (const { lines, width } of streetLayout(island).walks) {
+      stroke(lines, width + .38, 'edging');
+      stroke(lines, width, 'path');
+    }
+  } else if (island.biome !== 'beach') {
     const { walks, vehicle } = streetLayout(island);
     const court = forecourts[island.id];
     if (court) patch(court, island.id === 'plaza' ? 2.15 : 1.08);
@@ -112,12 +118,13 @@ function paintMask(island, extent) {
       }
     }
     for (const { lines, width } of walks) {
-      stroke(lines, width + .18, 'edging');
+      stroke(lines, width + .32, 'edging');
       stroke(lines, width, 'path');
     }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');
       stroke([vehicle.line], vehicle.width, 'asphalt');
+      stroke([vehicle.line], vehicle.width - .32, 'shoulder');
       if (island.biome !== 'okinawa') stroke([vehicle.line], .055, 'stripe');
     }
   }
@@ -140,7 +147,7 @@ function paintMask(island, extent) {
     return mask;
   }
   const ground = paint(coverage, ['square', 'path', 'edging'], 1);
-  const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks']) : null;
+  const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks', 'shoulder']) : null;
   const recreation = plots.get('court').length ? paint(new Uint8Array(coverage.length), ['court', 'court-mark']) : null;
   return { ground, traffic, recreation };
 }
@@ -157,43 +164,17 @@ const fragment = `
   uniform float streetExtent;
   uniform vec3 groundColor, squareColor, pathColor;
   uniform int pavingPattern;
-  uniform bool pavementDetails;
+  uniform float pavementDetails;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
+  float streetRoughness;
   float grain(vec3 tile) { return dot(tile, vec3(.24,.64,.12)); }
-  float joint(vec2 p, vec2 scale, float stagger) {
-    vec2 tile = p / scale;
-    tile.x += mod(floor(tile.y), 2.) * stagger;
-    vec2 edge = min(fract(tile), 1. - fract(tile)) * scale;
-    float aa = min(.10, .66 * length(fwidth(p)));
-    return (1. - smoothstep(.011, .022 + aa, min(edge.x, edge.y))) * (1. - smoothstep(.040, .20, aa));
-  }
-  float patternRelief(vec2 p) {
-    if (pavingPattern == 0) {
-      vec2 r = mat2(.707, -.707, .707, .707) * p;
-      float block = mod(floor(r.x / .36) + floor(r.y / .36), 6.);
-      float edge = block < 3. ? joint(r, vec2(1.08, .36), .33) : joint(r.yx, vec2(1.08, .36), .33);
-      return -edge * .28;
-    }
-    if (pavingPattern == 1) {
-      vec2 cell = floor(p * 25.);
-      float fleck = fract(sin(dot(cell, vec2(29.15, 7.33))) * 7403.);
-      return (step(.86, fleck) - step(fleck, .075)) * .14 * (1. - smoothstep(.04, .17, length(fwidth(p))));
-    }
-    if (pavingPattern == 2) return -.26 * joint(p, vec2(1.68, .49), .5);
-    if (pavingPattern == 3) return -.18 * joint(p, vec2(1.68, 1.24), 0.);
-    if (pavingPattern == 4) return -.20 * joint(p, vec2(.63, .63), 0.);
-    if (pavingPattern == 5) return .035 * sin(p.x * 2.3 + cos(p.y * 3.4)) - .14 * joint(p, vec2(2.10, 1.6), .5);
-    if (pavingPattern == 6) return -.29 * joint(p, vec2(.62, .33), .5);
-    if (pavingPattern == 7) return .055 * sin(p.x * .52 + sin(p.y * .97));
-    if (pavingPattern == 8) return -.30 * joint(p, vec2(.58, .35), .5);
-    if (pavingPattern == 9) return -.24 * joint(p, vec2(.30, 2.3), .5) + .07 * sin(p.x * 96. + sin(p.y * 1.43));
-    return 0.;
-  }
+  ${pavingShader}
 `;
 
 export function applyStreetSurface(island, ground, invalidate) {
-  const design = districtDesigns[island.id];
+  const design = island.biome === 'village'
+    ? [island.name, '#c09d70', '#e3ca94', '#fff0c7', ['earth', 'sand', '#f7dec0', 1, 0]] : districtDesigns[island.id];
   if (!design) return;
   loadMaterialTiles(invalidate);
   const extent = 1.34 * island.radius * Math.max(1, island.along);
@@ -201,7 +182,8 @@ export function applyStreetSurface(island, ground, invalidate) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, side: THREE.DoubleSide });
   if (mask.traffic) material.defines = { ...material.defines, VEHICLE_LANES: 1 };
   if (mask.recreation) material.defines = { ...material.defines, RECREATION_COURT: 1 };
-  const [, groundTone, squareTone, pathTone, pattern] = design;
+  const [, groundTone, squareTone, pathTone] = design;
+  const { field, walk, accent, axis } = pavingParameters(design[4]);
   material.onBeforeCompile = shader => {
     shader.uniforms.streetMask = { value: mask.ground };
     if (mask.traffic) shader.uniforms.vehicleMask = { value: mask.traffic };
@@ -211,7 +193,10 @@ export function applyStreetSurface(island, ground, invalidate) {
     shader.uniforms.groundColor = { value: new THREE.Color(groundTone) };
     shader.uniforms.squareColor = { value: new THREE.Color(squareTone) };
     shader.uniforms.pathColor = { value: new THREE.Color(pathTone) };
-    shader.uniforms.pavingPattern = { value: patternCodes[pattern] };
+    shader.uniforms.pavingPattern = { value: field };
+    shader.uniforms.walkFinish = { value: walk };
+    shader.uniforms.inlay = { value: new THREE.Color(accent) };
+    shader.uniforms.pavingAxis = { value: new THREE.Vector2(...axis) };
     for (const name of layers) {
       shader.uniforms[name + 'Color'] = { value: textures.get(name + 'color') };
       shader.uniforms[name + 'Normal'] = { value: textures.get(name + 'normal') };
@@ -228,18 +213,19 @@ export function applyStreetSurface(island, ground, invalidate) {
       vec2 uv = vec2(groundXZ.x, -groundXZ.y);
       vec3 neutralNormal = vec3(.5,.5,1.);
       groundNormal = neutralNormal;
+      streetRoughness = .93;
+      float footprint = length(fwidth(uv)) * .7071;
       if (pavingPattern == 11) {
         float sand = grain(texture2D(concreteColor, uv / 2.3).rgb);
         float tide = smoothstep(${(waterEntry - 2.45).toFixed(2)}, ${waterEntry.toFixed(2)},
           groundXZ.y + sin(groundXZ.x * 1.1) * .13);
         float dunes = sin(groundXZ.y * 12.0 + sin(groundXZ.x * 1.20) * 1.9);
         float ripple = dunes * (1. - smoothstep(.012, .10, length(fwidth(uv))));
-        groundPaint = mix(groundColor, squareColor, tide) * (.92 + sand * .26 + ripple * .032);
+        groundPaint = mix(groundColor, squareColor, tide) * (.92 + sand * .26 + ripple * .066 + .044*sin(uv.x*2. + 2.*sin(uv.y*1.6)));
         groundNormal = mix(neutralNormal, texture2D(concreteNormal, uv / 2.3).xyz, .39);
         groundNormal.y += ripple * .022;
       } else {
-        bool campus = pavingPattern == 0;
-        bool bricks = pavingPattern == 6 || campus && coverage.b > .4;
+        bool bricks = pavingPattern == 6;
         bool rock = pavingPattern == 2 || pavingPattern == 8;
         vec2 slateUV = uv / 3.4;
         vec3 tile = bricks ? texture2D(brickColor, uv / 2.35).rgb :
@@ -250,27 +236,37 @@ export function applyStreetSurface(island, ground, invalidate) {
           vec3 playingSurface = mix(vec3(.065,.206,.329), vec3(.73,.62,.40), court.g);
           walls = mix(walls, playingSurface, court.r);
         #endif
-        vec3 base = mix(walls, pathColor, coverage.b);
-        float edging = coverage.a * (1. - max(coverage.g, coverage.b));
-        float structure = 0.;
-        if (pavementDetails) {
+        vec2 p = mat2(pavingAxis.x,-pavingAxis.y,pavingAxis.y,pavingAxis.x)*uv;
+        float grit = grain(tile)-.49;
+        float polished = pavingPattern == 2 || pavingPattern == 10 || pavingPattern == 1 ? .64 : .89;
+        streetRoughness = mix(polished,.79,coverage.b) + .16*grit;
+        float px = footprint*length(pavingAxis);
+        vec3 field = finishTile(p, pavingPattern, walls, px, grit);
+        vec3 walk = finishTile(uv.yx, walkFinish, pathColor, footprint, grit);
+        float rim = coverage.a * (1. - coverage.g*.82);
+        vec3 trim = mix(groundColor*.44, pathColor*.75, .48);
+        trim *= 1. + .32*grit;
+        if (walkFinish == 11) {
+          float sandDrift = sin(uv.x*1.13 + sin(uv.y*2.1)) * cos(uv.y*1.65);
+          field = mix(field,vec3(.38,.44,.17),smoothstep(.1,1.,sandDrift + grit)*.55);
+          trim = mix(field,walk,.44);
+        }
+        groundPaint = mix(field,trim,rim);
+        groundPaint = mix(groundPaint,walk,coverage.b);
+        float planted = coverage.r * (1. - max(coverage.b,max(coverage.g, coverage.a)));
+        groundPaint = mix(groundPaint, diffuseColor.rgb * (1. + grit*.48), planted);
+        if (pavementDetails > 0.) {
           vec3 n = bricks ? texture2D(brickNormal, uv / 2.35).xyz :
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
-          float islandJoints = patternRelief(uv);
-          float jointStrength = -.14 * joint(uv, vec2(1.22,.76), .48);
-          structure = campus ? mix(jointStrength, islandJoints, coverage.b) :
-            mix(islandJoints, jointStrength, coverage.b);
-          groundNormal = mix(neutralNormal, n, pavingPattern == 5 ? .32 : .77);
+          groundNormal = mix(neutralNormal, n, pavementDetails*(.75-.39*coverage.b)*(1.-smoothstep(.07,.2,footprint)));
         }
-        groundPaint = base * (.94 + grain(tile) * .32 + structure) * (1. - edging * .26);
-        float planted = coverage.r * (1. - max(coverage.g, coverage.b));
-        groundPaint = mix(groundPaint, diffuseColor.rgb * (.88 + grain(tile) * .25), planted);
         #ifdef VEHICLE_LANES
-          vec3 lanes = texture2D(vehicleMask, maskUV).rgb;
+          vec4 lanes = texture2D(vehicleMask, maskUV);
           if (lanes.r > .003) {
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
-            vec3 asphalt = vec3(.059,.069,.075) * (.82 + asphaltGrain * .54 - lanes.b * .28);
-            asphalt = mix(asphalt, vec3(.60,.42,.23), lanes.g * .92);
+            vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
+            asphalt *= .68 + .32*lanes.a;
+            asphalt = mix(asphalt, vec3(.94,.72,.32), lanes.g * .94);
             groundPaint = mix(groundPaint, asphalt, lanes.r);
             groundNormal = mix(groundNormal, texture2D(asphaltNormal, uv / 2.55).xyz, lanes.r);
           }
@@ -278,6 +274,8 @@ export function applyStreetSurface(island, ground, invalidate) {
       }
       diffuseColor.rgb = groundPaint;
     `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53, 1.);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
       vec3 groundSlope = groundNormal * 2.0 - 1.0;

@@ -24,14 +24,18 @@ function samplePath(points, step) {
 
 function ribbon(points, width, height, material) {
   const vertices = [], uv = [], triangles = [];
+  let distance = 0;
   for (const [i, [x, z]] of points.entries()) {
     const before = points[Math.max(0, i - 1)], after = points[Math.min(points.length - 1, i + 1)];
     const dx = after[0] - before[0], dz = after[1] - before[1];
+    distance += Math.hypot(x - before[0], z - before[1]);
     const lateral = width / (2 * Math.hypot(dx, dz));
     for (const side of [-1, 1]) {
       const px = x + side * dz * lateral, pz = z - side * dx * lateral;
       vertices.push(px, height(px, pz, i), pz);
-      uv.push((side + 1) / 2, i / (points.length - 1));
+      // Maintain stone course and plank spacing around bends. Water uses normalized UVs.
+      if (material.map) uv.push(side * width / 4, distance / 2);
+      else uv.push((side + 1) / 2, i / (points.length - 1));
     }
     const a = i * 2;
     if (i) triangles.push(a - 2, a, a - 1, a - 1, a, a + 1);
@@ -48,6 +52,14 @@ function ribbon(points, width, height, material) {
 
 function surface(color, roughness = .92) {
   return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
+}
+
+function trailSurface(color, finish = 'timber') {
+  const material = surface(color, .83);
+  const tile = materialFor(finish);
+  material.map = tile.map;
+  material.normalMap = tile.normalMap;
+  return material;
 }
 
 function plot(k, height, x, z, w, d, paint = stone) {
@@ -275,7 +287,7 @@ function wulai(k, group, at, clear) {
 
   const walk = [[-3.15, -15.1], [-3.27, -10], [-3.03, -5.2], [-3.78, -.55], [-5.25, 3.32], [-6.4, 5.45], [-8.8, 9.22], [-10.05,12.3]];
   const walkway = samplePath(walk, .23);
-  const route = ribbon(walkway, .97, (x,z) => at(x,z) + .078, surface('#9b8069'));
+  const route = ribbon(walkway, .97, (x,z) => at(x,z) + .078, trailSurface('#9b8069'));
   route.name = 'wulai-lovers-trail';
   group.add(route);
   for (const [i,[x,z]] of walkway.entries()) if (i % 4 === 0) {
@@ -293,7 +305,7 @@ function wulai(k, group, at, clear) {
   k.part('box', x -.69, deck + .24, z + .27, .37, .15, 1.08, wood, 0, 0, 'timber');
   group.add(ribbon(samplePath([[-5.25, 3.32], [x + .46, z - .63]], .18), .75,
     (px, pz, i) => Math.max(at(px, pz) + .081, THREE.MathUtils.lerp(at(-5.25, 3.32) + .08, deck + .10, i / 10)),
-    surface('#a37f62')));
+    trailSurface('#a37f62')));
   clear(x, z, 3.10, 2.49);
 
   const sx = -5.86, sz = 1.5, station = plot(k, at, sx, sz, 2.65, 1.89, '#9a8976');
@@ -368,9 +380,10 @@ function wulingRoad(island) {
   const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const rows = Math.ceil(curve.getLength() / .145);
   const offsets = [-1.08,-.92,-.74,-.55,-.36,-.18,0,.18,.36,.55,.74,.92,1.08];
-  const positions = [], colors = [], indices = [];
+  const positions = [], colors = [], indices = [], uv = [];
   const asphalt = new THREE.Color('#525b58'), shoulder = new THREE.Color('#b8aea0');
   const line = new THREE.Color('#e4c885'), center = [], direction = new THREE.Vector3();
+  const run = curve.getLength();
   for (let row = 0; row <= rows; row++) {
     const point = curve.getPointAt(row / rows);
     curve.getTangentAt(row / rows, direction);
@@ -379,17 +392,23 @@ function wulingRoad(island) {
       const x = point.x + direction.z * offset, z = point.z - direction.x * offset;
       const color = col === 6 && row % 10 < 4 ? line : col === 0 || col === offsets.length - 1 ? shoulder : asphalt;
       positions.push(x, at(x, z) + .145, z);
-      colors.push(color.r, color.g, color.b);
+      const wear = Math.abs(Math.abs(offset) - .55) < .10 ? .79 : 1;
+      uv.push(offset / 2, run * row / (2 * rows));
+      colors.push(color.r * wear, color.g * wear, color.b * wear);
       const i = positions.length / 3 - 1, n = offsets.length;
       if (row && col) indices.push(i - n - 1, i - 1, i - n, i - n, i - 1, i);
     }
   }
   const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const road = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97, side: THREE.DoubleSide }));
+  const paint = trailSurface('#ffffff', 'concrete');
+  paint.vertexColors = true;
+  paint.roughness = .96;
+  const road = new THREE.Mesh(geometry, paint);
   road.name = 'wuling-road';
   road.receiveShadow = true;
   return { road, center, height: at };
@@ -404,7 +423,7 @@ function wuling(k, group, at, clear, island) {
   const walkway = samplePath([join, [-.78, 4.15], [.51, 4.15]], .13);
   const ramp = ribbon(walkway, 1.24, (x, z, i) =>
     Math.max(height(x, z) + .145, THREE.MathUtils.lerp(height(...join) + .145, deck + .035, i / (walkway.length - 1))),
-  surface('#b9b2a0'));
+  trailSurface('#b9b2a0', 'stone'));
   ramp.name = 'wuling-platform-approach';
   group.add(ramp);
   k.part('box', -.47, (deck + at(-.47, 4.15)) / 2, 4.15, 1.8, Math.abs(deck - at(-.47, 4.15)) + .10, 1.12, '#88877a', 0, 0, 'stone');
@@ -413,7 +432,7 @@ function wuling(k, group, at, clear, island) {
   for (const z of [2.33, 6.01]) k.part('box', 4.65, deck + .27, z, .15, .54, 2.08, '#b4aca1', 0, 0, 'stone');
   const loveWalk = samplePath([[4.1, 4.15], [5.55, 4.15]], .12);
   group.add(ribbon(loveWalk, 1.05, (x, z, i) => Math.max(height(x, z) + .087,
-    THREE.MathUtils.lerp(deck, loveDeck, i / (loveWalk.length - 1)) + .015), surface('#aaa69a')));
+    THREE.MathUtils.lerp(deck, loveDeck, i / (loveWalk.length - 1)) + .015), trailSurface('#aaa69a', 'stone')));
   for (const z of [2.04, 6.47]) {
     k.part('box', 1.03, deck + .24, z, 1.27, .14, .42, '#a0a09a', 0, 0, 'stone');
     k.part('box', 1.03, deck + .11, z, .94, .24, .31, '#757a73', 0, 0, 'stone');
@@ -573,7 +592,7 @@ function forestPlatform(k, group, curve, at, clear, pad, invalidate) {
   }
   const approach = samplePath([[-2.48, 13.26], [-3.46, 12.64], [-4.62, 12.47], [foot.x, foot.z]], .20);
   group.add(ribbon(approach, .91, (x, z, i) => Math.max(at(x, z) + .10,
-    THREE.MathUtils.lerp(pad + .012, foot.y, i / (approach.length - 1))), surface('#a48465')));
+    THREE.MathUtils.lerp(pad + .012, foot.y, i / (approach.length - 1))), trailSurface('#a48465')));
   for (const [i, [x, z]] of approach.entries()) if (i % 3 === 0) clear(x, z, 1.18, 1.18);
   return mountSceneModel('atlas-alishan-platform', platform, fallback, invalidate);
 }
@@ -633,7 +652,7 @@ function alishan(k, group, at, clear, house, island, invalidate) {
   const cypressDeck = redCypress(k, at, clear);
   const link = samplePath([[1.75,12.95], [2.02,12.12], [2.89,11.79], [3.16,11.35], [4.10,11.18]], .22);
   const trail = ribbon(link, .68, (x, z, i) => Math.max(at(x, z) + .075,
-    THREE.MathUtils.lerp(pad + .09, cypressDeck + .067, i / (link.length - 1))), surface('#a48465'));
+    THREE.MathUtils.lerp(pad + .09, cypressDeck + .067, i / (link.length - 1))), trailSurface('#a48465'));
   trail.name = 'alishan-giant-tree-boardwalk';
   group.add(trail);
   for (const [i, [x, z]] of link.entries()) if (i % 4 === 0) clear(x, z, 1.17, 1.17);

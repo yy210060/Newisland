@@ -48,6 +48,8 @@ groundDetail.needsUpdate = true;
 const surfaceMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true, roughness: .96, side: THREE.DoubleSide, map: groundDetail
 });
+const moss = new THREE.Color('#799347');
+const scree = new THREE.Color('#b8ab86');
 const mountainRock = new THREE.Color('#8b8d7a');
 const summitGrass = new THREE.Color('#9eaa72');
 
@@ -179,6 +181,9 @@ export function makeTerrain(island) {
     if (island.biome === 'mountain') {
       const relativeHeight = (y - island.height) / island.peak;
       const slope = 1 - normal.y;
+      const patch = Math.sin(x*.96 + Math.cos(z*.72) + island.seed) * Math.sin(z*.67 + y*.54);
+      tint.lerp(moss, .36 * THREE.MathUtils.smoothstep(patch, -.38, .90) * normal.y);
+      tint.lerp(scree, .31 * THREE.MathUtils.smoothstep(slope, .13, .54) * (1 - patch));
       if (island.profile === 'hehuan') {
         tint.lerp(summitGrass, .43 + .48 * THREE.MathUtils.smoothstep(relativeHeight, .22, .78));
         tint.lerp(mountainRock, .42 * THREE.MathUtils.smoothstep(slope, .12, .53));
