@@ -12,7 +12,7 @@ export const villageHomes = homes.map(([name, x, z, w, d], index) => ({
   id: 'red-tile-home-' + (index + 1), island: village.id, type: '村莊住宅', name,
   local: [x, z], size: [w, d], model: 'village-home', interior: true, rooms: 2,
   color: ['#c57b57', '#bc7154', '#b97d64', '#cc8c65'][index % 4],
-  intro: '白砂巷旁的紅瓦民宅。兩間臥室分別提供一位居民使用，庭前有石牆、木門和植栽。', source: reference
+  intro: '白砂巷旁的紅瓦民宅。兩位居民各有一間獨立套房，庭前有石牆、木門和植栽。', source: reference
 }));
 
 export const villagePlaces = [...villageHomes,

@@ -53,6 +53,15 @@ export function roofscape(k, id, x, y, z, w, d) {
     pergola(-w*.18,-d*.13,w*.41,d*.38);
     planter(w*.26,d*.28,w*.35);
     planter(w*.27,-d*.29,w*.31);
+    if (id === 'villa' || id === 'villa-east') {
+      const cx = w*.26;
+      for (const dx of [-.21,.21]) box(cx+dx,.138,0,.057,.276,.4,slate);
+      for (const [up,diameter,h,color] of [[.558,.62,.603,'#96aeb2'],[.298,.65,.045,slate],[.791,.65,.045,slate],[.887,.241,.056,ivory]]) {
+        k.part('cylinder',x+cx,y+up,z,diameter,h,diameter,color,0,0,'metal');
+      }
+      box(cx-.38,.185,0,.046,.37,.046,brass);
+      box(cx-.332,.357,0,.141,.047,.046,brass);
+    }
   } else if (['labor','office','school','fire','police'].includes(id)) {
     for (const sign of [-1,1]) {
       const cz = sign * d * .186;

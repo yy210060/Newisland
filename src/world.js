@@ -20,7 +20,6 @@ import { addShallows, coastOutline, elevation, makeTerrain, setInteriorGroundOpe
 import { interiorFloorSize } from './interior-art.js';
 import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
 import { memorialId } from './memorial.js';
-import { villageRoom } from './village-layout.js';
 import { satellitesByIsland } from './satellite-buildings.js';
 import { makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
 import { places, placesById } from './places.js';
@@ -656,6 +655,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     primeLife = true;
     setInteriorGroundOpening(grounds.get(interior.userData.groundOpening));
     shadowDirty = true;
+    for (const [layer, visible] of interior.userData.backdrop ?? []) layer.visible = visible;
     scene.remove(interior);
     interior.getObjectByName('room-shade')?.removeFromParent();
     interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
@@ -666,6 +666,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     scenery.visible = !model;
   }
 
+  function refreshHomeDisplay() {
+    const person = interior?.userData.occupant;
+    if (!person) return;
+    const items = lifeStates.get(person.id)?.souvenirs ?? [];
+    if (items.map(s => s.item).join(',') !== interior.userData.display) {
+      focusPlace(person.home, person.floor, person.room);
+    }
+  }
+
   function focusPlace(id, floor = null, room = null) {
     followed = null;
     const place = placesById.get(id);
@@ -674,16 +683,23 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     clearInterior();
     const x = island.x + place.local[0], z = island.z + place.local[1];
     if (floor !== null && place.interior) {
-      const collection = Array.from({ length: place.rooms ?? 5 }, () => []);
-      if (place.model === 'housing' || place.model === 'village-home') for (const resident of residents) {
-        if (resident.home === id && resident.floor === floor) collection[resident.room - 1] = lifeStates.get(resident.id)?.souvenirs ?? [];
+      const occupant = residents.find(p => p.home === id && p.floor === floor && p.room === (room ?? 1));
+      const collection = [];
+      if (occupant) collection[occupant.room - 1] = lifeStates.get(occupant.id)?.souvenirs ?? [];
+      room = occupant?.room;
+      interior = makeInterior(place, island, floor, collection, occupant);
+      if (occupant) {
+        interior.userData.occupant = occupant;
+        interior.userData.display = collection[occupant.room - 1].map(s => s.item).join(',');
+        const layers = [islandGroup, terrain, sky.group, ocean.mesh, streetLights.group, weather.group];
+        interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
+        for (const layer of layers) layer.visible = false;
       }
-      interior = makeInterior(place, island, floor, collection);
-      walkers.setCutaway({ x, z, size: place.size, y: interior.userData.floorHeight });
+      walkers.setCutaway({ x, z, size: interior.userData.size, y: interior.userData.floorHeight, occupant });
       primeLife = true;
       interior.userData.cutaway = id;
       interior.userData.room = room;
-      if (floor === 0) {
+      if (!occupant && floor === 0) {
         const [localX, localZ] = place.local;
         const [width, depth] = interiorFloorSize(place);
         setInteriorGroundOpening(grounds.get(island.id),
@@ -700,19 +716,17 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const landmark = floor === null && id === 'tower';
     const facade = floor === null;
     const framing = room ? new THREE.Vector3(22, 89, 106) : landmark ? new THREE.Vector3(18, 61, 114) : facade ? new THREE.Vector3(19, 88, 138) : new THREE.Vector3(21, 107, 112);
-    const roomOffset = room ? (place.model === 'village-home' ? villageRoom(place, room) :
-      { x: (room - 3) * .74, z: -.25 * place.size[1] }) : { x: 0, z: 0 };
-    const centerX = x + roomOffset.x + (floor === null && id === 'fire' ? -1.7 : 0);
+    const centerX = x + (floor === null && id === 'fire' ? -1.7 : 0);
     const centerY = interior ? interior.userData.floorHeight + .79 : landmark ? (towerTop + 1.6) / 2 :
       island.id === okinawa.id ? groundHeight(...place.local) : 1;
-    const center = new THREE.Vector3(centerX, centerY, z + roomOffset.z);
+    const center = new THREE.Vector3(centerX, centerY, z);
     if (interior) {
       measureOverview();
       const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
-      const bounds = room ? [place.model === 'village-home' ? 2.55 : 1.75, 3.28] : place.size;
+      const bounds = interior.userData.size;
       const zoom = THREE.MathUtils.clamp(interiorZoom(bounds, framing, view, baseSize),
         1.6 * focusScale, controls.maxZoom * .84);
-      move(readingTarget(center, zoom, view, framing), zoom, true, framing);
+      move(readingTarget(center, zoom, view, framing), zoom, !room, framing);
     } else if (id === inset.id) {
       measureOverview();
       const angle = new THREE.Vector3(10, 63, 126);
@@ -1179,10 +1193,19 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     residentMode(id) { return walkers.mode(id); },
     previewOutfit(id, outfit) { walkers.previewOutfit(id, outfit); primeLife = true; invalidate(); },
     get rail() { return { ...transit.rail, passengers: walkers.passengers }; },
-    setCollection(id, souvenirs) { lifeStates.set(id, { ...lifeStates.get(id), souvenirs }); },
-    setLife(data) { lifeStates = new Map(data.states.map(state => [state.id, state])); residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew: data.now - Date.now() }; walkers.setLife(data); primeLife = activitySeconds === 0; invalidate(); },
-    setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
-    setCompanions(records) { walkers.setCompanions(records); primeLife = activitySeconds === 0; invalidate(); },
+    setCollection(id, souvenirs) {
+      lifeStates.set(id, { ...lifeStates.get(id), souvenirs });
+      refreshHomeDisplay();
+    },
+    setLife(data) {
+      lifeStates = new Map(data.states.map(state => [state.id, state]));
+      residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew: data.now - Date.now() };
+      walkers.setLife(data);
+      primeLife ||= activitySeconds === 0 || !!interior?.userData.occupant;
+      refreshHomeDisplay();
+      invalidate();
+    },
+    setCompanions(records) { walkers.setCompanions(records); primeLife ||= activitySeconds === 0; invalidate(); },
     setWeather(data, synced = true) {
       weatherNow = data; followsClock = synced;
       weather.configure(data);

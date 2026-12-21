@@ -1,3 +1,4 @@
+import { suiteSize, roomDirection } from './resident-home.js';
 import { streetPosts } from './night-streets.js';
 import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
@@ -178,6 +179,10 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
         if (opts.district && side === 1) {
           k.part('box', wx, wy + .38, rim + .025, .67, .058, .19, opts.trim ?? '#eee2c8', 0, 0, 'stone');
           k.part('box', wx, wy + .15, wz + .037, .433, .026, .031, '#c4b38e', 0, 0, 'metal');
+        }
+        if (opts.district === 'villa' || opts.district === 'villa-east') {
+          const color = ['#e3bf80','#9fcabb','#f2d8c2'][(i+f)%3];
+          for (const edge of [-1,1]) k.part('cushion',wx+edge*.155,wy+.012,wz+side*.07,.083,.461,.037,color,0,0,'linen');
         }
         if (opts.detail) k.part('box', wx, wy + .014, wz - side * (opts.recessed ? .035 : .005), .561, .62, .05, '#4a4741');
         k.part('box', wx, wy + .02, wz, .45, .53, .035, opts.glass ?? '#466c74', 0, 0, 'glass');
@@ -427,10 +432,20 @@ function facilityModel(k, place) {
       building(k, x, 1.63, z, w, d, 3, place.color, '#8e8270', { flat: true, district: place.id, doorOffset });
       for (let f = 0; f < 2; f++) for (const side of [-1, 1]) {
         const px = x + side * .99 + (place.id === 'villa-east' && f % 2 ? .33 : 0);
-        slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 2.55 + f * 1.15);
-        const rail = z + d / 2 + .46, deck = 2.55 + f * 1.15;
+        slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 3.02 + f * 1.15);
+        const rail = z + d / 2 + .46, deck = 3.02 + f * 1.15;
         k.part('box', px, deck + .43, rail, 1.57, .049, .085, '#385554', 0, 0, 'metal');
         for (let j=-3;j<=3;j++) k.part('box',px+j*.247,deck+.24,rail,.039,.38,.042,'#476363',0,0,'metal');
+        const line = px + (f ? .37 : -.37);
+        if (side === (f ? 1 : -1)) {
+          k.part('box',line,deck+.822,rail-.204,.752,.028,.037,'#91644d');
+          for (const end of [-1,1]) {
+            k.part('box',line+end*.346,deck+.438,rail-.204,.033,.784,.037,'#637f85',0,0,'metal');
+            const hook = line+end*.152;
+            k.part('cushion',hook,deck+.594,rail-.204,.25,.434,.045,end>0?'#f5e0b5':'#83b7bd',0,0,'linen');
+            for (const clip of [-1,1]) k.part('box',hook+clip*.088,deck+.813,rail-.18,.032,.084,.037,'#dcac50');
+          }
+        }
         const potX = px + (f ? -.36 : .36);
         k.part('box',potX,deck+.195,rail-.16,.67,.185,.25,'#ae6949',0,0,'timber');
         for(let j=-1;j<=1;j++) {
@@ -496,6 +511,9 @@ function overseasBuilding(k, place) {
         const px = x + (index - 1) * .65;
         k.part('box', px, y + .36, z - d * .26, .58, .60, .32, '#af916b', 0, 0, 'timber');
         keepsake(k, item, px, y + .68, z - d * .26);
+        const ledge = x + (index - 1) * w * .16;
+        k.part('box',ledge,y+.433,z+d*.5+.188,w*.15,.063,.319,'#85573f',0,0,'timber');
+        keepsake(k,item,ledge,y+.465,z+d*.5+.213,1.28);
       }
     }
   }
@@ -783,7 +801,8 @@ function keepsake(k, item, x, y, z, scale = 1) {
   }
 }
 
-export function makeInterior(place, island, floor, collection = []) {
+export function makeInterior(place, island, floor, collection = [], occupant = null) {
+  if (occupant) place = { ...place, occupant, size: suiteSize };
   const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
   const fixtures = [];
   const k = kit(true, { floor: y, fixtures });
@@ -793,6 +812,8 @@ export function makeInterior(place, island, floor, collection = []) {
   const shade = roomShade(...place.size, fixtures);
   shade.position.y = y + .036;
   group.add(shade);
+  if (occupant) group.scale.x = roomDirection(occupant);
+  group.userData.size = place.size;
   group.userData.floorHeight = y;
   group.userData.cutWalls = [
     ['back', 0, -1], ['front', 0, 1], ['left', -1, 0], ['right', 1, 0]
@@ -802,7 +823,7 @@ export function makeInterior(place, island, floor, collection = []) {
     const wallGroup = wall.build();
     wallGroup.name = 'cutaway-' + side;
     group.add(wallGroup);
-    return { group: wallGroup, x, z };
+    return { group: wallGroup, x: x * group.scale.x, z };
   });
   const light = markNightLight(new THREE.PointLight('#ffce94', 12, 8, 2));
   light.position.set(0, y + 2.3, .35);

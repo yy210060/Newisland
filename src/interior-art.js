@@ -1,3 +1,4 @@
+import { homeItem, bedX } from './resident-home.js';
 import { seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
 import { buildingAccess } from './places.js';
@@ -121,8 +122,8 @@ function entryWidth(place) {
 
 function entrySides(place) {
   const [w] = place.size;
-  const center = buildingAccess(place).door[0] - place.local[0];
-  const halfOpening = entryWidth(place) / 2;
+  const center = place.occupant ? 0 : buildingAccess(place).door[0] - place.local[0];
+  const halfOpening = place.occupant ? .72 : entryWidth(place) / 2;
   return [[-w / 2, center - halfOpening], [center + halfOpening, w / 2]];
 }
 
@@ -145,7 +146,7 @@ export function interiorFloor(k, place, y, floor) {
   }
   p.box(0, .052, -d * .50, w, .105, .08, cream);
   for (const [left, right] of entrySides(place)) p.box((left + right) / 2, .052, d * .50, right - left, .105, .08, cream);
-  if (housing) rug(p, 0, d * .28, w * .86, d * .28, place.id === 'villa-east' ? '#638d88' : '#9d725d');
+  if (housing && !place.occupant) rug(p, 0, d * .28, w * .86, d * .28, place.id === 'villa-east' ? '#638d88' : '#9d725d');
   if (place.id === 'fire') for (const x of [-w * .47, -w * .15]) p.box(x, .011, 0, .054, .020, d * .94, '#f0c253');
 }
 
@@ -155,7 +156,7 @@ export function interiorWall(k, place, y, side) {
   const colored = { hospital: '#cad9cb', fire: '#c99d8b', police: '#aebdcc', airport: '#a7c4bd', school: '#d9bb8e' };
   const home = place.model === 'village-home' || place.model === 'housing';
   const paint = colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
-  const accent = home ? colors[Number(place.id.split('-').at(-1)) % colors.length] ?? '#867163'
+  const accent = place.occupant ? suiteTint(place.occupant) : home ? colors[Number(place.id.split('-').at(-1)) % colors.length] ?? '#867163'
     : ({ campus:'#326869', school:'#427e84', airport:'#357392', hospital:'#468887', fire:'#b55946', police:'#4e6889' })[place.id] ?? '#876758';
   const back = side === 'back', lateral = side === 'left' || side === 'right';
   const direction = side === 'left' || back ? -1 : 1;
@@ -537,7 +538,8 @@ export function buildInterior(k, place, y, floor, collection, keepsake) {
   const p = pieces(k, y), [w,d] = place.size;
   interiorFloor(k, place, y, floor);
   const prop = (item,x,up,z,scale) => keepsake(k,item,x,y+up,z,scale);
-  if (place.model === 'housing' || place.model === 'village-home') housing(p, place, floor, collection, prop);
+  if (place.occupant) furnishSuite(k, p, y, place.occupant, collection[place.occupant.room - 1] ?? [], prop);
+  else if (place.model === 'housing' || place.model === 'village-home') housing(p, place, floor, collection, prop);
   else if (place.id === 'tower') tower(p,w,d,floor);
   else if (place.id === 'campus' || place.id === 'school') campusOrSchool(p,place,w,d);
   else if (place.id === 'hospital') clinic(p,w,d);
@@ -551,4 +553,188 @@ export function buildInterior(k, place, y, floor, collection, keepsake) {
     return;
   }
 
+}
+
+function suiteTint(person) {
+  return ['#427c81','#bc6751','#578464','#596c97','#ce913c','#a25f79','#378f86'][Number(person.id.slice(-2)) % 7];
+}
+
+function displayModel(k, p, y, item, tint) {
+  const x = .36, z = -2.35, base = .63;
+  const red = '#cc4932', navy = '#254b60', gold = '#f0ae46';
+  const shape = (type, dx, dy, dz, w, h, d, color) =>
+    k.part(type, x+dx, y+base+dy, z+dz, w, h, d, color);
+  const box = (...args) => shape('masonry', ...args);
+  const ring = (dx, dy, dz, size, color) => shape('hoop', dx, dy, dz, size, size, .24, color);
+  const wheel = dx => ring(dx,.132,.045,.23,navy);
+  p.detail(x,base-.023,z,1.14,.046,.55,'#eddab8','timber');
+  switch (item) {
+    case '籃球':
+      shape('sphere',0,.243,0,.49,.49,.49,'#df7133');
+      for (const a of [0,Math.PI/2]) k.part('hoop',x,y+base+.243,z,.49,.49,.12,navy,a,Math.PI/4);
+      break;
+    case '游泳圈':
+      ring(0,.32,0,.55,red);
+      for (const side of [-1,1]) {
+        box(side*.275,.32,0,.083,.105,.061,cream);
+        box(0,.32+side*.275,0,.105,.083,.061,cream);
+      }
+      break;
+    case '摩天輪模型':
+      ring(0,.405,0,.6,navy);
+      for(let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        for(let n=1;n<5;n++) box(Math.cos(a)*n*.065,.405+Math.sin(a)*n*.065,0,.022,.024,.026,gold);
+        box(Math.cos(a)*.3,.395+Math.sin(a)*.3,.043,.118,.11,.108,i%2?red:gold);
+      }
+      box(0,.21,.083,.07,.42,.06,tint);
+      box(0,.031,.083,.43,.06,.16,navy);
+      break;
+    case '客機模型':
+      box(0,.08,0,.055,.16,.05,metal);
+      shape('sphere',0,.21,0,.94,.164,.16,cream);
+      box(0,.225,0,.76,.044,.149,navy);
+      box(.03,.19,0,.16,.037,.69,tint);
+      box(-.33,.32,0,.125,.198,.036,red);
+      box(-.33,.25,0,.147,.029,.34,cream);
+      break;
+    case '帆船模型':
+    case '漁船模型':
+      box(0,.081,0,.84,.16,.277,navy);
+      box(0,.165,0,.9,.038,.29,red);
+      box(-.067,.405,0,.025,.46,.02,walnut);
+      if (item==='帆船模型') {
+        for (let i=0;i<10;i++) {
+          const w=.349-i*.034;
+          box(w/2-.043,.225+i*.041,0,w,.043,.037,cream);
+          box(-.09-w*.36,.225+i*.034,0,w*.72,.036,.037,gold);
+        }
+      } else {
+        box(.19,.285,0,.29,.2,.22,cream);
+        box(.19,.3,.112,.24,.084,.013,navy);
+        box(.19,.4,0,.33,.04,.25,tint);
+      }
+      break;
+    case '自行車模型':
+      wheel(-.29); wheel(.29);
+      for (const side of [-1,1]) {
+        for(let i=0;i<=9;i++) box(side*(.29-i*.015),.135+i*.023,.045,.033,.04,.035,red);
+        box(side*.147,.365,.045,.14,.052,.055,navy);
+      }
+      box(0,.25,.045,.46,.055,.049,gold);
+      box(-.12,.135,.045,.34,.032,.043,red);
+      break;
+    case '消防車模型':
+    case '夜市餐車模型': {
+      const fire = item==='消防車模型';
+      wheel(-.29); wheel(.29);
+      box(0,.25,-.07,.84,.24,.222,fire?red:gold);
+      box(.292,.43,-.07,.25,.19,.22,cream);
+      box(.292,.45,.046,.207,.112,.015,navy);
+      if (fire) {
+        box(.292,.55,0,.108,.058,.067,red);
+        for(let i=0;i<6;i++) box(-.36+i*.088,.421,-.065,.045,.073,.225,metal);
+      } else {
+        for (const dx of [-.395,.14]) box(dx,.45,0,.026,.25,.03,walnut);
+        for(let i=0;i<7;i++) box(-.401+i*.092,.575,-.024,.09,.055,.305,i%2?red:cream);
+      }
+      break;
+    }
+    case '野餐籃':
+      ring(0,.28,0,.38,walnut);
+      for(let i=0;i<5;i++) box(0,.032+i*.061,0,.48+i*.027,.058,.36,i===4?red:i%2?oak:gold);
+      break;
+    case '彩色筆筒':
+      p.round(x,base+.123,z,.262,.246,tint);
+      colors.forEach((color,i)=>box((i-2)*.041,.31,0,.032,.235+(i%3)*.087,.031,color));
+      break;
+    case '急救箱':
+      ring(0,.36,0,.22,navy);
+      box(0,.18,0,.57,.36,.275,cream);
+      box(0,.18,.144,.22,.063,.02,red);
+      box(0,.18,.144,.063,.22,.02,red);
+      break;
+    case '陶製茶具':
+      shape('sphere',0,.144,0,.37,.285,.304,tint);
+      ring(-.19,.17,0,.15,walnut);
+      box(.19,.183,0,.157,.072,.078,tint);
+      p.round(x,base+.28,z,.214,.046,walnut);
+      for (const dx of [-.39,.39]) cup(p,x+dx,base,z+.095);
+      break;
+    case '山景盆栽':
+    case '香草盆栽':
+      plant(p,x,z,base,1.53);
+      for(const side of [-1,1]) {
+        if(item==='香草盆栽') plant(p,x+side*.332,z,base,.95);
+        else shape('cone',side*.287,.163,0,.34,.326,.332,metal);
+      }
+      break;
+    case '精裝書':
+      colors.forEach((color,i)=>box((i-2)*.126,.21,0,.12,.42,.302,color));
+      box(0,.34,.154,.6,.024,.009,gold);
+      break;
+  }
+}
+
+function furnishSuite(k,p,y,person,souvenirs,keep) {
+  const seed = Number(person.id.slice(-2)), tint = suiteTint(person);
+  const wood = person.home.startsWith('red-tile') ? '#b77452' : '#c29b71';
+  p.detail(0,-.213,0,7.02,.096,5.95,walnut,'timber');
+  rug(p,bedX,-1.37,2.07,2.49,'#e2c697');
+  bed(p,bedX,-1.36,1.4,2.1,tint);
+  cabinet(p,-.79,-2.365,.805,.57,.45,wood);
+  for(const [i,s] of souvenirs.slice(0,3).entries()) keep(s.item,-.79+(i-(Math.min(3,souvenirs.length)-1)/2)*.25,.535,-2.36,1.23);
+  if (!souvenirs.length) taskLight(p,-.78,.535,-2.36);
+  plant(p,-2.987,-2.32,0,1.89);
+  cabinet(p,.36,-2.35,1.34,.66,.5,wood);
+  displayModel(k,p,y,homeItem(person),tint);
+
+  table(p,2.22,-2.251,1.984,.804,.66,wood);
+  taskLight(p,1.5,.695,-2.43);
+  if (['village-garden','village-store','market'].includes(person.job.at)) plant(p,2.28,-2.32,.694,1.21);
+  else if (['office','campus','hospital','tower','village-hall'].includes(person.job.at)) workstation(p,2.29,.695,-2.302);
+  else notebook(p,2.25,.695,-2.2,tint);
+  cup(p,2.894,.695,-2.122);
+  chair(p,2.21,-1.48,tint,-1,.51);
+  shelf(p,2.71,-.822,1.09,1.335,seed);
+  plant(p,1.718,-.81,0,1.33);
+
+  rug(p,-1.98,1.67,2.411,1.897,tint);
+  if (seed % 4 < 2) {
+    p.detail(-2.816,.215,1.699,.677,.308,1.863,wood,'timber');
+    for (const side of [-1,1]) {
+      p.soft(-2.766,.406,1.699+side*.452,.57,.158,.892,cream);
+      p.soft(-3.053,.607,1.699+side*.452,.172,.526,.90,cream);
+      p.soft(-2.823,.602,1.699+side*.664,.205,.326,.332,side===1?tint:'#de9748');
+    }
+    table(p,-1.764,1.667,.563,1.145,.339,wood);
+    notebook(p,-1.76,.374,1.46,tint);
+    cup(p,-1.74,.374,1.949);
+  } else {
+    p.detail(-2,.215,2.12,1.961,.308,.684,wood,'timber');
+    for(const side of [-1,1]) {
+      p.soft(-2+side*.47,.406,2.083,.92,.158,.57,cream);
+      p.soft(-2+side*.47,.607,2.371,.944,.526,.172,cream);
+      p.soft(-2+side*.722,.602,2.146,.332,.326,.205,side===1?tint:'#de9748');
+    }
+    table(p,-2,1.203,1.132,.54,.339,wood);
+    notebook(p,-2.21,.374,1.2,tint);
+    cup(p,-1.69,.374,1.22);
+  }
+  plant(p,-.828,2.38,0,1.3);
+
+  cabinet(p,2.26,.394,1.926,.595,.672,tint);
+  p.detail(2.26,.78,.394,2,.061,.647,cream,'stone');
+  p.detail(2.677,.818,.399,.613,.027,.425,metal,'metal');
+  p.detail(2.677,.832,.399,.531,.022,.361,'#425859','metal');
+  p.round(2.689,.935,.146,.043,.25,metal,'metal');
+  p.detail(2.689,1.057,.244,.043,.041,.224,metal,'metal');
+  for(const dx of [1.596,1.987]) p.round(dx,.828,.389,.309,.036,'#304649','metal');
+  table(p,2.156,1.715,1.635,.748,.654,wood);
+  for(const dx of [1.726,2.583]) {
+    p.round(dx,.705,1.723,.338,.032,cream,'stone');
+    cup(p,dx+.208,.689,1.56);
+    chair(p,dx,2.368,tint,-1,.457);
+  }
+  plant(p,3.069,2.426,0,1.44);
 }

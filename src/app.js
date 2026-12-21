@@ -903,6 +903,7 @@ document.addEventListener('click', event => {
     if (mapStyle === 'ink') selectMapStyle('3d');
     $('#dialog').close();
     closePanel(false);
+    if (inside && ['housing', 'village-home'].includes(place.model)) return community.openHome(id);
     if (inside || service) {
       const floorNames = id === 'tower' ? ['商店與結帳', '書籍與展覽', '生活選物', '休息區', '觀景層'] : [];
       const floors = inside && place.floors > 1

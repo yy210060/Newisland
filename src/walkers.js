@@ -1,3 +1,4 @@
+import { positionInSuite } from './resident-home.js';
 import { mapSkeleton, poseMapSide } from './map-skeleton.js';
 import { createUmbrellas } from './rain-gear.js';
 import { bikeProgress } from './commute.js';
@@ -179,13 +180,14 @@ export function createWalkers(transit, invalidate) {
         }
       } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
+      const atSuite = cutaway?.occupant?.id === person.id && state && positionInSuite(state, now, cutaway, next);
       const gait = peopleGait[index];
       const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
       const rise = next.y - point.y;
       advanceGait(gait, point, next, .78);
       point.copy(next);
       const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
-      const otherFloor = cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
+      const otherFloor = cutaway?.occupant ? !atSuite : cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
         Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
       peopleArt.setVisible(index, !onboard && !otherFloor);
       setUmbrella(index, null);
@@ -225,7 +227,7 @@ export function createWalkers(transit, invalidate) {
       else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
       const homeIsland = villageHome ? groundById.get(home.island) : null;
       const atLift = travel && bridgeLiftAt(point);
-      const sheltered = atLift || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+      const sheltered = atSuite || atLift || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
       const umbrella = !sheltered && rain && (profile?.rain ?? 'umbrella') === 'umbrella' && travel;
       if (rain && !umbrella && !sheltered && travel) outfit = '#d7ae62';
@@ -233,7 +235,7 @@ export function createWalkers(transit, invalidate) {
       const wheelchair = person.usesWheelchair;
       const chairSeated = wheelchair && !resting;
       if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
-      const cycle = trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
+      const cycle = !atSuite && trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
         (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
         (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
@@ -404,10 +406,14 @@ export function createWalkers(transit, invalidate) {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
     showDetails(target, close, followed, indoor = false) {
       const peopleChanged = peopleArt.show(target, close || indoor, peopleAt, followed);
-      return petArt.show(target, close, petsAt, followed) || peopleChanged;
+      return petArt.show(target, close && !cutaway?.occupant, petsAt, followed) || peopleChanged;
     },
     setLife(data) { states = new Map(data.states.map(state => [state.id, state])); epoch = data.epoch; travelEpoch = data.travelEpoch; },
-    setCutaway(view) { cutaway = view; },
+    setCutaway(view) {
+      cutaway = view;
+      for (const mesh of [petBody, petHead, petLeg, petPaw, petEar, petTail]) mesh.visible = !view?.occupant;
+      for (const target of targets.slice(people.length)) target.hidden = !!view?.occupant;
+    },
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
     previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },

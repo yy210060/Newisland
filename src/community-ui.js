@@ -1,3 +1,4 @@
+import { homeItem } from './resident-home.js';
 import { claimManagement } from './claim-management.js';
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
@@ -270,6 +271,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
+      <p>展示櫃上放著${esc(homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
@@ -379,6 +381,23 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       toast('認領資料已儲存');
     } catch (error) { notice.textContent = error.message; }
     finally { save.disabled = false; }
+  }
+
+  function openHome(home, selected) {
+    const tenants = residents.filter(p => p.home === home);
+    const name = p => nameFor(profiles.get(p.id)) ?? p.name;
+    const choices = tenants.map(p => `<option value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${p.floor + 1} 樓 ${p.room} 室 · ${esc(name(p))}</option>`);
+    showMapContext(placesById.get(home).name, '', `<label class="floor-control">住戶<select id="floor-picker">${choices.join('')}</select></label>`);
+    const picker = document.getElementById('floor-picker');
+    function visit() {
+      const p = residentsById.get(picker.value);
+      document.getElementById('map-subheading').textContent = homeItem(p);
+      with3D(scene => scene.focusPlace(home, p.floor, p.room));
+      announce(`${name(p)}的房間，第 ${p.floor + 1} 樓 ${p.room} 室，陳列著${homeItem(p)}`);
+    }
+    picker.onchange = visit;
+    visit();
+    picker.focus({ preventScroll: true });
   }
 
   function renderCollection(items) {
@@ -748,9 +767,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         if (!person) break;
         root.close();
         goToMap();
-        showMapContext?.(nameFor(profiles.get(id)) ?? person.name, `${person.floor + 1} 樓 ${person.room} 室 · 房間陳列`);
-        with3D(scene => scene.focusPlace(person.home, person.floor, person.room));
-        announce(`${person.name}的房間，第 ${person.floor + 1} 樓 ${person.room} 室`);
+        openHome(person.home, person);
         break;
       }
       case 'follow':
@@ -788,7 +805,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
-    directory, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    directory, openHome, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();
