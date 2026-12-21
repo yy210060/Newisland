@@ -253,6 +253,13 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
         const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
         const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
         if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
+        else if (gait.home?.action === 'collect' || gait.home?.action === 'meal' || gait.home?.action === 'read') {
+          const { action, gesture } = gait.home;
+          const reach = action === 'collect' ? .22 + .075*gesture : .18;
+          const lift = action === 'meal' && side === 0 ? .134*gesture : 0;
+          arm.solve(right*.113/rig.scale,rig.ground+((action==='collect'?.45:.327)+lift)/rig.scale,
+            (reach-lift*.65)/rig.scale);
+        }
         else if (mode === 'seat') arm.solve(right * .128 / rig.scale,
           (shoulder.y - extent * .92) * (1 - settle) + (rig.ground + .279 / rig.scale) * settle,
           .035 + (.144 / rig.scale - .035) * settle);

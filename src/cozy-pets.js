@@ -137,12 +137,12 @@ export function makeCozyPets(group, animals, invalidate) {
   }
 
   return {
-    show(target, near, positions, followed) {
+    show(target, near, positions, followed, allow = () => true) {
       const next = new Set();
       if (near && typeof document !== 'undefined') {
         const close = animals.map((pet, index) => ({
           pet, index, distance: positions.get(pet.id).distanceToSquared(target), followed: pet.id === followed
-        })).filter(item => item.followed || item.distance < 121);
+        })).filter(item => allow(item.pet.id) && (item.followed || item.distance < 121));
         close.sort((a, b) => Number(b.followed) - Number(a.followed) || a.distance - b.distance);
         for (const { pet, index } of close.slice(0, 4)) {
           if (!rigs.has(pet.id)) {
@@ -171,6 +171,7 @@ export function makeCozyPets(group, animals, invalidate) {
       active = next;
       return changed;
     },
+    hide(id) { const rig = rigs.get(id); if (rig) rig.model.visible = false; },
     pose(pet, point, gait, size, seconds) {
       const rig = rigs.get(pet.id);
       if (!rig || !active.has(pet.id)) return false;

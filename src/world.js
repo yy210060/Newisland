@@ -45,7 +45,7 @@ import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, reduced = false } = {}) {
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -232,7 +232,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const streetLights = makeStreetLights(posts, bridges.railLights);
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
-  const updateWindows = windowSchedule(landmarks);
+  const updateWindows = windowSchedule(landmarks, residents);
+  let lastHomeLight = -1;
   const beach = groundById.get('beach-island');
   const beachScenery = new THREE.Group();
   beachScenery.position.set(beach.x, 0, beach.z);
@@ -360,6 +361,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (nightActive === on) return;
     nightActive = on;
     setNightLights(scene, on);
+    if (interior?.userData.occupant) {
+      interior.userData.lit = undefined;
+      primeLife = true;
+    }
     setArtLight(on);
     transit.light(on);
     marine.night(on);
@@ -381,7 +386,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     sun.intensity = air.intensity;
     hemisphere.color.copy(air.ambient);
     hemisphere.intensity = air.fill;
-    if (next.night) updateWindows(isReduced || paused || memorial ? 0 : Math.floor(now / 60000));
+    lastHomeLight = -1;
     daylightDirection.copy(sky.direction);
     daylightDirection.y = air.slope;
     daylightDirection.normalize().multiplyScalar(132);
@@ -992,6 +997,22 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       transit.update(activitySeconds, residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds,
         trip ? (now - trip.start) / 1000 : null, isReduced);
       walkers.update(activitySeconds, now);
+      if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
+        lastHomeLight = Math.floor(now / 500);
+        updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);
+      }
+      if (interior?.userData.occupant) {
+        const action = walkers.atHome(interior.userData.occupant.id, now);
+        if (residentClock && interior.userData.action !== (action ?? 'away')) {
+          interior.userData.action = action ?? 'away';
+          onHomeActivity?.(interior.userData.occupant, interior.userData.action);
+        }
+        const lit = Boolean(nightActive && action && action !== 'sleep');
+        if (interior.userData.lit !== lit) {
+          setNightLights(interior, lit);
+          interior.userData.lit = lit;
+        }
+      }
       staff.update(activitySeconds);
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
@@ -1205,7 +1226,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       refreshHomeDisplay();
       invalidate();
     },
-    setCompanions(records) { walkers.setCompanions(records); primeLife ||= activitySeconds === 0; invalidate(); },
+    setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
+    setCompanions(records) { walkers.setCompanions(records); primeLife = true; invalidate(); },
     setWeather(data, synced = true) {
       weatherNow = data; followsClock = synced;
       weather.configure(data);

@@ -1,4 +1,4 @@
-import { homeItem, bedX } from './resident-home.js';
+import { homeItem, bedX, homeStyle } from './resident-home.js';
 import { seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
 import { buildingAccess } from './places.js';
@@ -140,7 +140,8 @@ export function interiorFloor(k, place, y, floor) {
   ];
   const paint = place.id === 'tower' ? ['#b6ad91','#bd9d82','#a8b8a4','#bbac9d','#a6adb3'][floor] : base;
   const [width, depth] = interiorFloorSize(place);
-  p.box(0, -.09, 0, width, .18, depth, paint, material);
+  const style = place.occupant && homeStyle(place.occupant);
+  p.box(0, -.09, 0, width, .18, depth, style?.floor ?? paint, style?.name==='工業' ? 'concrete' : material);
   for (const side of [-1,1]) {
     p.box(side * w * .50, .052, 0, .08, .105, d + .026, cream);
   }
@@ -155,7 +156,7 @@ export function interiorWall(k, place, y, side) {
   const [w,d] = place.size;
   const colored = { hospital: '#cad9cb', fire: '#c99d8b', police: '#aebdcc', airport: '#a7c4bd', school: '#d9bb8e' };
   const home = place.model === 'village-home' || place.model === 'housing';
-  const paint = colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
+  const paint = (place.occupant && homeStyle(place.occupant).wall) ?? colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
   const accent = place.occupant ? suiteTint(place.occupant) : home ? colors[Number(place.id.split('-').at(-1)) % colors.length] ?? '#867163'
     : ({ campus:'#326869', school:'#427e84', airport:'#357392', hospital:'#468887', fire:'#b55946', police:'#4e6889' })[place.id] ?? '#876758';
   const back = side === 'back', lateral = side === 'left' || side === 'right';
@@ -163,6 +164,13 @@ export function interiorWall(k, place, y, side) {
   const height = side === 'front' ? .23 : lateral ? .81 : 1.18;
   const wTo = lateral ? .10 : w + .12, dTo = lateral ? d + .12 : .101;
   const x = lateral ? w * .5 * direction : 0, z = lateral ? 0 : d * .51 * direction;
+  if (place.occupant && side === 'left') {
+    for (const [cz,span] of [[-2.31,1.03],[1.41,2.83]]) {
+      p.box(x,.419,cz,.097,.838,span,paint);
+      p.box(x,.852,cz,.13,.052,span,walnut);
+    }
+    return;
+  }
   if (side === 'front') {
     for (const [left, right] of entrySides(place)) {
       p.box((left + right) / 2, height * .5, z, right - left, height, dTo, paint, 'concrete');
@@ -182,9 +190,18 @@ export function interiorWall(k, place, y, side) {
       p.box(x-direction*.094,.255,d*(i-1.5)*.234,.025,.309,.034,cream,'timber');
   }
   if (back) for (const s of [-1,1]) {
-    const px = w * .26 * s, f = z + .069;
+    const px = (place.occupant ? 1.92 : w*.26) * s, f = z + .069;
     p.detail(px, .895, f, w * .245, .38, .08, cream, 'timber');
     p.box(px, .895, f + .046, w * .203, .30, .018, '#739594', 'glass');
+    if (place.occupant) {
+      p.box(px,.88,f+.057,1.92,.296,.009,'#95cad4');
+      p.box(px,.792,f+.064,1.899,.102,.01,'#408899');
+      for (let i=0;i<9;i++) {
+        const h=.05+.105*(1+Math.sin(i*1.75+s))*.5;
+        p.box(px+(i-4)*.207,.841+h/2,f+.072,.201,h,.012,i%2?'#698687':'#456876');
+      }
+      p.round(px+.47,.993,f+.089,.075,.055,'#ffe0a2');
+    }
     p.box(px, .895, f + .059, .034, .31, .024, cream);
     p.box(px, .708, f + .064, w * .263, .055, .15, oak, 'timber');
     p.box(px, .932, f + .061, w*.21,.022,.026,cream);
@@ -678,8 +695,8 @@ function displayModel(k, p, y, item, tint) {
 
 function furnishSuite(k,p,y,person,souvenirs,keep) {
   const seed = Number(person.id.slice(-2)), tint = suiteTint(person);
-  const wood = person.home.startsWith('red-tile') ? '#b77452' : '#c29b71';
-  p.detail(0,-.213,0,7.02,.096,5.95,walnut,'timber');
+  const {wood} = homeStyle(person);
+  p.detail(0,-.213,0,10.62,.096,5.95,walnut,'timber');
   rug(p,bedX,-1.37,2.07,2.49,'#e2c697');
   bed(p,bedX,-1.36,1.4,2.1,tint);
   cabinet(p,-.79,-2.365,.805,.57,.45,wood);
@@ -737,4 +754,75 @@ function furnishSuite(k,p,y,person,souvenirs,keep) {
     chair(p,dx,2.368,tint,-1,.457);
   }
   plant(p,3.069,2.426,0,1.44);
+  p.round(1.726,.738,1.723,.219,.049,'#e99c46');
+  for (let n=0;n<3;n++) p.round(1.66+n*.055,.769,1.687,.046,.034,n===1?'#b84c42':'#568355');
+  homeAnnex(p,person,tint);
+}
+
+// Keep wet fixtures on the kitchen side and leave the centre aisle open.
+function homeAnnex(p,person,tint) {
+  const {wood,trim,name} = homeStyle(person);
+  const tile = name==='工業'?'#637176':'#8cb5ae';
+  for(let i=0;i<5;i++) for(let j=0;j<6;j++) {
+    p.box(3.596+i*.33,.016,-2.51+j*.355,.322,.032,.348,(i+j)%2?tile:'#e0e0cf','stone');
+  }
+  p.box(3.385,.592,-1.65,.072,1.185,2.29,trim,'timber');
+  p.box(4.77,.365,-.555,.61,.73,.068,tile,'stone');
+  // Rain shower, frosted partition, wash basin, mirror and towels.
+  p.detail(4.594,.091,-2.114,.938,.131,1.09,cream,'stone');
+  p.round(4.562,.781,-2.558,.048,1.31,metal,'metal');
+  p.box(4.562,1.411,-2.334,.052,.055,.478,metal,'metal');
+  p.round(4.562,1.37,-2.102,.308,.067,metal,'metal');
+  p.box(4.084,.629,-2.28,.041,1.15,.846,'#7cb3bc','glass');
+  p.box(4.084,1.208,-2.28,.055,.034,.846,metal,'metal');
+  cabinet(p,3.758,-2.215,.532,.595,.53,wood);
+  p.round(3.76,.654,-2.17,.42,.092,cream,'stone');
+  p.round(3.76,.702,-2.17,.327,.015,tile);
+  p.detail(3.761,.969,-2.607,.531,.516,.05,'#a8d1da','glass');
+  p.detail(4.723,.282,-1.184,.532,.456,.668,cream,'stone');
+  p.detail(4.723,.555,-1.444,.53,.533,.169,cream,'stone');
+  p.soft(4.723,.526,-1.082,.508,.064,.443,'#e3dcc8');
+  p.box(3.49,.868,-1.204,.079,.035,.559,metal,'metal');
+  p.soft(3.531,.683,-1.204,.063,.416,.386,tint);
+  // Fridge, pull handles and a pair of photo magnets.
+  p.detail(4.666,.699,.206,.789,1.372,.771,name==='工業'?metal:cream,'metal');
+  p.box(4.666,.916,.599,.759,.031,.036,trim);
+  for (const y of [.665,1.114]) p.detail(4.388,y,.638,.037,.246,.056,metal,'metal');
+  for (const x of [4.7,4.899]) p.detail(x,1.143,.603,.143,.153,.017,x<4.8?tint:'#d3934d');
+  plant(p,4.827,1.082,0,1.38);
+  cabinet(p,4.594,2.266,.847,.676,.81,wood);
+  for (let i=0;i<3;i++) p.soft(4.611,.941+i*.089,2.24,.542,.084,.396,i%2?tint:cream);
+  // A built-in wardrobe and a sheltered balcony overlooking the water.
+  cabinet(p,-4.119,-2.264,1.393,.649,1.47,wood);
+  for(const x of [-4.42,-3.816]) p.box(x,.79,-1.893,.03,1.19,.022,trim);
+  for(let i=0;i<8;i++) p.box(-4.922+i*.202,.017,-.88,.196,.033,1.706,wood,'timber');
+  for(let i=0;i<8;i++) p.box(-4.982,.364,-1.651+i*.23,.041,.684,.042,trim);
+  p.box(-4.982,.72,-.841,.085,.065,1.795,trim);
+  plant(p,-4.659,-1.385,.038,1.42);
+  plant(p,-4.513,-.437,.038,1.02);
+  p.round(-3.864,.188,-1.139,.118,.341,metal,'metal');
+  p.round(-3.864,.379,-1.139,.58,.072,wood,'timber');
+  cup(p,-3.864,.415,-1.099);
+  // A washable animal bed, bowl and two toys.
+  p.soft(-4.12,.079,1.89,1.244,.151,1.362,tint);
+  p.soft(-4.12,.147,1.89,1.029,.072,1.139,cream);
+  for (const side of [-1,1]) p.soft(-4.12+side*.563,.158,1.89,.142,.184,1.344,tint);
+  p.round(-4.671,.082,.591,.423,.154,tint,'stone');
+  p.round(-4.671,.161,.591,.337,.025,'#936041');
+  for (const x of [-4.76,-4.63]) p.round(x,.184,.566,.081,.044,wood);
+  p.soft(-3.533,.136,.62,.248,.258,.249,'#e2864b');
+  p.soft(-3.533,.14,.62,.258,.069,.26,cream);
+  p.soft(-3.79,.057,.965,.254,.089,.073,'#a37c59');
+  for(const x of [-3.93,-3.65]) p.soft(x,.065,.965,.089,.122,.173,cream);
+  if (name==='和風') {
+    for(let i=0;i<7;i++) p.box(-4.646+i*.174,.812,-1.882,.021,1.277,.023,trim);
+    for(let i=0;i<4;i++) p.box(-4.123,.31+i*.32,-1.864,1.25,.022,.017,trim);
+  } else if (name==='工業') {
+    for(const x of [-4.78,-3.46]) p.round(x,.839,-1.864,.055,1.634,metal,'metal');
+    p.box(-4.12,1.632,-1.868,1.383,.083,.078,metal,'metal');
+  } else if (name==='北歐') {
+    for(const x of [-4.455,-3.786]) p.detail(x,.93,-1.872,.486,.739,.026,'#adc4c4','glass');
+  } else {
+    for(const x of [-4.48,-3.802]) plant(p,x,-2.202,1.554,1.21);
+  }
 }

@@ -1,4 +1,4 @@
-import { homeItem } from './resident-home.js';
+import { homeItem, homeStyle, homeLabels, homeActivity } from './resident-home.js';
 import { claimManagement } from './claim-management.js';
 import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
@@ -271,7 +271,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
-      <p>展示櫃上放著${esc(homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
+      <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
@@ -383,15 +383,32 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     finally { save.disabled = false; }
   }
 
+  function homeStatus(person, action) {
+    if (document.getElementById('floor-picker')?.value !== person.id) return;
+    const activity = homeLabels[action] ?? '外出中';
+    document.getElementById('map-subheading').textContent = homeStyle(person).name + ' · ' + activity;
+  }
+
   function openHome(home, selected) {
     const tenants = residents.filter(p => p.home === home);
     const name = p => nameFor(profiles.get(p.id)) ?? p.name;
+    // A building visit opens an occupied suite when possible. Explicit visits always win.
+    if (!selected && lastLife) {
+      const now = Date.now() + lifeSkew;
+      const present = tenants.map(person => {
+        const snapshot = life.get(person.id);
+        const current = snapshot && now < snapshot.endsAt ? snapshot :
+          residentPhase(person, residents.indexOf(person), lastLife.epoch, now, lastLife.travelEpoch);
+        return { person, activity: homeActivity(current, now) };
+      }).filter(entry => entry.activity);
+      selected = (present.find(entry => entry.activity.action !== 'sleep') ?? present[0])?.person;
+    }
     const choices = tenants.map(p => `<option value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${p.floor + 1} 樓 ${p.room} 室 · ${esc(name(p))}</option>`);
     showMapContext(placesById.get(home).name, '', `<label class="floor-control">住戶<select id="floor-picker">${choices.join('')}</select></label>`);
     const picker = document.getElementById('floor-picker');
     function visit() {
       const p = residentsById.get(picker.value);
-      document.getElementById('map-subheading').textContent = homeItem(p);
+      document.getElementById('map-subheading').textContent = homeStyle(p).name + ' · ' + homeItem(p);
       with3D(scene => scene.focusPlace(home, p.floor, p.room));
       announce(`${name(p)}的房間，第 ${p.floor + 1} 樓 ${p.room} 室，陳列著${homeItem(p)}`);
     }
@@ -805,7 +822,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
-    directory, openHome, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();

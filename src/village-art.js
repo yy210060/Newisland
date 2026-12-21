@@ -99,7 +99,7 @@ export function buildVillagePlace(k, place) {
     const windowX = x + side * windowOffset, wy = bottom + .78;
     k.part('box', windowX, wy, front + .017, w * .28, .62, .094, timber, 0, 0, 'timber');
     k.part('box', windowX, wy, front + .07, w * .24, .49, .016, '#50736c', 0, 0, 'glass');
-    k.lamp(windowX, wy + .025, front + .083, w * .223, .46, .008, '#fcd397');
+    k.lamp(windowX, wy + .025, front + .083, w * .223, .46, .008, '#fcd397', 0, home ? (side < 0 ? 1 : 2) : undefined);
     for (let n = -1; n <= 1; n++) k.part('box', windowX + n * w * .073, wy, front + .098, .045, .54, .026, timber);
     k.part('box', windowX, wy, front + .099, w * .26, .04, .028, timber);
     k.part('box', windowX, wy - .32, front + .105, w * .32, .074, .15, '#94775c');

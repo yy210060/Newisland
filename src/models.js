@@ -57,8 +57,8 @@ function kit(shadows = false, contact = null, foliage = null) {
   const transform = new THREE.Object3D();
   const color = new THREE.Color();
   return {
-    lamp(x, y, z, w, h, d, paint, angle = 0) {
-      glow.push({ x, y, z, w, h, d, paint, angle });
+    lamp(x, y, z, w, h, d, paint, angle = 0, unit) {
+      glow.push({ x, y, z, w, h, d, paint, angle, unit });
     },
     part(shape, x, y, z, w, h, d, paint, angle = 0, tilt = 0, surface = 'paint') {
       if (contact && h > .045) {
@@ -91,6 +91,7 @@ function kit(shadows = false, contact = null, foliage = null) {
       }
       if (glow.length) {
         const batch = nightBatch(glow);
+        if (glow.some(light => light.unit)) batch.userData.units = glow.map(light => light.unit);
         batch.userData.windowPanes = glow.flatMap(({ w, h, d }, i) =>
           h >= .27 && h < 1.3 && Math.min(w, d) < .05 && Math.max(w, d) > .2 ? [i] : []);
         group.add(batch);
@@ -108,6 +109,7 @@ export function makeSatelliteBuilding(id, index) {
 
 function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
   const height = stories * 1.15;
+  const housing = opts.district === 'villa' || opts.district === 'villa-east';
   k.part('box', x, y + .05, z, w, .26, d, opts.stone ?? '#b4ac83', 0, 0, 'stone');
   const surface = opts.surface ?? (['#ad6d53', '#ae7465', '#bb8a70'].includes(wall) ? 'brick' : 'concrete');
   const shellY = y + .18 + height / 2;
@@ -180,7 +182,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
           k.part('box', wx, wy + .38, rim + .025, .67, .058, .19, opts.trim ?? '#eee2c8', 0, 0, 'stone');
           k.part('box', wx, wy + .15, wz + .037, .433, .026, .031, '#c4b38e', 0, 0, 'metal');
         }
-        if (opts.district === 'villa' || opts.district === 'villa-east') {
+        if (housing) {
           const color = ['#e3bf80','#9fcabb','#f2d8c2'][(i+f)%3];
           for (const edge of [-1,1]) k.part('cushion',wx+edge*.155,wy+.012,wz+side*.07,.083,.461,.037,color,0,0,'linen');
         }
@@ -191,8 +193,8 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
           k.part('box', wx, wy + .02 + edge * .275, rim, .44, .065, opts.recessed ? .15 : .10, frame, 0, 0, 'stone');
         }
         k.part('box', wx, wy + .02, wz + side * .04, .025, .50, .04, frame, 0, 0, 'metal');
-        if ((i + f * 2 + (side + 1)) % 5 !== 4) {
-          k.lamp(wx, wy + .02, wz + side * .051, .39, .43, .018, i % 3 ? '#ffd49a' : '#ffe9ba');
+        if (housing || (i + f * 2 + (side + 1)) % 5 !== 4) {
+          k.lamp(wx, wy + .02, wz + side * .051, .39, .43, .018, i % 3 ? '#ffd49a' : '#ffe9ba', 0, housing ? f * 5 + i + 1 : undefined);
         }
         k.part('box', wx, wy - .31, rim + side * .038, .59, .066, .182, '#b7b39c', 0, 0, 'stone');
       }
@@ -202,7 +204,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
       for (let i = 0; i < Math.max(1, Math.floor(d / 1.2)); i++) {
         const wz = z - d / 2 + d * ((i + .5) / Math.max(1, Math.floor(d / 1.2)));
         k.part('box', x + side * (w / 2 + .022), wy, wz, .065, .46, .36, opts.glass ?? '#557b74', 0, 0, 'glass');
-        if ((f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c');
+        if (housing || (f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c', 0, housing ? f * 5 + (i ? 5 : side < 0 ? 1 : 4) : undefined);
       }
     }
   }

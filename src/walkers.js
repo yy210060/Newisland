@@ -1,4 +1,4 @@
-import { positionInSuite } from './resident-home.js';
+import { positionInSuite, roomDirection, homeActivity } from './resident-home.js';
 import { mapSkeleton, poseMapSide } from './map-skeleton.js';
 import { createUmbrellas } from './rain-gear.js';
 import { bikeProgress } from './commute.js';
@@ -168,7 +168,7 @@ export function createWalkers(transit, invalidate) {
       const riding = travel && trip?.train && now >= trip.train.availableFrom &&
         !(state.phase === 'commute-home' && now >= state.endsAt - Math.min(7000, (state.endsAt - state.startsAt) * .30));
       const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
-      const pose = !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
+      let pose = !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
       if (scenicTravel) localTransit = state.phase === 'okinawa'
         ? overseasPosition(state, now, transit, next) : outingPosition(state, now, transit, next);
@@ -181,6 +181,8 @@ export function createWalkers(transit, invalidate) {
       } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
       const atSuite = cutaway?.occupant?.id === person.id && state && positionInSuite(state, now, cutaway, next);
+      const activity = atSuite && cutaway.activity;
+      if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
       const rise = next.y - point.y;
@@ -205,7 +207,8 @@ export function createWalkers(transit, invalidate) {
       targets[index].hidden = false;
       const home = placesById.get(person.home);
       const villageHome = home?.model === 'village-home';
-      gait.inBed = state?.phase === 'sleep';
+      gait.home = activity;
+      gait.inBed = activity ? activity.action === 'sleep' : state?.phase === 'sleep';
       if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
       gait.sit = 1;
@@ -216,11 +219,16 @@ export function createWalkers(transit, invalidate) {
         gait.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * THREE.MathUtils.smoothstep(time, -550, 0);
         gait.sit = THREE.MathUtils.smoothstep(time, 0, 480);
       }
+      if (activity?.angle !== undefined) {
+        gait.angle = activity.angle * roomDirection(person);
+        gait.sit = activity.sit;
+      }
       const angle = gait.angle;
       const scale = person.kind === 'representative' ? 1.11 : 1;
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
-      const resting = state?.phase === 'sleep' || pose === 'swim';
+      const resting = gait.inBed || pose === 'swim';
       const seated = ['sit', 'read', 'row'].includes(pose);
+      if (activity && activity.action !== 'change') outfit = ['#a9bccd','#efae8d','#b8c591','#c2a6bd'][index%4];
       if (service) outfit = person.facility === 'fire' ? '#a4754f' : '#4e6c87';
       if (pose === 'swim') outfit = '#628f96';
       else if (resting) outfit = '#9db4a8';
@@ -233,7 +241,7 @@ export function createWalkers(transit, invalidate) {
       if (rain && !umbrella && !sheltered && travel) outfit = '#d7ae62';
       if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
       const wheelchair = person.usesWheelchair;
-      const chairSeated = wheelchair && !resting;
+      const chairSeated = wheelchair && !resting && !(activity && seated);
       if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
       const cycle = !atSuite && trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
         (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
@@ -241,7 +249,7 @@ export function createWalkers(transit, invalidate) {
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
       const bodySize = residentScale(person);
       const detailed = peopleArt.active(index);
-      const bedOffset = state?.phase === 'sleep' ? .54 : 0;
+      const bedOffset = gait.inBed ? .54 : 0;
       const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
       const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
         const detailPart = detailed && (part === bodies || part === heads || part === legs || part === calves ||
@@ -344,7 +352,7 @@ export function createWalkers(transit, invalidate) {
           lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step?.pitch ?? 0);
       }
       if (detailed) {
-        const guestOutfit = outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
+        const guestOutfit = activity || outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
         if (umbrella) peopleArt.grip(index, hand);
       }
@@ -362,13 +370,29 @@ export function createWalkers(transit, invalidate) {
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
         modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
       petMovement[index](seconds, owner, waiting, petNext);
+      const suite = cutaway?.occupant;
+      const indoors = companion && suite?.id === companion && state?.phase === 'sleep';
+      const hidden = suite ? !indoors : companion && state?.phase === 'sleep';
+      targets[people.length + index].hidden = !!hidden;
+      if (indoors) {
+        const asleep = cutaway.activity?.action === 'sleep';
+        // Ease back to the mat before the lights go out.
+        const elapsed = now - state.startsAt;
+        const untilSleep = (state.endsAt-state.startsAt)*.68 + 3000 - elapsed;
+        const shift = asleep ? 0 : (.5 + .5 * Math.sin(seconds * .52)) *
+          THREE.MathUtils.smoothstep(untilSleep, 0, 3000);
+        petNext.set(cutaway.x - (4.12 - .23 * shift)*roomDirection(suite),
+          cutaway.y + .137 * Math.max(0,1-shift*2),cutaway.z + 1.89 - shift*1.48);
+      }
       const gait = animalGait[index];
       const cat = pet.kind === 'cat';
       const size = petScale[pet.kind] ?? 1;
       advanceGait(gait, point, petNext, petStride[pet.kind] * size);
       point.copy(petNext);
       const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
-      const visibleSize = petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
+      if (indoors && cutaway.activity?.action === 'sleep') gait.angle = Math.PI;
+      if (hidden) petArt.hide(pet.id);
+      const visibleSize = hidden || petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
       const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0) =>
         setPart(part, i, temp, color, paint, point, w * visibleSize, h * visibleSize, d * visibleSize,
           (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle, pitch);
@@ -406,12 +430,17 @@ export function createWalkers(transit, invalidate) {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
     showDetails(target, close, followed, indoor = false) {
       const peopleChanged = peopleArt.show(target, close || indoor, peopleAt, followed);
-      return petArt.show(target, close && !cutaway?.occupant, petsAt, followed) || peopleChanged;
+      return petArt.show(target, close || !!cutaway?.occupant, petsAt, followed,
+        id => cutaway?.occupant ? companions.get(id) === cutaway.occupant.id : true) || peopleChanged;
+    },
+    atHome(id, now) {
+      const state = states.get(id);
+      if (state?.phase === 'commute-home' && now >= state.endsAt - Math.min(7000,(state.endsAt-state.startsAt)*.3)) return 'walk';
+      return homeActivity(state,now)?.action;
     },
     setLife(data) { states = new Map(data.states.map(state => [state.id, state])); epoch = data.epoch; travelEpoch = data.travelEpoch; },
     setCutaway(view) {
       cutaway = view;
-      for (const mesh of [petBody, petHead, petLeg, petPaw, petEar, petTail]) mesh.visible = !view?.occupant;
       for (const target of targets.slice(people.length)) target.hidden = !!view?.occupant;
     },
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },

@@ -74,6 +74,7 @@ async function loadWorld() {
     if (mapStyle !== '3d' || $('#main').hidden) return null;
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
+      onHomeActivity: community.homeStatus,
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
