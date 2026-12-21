@@ -1,3 +1,4 @@
+import { mineral } from './land-materials.js';
 import * as THREE from 'three';
 import { naturalSurfaceTest } from './city-surfaces.js';
 import { urbanPlots } from './city-beautification.js';
@@ -19,11 +20,14 @@ const pavementDetails = { value: 1 };
 const rainFilm = { value: 0 };
 const rainSky = { value: new THREE.Color() };
 const contactStrength = { value: 1 };
-export function showPavementDetails(amount, cutaway, air) {
-  rainFilm.value = !cutaway && air?.wet ? 1 : 0;
+let lastRain = -Infinity;
+export function showPavementDetails(amount, cutaway, air, now = Date.now()) {
+  if (air?.wet) lastRain = now;
+  rainFilm.value = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(now - lastRain, 0, 120000);
   if (air) rainSky.value.copy(air.horizon).lerp(air.zenith, .48);
   contactStrength.value = cutaway ? 0 : 1;
   pavementDetails.value = amount;
+  return rainFilm.value;
 }
 
 function loadMaterialTiles(invalidate) {
@@ -219,7 +223,7 @@ function contactMap(island, extent, blocks) {
 
 const fragment = `
   varying vec2 groundXZ;
-  uniform sampler2D streetMask, streetContact;
+  uniform sampler2D streetMask, streetContact, mineral;
   #ifdef VEHICLE_LANES
     uniform sampler2D vehicleMask;
   #endif
@@ -255,6 +259,7 @@ export function applyStreetSurface(island, ground, invalidate) {
   const { field, walk, accent, axis } = pavingParameters(design[4]);
   material.onBeforeCompile = shader => {
     shader.uniforms.rainFilm = rainFilm;
+    shader.uniforms.mineral = mineral;
     shader.uniforms.rainSky = rainSky;
     shader.uniforms.contactStrength = contactStrength;
     shader.uniforms.streetContact = { value: contact };
@@ -351,27 +356,30 @@ export function applyStreetSurface(island, ground, invalidate) {
           }
         #endif
       }
+      vec3 grit = texture2D(mineral,uv*.115).rgb - .5;
+      groundPaint *= 1. + grit.r*.14 + grit.g*.095 + grit.b*.10;
+      groundNormal.xy += grit.gb*.065;
       float contact = texture2D(streetContact, maskUV).a;
       float puddle = 0.;
-      if (rainFilm > .5 && pavingPattern != 11) {
+      if (rainFilm > .001 && pavingPattern != 11) {
         // Stable depressions in island coordinates, softened when zooming out.
         vec2 poolUV = uv + groundNormal.xy * .12;
         float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1)) * cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
         basin += .22 * sin(dot(poolUV, vec2(5.8, 7.4)));
         puddle = smoothstep(.62, .80, basin) * pavementDetails * (1. - contact);
-        groundPaint *= .82 - .21*puddle;
-        groundNormal = mix(groundNormal, neutralNormal, .28 + .68*puddle);
-        streetRoughness = .49 - .32*puddle;
+        groundPaint *= 1. - rainFilm*(.18 + .21*puddle);
+        groundNormal = mix(groundNormal, neutralNormal, rainFilm*(.28 + .68*puddle));
+        streetRoughness = mix(streetRoughness,.49 - .32*puddle,rainFilm);
       }
       diffuseColor.rgb = groundPaint * (1. - contact * .97 * contactStrength);
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53 - rainFilm*.37, 1.);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      if (rainFilm > .5 && pavingPattern != 11) {
+      if (rainFilm > .001 && pavingPattern != 11) {
         float grazing = 1. - clamp(abs(normal.z), 0., 1.);
         float sheen = .05 + .5*grazing*grazing;
-        outgoingLight = mix(outgoingLight, rainSky, (sheen + .32*puddle) * (1. - contact));
+        outgoingLight = mix(outgoingLight, rainSky, rainFilm*(sheen + .32*puddle) * (1. - contact));
       }
       #include <opaque_fragment>
     `);
@@ -390,8 +398,9 @@ export function applyStreetSurface(island, ground, invalidate) {
   if (island.biome !== 'beach') {
     materials[0] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97, side: THREE.DoubleSide });
     materials[0].onBeforeCompile = shader => {
-      shader.vertexShader = 'varying vec2 retainingUV;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nretainingUV = uv;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 retainingUV;');
+      shader.uniforms.mineral = mineral;
+      shader.vertexShader = 'varying vec2 retainingUV; varying float quayY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nretainingUV = uv; quayY = position.y;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 retainingUV; varying float quayY; uniform sampler2D mineral;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
         vec2 joints = retainingUV / vec2(.185, .213);
@@ -400,7 +409,10 @@ export function applyStreetSurface(island, ground, invalidate) {
         float line = 1. - smoothstep(.025, .025 + min(.22, length(fwidth(joints))), min(edge.x, edge.y));
         float block = fract(sin(dot(floor(joints), vec2(17.25, 5.26))) * 1563.6);
         float relief = 1. - smoothstep(.16,.82,length(fwidth(joints)));
-        diffuseColor.rgb *= .94 + relief*((block-.5)*.23 - line*.31);
+        vec3 speck = texture2D(mineral,retainingUV*vec2(1.4,.89)).rgb - .5;
+        float tide = smoothstep(.06,.79,quayY + speck.r*.55 + speck.g*.13);
+        diffuseColor.rgb *= mix(vec3(.55,.79,.69),vec3(1.),tide);
+        diffuseColor.rgb *= .96 + speck.r*.25 + speck.g*.17 + relief*((block-.5)*.26 - line*.36);
       `);
     };
   }

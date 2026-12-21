@@ -15,8 +15,9 @@ function masonry(u, v, cols, rows, mortar, brick) {
   const relief = soften(mortar, brick ? .065 : .046, joint);
   const batch = grain(col, row);
   const flecks = Math.sin(u * Math.PI * 46 + Math.sin(v * Math.PI * 18)) * Math.sin(v * Math.PI * 42);
-  const face = .82 + batch * .145 + flecks * (brick ? .033 : .061);
-  return [THREE.MathUtils.lerp(brick ? .54 : .67, face, relief), .25 + relief * (.59 + flecks * .035)];
+  const pits = grain(Math.floor(132*u), Math.floor(132*v)) > .96 ? .11 : 0;
+  const face = .82 - pits + batch * .145 + flecks * (brick ? .033 : .061);
+  return [THREE.MathUtils.lerp(brick ? .54 : .67, face, relief), .25 + relief * (.59 - pits + flecks * .035)];
 }
 
 const surfaces = {
@@ -44,14 +45,17 @@ const surfaces = {
   }},
   timber: { repeat: [.82, .82], roughness: .78, relief: .014, pattern(u, v) {
     const seam = soften(.014, .052, Math.min(fract(v * 5), 1 - fract(v * 5)));
-    const fiber = Math.sin(v * Math.PI * 76 + 2 * Math.sin(u * Math.PI * 4 + Math.sin(v * Math.PI * 6)));
-    const shade = .80 + .12 * grain(5, Math.floor(v * 5)) + .075 * fiber;
+    const knot = Math.exp(-(((u-.43)*10)**2 + ((v-.51)*28)**2));
+    const fiber = Math.sin(9*knot + v * Math.PI * 76 + 2 * Math.sin(u * Math.PI * 4 + Math.sin(v * Math.PI * 6)));
+    const shade = .80 + .12 * grain(5, Math.floor(v * 5)) + .075 * fiber - knot*.15;
     return [THREE.MathUtils.lerp(.47, shade, seam), .28 + .51 * seam + .050 * fiber];
   }},
   roof: { repeat: [1.08, 1.08], roughness: .87, relief: .027, pattern(u, v) {
     const seam = soften(.02, .13, Math.min(fract(v * 6), 1 - fract(v * 6)));
     const ridge = Math.sin(u * Math.PI * 16) * .5 + .5;
-    return [.65 + .21 * ridge + .10 * seam, .26 + .54 * ridge ** .64 + .14 * seam];
+    const lip = fract(v * 6) * seam;
+    const kiln = grain(Math.floor(u*8), Math.floor(v*6));
+    return [.54 + .21*ridge + .12*seam + .10*lip + .09*kiln, .16 + .45*ridge**.64 + .13*seam + .25*lip];
   }},
   metal: { repeat: [.65, .65], roughness: .37, metalness: .32, relief: .004, pattern(u, v) {
     const brush = Math.sin(v * Math.PI * 94 + .22 * Math.sin(u * Math.PI * 6));
@@ -70,7 +74,7 @@ function surfaceTexture(pixels, side, color = false) {
   map.generateMipmaps = true;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;
-  map.anisotropy = 2;
+  map.anisotropy = 4;
   map.needsUpdate = true;
   return map;
 }
@@ -80,6 +84,7 @@ export function materialFor(name = 'paint') {
   if (materials.has(name)) return materials.get(name);
   const { pattern, repeat, relief, ...props } = surfaces[name];
   const material = new THREE.MeshStandardMaterial(props);
+  if (name === 'metal') reflectMaterial(material, .48);
   if (name === 'glass') reflectMaterial(material, 1.23);
   if (pattern) {
     const side = name === 'glass' ? 64 : 256;

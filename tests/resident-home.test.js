@@ -96,6 +96,8 @@ test('night windows in both towers and the village are tied to all 50 addresses'
   });
   const brightness = () => panes.map(([m,i])=>{const c=new Color();m.getColorAt(i,c);return c.r;});
   const awake = brightness();
+  assert.ok(panes.some(([m,i])=>m.geometry.getAttribute("awake")?.getX(i)===1));
   update(1,()=> 'sleep');
+  assert.ok(panes.every(([m,i])=>!m.geometry.getAttribute('awake')?.getX(i)));
   assert.ok(brightness().every((v,i)=>v<awake[i]*.05));
 });

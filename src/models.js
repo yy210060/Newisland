@@ -51,7 +51,7 @@ const geometry = {
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
 const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 
-function kit(shadows = false, contact = null, foliage = null) {
+function kit(shadows = false, contact = null, foliage = null, fabric = null) {
   const items = new Map();
   const glow = [];
   const transform = new THREE.Object3D();
@@ -74,7 +74,9 @@ function kit(shadows = false, contact = null, foliage = null) {
       const group = new THREE.Group();
       for (const [key, parts] of items) {
         const [shape, surface] = key.split(':');
-        const batch = new THREE.InstancedMesh(geometry[shape], surface === 'foliage' ? foliage ?? materialFor('paint') : materialFor(surface), parts.length);
+        const finish = surface === 'foliage' ? foliage ?? materialFor('paint')
+          : surface === 'fabric' ? fabric ?? materialFor('linen') : materialFor(surface);
+        const batch = new THREE.InstancedMesh(geometry[shape], finish, parts.length);
         batch.castShadow = shadows;
         batch.receiveShadow = true;
         for (const [index, part] of parts.entries()) {
@@ -184,7 +186,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
         }
         if (housing) {
           const color = ['#e3bf80','#9fcabb','#f2d8c2'][(i+f)%3];
-          for (const edge of [-1,1]) k.part('cushion',wx+edge*.155,wy+.012,wz+side*.07,.083,.461,.037,color,0,0,'linen');
+          for (const edge of [-1,1]) k.part('cushion',wx+edge*.155,wy+.012,wz+side*.07,.083,.461,.037,color,0,0,'fabric');
         }
         if (opts.detail) k.part('box', wx, wy + .014, wz - side * (opts.recessed ? .035 : .005), .561, .62, .05, '#4a4741');
         k.part('box', wx, wy + .02, wz, .45, .53, .035, opts.glass ?? '#466c74', 0, 0, 'glass');
@@ -380,16 +382,27 @@ function facilityModel(k, place) {
           const px = sx+i*w/27;
           const color = i%2 ? '#f6dea1' : cloth;
           k.part('box',px,top-.036,sz,w/27-.005,.078,d*.53,color,0,side*.13,'linen');
-          k.part('box',px,top-.33,sz+side*d*.261,w/27-.005,.25,.055,color,0,0,'linen');
+          k.part('box',px,top-.33,sz+side*d*.261,w/27-.005,.25,.055,color,0,0,'fabric');
         }
         for (const t of [-1,1]) {
           k.part('cylinder',sx+t*.82,2.89,sz+side*1.15,.16,.63,.16,'#693d30');
           k.part('sphere',sx+t*.82,2.77,sz+side*1.15,.34,.44,.34,'#d45334');
           k.lamp(sx+t*.82,2.77,sz+side*1.31,.13,.17,.032,'#ffb55e');
         }
-        k.part('box', sx, 2.0, sz + .10, 1.6, .74, .55, '#c5ad80');
-        for (let i=-3;i<=3;i++) {
-
+        k.part('box', sx, 2.0, sz + .10, 1.6, .74, .55, '#724332',0,0,'timber');
+        const face = sz+.10+side*.29;
+        for (let slat=-5;slat<=5;slat++) {
+          k.part('box',sx+slat*.144,2.0,face,.135,.62,.034,slat%2?'#a8603d':'#b97348',0,0,'timber');
+        }
+        k.part('box',sx,2.333,sz+.1,1.68,.074,.65,'#e6b977',0,0,'timber');
+        k.part('box',sx,1.70,face,1.62,.095,.07,'#56392c',0,0,'timber');
+        k.part('box',sx,2.032,face+side*.039,.72,.39,.044,'#f5d692',0,0,'timber');
+        k.part('box',sx,2.032,face+side*.065,.66,.33,.017,cloth);
+        for (let i=-1;i<=1;i++) {
+          k.part('sphere',sx+i*.145,2.03,face+side*.083,.137,.14,.033,'#ffe8ae');
+          k.part('box',sx+i*.145,2.112,face+side*.084,.049,.046,.022,'#f8da89');
+        }
+        if (j !== 0 || side !== 1) for (let i=-3;i<=3;i++) {
           for (let row=0;row<2;row++) k.part('sphere',sx+i*.18,2.445+row*.024,sz+.01+row*.184,
             .176,.16,.17,['#cc503b','#82a147','#e6a338'][(row+j)%3]);
         }
@@ -444,7 +457,7 @@ function facilityModel(k, place) {
           for (const end of [-1,1]) {
             k.part('box',line+end*.346,deck+.438,rail-.204,.033,.784,.037,'#637f85',0,0,'metal');
             const hook = line+end*.152;
-            k.part('cushion',hook,deck+.594,rail-.204,.25,.434,.045,end>0?'#f5e0b5':'#83b7bd',0,0,'linen');
+            k.part('cushion',hook,deck+.594,rail-.204,.25,.434,.045,end>0?'#f5e0b5':'#83b7bd',0,0,'fabric');
             for (const clip of [-1,1]) k.part('box',hook+clip*.088,deck+.813,rail-.18,.032,.084,.037,'#dcac50');
           }
         }
@@ -631,7 +644,7 @@ function landscape(k, island, facilities) {
   }
 }
 
-export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null) {
+export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, fabric = null) {
   const scene = new THREE.Group();
   const interactive = new THREE.Group();
   scene.add(interactive);
@@ -643,6 +656,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null) {
     if (island.biome !== 'village') thematic(k, island);
     const lot = landmarkLots[island.id];
     const clearings = [...localPlaces];
+    const reserve = island.id && streetLayout(island).reserve;
+    if (reserve) clearings.push(reserve);
     if (island.id === inset.id) clearings.push(plazaScreenPlot);
     if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
     const feature = buildDistrictFeature(streetscape, island);
@@ -718,7 +733,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null) {
     }
     group.add(publicSpace);
     if (lot) {
-      const mesh = kit(true);
+      const mesh = kit(true, null, foliage, fabric);
       buildLandmark(mesh, island.id, building);
       const landmark = mesh.build();
       if (island.id === 'soochow') landmark.userData.exterior = 'campus';
@@ -731,7 +746,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null) {
         buildVillagePlace(villageKit, place);
         continue;
       }
-      const mesh = kit(true);
+      const mesh = kit(true, null, foliage, fabric);
       if (villageKit) buildVillagePlace(mesh, place);
       else if (island.id === okinawa.id) overseasBuilding(mesh, place);
       else facilityModel(mesh, place);

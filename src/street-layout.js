@@ -1,3 +1,4 @@
+import { scooterReserve } from './scooter-reserve.js';
 import { campusEntrance } from './entrances.js';
 import { civicIslandId } from './islands.js';
 import { roadPosition } from './okinawa.js';
@@ -40,7 +41,9 @@ export function streetLayout(island) {
   const vehicle = coastal ? { line: mapHarbor, width: harborStreetWidth } :
     island.id === civicIslandId ? { line: fireCourse.map(([x, , z]) => [x, z]), width: serviceStreetWidth } : null;
   const protectedRoutes = vehicle ? [...protectedWalks, ...segments(vehicle.line).map(line => ({ line, width: vehicle.width }))] : protectedWalks;
-  const layout = { walks, vehicle, protectedRoutes };
+  const reserve = scooterReserve(island.id);
+  if (reserve) protectedRoutes.push({ line: reserve.line, width: reserve.width + 2*reserve.buffer, reserved: true });
+  const layout = { walks, vehicle, protectedRoutes, reserve };
   streetById.set(island.id, layout);
   return layout;
 }

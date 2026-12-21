@@ -1,3 +1,4 @@
+import { mountainMaterial } from './land-materials.js';
 import { waterCourt } from './district-designs.js';
 import * as THREE from 'three';
 import { beachHeight, beachShore } from './beach.js';
@@ -213,7 +214,7 @@ export function makeTerrain(island) {
   }
   const coast = outline.map(([x, , z]) => new THREE.Vector2(x, z));
   const fine = island.id === 'environment' || island.id === 'soochow' || island.biome === 'beach';
-  const cell = island.biome === 'mountain' ? 1.25 : fine ? .5 : 1;
+  const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
   for (const face of THREE.ShapeUtils.triangulateShape(coast, [])) {
     const tri = face.map(i => [coast[i].x, coast[i].y]);
     const xs = tri.map(p => p[0]), zs = tri.map(p => p[1]);
@@ -242,7 +243,8 @@ export function makeTerrain(island) {
   geometry.setIndex(indices);
   geometry.addGroup(0, shoreCount, 0);
   geometry.addGroup(shoreCount, indices.length - shoreCount, 1);
-  const terrain = new THREE.Mesh(geometry, [surfaceMaterial, surfaceMaterial]);
+  const surface = island.biome === 'mountain' ? mountainMaterial(island.profile) : surfaceMaterial;
+  const terrain = new THREE.Mesh(geometry, [surface, surface]);
   terrain.receiveShadow = true;
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);

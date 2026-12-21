@@ -85,6 +85,16 @@ export function makeStreetLights(posts, railLights) {
   const pools = markNightLight(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
     map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
   }), anchors.length));
+  const wet = {value:0};
+  pools.material.onBeforeCompile = shader => {
+    shader.uniforms.film = wet;
+    shader.fragmentShader = 'uniform float film;\n'+shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec2 offset = vMapUv - .5;
+      float glint = exp(-dot(offset*vec2(180.,24.),offset));
+      diffuseColor.a *= 1.+film*(.14+glint*.86);
+    `);
+  };
   pools.raycast = () => {};
   const stamp = new THREE.Object3D();
   stamp.rotation.x = -Math.PI / 2;
@@ -133,6 +143,7 @@ export function makeStreetLights(posts, railLights) {
   });
   return {
     group,
+    wetness(amount) { wet.value = amount; },
     focus(target, night, close) {
       tops.material.emissive.set(night ? 0xffc974 : 0x000000);
       const nearest = night && close ? anchors.filter(point => Math.hypot(point[0] - target.x, point[2] - target.z) < 19)

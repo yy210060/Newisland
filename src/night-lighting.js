@@ -34,7 +34,33 @@ export function setNightLights(root, on) {
 }
 
 // Index facade panes once. Transit, safety signs and street lamps stay lit.
-export function windowSchedule(root, residents = []) {
+// Only occupied, awake rooms cast a silhouette. Shared lamp geometry must
+// stay untouched so shop signs and streetlights never inherit this attribute.
+function roomShadows(batch, clock) {
+  batch.geometry = batch.geometry.clone();
+  const awake = new THREE.InstancedBufferAttribute(new Float32Array(batch.count),1);
+  batch.geometry.setAttribute('awake', awake);
+  batch.material = lampMaterial.clone();
+  batch.material.customProgramCacheKey = () => 'evening-window';
+  batch.material.onBeforeCompile = shader => {
+    shader.uniforms.roomTime = clock;
+    shader.vertexShader = 'attribute float awake; varying vec3 silhouette; uniform float roomTime;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float phase = float(gl_InstanceID)*2.37 + roomTime*.49;
+        silhouette = vec3(uv.x-.5-.59*sin(phase),uv.y-.44-.023*sin(phase*6.),awake);
+      `);
+    shader.fragmentShader = 'varying vec3 silhouette;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 p = silhouette.xy;
+      float edge = min(length(p)-.114, length((p+vec2(0.,.40))*vec2(1.,.69))-.222);
+      diffuseColor.rgb *= 1. - silhouette.z*.62*(1.-smoothstep(-.025,.048,edge));
+    `);
+  };
+  return awake;
+}
+
+export function windowSchedule(root, residents = [], clock = {value:0}) {
   const addresses = new Map(residents.map(p => [p.home + '/' + (p.floor * 5 + p.room), p.id]));
   const groups = [];
   root.traverse(batch => {
@@ -48,11 +74,11 @@ export function windowSchedule(root, residents = []) {
       const resident = unit && addresses.get(batch.parent.userData.exterior + '/' + unit);
       return { i, original, seed, resident, previous: -1 };
     });
-    groups.push({ batch, lights });
+    groups.push({ batch, lights, awake: lights.some(p => p.resident) ? roomShadows(batch,clock) : null });
   });
   const color = new THREE.Color();
   return (minute, atHome) => {
-    for (const { batch, lights } of groups) {
+    for (const { batch, lights, awake } of groups) {
       let changed = false;
       for (const pane of lights) {
         const period = 14 + pane.seed % 29;
@@ -64,10 +90,14 @@ export function windowSchedule(root, residents = []) {
           : occupancy < .19 ? .028 : .53 + occupancy * .47;
         if (pane.previous === level) continue;
         pane.previous = level;
+        if (awake) awake.setX(pane.i, action && action !== 'sleep' ? 1 : 0);
         batch.setColorAt(pane.i, color.copy(pane.original).multiplyScalar(level));
         changed = true;
       }
-      if (changed) batch.instanceColor.needsUpdate = true;
+      if (changed) {
+        batch.instanceColor.needsUpdate = true;
+        if (awake) awake.needsUpdate = true;
+      }
     }
   };
 }

@@ -1,3 +1,4 @@
+import { materialFor } from './materials.js';
 import * as THREE from 'three';
 
 // Only living foliage opts in. Rocks, fruit displays and other objects that
@@ -28,8 +29,22 @@ export function createBreeze() {
         )
       );
   };
+  const fabric = materialFor('linen').clone();
+  fabric.customProgramCacheKey = () => 'wind-fabric';
+  fabric.onBeforeCompile = shader => {
+    shader.uniforms.breezeTime = clock;
+    shader.uniforms.breezeVector = wind;
+    shader.vertexShader = 'uniform vec2 breezeVector; uniform float breezeTime;\n' +
+      shader.vertexShader.replace('#include <project_vertex>',
+        THREE.ShaderChunk.project_vertex.replace('mvPosition = instanceMatrix * mvPosition;', `
+          mvPosition = instanceMatrix * mvPosition;
+          float loose = pow(clamp(.5-position.y,0.,1.),2.);
+          float phase = dot((modelMatrix * instanceMatrix[3]).xz,vec2(.73,.41))+breezeTime*1.62;
+          mvPosition.xz += breezeVector * loose * (.023*sin(phase)+.009*sin(phase*2.+position.x));
+        `));
+  };
   return {
-    material,
+    material, fabric,
     update(seconds, weather, still) {
       clock.value = seconds;
       const angle = (((weather?.windDirection ?? 253) + 180) * Math.PI) / 180;

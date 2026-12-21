@@ -1,3 +1,4 @@
+import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
 import { createCoastalLife } from './coastal-life.js';
 import { makeOffshoreTraffic } from './offshore.js';
@@ -226,13 +227,16 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(weather.group);
   const posts = [];
   const breeze = createBreeze();
-  const landmarks = makeLandmarks(invalidate, posts, breeze.material);
+  const landmarks = makeLandmarks(invalidate, posts, breeze.material, breeze.fabric);
+  const trade = cityLife();
+  scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);
   scenery.add(coastalLife.group);
   const streetLights = makeStreetLights(posts, bridges.railLights);
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
-  const updateWindows = windowSchedule(landmarks, residents);
+  const windowTime = {value:0};
+  const updateWindows = windowSchedule(landmarks, residents, windowTime);
   let lastHomeLight = -1;
   const beach = groundById.get('beach-island');
   const beachScenery = new THREE.Group();
@@ -1081,9 +1085,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const close = camera.zoom / focusScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
     breeze.update(activitySeconds, weatherNow, still);
+    windowTime.value = still ? 0 : activitySeconds;
+    if (scenery.visible) trade.update(clockNow,activitySeconds,still,camera,controls.target,camera.zoom/focusScale);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, controls.target,
       camera.zoom / focusScale, nightActive, air.wet);
-    showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air);
+    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow);
+    streetLights.wetness(wetness);
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
       edges.visible = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
