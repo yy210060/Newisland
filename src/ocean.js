@@ -1,3 +1,4 @@
+import { atmosphere } from './atmosphere.js';
 import * as THREE from 'three';
 import { mountSceneModel } from './close-models.js';
 import { beachEntry, beachHeight, waterEntry } from './beach.js';
@@ -39,7 +40,8 @@ const oceanFragment = `
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
   #endif
-  uniform float time, dark, cloudCover, windForce;
+  uniform float time, dark, cloudCover, windForce, warmth, mist;
+  uniform vec2 hazeDepth, sunBearing;
   uniform bool highWaves;
   uniform vec2 wind;
   uniform vec3 eyeDirection, lightDirection, waterDeep, waterShelf, skyReflection, skyline, lightTint, beachSurf;
@@ -103,11 +105,27 @@ const oceanFragment = `
     #endif
     color = mix(color, skyReflection, min(.81, .13 + fresnel * .65));
     color += lightTint * (gloss * .22 + sheen * .024) * (1. - cloudCover * .80) * mix(1., .38, dark);
+    // Orthographic rays are parallel. Shape the glitter path in world space,
+    // narrowing the bright flecks toward the direction of the setting sun.
+    float along = dot(p, sunBearing);
+    float side = dot(p, vec2(sunBearing.y, -sunBearing.x));
+    float lane = (side + 43. * waves.z + 9. * waves.x) / (24. + .12 * abs(along));
+    float path = exp(-lane * lane) * smoothstep(-110., 58., along);
+    float facets = smoothstep(.018, .085, waves.z + dot(waves.xy, sunBearing) * .63);
+    float streak = .5 + .5 * sin(along * 2.6 + 18. * waves.z - time * 1.32);
+    float detail = 1. - smoothstep(.32, 1.3, fwidth(along));
+    float sparkle = facets * mix(.24, streak * streak, detail);
+    color += vec3(1., .48, .14) * warmth * path * (.19 + sparkle * 1.45);
+    color += lightTint * (1. - cloudCover) * (.018 + .047 * dark) * sparkle;
     float swell = sin(p.x * .89 + p.y * .34 + time * .94);
     float surf = abs(p.y - beachSurf.z + sin(p.x * 2.2 - time * .8) * .16 + swell * .13);
     float inBeach = 1. - smoothstep(2.65, 3.55, abs(p.x - beachSurf.x));
     float foam = (1. - smoothstep(.071, .245, surf)) * inBeach * smoothstep(-.58, .59, swell);
     color = mix(color, mix(vec3(.58,.78,.74), vec3(.14,.24,.31), dark), foam * .72);
+    float depthFromEye = dot(cameraPosition - seaPoint, eye);
+    float veil = smoothstep(hazeDepth.x, hazeDepth.y, depthFromEye);
+    float drift = .5 + .5 * sin(p.x * .052 + p.y * .11 + waves.z + time * .048);
+    color = mix(color, skyline, min(.92, veil + mist * (.028 + drift * .075)));
     float distant = length(seaPoint.xz - cameraPosition.xz);
     color = mix(color, skyline, smoothstep(328., 760., distant));
     #ifdef COAST
@@ -143,6 +161,8 @@ function makeSeabedTexture() {
 
 export function createOcean() {
   const uniforms = {
+    warmth: { value: 0 }, mist: { value: 0 }, sunBearing: { value: new THREE.Vector2(0, -1) },
+    hazeDepth: { value: new THREE.Vector2(150, 600) },
     time: { value: 0 }, dark: { value: 0 }, cloudCover: { value: .25 }, windForce: { value: 1 }, highWaves: { value: true },
     wind: { value: new THREE.Vector2(.92, .38).normalize() },
     eyeDirection: { value: new THREE.Vector3(0, 1, 0) }, lightDirection: { value: new THREE.Vector3(-.42, .75, .37).normalize() },
@@ -174,16 +194,20 @@ export function createOcean() {
       uniforms.cloudCover.value = THREE.MathUtils.clamp((data?.cloud ?? 25) / 100, 0, 1);
       uniforms.windForce.value = THREE.MathUtils.clamp(.72 + (data?.wind ?? 7) * .034 + (wet ? .27 : 0), .72, 1.65);
     },
-    sky(state, direction, horizon) {
-      uniforms.dark.value = state.night ? 1 : 0;
-      uniforms.waterDeep.value.set(state.night ? '#14354b' : '#21596e').lerp(new THREE.Color('#4d6070'), state.twilight * .18);
-      uniforms.waterShelf.value.set(state.night ? '#215667' : '#4eb0ad');
-      uniforms.skyReflection.value.set(state.night ? '#223f58' : '#83abb9').lerp(horizon, state.twilight * .31);
+    sky(state, direction, horizon, air = atmosphere(state)) {
+      uniforms.dark.value = air.dark;
+      uniforms.warmth.value = air.warmth;
+      uniforms.mist.value = air.mist;
+      uniforms.sunBearing.value.set(direction.x, direction.z).normalize();
+      uniforms.waterDeep.value.set('#165e78').lerp(new THREE.Color('#0d2946'), air.dark);
+      uniforms.waterShelf.value.set('#4abfb4').lerp(new THREE.Color('#236075'), air.dark);
+      uniforms.skyReflection.value.copy(air.zenith).lerp(horizon, .20 + air.warmth * .26);
       uniforms.skyline.value.copy(horizon);
       uniforms.lightDirection.value.copy(direction);
-      uniforms.lightTint.value.set(state.night ? '#c3dbff' : '#fff2d3').lerp(new THREE.Color('#ffaf72'), state.twilight * .58);
+      uniforms.lightTint.value.copy(air.direct);
     },
-    frame(seconds, camera, close = true) {
+    frame(seconds, camera, close = true, fog) {
+      if (fog) uniforms.hazeDepth.value.set(fog.near, fog.far);
       uniforms.time.value = seconds;
       uniforms.highWaves.value = close;
       seeBottom.value = close;
@@ -200,7 +224,7 @@ export function createSky(invalidate) {
   const direction = new THREE.Vector3();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(690, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { horizon: { value: horizon }, zenith: { value: zenith } },
+    uniforms: { horizon: { value: horizon }, zenith: { value: zenith }, glow: { value: 0 }, bearing: { value: direction } },
     vertexShader: `
       varying vec3 domePoint;
       void main() {
@@ -209,10 +233,15 @@ export function createSky(invalidate) {
       }`,
     fragmentShader: `
       varying vec3 domePoint;
-      uniform vec3 horizon, zenith;
+      uniform vec3 horizon, zenith, bearing;
+      uniform float glow;
       void main() {
-        float altitude = smoothstep(-.015, .62, normalize(domePoint).y);
-        gl_FragColor = vec4(mix(horizon, zenith, altitude), 1.);
+        vec3 ray = normalize(domePoint);
+        float altitude = smoothstep(-.02, .48, ray.y);
+        vec3 tint = mix(horizon, zenith, altitude);
+        tint = mix(tint, vec3(.93,.32,.36), glow * .52 * exp(-90. * (ray.y-.16)*(ray.y-.16)));
+        tint += vec3(1.,.54,.21) * glow * pow(max(0., dot(ray,bearing)), 34.);
+        gl_FragColor = vec4(tint, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -237,11 +266,14 @@ export function createSky(invalidate) {
   ]);
   return {
     group, horizon, direction, ready,
-    update(state, weather) {
+    update(state, weather, air = atmosphere(state, weather)) {
       const overcast = THREE.MathUtils.clamp((weather?.cloud ?? 25) / 100, 0, 1);
-      horizon.set(state.night ? '#3c5266' : '#a3bdc0').lerp(new THREE.Color('#d3a18c'), state.twilight * .57);
-      zenith.set(state.night ? '#091b32' : '#4c91ac').lerp(new THREE.Color('#748a94'), overcast * .36);
-      const azimuth = -.226 + (state.phase - .5) * 1.55;
+      horizon.copy(air.horizon);
+      zenith.copy(air.zenith);
+      sky.material.uniforms.glow.value = air.warmth;
+      const orbit = -.226 + (state.phase - .5) * 1.55;
+      // Keep dusk in the west after the visible body switches to the moon.
+      const azimuth = state.night ? THREE.MathUtils.lerp(orbit, air.morning ? -1.001 : .549, state.twilight) : orbit;
       // A compressed elevation arc keeps the scene-scale sky visible at a low map angle.
       const angle = .069 + state.altitude * .214;
       direction.set(Math.sin(azimuth) * Math.cos(angle), Math.sin(angle), -Math.cos(azimuth) * Math.cos(angle));

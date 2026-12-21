@@ -3,6 +3,7 @@ import { makeMarineScenery } from './marine-scenery.js';
 import { focusArtLight, setArtLight } from './art-light.js';
 import { makeWindFlags } from './wind-flags.js';
 import { makeStreetLights } from './street-lights.js';
+import { atmosphere } from './atmosphere.js';
 import { skyState } from './sky-clock.js';
 import { makeStaff } from './scenery-staff.js';
 import { activeTrip } from './travel-schedule.js';
@@ -33,7 +34,7 @@ import { bridgeDesigns } from './bridge-references.js';
 import { groundHeight } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
 import { icon } from './icons.js';
-import { setNightLights } from './night-lighting.js';
+import { setNightLights, windowSchedule } from './night-lighting.js';
 import { makeIslandLabelLayout } from './map-labels.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
@@ -76,6 +77,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#154356');
+  scene.fog = new THREE.Fog(0xb7e0ec, 150, 600);
   const camera = new THREE.OrthographicCamera(-70, 70, 70, -70, .1, 950);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !reduced;
@@ -225,6 +227,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(weather.group);
   const landmarks = makeLandmarks(invalidate);
   islandGroup.add(landmarks);
+  const updateWindows = windowSchedule(landmarks);
   const beach = groundById.get('beach-island');
   const beachScenery = new THREE.Group();
   beachScenery.position.set(beach.x, 0, beach.z);
@@ -346,13 +349,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   const daylightDirection = new THREE.Vector3();
+  let air = atmosphere(skyState(Date.now()));
 
   function applyNight(on) {
     if (nightActive === on) return;
     nightActive = on;
-    sun.intensity = on ? .80 : 2.85;
-    hemisphere.intensity = on ? 1.27 : 1.55;
-    hemisphere.color.set(on ? '#c3d4ff' : '#fff4d7');
     setNightLights(scene, on);
     setArtLight(on);
     transit.light(on);
@@ -367,11 +368,19 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function updateSky(now) {
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
-    sky.update(next, weatherNow);
-    ocean.sky(next, sky.direction, sky.horizon);
+    air = atmosphere(next, weatherNow);
+    sky.update(next, weatherNow, air);
+    ocean.sky(next, sky.direction, sky.horizon, air);
+    scene.fog.color.copy(air.horizon);
+    sun.color.copy(air.direct);
+    sun.intensity = air.intensity;
+    hemisphere.color.copy(air.ambient);
+    hemisphere.intensity = air.fill;
+    if (next.night) updateWindows(isReduced || paused || memorial ? 0 : Math.floor(now / 60000));
     daylightDirection.copy(sky.direction);
-    daylightDirection.y = Math.max(.92, daylightDirection.y);
+    daylightDirection.y = air.slope;
     daylightDirection.normalize().multiplyScalar(132);
+    sun.position.copy(sun.target.position).add(daylightDirection);
     shadowDirty = true;
     invalidate();
   }
@@ -1023,7 +1032,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
     }
     const close = camera.zoom / focusScale >= 2.55;
-    showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model));
+    showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air);
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
       edges.visible = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
@@ -1048,7 +1057,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     sky.group.position.set(controls.target.x, 0, controls.target.z);
     frameCamera();
-    ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior);
+    scene.fog.near = camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
+    scene.fog.far = scene.fog.near + air.fogRange;
+    ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior, scene.fog);
     renderer.render(scene, camera);
     screen.project(camera, overviewViewport, !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();

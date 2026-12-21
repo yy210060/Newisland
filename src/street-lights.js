@@ -51,7 +51,7 @@ export function makeStreetLights(promoIsland) {
   const size = 64, bytes = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const r = Math.min(1, Math.hypot(x / (size - 1) * 2 - 1, y / (size - 1) * 2 - 1));
-    bytes.set([255, 208, 135, 158 * (1 - r) ** 2], (y * size + x) * 4);
+    bytes.set([255, 208, 135, 185 * (1 - r * r) ** 3], (y * size + x) * 4);
   }
   const map = new THREE.DataTexture(bytes, size, size);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -70,7 +70,7 @@ export function makeStreetLights(promoIsland) {
     new THREE.MeshBasicMaterial({ color: '#ffdc96', toneMapped: false }), posts.length));
   anchors.forEach(([x, y, z, size], i) => {
     stamp.position.set(x, y, z);
-    stamp.scale.set(size, size, 1);
+    stamp.scale.set(size * 1.28, size * 1.28, 1);
     stamp.updateMatrix();
     pools.setMatrixAt(i, stamp.matrix);
   });
@@ -97,7 +97,7 @@ export function makeStreetLights(promoIsland) {
         .sort((a, b) => Math.hypot(a[0] - target.x, a[2] - target.z) - Math.hypot(b[0] - target.x, b[2] - target.z)) : [];
       for (const [i, light] of lights.entries()) {
         const point = nearest[i];
-        light.intensity = point ? 22 : 0;
+        light.intensity = point ? 15 : 0;
         if (point) light.position.set(point[0], point[1] + 1.46, point[2]);
       }
     }

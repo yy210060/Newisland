@@ -32,3 +32,37 @@ export function setNightLights(root, on) {
     if (object.userData.nightLight) object.visible = on;
   });
 }
+
+// Index facade panes once. Transit, safety signs and street lamps stay lit.
+export function windowSchedule(root) {
+  const groups = [];
+  root.traverse(batch => {
+    const panes = batch.userData.windowPanes;
+    if (!panes?.length) return;
+    const lights = panes.map(i => {
+      const original = new THREE.Color();
+      batch.getColorAt(i, original);
+      const seed = (Math.imul(groups.length + 13, 73856093) ^ Math.imul(i + 1, 19349663)) >>> 0;
+      return { i, original, seed, previous: -1 };
+    });
+    groups.push({ batch, lights });
+  });
+  const color = new THREE.Color();
+  return minute => {
+    for (const { batch, lights } of groups) {
+      let changed = false;
+      for (const pane of lights) {
+        const period = 14 + pane.seed % 29;
+        const slot = Math.floor((minute + pane.seed % period) / period);
+        const phase = Math.sin(slot * 21.7 + pane.seed) * 43758.5453;
+        const occupancy = phase - Math.floor(phase);
+        const level = occupancy < .19 ? .028 : .53 + occupancy * .47;
+        if (pane.previous === level) continue;
+        pane.previous = level;
+        batch.setColorAt(pane.i, color.copy(pane.original).multiplyScalar(level));
+        changed = true;
+      }
+      if (changed) batch.instanceColor.needsUpdate = true;
+    }
+  };
+}

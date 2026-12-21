@@ -87,7 +87,12 @@ function kit(shadows = false, contact = null) {
         batch.computeBoundingSphere();
         group.add(batch);
       }
-      if (glow.length) group.add(nightBatch(glow));
+      if (glow.length) {
+        const batch = nightBatch(glow);
+        batch.userData.windowPanes = glow.flatMap(({ w, h, d }, i) =>
+          h >= .27 && h < 1.3 && Math.min(w, d) < .05 && Math.max(w, d) > .2 ? [i] : []);
+        group.add(batch);
+      }
       return group;
     }
   };

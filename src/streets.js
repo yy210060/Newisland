@@ -16,8 +16,12 @@ const layers = ['asphalt', 'concrete', 'stone', 'brick'];
 const textures = new Map();
 const pavementDetails = { value: 1 };
 
+const rainFilm = { value: 0 };
+const rainSky = { value: new THREE.Color() };
 const contactStrength = { value: 1 };
-export function showPavementDetails(amount, cutaway) {
+export function showPavementDetails(amount, cutaway, air) {
+  rainFilm.value = !cutaway && air?.wet ? 1 : 0;
+  if (air) rainSky.value.copy(air.horizon).lerp(air.zenith, .48);
   contactStrength.value = cutaway ? 0 : 1;
   pavementDetails.value = amount;
 }
@@ -225,7 +229,8 @@ const fragment = `
   uniform float streetExtent;
   uniform vec3 groundColor, squareColor, pathColor;
   uniform int pavingPattern;
-  uniform float pavementDetails, contactStrength;
+  uniform float pavementDetails, contactStrength, rainFilm;
+  uniform vec3 rainSky;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
   float streetRoughness;
@@ -249,6 +254,8 @@ export function applyStreetSurface(island, ground, invalidate) {
   const [, groundTone, squareTone, pathTone] = design;
   const { field, walk, accent, axis } = pavingParameters(design[4]);
   material.onBeforeCompile = shader => {
+    shader.uniforms.rainFilm = rainFilm;
+    shader.uniforms.rainSky = rainSky;
     shader.uniforms.contactStrength = contactStrength;
     shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
@@ -345,10 +352,29 @@ export function applyStreetSurface(island, ground, invalidate) {
         #endif
       }
       float contact = texture2D(streetContact, maskUV).a;
+      float puddle = 0.;
+      if (rainFilm > .5 && pavingPattern != 11) {
+        // Stable depressions in island coordinates, softened when zooming out.
+        vec2 poolUV = uv + groundNormal.xy * .12;
+        float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1)) * cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
+        basin += .22 * sin(dot(poolUV, vec2(5.8, 7.4)));
+        puddle = smoothstep(.62, .80, basin) * pavementDetails * (1. - contact);
+        groundPaint *= .82 - .21*puddle;
+        groundNormal = mix(groundNormal, neutralNormal, .28 + .68*puddle);
+        streetRoughness = .49 - .32*puddle;
+      }
       diffuseColor.rgb = groundPaint * (1. - contact * .97 * contactStrength);
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53, 1.);');
+      '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53 - rainFilm*.37, 1.);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (rainFilm > .5 && pavingPattern != 11) {
+        float grazing = 1. - clamp(abs(normal.z), 0., 1.);
+        float sheen = .05 + .5*grazing*grazing;
+        outgoingLight = mix(outgoingLight, rainSky, (sheen + .32*puddle) * (1. - contact));
+      }
+      #include <opaque_fragment>
+    `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
       vec3 groundSlope = groundNormal * 2.0 - 1.0;
