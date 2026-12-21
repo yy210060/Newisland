@@ -1022,7 +1022,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
     }
     const close = camera.zoom / focusScale >= 2.55;
-    showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85));
+    showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model));
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
       edges.visible = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;

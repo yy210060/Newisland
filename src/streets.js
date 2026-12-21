@@ -8,13 +8,17 @@ import { pavingParameters, pavingShader } from './paving.js';
 import { districtPlots } from './district-layout.js';
 import { forecourts, harborSquares } from './streetscape-plan.js';
 import { streetLayout } from './street-layout.js';
+import { promenade, kerbBlocks, buildKerbs } from './promenade.js';
+import { outdoorFootprints } from './outdoor-paths.js';
 import { buildStreetEdges } from './street-edges.js';
 
 const layers = ['asphalt', 'concrete', 'stone', 'brick'];
 const textures = new Map();
 const pavementDetails = { value: 1 };
 
-export function showPavementDetails(amount) {
+const contactStrength = { value: 1 };
+export function showPavementDetails(amount, cutaway) {
+  contactStrength.value = cutaway ? 0 : 1;
   pavementDetails.value = amount;
 }
 
@@ -30,7 +34,7 @@ function loadMaterialTiles(invalidate) {
   }
 }
 
-function paintMask(island, extent) {
+function paintMask(island, extent, plan) {
   const side = island.radius > 20 ? 768 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
@@ -71,7 +75,8 @@ function paintMask(island, extent) {
       stroke(lines, width, 'path');
     }
   } else if (island.biome !== 'beach') {
-    const { walks, vehicle } = streetLayout(island);
+    const { vehicle } = streetLayout(island);
+    const { walks, landings } = plan;
     const court = forecourts[island.id];
     if (court) patch(court, island.id === 'plaza' ? 2.15 : 1.08);
     const [x, z, w, d] = districtPlots[island.id];
@@ -121,6 +126,28 @@ function paintMask(island, extent) {
       stroke(lines, width + .32, 'edging');
       stroke(lines, width, 'path');
     }
+    // Continuous paving through the fork, with a flush inset stone band.
+    for (const [x,z] of landings) {
+      for (const [layer,r] of [['edging',1.18],['path',1.06]]) {
+        plots.get(layer).push(()=>{
+          ctx.beginPath();
+          ctx.arc(x,z,r,0,Math.PI*2);
+          ctx.fill();
+        });
+      }
+    }
+    for (const [x,z] of landings) {
+      plots.get('path').push(()=>{
+        ctx.save();
+        ctx.globalCompositeOperation='destination-out';
+        ctx.globalAlpha=.58;
+        ctx.beginPath();
+        ctx.arc(x,z,.84,0,2*Math.PI);
+        ctx.lineWidth=.115;
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');
       stroke([vehicle.line], vehicle.width, 'asphalt');
@@ -152,9 +179,43 @@ function paintMask(island, extent) {
   return { ground, traffic, recreation };
 }
 
+// A single low-resolution contact map per district, shared by the whole
+// surface. No transparent planes intersect the pavement or the interior cut.
+function contactMap(island, extent, blocks) {
+  const side = 192, scale = side/(2*extent);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(scale,0,0,scale,side/2,side/2);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const block of blocks) {
+    ctx.moveTo(...block[0]);
+    for (let i=1; i<4; i++) ctx.lineTo(...block[i]);
+    ctx.closePath();
+  }
+  for (const [width,alpha] of [[.46,.13],[.22,.24],[.08,.32]]) {
+    ctx.lineWidth=width;
+    ctx.globalAlpha=alpha;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  for (const b of outdoorFootprints(island)) {
+    ctx.roundRect(b.minX-island.x+.36,b.minZ-island.z+.36,b.maxX-b.minX-.72,b.maxZ-b.minZ-.72,.26);
+  }
+  for (const [width,alpha] of [[1.96,.07],[1.42,.12],[.94,.17],[.55,.26],[.24,.38]]) {
+    ctx.lineWidth=width;
+    ctx.globalAlpha=alpha;
+    ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY=false;
+  return texture;
+}
+
 const fragment = `
   varying vec2 groundXZ;
-  uniform sampler2D streetMask;
+  uniform sampler2D streetMask, streetContact;
   #ifdef VEHICLE_LANES
     uniform sampler2D vehicleMask;
   #endif
@@ -164,7 +225,7 @@ const fragment = `
   uniform float streetExtent;
   uniform vec3 groundColor, squareColor, pathColor;
   uniform int pavingPattern;
-  uniform float pavementDetails;
+  uniform float pavementDetails, contactStrength;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
   float streetRoughness;
@@ -178,13 +239,18 @@ export function applyStreetSurface(island, ground, invalidate) {
   if (!design) return;
   loadMaterialTiles(invalidate);
   const extent = 1.34 * island.radius * Math.max(1, island.along);
-  const mask = paintMask(island, extent);
+  const plan = promenade(island);
+  const blocks = kerbBlocks(island,plan);
+  const contact = contactMap(island,extent,blocks);
+  const mask = paintMask(island, extent, plan);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, side: THREE.DoubleSide });
   if (mask.traffic) material.defines = { ...material.defines, VEHICLE_LANES: 1 };
   if (mask.recreation) material.defines = { ...material.defines, RECREATION_COURT: 1 };
   const [, groundTone, squareTone, pathTone] = design;
   const { field, walk, accent, axis } = pavingParameters(design[4]);
   material.onBeforeCompile = shader => {
+    shader.uniforms.contactStrength = contactStrength;
+    shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
     if (mask.traffic) shader.uniforms.vehicleMask = { value: mask.traffic };
     if (mask.recreation) shader.uniforms.recreationMask = { value: mask.recreation };
@@ -212,6 +278,7 @@ export function applyStreetSurface(island, ground, invalidate) {
       vec4 coverage = texture2D(streetMask, maskUV);
       vec2 uv = vec2(groundXZ.x, -groundXZ.y);
       vec3 neutralNormal = vec3(.5,.5,1.);
+      vec2 bevel = vec2(0.);
       groundNormal = neutralNormal;
       streetRoughness = .93;
       float footprint = length(fwidth(uv)) * .7071;
@@ -241,8 +308,9 @@ export function applyStreetSurface(island, ground, invalidate) {
         float polished = pavingPattern == 2 || pavingPattern == 10 || pavingPattern == 1 ? .64 : .89;
         streetRoughness = mix(polished,.79,coverage.b) + .16*grit;
         float px = footprint*length(pavingAxis);
-        vec3 field = finishTile(p, pavingPattern, walls, px, grit);
-        vec3 walk = finishTile(uv.yx, walkFinish, pathColor, footprint, grit);
+        vec2 fieldSlope, walkSlope;
+        vec3 field = finishTile(p, pavingPattern, walls, px, grit, fieldSlope);
+        vec3 walk = finishTile(uv.yx, walkFinish, pathColor, footprint, grit, walkSlope);
         float rim = coverage.a * (1. - coverage.g*.82);
         vec3 trim = mix(groundColor*.44, pathColor*.75, .48);
         trim *= 1. + .32*grit;
@@ -255,6 +323,9 @@ export function applyStreetSurface(island, ground, invalidate) {
         groundPaint = mix(groundPaint,walk,coverage.b);
         float planted = coverage.r * (1. - max(coverage.b,max(coverage.g, coverage.a)));
         groundPaint = mix(groundPaint, diffuseColor.rgb * (1. + grit*.48), planted);
+        vec2 axis = normalize(pavingAxis);
+        fieldSlope = mat2(axis.x,axis.y,-axis.y,axis.x)*fieldSlope;
+        bevel = mix(fieldSlope*(1.-rim)*(1.-planted),walkSlope.yx,coverage.b);
         if (pavementDetails > 0.) {
           vec3 n = bricks ? texture2D(brickNormal, uv / 2.35).xyz :
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
@@ -263,6 +334,7 @@ export function applyStreetSurface(island, ground, invalidate) {
         #ifdef VEHICLE_LANES
           vec4 lanes = texture2D(vehicleMask, maskUV);
           if (lanes.r > .003) {
+            bevel *= 1.-lanes.r;
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
             vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
             asphalt *= .68 + .32*lanes.a;
@@ -272,7 +344,8 @@ export function applyStreetSurface(island, ground, invalidate) {
           }
         #endif
       }
-      diffuseColor.rgb = groundPaint;
+      float contact = texture2D(streetContact, maskUV).a;
+      diffuseColor.rgb = groundPaint * (1. - contact * .97 * contactStrength);
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53, 1.);');
@@ -281,7 +354,8 @@ export function applyStreetSurface(island, ground, invalidate) {
       vec3 groundSlope = groundNormal * 2.0 - 1.0;
       vec3 groundTangent = normalize(mat3(viewMatrix) * vec3(1., 0., 0.));
       vec3 groundBitangent = normalize(cross(normal, groundTangent));
-      normal = normalize(normal + .27 * (groundTangent * groundSlope.x + groundBitangent * groundSlope.y));
+      vec2 slope = groundSlope.xy*.29 + bevel;
+      normal = normalize(normal + groundTangent*slope.x + groundBitangent*slope.y);
     `);
   };
   material.customProgramCacheKey = () => 'street-pavement';
@@ -294,14 +368,21 @@ export function applyStreetSurface(island, ground, invalidate) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 retainingUV;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
-        vec2 joints = retainingUV / vec2(1.04, .40);
+        vec2 joints = retainingUV / vec2(.185, .213);
         joints.x += mod(floor(joints.y), 2.) * .5;
         vec2 edge = min(fract(joints), 1. - fract(joints));
         float line = 1. - smoothstep(.025, .025 + min(.22, length(fwidth(joints))), min(edge.x, edge.y));
         float block = fract(sin(dot(floor(joints), vec2(17.25, 5.26))) * 1563.6);
-        diffuseColor.rgb *= 1.02 + block * .14 - line * .23;
+        float relief = 1. - smoothstep(.16,.82,length(fwidth(joints)));
+        diffuseColor.rgb *= .94 + relief*((block-.5)*.23 - line*.31);
       `);
     };
   }
-  return buildStreetEdges(island, ground);
+  const edges = buildStreetEdges(island, ground);
+  const kerbs = buildKerbs(island,blocks,pathTone);
+  if (kerbs) {
+    ground.add(kerbs);
+    kerbs.userData.area = island.id;
+  }
+  return edges;
 }

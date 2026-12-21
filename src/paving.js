@@ -16,7 +16,9 @@ export const pavingShader = `
     v += dot(v, v.yzx + 33.33);
     return fract((v.x + v.y) * v.z);
   }
-  vec3 finishTile(vec2 p, int kind, vec3 paint, float px, float grit) {
+  vec3 finishTile(vec2 p, int kind, vec3 paint, float px, float grit, out vec2 slope) {
+    slope = vec2(0.);
+    bool turned = false;
     float fine = 1. - smoothstep(.025,.092,px);
     if (kind == 7 || kind == 11) {
       float streak = sin(3.2*p.y + 1.2*sin(2.*p.x) + 2.*grit);
@@ -26,7 +28,8 @@ export const pavingShader = `
     float offset = 0.;
     if (kind == 0) {
       // Pairs of alternating stretchers, sharing the same square module.
-      if (mod(dot(floor(p/.88),vec2(1.)),2.) > .5) p = p.yx;
+      turned = mod(dot(floor(p/.88),vec2(1.)),2.) > .5;
+      if (turned) p = p.yx;
       size = vec2(.88,.44);
     } else if (kind == 1) size = vec2(1.48);
     else if (kind == 2) { size = vec2(1.2+.56*tileSeed(vec2(floor(p.y/.54),1.)),.54); offset = .5; }
@@ -50,8 +53,14 @@ export const pavingShader = `
     float gap = kind == 8 ? .031 : .014;
     float seam = 1.-smoothstep(gap-aa,gap+aa,edge);
     float lip = 1.-smoothstep(.018,.046+aa,edge);
-    float light = d.x < d.y ? sign(q.x) : -sign(q.y);
+
     float visible = 1.-smoothstep(.09,.38,px/min(size.x,size.y));
+    // Rotate bevel normals back into the original pavement frame. Illumination
+    // follows the real sun direction, including on alternating basket courses.
+    slope = sign(q)*(1.-smoothstep(vec2(.012),vec2(.064+aa),d));
+    slope *= visible * (1.-.77*seam) * (kind==1 || kind==5 ? .22 : .72);
+    if (turned) slope = slope.yx;
+    if (kind==10) slope = mat2(.7071,.7071,-.7071,.7071)*slope;
     vec3 tone = paint * (1. + .29*(seed-.5)*visible + grit*.31);
     if (kind == 1) {
       vec2 chip = p*7.;
@@ -73,6 +82,6 @@ export const pavingShader = `
       tone = mix(tone,vec3(.035,.103,.036),slot*visible);
     }
     tone = mix(tone,inlay,step(.89,seed)*.105*visible);
-    return tone*(1. + visible*(.23*light*lip*(1.-seam) - seam*.49));
+    return tone*(1. + visible*(.13*lip*(1.-seam) - seam*.63));
   }
 `;

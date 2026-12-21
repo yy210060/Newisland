@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { walkLoop } from './routes.js';
+import { streetLayout, overlapsCorridor } from './street-layout.js';
+import { outdoorFootprints } from './outdoor-paths.js';
+import { forecourts } from './streetscape-plan.js';
+import { elevation, shore } from './terrain.js';
+import { usesNaturalSurface } from './city-surfaces.js';
+
+const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+
+// Round only the ring. Retain every branch endpoint, including detours and ramps.
+export function promenade(island) {
+  const { walks } = streetLayout(island);
+  const ring = walkLoop(island.id).slice(0,-1).map(p => [p.x-island.x,p.z-island.z]);
+  if (!ring.length || ['okinawa','beach','village'].includes(island.biome))
+    return { walks, loop: [], landings: [] };
+  const loop = [], landings = [];
+  const branches = walks[0].lines.slice(ring.length);
+  for (const [i,p] of ring.entries()) {
+    const prev = ring[(i+ring.length-1)%ring.length], next = ring[(i+1)%ring.length];
+    const l = distance(p,prev), r = distance(p,next);
+    if (l < .001 || r < .001) continue;
+    const trim = Math.min(1.42,.38*l,.38*r);
+    const a = mix(p,prev,trim/l), b = mix(p,next,trim/r);
+    // Limit deviation so the original walking centre remains on the paving.
+    const limit = Math.min(1,.28/(.5*distance(p,mix(a,b,.5)) || .001));
+    const start = mix(p,a,limit), end = mix(p,b,limit);
+    for (let step=0; step<=5; step++) {
+      const t = step/5;
+      loop.push(mix(mix(start,p,t),mix(p,end,t),t));
+    }
+    if (branches.some(line => line.some(q => distance(q,p)<.01))) landings.push(p);
+  }
+  loop.push(loop[0]);
+  return { loop, landings, walks: [{ width:1.44, lines:[loop] },
+    { width:walks[0].width, lines:branches }, ...walks.slice(1)] };
+}
+
+const stone = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.82, side:THREE.DoubleSide });
+
+// Each kerb is a low chamfered solid. Sample at equal arc intervals, leaving
+// full-width gaps at crossings, doors, squares, natural banks and bridge heads.
+export function kerbBlocks(island, plan) {
+  const {loop,landings} = plan;
+  if (!loop.length) return [];
+  const routes = streetLayout(island).protectedRoutes;
+  const boxes = outdoorFootprints(island);
+  const court = forecourts[island.id];
+  const blocks = [];
+  const lengths = [0];
+  for (let i=1;i<loop.length;i++) lengths.push(lengths[i-1]+distance(loop[i-1],loop[i]));
+  const total = lengths.at(-1), count = Math.ceil(total/.91);
+  let j = 1;
+  function at(s) {
+    while (j<loop.length-1 && lengths[j]<s) j++;
+    return mix(loop[j-1],loop[j],(s-lengths[j-1])/(lengths[j]-lengths[j-1] || 1));
+  }
+  const points = Array.from({length:count+1},(_,i)=>at(total*i/count));
+  for (const side of [-1,1]) {
+    const edge = points.map(([x,z],i)=>{
+      const [ax,az]=points[(i+count-1)%count], [bx,bz]=points[(i+1)%count];
+      const scale = side/(Math.hypot(bx-ax,bz-az)||1);
+      return offset=>[x+(bz-az)*scale*offset,z-(bx-ax)*scale*offset];
+    });
+    const row = [];
+    for (let i=0;i<count;i++) {
+      const polygon=[edge[i](.745),edge[i+1](.745),edge[i+1](.963),edge[i](.963)];
+      if (distance(polygon[0],polygon[1])<.42 || distance(polygon[2],polygon[3])<.38) continue;
+      if (polygon.some(([x,z])=>
+        Math.hypot(x,z/island.along) > .909*shore(Math.atan2(z/island.along,x),island.radius,island.seed) ||
+        usesNaturalSurface(island,x,z) || Math.abs(elevation(x,z,island)-1.65)>.015 ||
+        landings.some(p=>distance(p,[x,z])<1.13) ||
+        (court && Math.abs(x-court[0])<court[2]/2+.17 && Math.abs(z-court[1])<court[3]/2+.17) ||
+        boxes.some(b=>x+island.x>b.minX && x+island.x<b.maxX && z+island.z>b.minZ && z+island.z<b.maxZ))) continue;
+      if (!routes.some(route=>overlapsCorridor(polygon,route))) row[i]=polygon;
+    }
+    for (const [i,polygon] of row.entries()) {
+      if (polygon && (row[(i+count-1)%count] || row[(i+1)%count])) blocks.push(polygon);
+    }
+  }
+  return blocks;
+}
+
+export function buildKerbs(island, blocks, pathTone) {
+  if (!blocks.length) return;
+  const positions=[], colors=[], indices=[];
+  const tint = new THREE.Color(pathTone).lerp(new THREE.Color('#c4b7a1'),.57);
+  function face(points,brightness) {
+    const start=positions.length/3;
+    for (const p of points) {
+      positions.push(...p);
+      colors.push(tint.r*brightness,tint.g*brightness,tint.b*brightness);
+    }
+    indices.push(start,start+1,start+2,start,start+2,start+3);
+  }
+  for (const [i,poly] of blocks.entries()) {
+    const tone=.75+.12*Math.sin(i*74.31+island.seed);
+    function row(y,inset,end) {
+      return poly.map((p,k)=>{
+        const [x,z]=mix(mix(p,poly[k^1],end),mix(poly[k^3],poly[k^2],end),inset);
+        return [x,y,z];
+      });
+    }
+    const bottom=row(1.617,0,.006), shoulder=row(1.759,0,.006), top=row(1.814,.16,.043);
+    face(top,tone*1.13);
+    for (let k=0;k<4;k++) {
+      const n=(k+1)%4;
+      face([bottom[k],bottom[n],shoulder[n],shoulder[k]],tone*.57);
+      face([shoulder[k],shoulder[n],top[n],top[k]],tone*.94);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh=new THREE.Mesh(geometry,stone);
+  mesh.name='promenade-kerbs';
+  mesh.raycast=()=>{};
+  mesh.receiveShadow=mesh.castShadow=true;
+  return mesh;
+}

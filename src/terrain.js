@@ -142,6 +142,19 @@ export function makeTerrain(island) {
   if (island.biome === 'beach' || island.biome === 'mountain') {
     ['#527f6e', '#bda575', '#a49a76', '#aca38a'].forEach((color, i) => { shoreRings[i][1] = color; });
   }
+  // Projecting coping, recessed shadow course and toe inside the shore
+  // envelope. Keep the walking rim, bridge deck and natural shores unchanged.
+  const quay = !['beach','mountain','village','okinawa'].includes(island.biome);
+  if (quay) {
+    const lip = (scale, drop) => outline.map(([x,y,z])=>[x*scale,y-drop,z*scale]);
+    shoreRings.splice(2,1,
+      [makeRing(island,.974,.38),'#777b70'],
+      [lip(1.012,.44),'#827e74'],
+      [lip(1.009,.30),'#564f43'],
+      [lip(1.026,.24),'#a4967e'],
+      [lip(1.026,.074),'#c5b699'],
+      [lip(1.020,.022),'#ded1b2']);
+  }
   const positions = [], colors = [], normals = [], coords = [], indices = [];
   const tint = new THREE.Color();
   const normal = new THREE.Vector3();
@@ -156,7 +169,8 @@ export function makeTerrain(island) {
   for (const [ring, code] of shoreRings) {
     for (const [i, [x, y, z]] of ring.entries()) {
       tint.set(code).multiplyScalar(1 + .08 * Math.sin(x * .44 + z * .25));
-      normal.set(x, 5, z / island.along).normalize();
+      const up = quay && (ring === outline || code === '#ded1b2') ? island.radius*2.7 : 5;
+      normal.set(x, up, z / island.along).normalize();
       vertex(x, y, z, tint, normal, i * Math.PI * 2 / ringCount * island.radius / 8, y / 2);
     }
   }
