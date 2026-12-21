@@ -1,3 +1,4 @@
+import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
 import { seatsFor } from './seat-layout.js';
@@ -611,13 +612,14 @@ export function makeLandmarks(invalidate) {
   for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
     const k = kit();
     const localPlaces = places.filter(place => place.island === island.id);
-    if (island.biome === 'village') buildVillageScenery(k, island);
+    const streetscape = kit(true);
+    const details = buildPocketDetails(streetscape, island);
+    if (island.biome === 'village') buildVillageScenery(k, island, details);
     else thematic(k, island);
     const lot = landmarkLots[island.id];
     const clearings = [...localPlaces];
     if (island.id === inset.id) clearings.push(plazaScreenPlot);
     if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
-    const streetscape = kit(true);
     const feature = buildDistrictFeature(streetscape, island);
     const civic = buildCityBeautification(streetscape, island);
     if (civic) clearings.push(...civic.plots);
@@ -644,6 +646,7 @@ export function makeLandmarks(invalidate) {
       const landing = island.id === from ? path[0] : path.at(-1);
       clearings.push({ local: [landing.x - island.x, landing.z - island.z], size: [3.5, 3.6] });
     }
+    clearings.push(...details);
     if (island.biome !== 'village') landscape(k, island, clearings);
     const group = k.build();
     group.position.set(island.x, 0, island.z);

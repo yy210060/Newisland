@@ -145,14 +145,15 @@ export function buildVillagePlace(k, place) {
   }
 }
 
-export function buildVillageScenery(k, island) {
+export function buildVillageScenery(k, island, details = []) {
+  const lots = [...villagePlaces, ...details];
   const rng = random(island.seed * 21);
   for (let i = 0; i < 58; i++) {
     const angle = rng() * Math.PI * 2;
     const radius = shore(angle, island.radius, island.seed) * (.59 + rng() * .32);
     const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius * island.along;
     if (!walkwayOpen(island, x, z, .43) ||
-      villagePlaces.some(place => Math.abs(x - place.local[0]) < place.size[0] * .5 + .80 &&
+      lots.some(place => Math.abs(x - place.local[0]) < place.size[0] * .5 + .80 &&
         Math.abs(z - place.local[1]) < place.size[1] * .5 + .75)) continue;
     const scale = .69 + rng() * .47;
     const y = 1.65;
