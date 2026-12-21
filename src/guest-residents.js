@@ -6,6 +6,7 @@ import { guestResident } from './guest-resident-looks.js';
 
 const xAxis = new Vector3(1, 0, 0), up = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
 const elbows = new Vector3(0, -.06, -1);
+const umbrellaElbow = new Vector3(0, -1, -.2);
 const sides = ['L', 'R'];
 const rotation = new Quaternion();
 
@@ -101,7 +102,7 @@ export function buildGuestResident(template, person) {
   });
 
   return {
-    model, materials, skeletons,
+    model, materials, skeletons, grip: joints.get('handL'),
     pose(point, gait, bodySize, outfit, mode, feet) {
       const walking = mode === 'walk' || mode === 'umbrella';
       const bike = mode === 'bike';
@@ -112,7 +113,8 @@ export function buildGuestResident(template, person) {
       model.position.y += resting ? .19 : -bounds.min.y * scale * bodySize;
       model.scale.setScalar(scale * bodySize);
       const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walking ? gait.motion : 0);
-      const drop = seated ? -.10 : walking ? rise - .018 * gait.motion : 0;
+      const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
+      const drop = seated ? -.10 * settle : walking ? rise - .018 * gait.motion : 0;
       pelvis(0, hipTurn);
       hips.position.copy(hipStart).addScaledVector(hipLift, drop);
       torso(bike ? .20 : 0, shoulderTurn - hipTurn);
@@ -128,15 +130,17 @@ export function buildGuestResident(template, person) {
           leg.solve(x + strideWidth, y + step.lift / scale + Math.abs(step.pitch) * .032, z + reach, step.pitch);
         } else if (seated) {
           const cycle = gait.pedal + i * Math.PI;
-          const lift = bike ? .16 + Math.sin(cycle) * .071 : y + .045;
-          const reach = bike ? .043 + Math.cos(cycle) * .076 : z + .16;
+          const lift = bike ? .16 + Math.sin(cycle) * .071 : y;
+          const reach = bike ? .043 + Math.cos(cycle) * .076 : z + .16 * settle;
           leg.solve(x, lift, reach, bike ? .095 : 0);
         } else leg.solve(x, y, z, 0);
         const hold = mode === 'umbrella' && i === 0;
         const armSide = shoulder.x + sign * (config.accent === 'tabard' ? .04 : .02);
-        const handHeight = hold ? shoulder.y - .025 : shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop;
-        const handReach = hold ? .18 : bike ? .24 : seated ? .12 : .025 + step.swing * .94;
-        arm.solve(armSide, handHeight, shoulder.z + handReach - shoulder.x * shoulderTurn);
+        const handHeight = shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop;
+        const handReach = bike ? .24 : seated ? .12 : .025 + step.swing * .94;
+        if (hold) arm.solve(.27 / scale, shoulder.y - .035, .18 / scale, null, umbrellaElbow);
+        else if (mode === 'seat') arm.solve(shoulder.x, shoulder.y - armLength * .7 + drop, shoulder.z + .15 * settle / scale);
+        else arm.solve(armSide, handHeight, shoulder.z + handReach - shoulder.x * shoulderTurn);
       }
       enabled.value = outfit ? .88 : 0;
       if (outfit) tint.value.set(outfit);

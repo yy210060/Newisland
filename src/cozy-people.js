@@ -9,6 +9,8 @@ import { mountWheelchair, poseCozyWheelchair, wheelchairModel } from './wheelcha
 
 const modelName = 'cozy-wardrobe';
 const forward = new Vector3(0, 0, 1);
+const elbows = new Vector3(0, -.06, -1);
+const umbrellaElbow = new Vector3(0, -1, -.2);
 const forEachSide = ['L', 'R'];
 
 export function buildCozyPerson(template, person, look, appearance) {
@@ -66,14 +68,14 @@ export function buildCozyPerson(template, person, look, appearance) {
   const hips = bone('hips'), chest = bone('chest'), head = bone('head');
   const start = hips.position.clone();
   const legs = forEachSide.map(side => makeLimb(model, bone('upperLeg', side), bone('lowerLeg', side), bone('foot', side), forward));
-  const arms = forEachSide.map(side => makeLimb(model, bone('upperArm', side), bone('lowerArm', side), bone('hand', side), forward));
+  const arms = forEachSide.map(side => makeLimb(model, bone('upperArm', side), bone('lowerArm', side), bone('hand', side), elbows));
   const shoulder = forEachSide.map(side => {
     const joint = bone('upperArm', side);
     return model.worldToLocal(joint.getWorldPosition(new Vector3()));
   });
   const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
   const height = bounds.max.y - bounds.min.y;
-  return { model, hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
+  return { model, grip: bone('hand', 'L'), hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
     skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
 }
 
@@ -155,7 +157,10 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
         })).filter(item => !persistentIndices.has(item.index) && (item.followed || (near && item.distance < (old.has(item.index) ? 115 : 95))));
         const rank = item => item.distance - (old.has(item.index) ? 12 : 0);
         candidates.sort((a, b) => Number(b.followed) - Number(a.followed) || rank(a) - rank(b));
-        for (const { index } of candidates.slice(0, budget)) {
+        // Never evict a close resident just because a neighbour passed nearer.
+        // The normal budget still applies around the periphery and to staff.
+        for (const [order, { index, distance }] of candidates.entries()) {
+          if (order >= budget && (people[index].kind === 'staff' || distance > (old.has(index) ? 64 : 36))) continue;
           chairAttached = select(index, next) || chairAttached;
         }
       }
@@ -165,6 +170,11 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       }
       selected = next;
       return chairAttached || old.size !== next.size || [...next].some(i => !old.has(i));
+    },
+    grip(index, out) {
+      const wrist = rigs.get(index)?.grip;
+      if (wrist) group.worldToLocal(wrist.getWorldPosition(out));
+      return out;
     },
     active(index) { return selected.has(index); },
     setVisible(index, visible) {
@@ -206,9 +216,10 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       hips.position.copy(start);
       chest.rotation.set(mode === 'bike' ? .26 : mode === 'chair' ? .06 : 0,
         twist * .55, 0);
-      head.rotation.x = mode === 'bike' ? -.11 : .018 * Math.sin(gait.phase) * gait.motion;
+      head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
       const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
-      if (sit) hips.position.y -= .095;
+      const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
+      if (sit) hips.position.y -= .095 * settle;
       else if (walk) hips.position.y += rise - .018 * gait.motion;
       else if (mode === 'rest') hips.position.y += .12;
       for (const [side, leg] of rig.legs.entries()) {
@@ -228,8 +239,8 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
           y = (.155 + Math.sin(phase) * .074) / rig.scale;
           z = (.041 + Math.cos(phase) * .081) / rig.scale;
         } else if (sit) {
-          y += mode === 'chair' ? .092 : .02;
-          z += mode === 'chair' ? .15 : .13;
+          y += mode === 'chair' ? .092 : 0;
+          z += mode === 'chair' ? .15 : .135 * settle / rig.scale;
         } else if (mode === 'rest') y += .12;
         leg.solve(x, y, z, pitch);
         const shoulder = rig.shoulder[side];
@@ -238,9 +249,13 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
         const right = side === 0 ? 1 : -1;
         const hold = mode === 'umbrella' && side === 0;
         const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .035 + step.swing * .87);
-        const down = hold ? .027 : mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
+        const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
         const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
-        arm.solve(shoulder.x + right * .028, shoulder.y - down + up, hold ? .17 : bend);
+        if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
+        else if (mode === 'seat') arm.solve(right * .128 / rig.scale,
+          (shoulder.y - extent * .92) * (1 - settle) + (rig.ground + .279 / rig.scale) * settle,
+          .035 + (.144 / rig.scale - .035) * settle);
+        else arm.solve(shoulder.x + right * .028, shoulder.y - down + up, bend);
       }
       model.updateMatrixWorld(true);
       return true;

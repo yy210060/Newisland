@@ -1,3 +1,4 @@
+import { seatsFor } from './seat-layout.js';
 import { walkingRate } from './walking-animation.js';
 import * as THREE from 'three';
 import { groundById } from './islands.js';
@@ -39,7 +40,7 @@ function villageActivity(place, state, island, index, progress, result) {
   walkPosition(path, approach, result);
   if (approach < 1) return 'ground';
   if (state.phase === 'shop' || state.phase === 'work') return 'working';
-  return place.id === 'village-hall' ? 'read' : 'ground';
+  return 'ground';
 }
 
 function shoppingPath(place, product, lane) {
@@ -66,19 +67,51 @@ function shoppingPath(place, product, lane) {
   return paths;
 }
 
-const seated = new Set(['park', 'garden', 'school', 'hospital', 'market', 'office']);
 const shorePath = [0, 0.15, 0.85, 1];
-const terminal = placesById.get('airport');
-const terminalIsland = groundById.get(terminal.island);
-const terminalPaths = Array.from({ length: 6 }, (_, seat) => {
-  const [x, z] = terminal.local;
-  const [w] = terminal.size;
-  const row = seat < 3 ? -1 : 1;
-  const seatX = row * w * .28 + (seat % 3 - 1) * .32;
-  const { door, lobby } = buildingAccess(terminal);
-  return [door, lobby, [x + seatX, 1.63, z + .18], [x + seatX, 1.63, z - .32]]
-    .map(([px, py, pz]) => new THREE.Vector3(terminalIsland.x + px, py, terminalIsland.z + pz));
-});
+const seats = new Map();
+for (const place of placesById.values()) {
+  const available = seatsFor(place.id, ...place.size);
+  if (!available.length) continue;
+  const island = groundById.get(place.island);
+  const { door, lobby } = buildingAccess(place);
+  const [x,z] = place.local;
+  // Give visitors priority and keep wheelchair users off fixed seats.
+  for (const phase of ['hobby', 'work']) {
+    const people = residents.filter(p => (phase === 'hobby' ? p.hobby : p.job.at) === place.id);
+    for (const person of people) {
+      if (person.usesWheelchair || !available.length) continue;
+      const [sx, sz, facing] = available.shift();
+      const y = place.interior ? 1.63 : 1.66;
+      const points = [door];
+      // Enter from an aisle, never through the chair back or the desktop.
+      const desk = ['school', 'market', 'office'].includes(place.id);
+      const entryZ = z + sz + facing * (desk ? .11 : .30);
+      if (desk) {
+        const aisle = place.id === 'school' ? (sx > 0 ? .14 : -.14) * place.size[0]
+          : place.id === 'market' ? Math.sign(sx) * (Math.abs(sx) > place.size[0] * .34 ? .46 : .21) * place.size[0]
+          : Math.sign(sx) * .47;
+        points.push([x + aisle, y, door[2] - .45], [x + aisle, y, entryZ]);
+      } else if (place.id === 'hospital') {
+        points.push([x - .48, y, door[2] - .45], [x - .48, y, entryZ]);
+      } else if (place.interior) points.push(lobby);
+      else points.push([x - place.size[0] * .43, y, door[2]], [x - place.size[0] * .43, y, entryZ - .16]);
+      points.push([x + sx, y, entryZ], [x + sx, y, z + sz + facing * .045]);
+      seats.set(phase + ':' + person.id, { site: place.id, facing, path: points.map(([px,py,pz]) =>
+        new THREE.Vector3(island.x + px, py, island.z + pz)) });
+    }
+  }
+}
+
+export function seatProgress(state, now) {
+  const elapsed = Math.min(now - state.startsAt, state.endsAt - now);
+  const approach = Math.min(5000, (state.endsAt - state.startsAt) * .24);
+  return elapsed - approach;
+}
+
+export function seatOf(state) {
+  const seat = seats.get(state.phase + ':' + state.id);
+  return seat?.site === state.destination ? seat : null;
+}
 
 function waterActivity(state, time, progress, place, island, result) {
   const [x] = place.local;
@@ -95,6 +128,14 @@ function waterActivity(state, time, progress, place, island, result) {
 }
 
 export function dailyPosition(state, seconds, now, transit, index, result) {
+  const seat = seatOf(state);
+  if (seat) {
+    const time = seatProgress(state, now);
+    const approach = Math.min(5000, (state.endsAt - state.startsAt) * .24);
+    walkPosition(seat.path, 1 + time / approach, result);
+    if (time < 0) return 'ground';
+    return seat.site === 'garden' ? 'read' : 'sit';
+  }
   const pose = activityPosition(state, seconds, now, transit, index, result);
   if (!pose || state.phase === 'shop' || state.destination === 'airport' ||
       state.destination.startsWith('village-') || pose === 'wheel') return pose;
@@ -141,11 +182,6 @@ function activityPosition(state, seconds, now, transit, index, result) {
     result.set(island.x + x + (station - 3) * .84, 1.66, island.z + z + .99);
     return 'working';
   }
-  if (place.id === 'airport') {
-    const arrival = Math.min(progress / .25, (1 - progress) / .25, 1);
-    walkPosition(terminalPaths[index % terminalPaths.length], arrival, result);
-    return arrival === 1 ? 'sit' : 'ground';
-  }
   if (place.id === 'beach') return waterActivity(state, seconds, progress, place, island, result);
   if (place.id === 'wheel') {
     const duration = (state.endsAt - state.startsAt) / 1000;
@@ -179,18 +215,12 @@ function activityPosition(state, seconds, now, transit, index, result) {
     result.set(island.x + x + Math.sin(progress * 12) * (shot ? .3 : .85), 1.76, island.z + z + Math.cos(progress * 9) * .7);
     return shot ? 'shot' : 'dribble';
   }
-  const sitting = seated.has(place.id) && progress > .20 && progress < .82;
-  if (sitting && (place.id === 'park' || place.id === 'garden')) {
-    result.set(island.x + x + (index % 2 ? 1 : -1) * place.size[0] * .26, 1.72, island.z + z + .77);
-    return place.id === 'garden' ? 'read' : 'sit';
-  }
   const activityAngle = seconds * walkingRate * (place.id === 'fire' ? 1.3 : .63) + index;
   const edge = place.id === 'park' || place.id === 'garden' || place.id === 'office' ? .15 : .40;
-  const walk = sitting ? 0 : .53;
+  const walk = .53;
   const seat = ((index % 3) - 1) * .60;
   result.set(island.x + x + seat + Math.cos(activityAngle) * walk, 1.72,
     island.z + z + place.size[1] * edge + Math.sin(activityAngle) * walk);
-  if (sitting) return 'sit';
   if (place.id === 'harbor' || place.id === 'fire') return 'working';
   return 'ground';
 }

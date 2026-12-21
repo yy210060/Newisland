@@ -1,4 +1,5 @@
 import { mapSkeleton, poseMapSide } from './map-skeleton.js';
+import { createUmbrellas } from './rain-gear.js';
 import { bikeProgress } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
 import { bodyStep, humanStep } from './human-gait.js';
@@ -15,11 +16,11 @@ import { animals, outfits, representatives, residents, servicePeople } from './c
 import { footPath, pathDistance, railItinerary, railPosition, residencePosition, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
-import { dailyPosition } from './daily-activity.js';
+import { dailyPosition, seatOf, seatProgress } from './daily-activity.js';
 import { surfaceMode } from './trips.js';
 import { bridgeLiftAt } from './bridges.js';
 
-import { residentPhase, cycle as residentDay } from './life-data.js';
+import { residentPhase } from './life-data.js';
 import { serviceState } from './service-clock.js';
 import { firefighterPosition, officerPosition } from './service-routes.js';
 
@@ -80,25 +81,9 @@ function personAt(person, index, now, activitySeconds, state, result, bike) {
   return result.set(island.x + place.local[0] + Math.cos(motion + index) * r, 1.70, island.z + place.local[1] + place.size[1] * .57 + Math.sin(motion + index) * r * .6);
 }
 
-// Posture changes move joints, not the whole model. Only the miniature beds
-// need a smaller fit. Blend on the room leg, independent of frame rate and zoom.
-export function residentScale(person, state, now) {
-  if (person.usesWheelchair) return 1;
-  if (!state) return standingScale;
-  let away;
-  switch (state.phase) {
-    case 'sleep': return 1;
-    case 'commute-work': away = now - state.startsAt; break;
-    case 'commute-home':
-    case 'duck-outing': away = state.endsAt - now; break;
-    case 'okinawa': {
-      const elapsed = now - state.tripStart;
-      away = Math.min(elapsed, residentDay - 8000 - elapsed);
-      break;
-    }
-    default: return standingScale;
-  }
-  return THREE.MathUtils.lerp(1, standingScale, THREE.MathUtils.smoothstep(away, 0, 2300));
+// Model scale is an identity property, independent of the clock, camera and pose.
+export function residentScale(person) {
+  return person.usesWheelchair ? 1 : standingScale;
 }
 
 export function createWalkers(transit, invalidate) {
@@ -137,6 +122,8 @@ export function createWalkers(transit, invalidate) {
   const peopleAt = new Map(people.map(person => [person.id, new THREE.Vector3()]));
   const petsAt = new Map(animals.map(animal => [animal.id, new THREE.Vector3()]));
   const petArt = makeCozyPets(group, animals, invalidate);
+  const setUmbrella = createUmbrellas(group);
+  const hand = new THREE.Vector3();
   const peopleArt = makeCozyPeople(group, people, appearances, invalidate);
   const coats = animals.map(petAppearance);
   const petMovement = animals.map(createPetMovement);
@@ -201,6 +188,7 @@ export function createWalkers(transit, invalidate) {
       const otherFloor = cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
         Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
       peopleArt.setVisible(index, !onboard && !otherFloor);
+      setUmbrella(index, null);
       if (onboard || otherFloor) {
         modes.set(person.id, onboard);
         if (!targets[index].hidden) {
@@ -215,8 +203,16 @@ export function createWalkers(transit, invalidate) {
       targets[index].hidden = false;
       const home = placesById.get(person.home);
       const villageHome = home?.model === 'village-home';
-      const villageSleeping = villageHome && state?.phase === 'sleep';
-      if (villageSleeping) gait.angle = Math.PI;
+      if (state?.phase === 'sleep') gait.angle = Math.PI;
+      const seat = state && seatOf(state);
+      gait.sit = 1;
+      if (seat) {
+        const time = seatProgress(state, now);
+        const facing = seat.facing === 1 ? 0 : Math.PI;
+        const turn = facing - gait.angle;
+        gait.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * THREE.MathUtils.smoothstep(time, -550, 0);
+        gait.sit = THREE.MathUtils.smoothstep(time, 0, 480);
+      }
       const angle = gait.angle;
       const scale = person.kind === 'representative' ? 1.11 : 1;
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
@@ -239,16 +235,17 @@ export function createWalkers(transit, invalidate) {
         (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
         (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
-      const bodySize = residentScale(person, state, now);
+      const bodySize = residentScale(person);
       const detailed = peopleArt.active(index);
+      const bedOffset = state?.phase === 'sleep' ? .54 : 0;
       const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
       const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
         const detailPart = detailed && (part === bodies || part === heads || part === legs || part === calves ||
-          part === shoes || part === arms || part === forearms || part === hands || part === hats && !umbrella);
+          part === shoes || part === arms || part === forearms || part === hands || part === hats);
         const renderSize = detailPart ? .0001 : bodySize;
         setPart(part, i, temp, color, paint, point, w * renderSize, h * renderSize, d * renderSize,
-          (Math.cos(angle) * x + Math.sin(angle) * z) * bodySize, y * bodySize,
-          (-Math.sin(angle) * x + Math.cos(angle) * z) * bodySize, spin, lie);
+          (Math.cos(angle) * x + Math.sin(angle) * (z + bedOffset)) * bodySize, y * bodySize,
+          (-Math.sin(angle) * x + Math.cos(angle) * (z + bedOffset)) * bodySize, spin, lie);
       };
       const walking = !resting && !seated && !cycle && !wheelchair;
       if (cycle && travelDistance < 2.4) gait.pedal = (gait.pedal + travelDistance * 4.8) % (Math.PI * 2);
@@ -256,7 +253,7 @@ export function createWalkers(transit, invalidate) {
       const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
         seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
-      const low = (seated || cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
+      const low = (seated ? .10 * gait.sit : cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
         let length = Math.hypot(endX - x, by - ay, bz - az);
         if (length < .001) length = 1;
@@ -273,7 +270,7 @@ export function createWalkers(transit, invalidate) {
       const rowing = pose === 'row';
       const reading = pose === 'read';
       local(books, index, '#d9c997', reading ? .29 : .001, reading ? .052 : .001, reading ? .22 : .001,
-        0, .39, .23, angle, -.2);
+        0, .31, .205, angle, -.2);
 
       local(kayaks, index, '#c68253', rowing ? .63 : .001, rowing ? .26 : .001, rowing ? 1.65 : .001, 0, .05, 0);
       local(paddles, index, '#d0a56b', rowing ? .09 : .001, rowing ? 1.01 : .001, rowing ? .09 : .001,
@@ -293,7 +290,7 @@ export function createWalkers(transit, invalidate) {
       local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
       local(heads, index, skin, .31 * scale, .32, .32, 0, resting ? .17 : .87 - low, resting ? .33 : .02);
       targets[index].point.copy(temp.position);
-      local(hats, index, umbrella ? '#d5ac69' : hair, umbrella ? .71 : .32, umbrella ? .10 : .17, umbrella ? .65 : .31, umbrella ? .21 : 0, resting ? .20 : umbrella ? 1.13 : .99 - low, resting ? .42 : -.02);
+      local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02);
       const bikePart = index * 3;
       if (cycle) {
         segment(bicycleFrame, bikePart, '#477b76', .034, .034, 0, .16, -.21, .32, -.08);
@@ -338,12 +335,17 @@ export function createWalkers(transit, invalidate) {
         bone(arms, outfit, .094, arm.root, arm.joint);
         bone(forearms, outfit, .080, arm.joint, arm.end);
         local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
+        if (umbrella && side === 1) hand.copy(temp.position);
         local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
           lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step?.pitch ?? 0);
       }
       if (detailed) {
         const guestOutfit = outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
+        if (umbrella) peopleArt.grip(index, hand);
+      }
+      if (umbrella) {
+        setUmbrella(index, hand, angle, bodySize);
       }
     }
     ball.visible = playing;

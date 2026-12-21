@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { residents } from '../src/citizens.js';
 import { residentPhase, cycle } from '../src/life-data.js';
+import { createUmbrellas } from '../src/rain-gear.js';
+import { dailyPosition, seatOf } from '../src/daily-activity.js';
 import { residentScale } from '../src/walkers.js';
 import { standingScale } from '../src/walking-animation.js';
 import { makeCozyPeople } from '../src/cozy-people.js';
@@ -31,14 +33,13 @@ test('body scale is continuous across daily activities, ferry trips and flights'
   assert.ok(phases.has('duck-outing') && phases.has('okinawa'));
 });
 
-test('the bedroom transition is gradual even at 30 fps', () => {
+test('the bedroom never changes body scale, even at the sleep boundary', () => {
   const person = residents.find(p => !p.usesWheelchair);
   const state = { phase: 'commute-work', startsAt: 0 };
-  let previous = 1;
+  const previous = residentScale(person, { phase: 'sleep' }, 0);
   for (let frame = 0; frame <= 90; frame++) {
     const scale = residentScale(person, state, frame * 1000 / 30);
-    assert.ok(scale >= previous && scale - previous < .01);
-    previous = scale;
+    assert.equal(scale, previous);
   }
   assert.equal(previous, standingScale);
 });
@@ -81,8 +82,68 @@ test('a followed resident retains the same rig and size through zoom and posture
     assert.equal(group.children[0], rig);
     assert.equal(rig.scale.y, initial);
   }
+  const umbrella = createUmbrellas(group);
+  const wrist = new Vector3();
+  for (let frame = 0; frame < 60; frame++) {
+    gait.angle = gait.phase = frame * Math.PI / 30;
+    pose('umbrella');
+    umbrella(0, art.grip(0, wrist), gait.angle, standingScale);
+    const handle = group.getObjectByName('umbrella-0');
+    assert.ok(handle.position.distanceTo(rig.getObjectByName('handL').getWorldPosition(new Vector3())) < 1e-6);
+    assert.ok(handle.position.y + .62 * standingScale > height);
+    assert.equal(rig.scale.y, initial);
+  }
+  umbrella(0, null);
+  const canopy = group.getObjectByName('umbrella-0');
+  assert.equal(canopy.visible, false);
+  group.remove(canopy);
+  let previous = Infinity;
+  for (let frame = 0; frame <= 30; frame++) {
+    gait.sit = frame / 30;
+    pose('seat');
+    const hip = rig.getObjectByName('hips').getWorldPosition(new Vector3()).y;
+    assert.ok(hip <= previous && (frame === 0 || previous - hip < .01));
+    previous = hip;
+  }
+  assert.ok(Math.abs(new Box3().setFromObject(rig, true).min.y) < .01);
   art.show(new Vector3(10, 0, 0), true, positions);
   assert.equal(group.children[0], rig);
   art.show(new Vector3(12, 0, 0), true, positions);
   assert.equal(group.children.length, 0);
+
+  const crowd = residents.slice(0, 6);
+  const near = makeCozyPeople(group, crowd, crowd.map(p => residentAppearance(p)), loaded);
+  const points = new Map(crowd.map((p, i) => [p.id, new Vector3(i, 0, 0)]));
+  near.show(origin, true, points);
+  await new Promise(resolve => setImmediate(resolve));
+  near.show(origin, true, points);
+  const original = group.children.slice();
+  assert.equal(original.length, crowd.length);
+  for (let x = 0; x <= 5; x += .25) {
+    near.show(new Vector3(x, 0, 0), true, points);
+    assert.ok(original.every(model => model.parent === group));
+  }
+});
+
+test('seated residents have distinct assigned seats, with symmetric entry and exit', () => {
+  const occupied = new Set();
+  for (const [i, p] of residents.entries()) for (const phase of ['work', 'hobby']) {
+    const state = { id: p.id, phase, destination: phase === 'work' ? p.job.at : p.hobby, startsAt: 0, endsAt: 30000 };
+    const seat = seatOf(state);
+    if (!seat) continue;
+    assert.ok(!p.usesWheelchair);
+    const position = new Vector3();
+    assert.ok(['sit', 'read'].includes(dailyPosition(state, 15, 15000, {}, i, position)));
+    assert.ok(position.distanceTo(seat.path.at(-1)) < 1e-6);
+    const key = position.toArray().join(',');
+    assert.ok(!occupied.has(key));
+    occupied.add(key);
+    for (const time of [0, 3000, 4999, 5000, 5500]) {
+      const other = new Vector3();
+      dailyPosition(state, 0, time, {}, i, position);
+      dailyPosition(state, 0, state.endsAt - time, {}, i, other);
+      assert.ok(position.distanceTo(other) < 1e-6);
+    }
+  }
+  assert.ok(occupied.size >= 20);
 });

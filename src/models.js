@@ -1,3 +1,4 @@
+import { seatsFor } from './seat-layout.js';
 import { buildInterior, buildVillageShopFurniture, interiorWall } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
 import { buildVillagePlace, buildVillageScenery } from './village-art.js';
@@ -343,10 +344,11 @@ function facilityModel(k, place) {
       civicBuilding(k, x, z, w, d, place.id === 'fire');
       break;
     case 'park':
-      for (const s of [-1, 1]) {
-        pathLamp(k, x + s * w * .43, z - d * .29);
-        k.part('box', x + s * w * .26, 1.94, z + .8, .88, .17, .29, '#a37e5c');
-        k.part('box', x + s * w * .26, 2.07, z + 1, .88, .25, .10, '#a37e5c');
+      for (const s of [-1, 1]) pathLamp(k, x + s * w * .43, z - d * .29);
+      for (const [sx, sz] of seatsFor(place.id, w, d)) {
+        k.part('box', x + sx, 1.838, z + sz, .88, .084, .33, '#a37e5c');
+        k.part('box', x + sx, 2.00, z + sz + .18, .88, .29, .065, '#a37e5c');
+        for (const side of [-1, 1]) k.part('box', x + sx + side * .33, 1.71, z + sz, .06, .19, .24, '#655747');
       }
       break;
     case 'court':

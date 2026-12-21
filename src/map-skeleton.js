@@ -41,15 +41,16 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     arm.solve(shoulder, .58, .04, shoulder, .44, .245);
   } else if (mode === 'seat' || mode === 'chair') {
     const chair = mode === 'chair';
-    leg.solve(hip, chair ? .275 : .25, 0, hip, chair ? .111 : .05, .177);
-    arm.solve(shoulder, chair ? .535 : .575, 0, reading ? side * .138 : shoulder,
-      reading ? .39 : .33, reading ? .21 : .148);
+    const settle = chair ? 1 : gait.sit ?? 1;
+    leg.solve(hip, chair ? .275 : .389 - .139 * settle, 0, hip, chair ? .111 : .05, .177 * settle);
+    arm.solve(shoulder, chair ? .535 : .675 - .10 * settle, 0, reading ? side * .138 : shoulder,
+      reading ? .39 : .33, reading ? .21 : .148 * settle);
   } else {
     const hold = mode === 'umbrella' && side === 1;
     const y = .047 + Math.abs(step.pitch) * .072 + step.lift;
     leg.solve(hip, .389 + motion.rise, -hip * motion.hipTurn, hip + plant.offset, y, plant.reach);
-    arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, shoulder,
-      hold ? .84 : .381 + motion.rise + Math.abs(step.swing) * .18,
-      hold ? .19 : .038 + step.swing);
+    arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, hold ? .232 : shoulder,
+      hold ? .506 : .381 + motion.rise + Math.abs(step.swing) * .18,
+      hold ? .128 : .038 + step.swing);
   }
 }

@@ -200,7 +200,7 @@ export function residencePath(floor, home = 'villa', room = 1) {
   const island = groundById.get(place.island);
   const [x, z] = place.local;
   const door = [x + (room - 3) * .74, upper.room[1], z + .70];
-  const bed = [door[0], door[1], z - place.size[1] * .31 + .72];
+  const bed = [door[0], door[1], z - place.size[1] / 2 + 2.43];
   const roomOffset = place.model === 'village-home' ? villageRoom(place, room) : null;
   const points = roomOffset ? [ground.door, ground.lobby, [x + roomOffset.x, ground.room[1], z + roomOffset.hallZ],
     [x + roomOffset.x, ground.room[1], z + roomOffset.bedsideZ]] :
@@ -219,7 +219,7 @@ export function residenceSleepPosition(floor, home, room, result) {
     result.z += layout.sleepZ - layout.bedsideZ;
     result.y += .13;
   } else {
-    result.z -= .72;
+    result.z -= .395;
     result.y += .18;
   }
   return result;

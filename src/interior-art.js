@@ -1,3 +1,4 @@
+import { seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
 import { buildingAccess } from './places.js';
 
@@ -27,11 +28,11 @@ function table(p, x, z, w, d, height = .66, wood = oak, surface = 'timber') {
   }
 }
 
-function chair(p, x, z, paint, facing = 1, width = .36) {
-  p.detail(x, .35, z, width, .082, .36, paint, 'timber');
-  p.detail(x, .53, z - facing * .145, width, .33, .068, paint);
+function chair(p, x, z, paint, facing = 1, width = .36, drop = 0) {
+  p.detail(x, .35 - drop, z, width, .082, .36, paint, 'timber');
+  p.detail(x, .53 - drop, z - facing * .182, width, .33, .068, paint);
   for (const xx of [-1, 1]) for (const zz of [-1, 1]) {
-    p.box(x + xx * width * .38, .16, z + zz * .133, .044, .32, .044, metal, 'metal');
+    p.box(x + xx * width * .38, .16 - drop / 2, z + zz * .133, .044, .32 - drop, .044, metal, 'metal');
   }
 }
 
@@ -65,12 +66,12 @@ function shelf(p, x, z, w, height, seed, books = true) {
   }
 }
 
-function bench(p, x, z, w, paint, back = true) {
-  p.detail(x, .34, z, w, .084, .33, paint);
-  if (back) p.detail(x, .53, z - .146, w, .29, .065, paint);
+function bench(p, x, z, w, paint, back = true, drop = 0) {
+  p.detail(x, .34 - drop, z, w, .084, .33, paint);
+  if (back) p.detail(x, .53 - drop, z - .18, w, .29, .065, paint);
   for (const side of [-1, 1]) {
-    p.box(x + side * w * .39, .16, z, .052, .32, .233, metal, 'metal');
-    p.box(x + side * w * .49, .437, z, .039, .033, .32, metal, 'metal');
+    p.box(x + side * w * .39, .16 - drop / 2, z, .052, .32 - drop, .233, metal, 'metal');
+    p.box(x + side * w * .49, .437 - drop, z, .039, .033, .32, metal, 'metal');
   }
 }
 
@@ -173,10 +174,10 @@ function housing(p, place, floor, collection, keep) {
   const count = place.rooms ?? 5, spacing = village ? w * .48 : .74;
   const tint = place.id === 'villa-east' ? '#7e9b8b' : '#bc977b';
   for (let i = 0; i < count; i++) {
-    const at = village ? villageRoom(place, i + 1) : { x: (i - 2) * spacing, z: -d * .31 };
+    const at = village ? villageRoom(place, i + 1) : { x: (i - 2) * spacing, z: -d / 2 + 1.21 };
     const color = colors[(i + floor * 2 + (village ? Number(place.id.split('-').at(-1)) : 0)) % colors.length];
     const bedW = Math.min(.74, spacing * .73);
-    bed(p, at.x, village ? at.z : at.z - .060, bedW, village ? at.bedDepth : .80, color);
+    bed(p, at.x, at.z, bedW, village ? at.bedDepth : 1.68, color);
     const dresserZ = village ? at.dresserZ : -d * .5 + .19;
     const dresserX = village ? at.dresserX : at.x;
     const width = village ? .54 : .48;
@@ -215,9 +216,10 @@ function campusOrSchool(p, place, w, d) {
   p.box(w * .20, .744, -d * .33, .15, .036, .18, '#b29d7d');
   shelf(p, -w * .33, -d * .34, w * .21, 1.12, 1);
   if (school) {
-    for (const z of [-d * .09, d * .17]) for (const x of [-w * .28, 0, w * .28]) {
+    for (const [x, seatZ, facing] of seatsFor('school', w, d)) {
+      const z = seatZ - .42;
       table(p, x, z, w * .15, .39, .54);
-      chair(p, x, z + .37, '#729690', -1, .28);
+      chair(p, x, seatZ, '#729690', facing, .51, .17);
       p.box(x + .06, .584, z, .132, .026, .173, '#c5a477');
     }
   } else {
@@ -234,7 +236,7 @@ function campusOrSchool(p, place, w, d) {
 function clinic(p,w,d) {
   table(p, w * .26, d * .28, w * .32, .48, .73, '#97afa4');
   screen(p, w * .30, .94, d * .27, .29, .19);
-  for (const z of [-d * .13, d * .16]) bench(p, -w * .28, z, w * .31, '#708e88');
+  for (const z of [-d * .13, d * .16]) bench(p, -w * .28, z, w * .31, '#708e88', true, .162);
   cabinet(p, -w * .32, -d * .37, w * .23, .32, .70, '#b5c7b0');
   const x = w * .28,z = -d * .27;
   bed(p, x, z, .57, 1.42, '#91ac9d');
@@ -269,11 +271,8 @@ function service(p,place,w,d) {
 }
 
 function airport(p,w,d) {
+  for (const [x, z] of seatsFor('airport', w, d)) bench(p, x, z, .54, '#719b90', true, .162);
   for (const side of [-1, 1]) {
-    for (let seat = 0; seat < 3; seat++) {
-      const x = side * w * .28 + (seat - 1) * .32;
-      bench(p,x,-.46,.29,'#719b90');
-    }
     p.box(side * w * .21,.55,-d * .31,w * .18,.018,.048,metal,'metal');
   }
   cabinet(p,.60,d * .31,1.0,.35,.67,'#b1ae9a');
@@ -299,8 +298,9 @@ function market(p,w,d) {
     }
     p.box(x,.87,-d * .15,w * .22,.30,.018,'#7da4a0','glass');
     table(p,x,d * .26,w * .19,.60,.58);
-    for (const s of [-1,1]) chair(p,x + s * w * .062,d * .26 + .36,'#8d9b76',-1,.27);
+
   }
+  for (const [x,z,facing] of seatsFor('market', w, d)) chair(p,x,z,'#8d9b76',facing,.51,.17);
   const z = -d * .39;
   cabinet(p,0,z,w * .21,.40,.58,'#a08471');
   p.round(.21,.684,z,.29,.11,'#5b6564','metal');
@@ -309,11 +309,12 @@ function market(p,w,d) {
 }
 
 function office(p,w,d) {
+  for (const [x,z,facing] of seatsFor('office', w, d)) chair(p,x,z,'#688e84',facing,.51,.17);
   for (const side of [-1,1]) {
     table(p,side * w * .26,-d * .13,w * .28,.70,.66);
     screen(p,side * w * .24,.827,-d * .17,.35,.24);
     p.box(side * w * .24,.708,-d * .08,.23,.023,.095,'#d4c8b3');
-    chair(p,side * w * .26,d * .05 + .27,'#688e84',-1);
+
   }
   shelf(p,-w * .30,-d * .39,w * .26,1.10,6);
   table(p,w * .26,d * .30,w * .29,.53,.56);

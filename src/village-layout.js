@@ -42,8 +42,8 @@ export function villageRoom(place, room) {
   const [width, depth] = place.size;
   const side = room === 1 ? -1 : 1;
   const x = side * width * .24;
-  const bedZ = -depth * .25 - .06;
-  const bedDepth = 1.26;
+  const bedDepth = 1.68;
+  const bedZ = -depth / 2 + .095 + bedDepth / 2;
   return {
     x, z: bedZ, bedDepth, hallZ: depth * .21, bedsideZ: bedZ + bedDepth / 2 + .38,
     sleepZ: bedZ + bedDepth / 2 - .015,

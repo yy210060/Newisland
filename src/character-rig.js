@@ -27,7 +27,7 @@ export function makeLimb(root, upper, lower, tip, kneeDirection) {
 
   return {
     foot: footAtRest,
-    solve(x, y, z, pitch = null) {
+    solve(x, y, z, pitch = null, pole = kneeDirection) {
       upper.quaternion.copy(upperRest);
       lower.quaternion.copy(lowerRest);
       tip.quaternion.copy(tipRest);
@@ -38,7 +38,7 @@ export function makeLimb(root, upper, lower, tip, kneeDirection) {
       direction.subVectors(goal, start);
       const distance = MathUtils.clamp(direction.length(), Math.abs(a - b) + .0002, a + b - .0002);
       direction.normalize();
-      bend.copy(kneeDirection).transformDirection(root.matrixWorld);
+      bend.copy(pole).transformDirection(root.matrixWorld);
       parent.getWorldQuaternion(rotation).invert();
       bend.applyQuaternion(rotation).addScaledVector(direction, -bend.dot(direction)).normalize();
       const along = (a * a + distance * distance - b * b) / (2 * distance);
