@@ -1,0 +1,74 @@
+// Work inside the parapet. Rooftop structures share the building's instanced
+// geometry and lighting, so hiding the exterior also hides its roof.
+export function roofscape(k, id, x, y, z, w, d) {
+  const box = (dx, up, dz, width, height, depth, color, finish = 'metal') =>
+    k.part('box', x + dx, y + up, z + dz, width, height, depth, color, 0, 0, finish);
+  const brass = '#c29758', slate = '#39535b', ivory = '#e7d6b1';
+  const skylight = (cx, cz, width, depth, count) => {
+    box(cx, .085, cz, width + .14, .17, depth + .14, slate);
+    box(cx, .22, cz, width, .12, depth, '#5895a3', 'glass');
+    for (let i = 0; i <= count; i++) box(cx + width * (i / count - .5), .29, cz, .047, .055, depth + .07, ivory);
+    for (const t of [-1,0,1]) box(cx, .292, cz + t * depth / 2, width + .07, .052, .042, ivory);
+    for (let i = 0; i < count; i++) k.lamp(x + cx + width * ((i + .5) / count - .5), y + .285, z + cz - depth * .25,
+      width / count - .07, .009, depth * .45, '#ffdd98');
+  };
+  const planter = (cx, cz, length) => {
+    box(cx, .13, cz, length, .26, .42, '#ae7050', 'timber');
+    box(cx, .27, cz, length - .06, .045, .36, '#66503a', 'paint');
+    const n = Math.ceil(length / .32);
+    for (let i = 0; i < n; i++) {
+      const px = x + cx + (i + .5 - n / 2) * length / n;
+      k.part('canopy', px, y + .34, z + cz, .42, .28 + (i % 3) * .08, .42, ['#609567','#809c42','#436f52'][i % 3]);
+      if (i % 2) k.part('sphere', px, y + .49, z + cz + .08, .13, .14, .14, '#f0aa69');
+    }
+  };
+  const pergola = (cx, cz, width, depth) => {
+    box(cx, .038, cz, width + .24, .076, depth + .24, '#ac7d56', 'timber');
+    for (const s of [-1,1]) {
+      for (const t of [-1,1]) box(cx + s * width / 2, .452, cz + t * depth / 2, .072, .88, .072, '#705040', 'timber');
+      box(cx, .89, cz + s * depth / 2, width + .20, .10, .071, '#705040', 'timber');
+    }
+    for (let i = 0; i <= 8; i++) box(cx + width * (i / 8 - .5), .97, cz, width / 15, .071, depth + .32, '#cb9458', 'timber');
+  };
+  if (id === 'soochow') {
+    skylight(0, -.58, w * .43, d * .34, 7);
+    for (const s of [-1,1]) {
+      planter(s * w * .34, d * .32, w * .23);
+      box(s * w * .36, .16, -.66, w * .15, .32, d * .39, '#a86045', 'brick');
+      box(s * w * .36, .35, -.66, w * .16, .088, d * .41, ivory, 'stone');
+      for (let i=-2;i<=2;i++) box(s*w*.36,.43,-.66+i*.35,w*.135,.08,.18,slate);
+    }
+    // Stepped brick crown, campus clock and inset brass hour marks.
+    const face = d / 2 + .22;
+    box(0, .035, face - .16, 2.9, .65, .35, '#a3543b', 'brick');
+    box(0, .347, face - .15, 2.99, .102, .43, ivory, 'stone');
+    box(0, .16, face, 1.37, 1.15, .26, '#8b4837', 'brick');
+    box(0, .745, face, 1.49, .111, .36, ivory, 'stone');
+    for (const [diameter, dz, color] of [[1,.15,slate],[.91,.2,brass],[.81,.25,'#fff1cc']])
+      k.part('cylinder',x,y+.16,z+face+dz,diameter,.066,diameter,color,0,Math.PI/2);
+    for(let i=0;i<12;i++) box(.33*Math.sin(i*Math.PI/6),.16+.33*Math.cos(i*Math.PI/6),face+.29,.044,.045,.027,slate);
+    box(0,.27,face+.31,.042,.25,.035,slate);
+    box(.093,.16,face+.312,.21,.048,.036,slate);
+  } else if (['housing','villa','villa-east','gender','children'].includes(id)) {
+    pergola(-w*.18,-d*.13,w*.41,d*.38);
+    planter(w*.26,d*.28,w*.35);
+    planter(w*.27,-d*.29,w*.31);
+  } else if (['labor','office','school','fire','police'].includes(id)) {
+    for (const sign of [-1,1]) {
+      const cz = sign * d * .186;
+      box(0,.106,cz,w*.74,.18,d*.285,slate);
+      for (let i=0;i<6;i++) {
+        const cx = w * (i - 2.5) * .12;
+        box(cx,.211,cz,w*.111,.041,d*.265,'#355978','glass');
+        box(cx,.238,cz,w*.11,.014,.021,'#99c1c4');
+      }
+    }
+  } else if (id === 'air' || id === 'airport' || id === 'disability') {
+    skylight(0,0,w*.74,d*.45,5);
+  } else if (id === 'expression' || id === 'migration') {
+    skylight(0,-.2,w*.62,d*.37,3);
+  } else {
+    box(0,.061,-d*.12,w*.58,.12,d*.46,'#aaa691','concrete');
+    for(const side of [-1,1]) box(0,.139,-d*.12+side*d*.17,w*.51,.043,.049,'#827e70');
+  }
+}

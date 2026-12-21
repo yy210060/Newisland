@@ -108,6 +108,19 @@ export function buildVillagePlace(k, place) {
   }
   k.part('box', x, bottom + (open ? -.01 : .018), front + .34, open ? opening + .10 : 1.05, .048, .72, '#c8b79a', 0, 0, 'stone');
   if (home) {
+    const accent = ['#457984','#9b5040','#3e745c','#a27140','#64517a'][index % 5];
+    const awning = roofY - .18;
+    for (const s of [-1,1]) {
+      const sx = x + s*w*.315;
+      k.part('box', sx, awning, front+.269, w*.32,.082,.50,timber,0,.14,'timber');
+      for (let j=-2;j<=2;j++) {
+        k.part('box', sx + j*w*.062, awning-.16, front+.487,w*.058,.225,.028,accent,0,0,'linen');
+        k.part('box', sx + j*w*.062, awning-.211, front+.505,w*.058,.021,.014,'#f2dba6');
+      }
+      k.part('cylinder',sx+s*w*.12,awning-.32,front+.33,.099,.52,.099,'#70412a',0,0,'timber');
+      k.part('sphere',sx+s*w*.12,awning-.42,front+.33,.22,.31,.22,'#d25938');
+      k.lamp(sx+s*w*.12,awning-.42,front+.436,.09,.135,.024,'#ffb55b');
+    }
     for (const side of [-1, 1]) stoneWall(k, x + side * w * .415, z, d - .55, true, index * 81 + (side + 1));
     if (index % 2 === 0) flowers(k, x - w * .29, front + .26, bottom + .18, rng);
     else for (let n = 0; n < 3; n++) k.part('cylinder', x + w * (.22 + n * .063), bottom + .15, front + .24,

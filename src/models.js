@@ -1,3 +1,5 @@
+import { roomShade } from './room-shade.js';
+import { roofscape } from './roofscape.js';
 import { seatsFor } from './seat-layout.js';
 import { buildInterior, buildVillageShopFurniture, interiorWall } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
@@ -30,6 +32,7 @@ const roof = new THREE.ExtrudeGeometry(roofProfile, { depth: .968, bevelEnabled:
   bevelSize: .012, bevelSegments: 1, steps: 1 }).translate(0, 0, -.484);
 const geometry = {
   box: new THREE.BoxGeometry(1, 1, 1),
+  cushion: new RoundedBoxGeometry(1, 1, 1, 2, .19),
   masonry: new RoundedBoxGeometry(1, 1, 1, 1, .013),
   cylinder: new THREE.CylinderGeometry(.5, .5, 1, 24),
   column: new THREE.CylinderGeometry(.5, .54, 1, 9),
@@ -45,7 +48,7 @@ const geometry = {
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
 const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 
-function kit(shadows = false) {
+function kit(shadows = false, contact = null) {
   const items = new Map();
   const glow = [];
   const transform = new THREE.Object3D();
@@ -55,6 +58,10 @@ function kit(shadows = false) {
       glow.push({ x, y, z, w, h, d, paint, angle });
     },
     part(shape, x, y, z, w, h, d, paint, angle = 0, tilt = 0, surface = 'paint') {
+      if (contact && h > .045) {
+        const bottom = y - h/2 - contact.floor;
+        if (bottom >= -.001 && bottom < .70) contact.fixtures.push([x,z,w,d,Math.max(0,bottom)]);
+      }
       const key = shape + ':' + surface;
       const parts = items.get(key) ?? [];
       parts.push({ x, y, z, w, h, d, paint, angle, tilt });
@@ -132,6 +139,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
   if (opts.flat) {
     k.part('box', x, y + height + .3, z, w + overhang, .28, d + overhang, roof, 0, 0, 'roof');
     if (opts.helipad) hospitalRoof(k, x, y + height + .44, z);
+    else if (opts.district) roofscape(k, opts.district, x, y + height + .44, z, w, d);
     else k.part('box', x, y + height + .47, z - d * .13, w * .58, .14, d * .46, '#d6d4b3');
     for (const side of [-1, 1]) {
       k.part('box', x + side * (w / 2 + .09), y + height + .52, z, .09, .18, d + .28, wall, 0, 0, surface);
@@ -159,7 +167,11 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
         const facade = z + side * (d / 2);
         const wz = facade + side * (opts.recessed ? -.134 : .015);
         const rim = opts.recessed ? facade + side * .017 : wz + side * .032;
-        const frame = '#c8c6a7';
+        const frame = opts.surface === 'brick' ? '#ecd5ac' : '#dcd8c4';
+        if (opts.district && side === 1) {
+          k.part('box', wx, wy + .38, rim + .025, .67, .058, .19, opts.trim ?? '#eee2c8', 0, 0, 'stone');
+          k.part('box', wx, wy + .15, wz + .037, .433, .026, .031, '#c4b38e', 0, 0, 'metal');
+        }
         if (opts.detail) k.part('box', wx, wy + .014, wz - side * (opts.recessed ? .035 : .005), .561, .62, .05, '#4a4741');
         k.part('box', wx, wy + .02, wz, .45, .53, .035, opts.glass ?? '#466c74', 0, 0, 'glass');
         for (const edge of [-1, 1]) {
@@ -183,6 +195,18 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
     }
   }
   const doorX = x + (opts.doorOffset ?? 0);
+  if (opts.district && !opts.centerEntrance && w > 3.1) {
+    const front = z + d / 2;
+    for (const s of [-1,1]) {
+      k.part('box', x + s * (w/2 - .11), shellY, front + .05, .155, height, .14, opts.trim ?? '#d5bc9e', 0, 0, 'stone');
+      k.part('box', doorX + s*.056, y+.62, front+.128, .027,.24,.064,'#e3b764',0,0,'metal');
+    }
+    if (opts.doorOffset !== undefined && !opts.helipad && opts.district !== 'airport') {
+      k.part('box',doorX,y+1.56,front+.29,1.48,.10,.73,'#426560',0,0,'metal');
+      k.part('box',doorX,y+1.60,front+.30,1.52,.048,.76,'#dcb172',0,0,'metal');
+      k.lamp(doorX,y+1.498,front+.49,1.22,.022,.054,'#ffdba0');
+    }
+  }
   if (!opts.openEntry && !opts.centerEntrance) {
     k.part('box', doorX, y + .65, z + d / 2 + .04, .79, 1.16, .08, '#5d6461', 0, 0, 'timber');
     for (const side of [-1, 1]) {
@@ -308,7 +332,7 @@ function facilityModel(k, place) {
     case 'plaza':
     case 'wheel': return;
     case 'school':
-      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, doorOffset, glass: '#65838a' });
+      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, district: place.id, doorOffset, glass: '#65838a' });
       for (let i = -3; i <= 3; i++) if (Math.abs(i * .92 - doorOffset) > .68) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
       k.part('box', x, 3.85, z + .96, w + .35, .24, 1.26, '#bf9c61');
       for (const s of [-1, 1]) k.part('column', x + s * w * .42, 2.55, z + 1.35, .25, 1.94, .25, '#b99859');
@@ -321,20 +345,40 @@ function facilityModel(k, place) {
           k.lamp(x + panel * w * .109, 3.25 + f * 1.15, z + d * .383 + .068, w * .091, .30, .028, '#ffe4ae');
         }
       }
-      k.part('box', x - .45, 2.70, z + d * .47, w * .71, .19, 1.3, '#bdc9ba');
+      k.part('box',x-.45,3.32,z+d*.47,w*.71,.16,1.30,'#43787b',0,0,'metal');
+      k.part('box',x-.45,3.42,z+d*.47,w*.72,.065,1.32,'#efe5c6',0,0,'stone');
+      k.lamp(x-.45,3.226,z+d*.57,w*.67,.032,.052,'#ffedbc');
       const { door, lobby } = buildingAccess(place);
       const start = door[2] + .45, end = lobby[2] + .18;
       k.part('box', door[0], 1.70, (start + end) / 2, 1.20, .073, start - end, '#b2b2a3', 0, .095, 'stone');
-      k.part('box', x, 2.61, z + d * .52, .2, .67, .07, '#b47763');
-      k.part('box', x, 2.61, z + d * .52, .64, .18, .07, '#b47763');
+      k.part('box', x+2.86, 4.21, z+d*.386, 1.05, 1.05, .17, '#fcf4df');
+      k.part('box', x+2.86, 4.21, z+d*.386+.10, .235,.78,.047,'#c15042');
+      k.part('box', x+2.86, 4.21, z+d*.386+.11, .78,.235,.047,'#c15042');
+      for(let i=-3;i<=3;i++) k.part('box',x+i*.76,2.43,z+d*.378,.64,1.26,.048,'#46858c',0,0,'glass');
       break;
     case 'market':
       for (let j = 0; j < 3; j++) for (const side of [-1, 1]) {
         const sx = x + (j - 1) * w / 3, sz = z + side * d * .27;
         for (const sign of [-1, 1]) k.part('box', sx + sign * .82, 2.61, sz, .14, 1.88, .16, '#a78b67');
-        k.part('box', sx, 3.54 - Math.abs(j - 1) * .24, sz, w / 3 + .13, .24, d * .53, '#8ba27d', 0, side * .13);
-        k.part('box', sx, 3.68 - Math.abs(j - 1) * .24, sz, w / 3 + .15, .1, d * .47, '#a4b384', 0, side * .13);
+        const cloth = ['#b65236','#347671','#d58832'][j], top = 3.66 - Math.abs(j-1)*.16;
+        k.part('box',sx,top-.16,sz,w/3-.02,.18,d*.53,'#755443',0,side*.13,'timber');
+        for(let i=-4;i<=4;i++) {
+          const px = sx+i*w/27;
+          const color = i%2 ? '#f6dea1' : cloth;
+          k.part('box',px,top-.036,sz,w/27-.005,.078,d*.53,color,0,side*.13,'linen');
+          k.part('box',px,top-.33,sz+side*d*.261,w/27-.005,.25,.055,color,0,0,'linen');
+        }
+        for (const t of [-1,1]) {
+          k.part('cylinder',sx+t*.82,2.89,sz+side*1.15,.16,.63,.16,'#693d30');
+          k.part('sphere',sx+t*.82,2.77,sz+side*1.15,.34,.44,.34,'#d45334');
+          k.lamp(sx+t*.82,2.77,sz+side*1.31,.13,.17,.032,'#ffb55e');
+        }
         k.part('box', sx, 2.0, sz + .10, 1.6, .74, .55, '#c5ad80');
+        for (let i=-3;i<=3;i++) {
+
+          for (let row=0;row<2;row++) k.part('sphere',sx+i*.18,2.445+row*.024,sz+.01+row*.184,
+            .176,.16,.17,['#cc503b','#82a147','#e6a338'][(row+j)%3]);
+        }
         k.part('box', sx, 2.88, sz + .12, 1.48, .115, .18, '#b69b70');
         k.lamp(sx, 2.86, sz + .19, 1.30, .080, .14, '#ffce82');
       }
@@ -363,24 +407,33 @@ function facilityModel(k, place) {
       for (let i = 0; i < 6; i++) slab(k, x, z + d / 2 + i * .27, 1.07, .3, '#bca880', 1.98 - i * .055);
       break;
     case 'airport':
-      building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true, doorOffset });
+      building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true, district: place.id, doorOffset });
       k.part('box', x + .55, 2.43, z + d / 2 + .075, w * .61, .70, .13, '#638d90');
       for (let panel = -2; panel <= 2; panel++) {
         k.lamp(x + .55 + panel * w * .116, 2.44, z + d / 2 + .147, w * .098, .53, .026, '#ffe2af');
       }
+      for (let i=-2;i<=2;i++) k.part('box',x+.55+i*w*.116,2.43,z+d/2+.15,.04,.70,.07,'#ccd5cb',0,0,'metal');
       pathLamp(k, x + w * .58, z + d * .38);
       k.part('box', x, 2.86, z + d / 2 + .23, w * 1.01, .16, .66, '#b9c6b6');
       break;
     case 'housing':
-      building(k, x, 1.63, z, w, d, 3, place.color, '#8e8270', { flat: true, doorOffset });
+      building(k, x, 1.63, z, w, d, 3, place.color, '#8e8270', { flat: true, district: place.id, doorOffset });
       for (let f = 0; f < 2; f++) for (const side of [-1, 1]) {
         const px = x + side * .99 + (place.id === 'villa-east' && f % 2 ? .33 : 0);
         slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 2.55 + f * 1.15);
-        k.part('box', px, 2.76 + f * 1.15, z + d / 2 + .43, 1.55, .28, .065, '#87978d');
+        const rail = z + d / 2 + .46, deck = 2.55 + f * 1.15;
+        k.part('box', px, deck + .43, rail, 1.57, .049, .085, '#385554', 0, 0, 'metal');
+        for (let j=-3;j<=3;j++) k.part('box',px+j*.247,deck+.24,rail,.039,.38,.042,'#476363',0,0,'metal');
+        const potX = px + (f ? -.36 : .36);
+        k.part('box',potX,deck+.195,rail-.16,.67,.185,.25,'#ae6949',0,0,'timber');
+        for(let j=-1;j<=1;j++) {
+          k.part('canopy',potX+j*.18,deck+.33,rail-.16,.25,.32,.26,j?'#508154':'#83a450');
+          k.part('sphere',potX+j*.18,deck+.49,rail-.134,.11,.11,.12,f?'#e27a60':'#ffca63');
+        }
       }
       break;
     case 'office':
-      building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, doorOffset, glass: '#58767a' });
+      building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, district: place.id, doorOffset, glass: '#58767a' });
       for (const side of [-1, 1]) k.part('box', x, 2.89, z + side * d * .55, w + .56, .23, .64, '#c4a181');
       break;
     case 'beach':
@@ -720,11 +773,15 @@ function keepsake(k, item, x, y, z, scale = 1) {
 }
 
 export function makeInterior(place, island, floor, collection = []) {
-  const k = kit(true);
   const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
+  const fixtures = [];
+  const k = kit(true, { floor: y, fixtures });
   buildInterior(k, place, y, floor, collection, keepsake);
   const group = k.build();
   group.position.set(island.x + place.local[0], 0, island.z + place.local[1]);
+  const shade = roomShade(...place.size, fixtures);
+  shade.position.y = y + .036;
+  group.add(shade);
   group.userData.floorHeight = y;
   group.userData.cutWalls = [
     ['back', 0, -1], ['front', 0, 1], ['left', -1, 0], ['right', 1, 0]

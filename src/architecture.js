@@ -1,3 +1,4 @@
+import { roofscape } from './roofscape.js';
 import { towerCenter, towerElevation, towerStretch, towerTier } from './tower-layout.js';
 import { campusFootprint } from './entrances.js';
 import { memorialId } from './memorial.js';
@@ -33,7 +34,7 @@ export function buildLandmark(k, id, building) {
   if (!plot) return;
   const [x, z, w, d] = plot;
   const b = (bx, bz, bw, bd, floors, paint, roof, options = {}) =>
-    building(k, bx, 1.63, bz, bw, bd, floors, paint, roof, { flat: true, ...options });
+    building(k, bx, 1.63, bz, bw, bd, floors, paint, roof, { flat: true, district: id, ...options });
   const front = z + d / 2;
   switch (id) {
     case memorialId:
@@ -240,6 +241,7 @@ export function civicBuilding(k, x, z, w, d, fire) {
   trim(k, x, 4.50, z, w + .19, d + .24, fire ? '#8b7770' : '#9a9d9d');
   k.part('box', x, 2.37, z - d / 2, w, 1.46, .12, wall);
   for (const side of [-1, 1]) k.part('box', x + side * w / 2, 2.36, z, .15, 1.44, d, wall);
+  roofscape(k, fire ? 'fire' : 'police', x, 4.58, z, w, d);
   const opening = x - w * .30;
   if (fire) {
     for (const offset of [-.48, -.09, .38]) k.part('box', x + w * offset, 2.37, z + d / 2, .25, 1.48, .26, accent);

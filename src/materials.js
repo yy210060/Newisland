@@ -21,6 +21,18 @@ function masonry(u, v, cols, rows, mortar, brick) {
 
 const surfaces = {
   paint: { roughness: .76 },
+  linen: { roughness: .96, repeat: [2, 2], relief: .0017, pattern(u,v) {
+    const warp = Math.sin(2 * Math.PI * 36 * u);
+    const weft = Math.cos(2 * Math.PI * 36 * v);
+    return [.91 + .045 * (warp + weft), .5 + .22 * warp * weft];
+  }},
+  terrazzo: { roughness: .53, repeat: [.72,.72], relief: .003, pattern(u,v) {
+    const x = u * 24, y = v * 24;
+    const chip = grain(Math.floor(x), Math.floor(y));
+    const speck = Math.hypot(fract(x)-.5, fract(y)-.5) < .09 + chip * .26;
+    const joint = soften(0,.009,Math.min(u,v,1-u,1-v));
+    return [(speck ? .52 + chip * .48 : .92) * (.77 + .23 * joint), .35 + .4 * joint];
+  }},
   brick: { repeat: [1.35, 1.35], roughness: .84, relief: .014,
     pattern: (u, v) => masonry(u, v, 6, 8, .040, true) },
   stone: { repeat: [.75, .75], roughness: .89, relief: .017,

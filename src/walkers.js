@@ -203,7 +203,8 @@ export function createWalkers(transit, invalidate) {
       targets[index].hidden = false;
       const home = placesById.get(person.home);
       const villageHome = home?.model === 'village-home';
-      if (state?.phase === 'sleep') gait.angle = Math.PI;
+      gait.inBed = state?.phase === 'sleep';
+      if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
       gait.sit = 1;
       if (seat) {

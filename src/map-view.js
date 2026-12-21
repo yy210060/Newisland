@@ -86,3 +86,18 @@ export function clearCameraDepth(camera, target, backward, worldBounds, waterLev
   if (safe > distance + .001) camera.position.copy(target).addScaledVector(backward, safe);
   return Math.max(950, safe - farCorner.sub(target).dot(backward) + 30);
 }
+
+// Fit all eight corners of the cutaway within the clear part of the HUD.
+// Orthographic zoom is measured against the full viewport height.
+export function interiorZoom(size, direction, view, baseSize) {
+  const [width, depth] = size;
+  const back = direction.clone().normalize();
+  const right = new THREE.Vector3(back.z, 0, -back.x).normalize();
+  const up = back.clone().cross(right);
+  const extent = axis => Math.abs(axis.x) * (width + .32) +
+    Math.abs(axis.y) * 2.04 + Math.abs(axis.z) * (depth + .32);
+  const availableWidth = Math.max(1, view.width - (view.right ?? 0) - 24);
+  const availableHeight = Math.max(1, view.height - view.top - view.bottom - 18);
+  return 2 * baseSize / view.height * .88 *
+    Math.min(availableWidth / extent(right), availableHeight / extent(up));
+}

@@ -108,9 +108,10 @@ export function buildGuestResident(template, person) {
       const bike = mode === 'bike';
       const seated = mode === 'seat' || bike;
       const resting = mode === 'rest';
-      model.rotation.set(resting ? Math.PI / 2 : 0, gait.angle, 0, 'YXZ');
+      const lying = resting && gait.inBed;
+      model.rotation.set(lying ? -Math.PI/2 : resting ? Math.PI/2 : 0, gait.angle + (lying ? Math.PI : 0), 0, 'YXZ');
       model.position.copy(point);
-      model.position.y += resting ? .19 : -bounds.min.y * scale * bodySize;
+      model.position.y += resting ? (lying ? .35 : .19) : -bounds.min.y * scale * bodySize;
       model.scale.setScalar(scale * bodySize);
       const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walking ? gait.motion : 0);
       const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;

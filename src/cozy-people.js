@@ -193,10 +193,11 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       const { model, hips, spine, start, chest, neck, head, chair } = rig;
       const useChair = mode === 'chair' && Boolean(chair);
       if (chair) chair.model.visible = useChair;
-      const pitch = mode === 'rest' ? Math.PI / 2 : useChair ? -(gait.chairPitch ?? 0) : 0;
-      model.rotation.set(pitch, gait.angle, 0, 'YXZ');
+      const lying = mode === 'rest' && gait.inBed;
+      const pitch = mode === 'rest' ? (lying ? -Math.PI / 2 : Math.PI / 2) : useChair ? -(gait.chairPitch ?? 0) : 0;
+      model.rotation.set(pitch, gait.angle + (lying ? Math.PI : 0), 0, 'YXZ');
       model.position.copy(point);
-      model.position.y += mode === 'rest' ? .19 : -rig.ground * scale;
+      model.position.y += mode === 'rest' ? (lying ? .35 : .19) : -rig.ground * scale;
       model.scale.setScalar(scale);
       rig.color.set(outfit);
       for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);

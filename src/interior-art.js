@@ -10,6 +10,12 @@ function pieces(k, y) {
     box(x, up, z, w, h, d, color, surface = 'paint') {
       k.part('box', x, y + up, z, w, h, d, color, 0, 0, surface);
     },
+    soft(x, up, z, w, h, d, color) {
+      k.part('cushion', x, y + up, z, w, h, d, color, 0, 0, 'linen');
+    },
+    leaf(x, up, z, w, h, d, color, angle, tilt) {
+      k.part('canopy', x, y + up, z, w, h, d, color, angle, tilt);
+    },
     detail(x, up, z, w, h, d, color, surface = 'paint') {
       k.part('masonry', x, y + up, z, w, h, d, color, 0, 0, surface);
     },
@@ -29,8 +35,9 @@ function table(p, x, z, w, d, height = .66, wood = oak, surface = 'timber') {
 }
 
 function chair(p, x, z, paint, facing = 1, width = .36, drop = 0) {
-  p.detail(x, .35 - drop, z, width, .082, .36, paint, 'timber');
-  p.detail(x, .53 - drop, z - facing * .182, width, .33, .068, paint);
+  p.soft(x, .35 - drop, z, width, .082, .36, paint);
+  p.box(x, .299 - drop, z, width*.96, .038, .33, walnut, 'timber');
+  p.soft(x, .53 - drop, z - facing * .182, width, .33, .068, paint);
   for (const xx of [-1, 1]) for (const zz of [-1, 1]) {
     p.box(x + xx * width * .38, .16 - drop / 2, z + zz * .133, .044, .32 - drop, .044, metal, 'metal');
   }
@@ -67,8 +74,8 @@ function shelf(p, x, z, w, height, seed, books = true) {
 }
 
 function bench(p, x, z, w, paint, back = true, drop = 0) {
-  p.detail(x, .34 - drop, z, w, .084, .33, paint);
-  if (back) p.detail(x, .53 - drop, z - .18, w, .29, .065, paint);
+  p.soft(x, .34 - drop, z, w, .084, .33, paint);
+  if (back) p.soft(x, .53 - drop, z - .18, w, .29, .065, paint);
   for (const side of [-1, 1]) {
     p.box(x + side * w * .39, .16 - drop / 2, z, .052, .32 - drop, .233, metal, 'metal');
     p.box(x + side * w * .49, .437 - drop, z, .039, .033, .32, metal, 'metal');
@@ -81,18 +88,28 @@ function screen(p, x, y, z, w, h, color = '#56807d') {
 }
 function plant(p, x, z, up = 0, size = 1) {
   p.round(x, up + .10 * size, z, .18 * size, .20 * size, '#af7b63', 'stone');
-  for (const side of [-1, 1]) p.detail(x + side * size * .05, up + .265 * size, z, .15 * size, .17 * size, .14 * size, '#789267');
+  p.round(x, up + .184*size, z, .206*size,.045*size,'#c99276','stone');
+  p.round(x, up + .209*size, z, .162*size,.012*size,walnut);
+  for (let i=0;i<7;i++) {
+    const a = i * 2.4;
+    p.leaf(x+Math.sin(a)*size*.061,up+(.298+i*.011)*size,z+Math.cos(a)*size*.061,
+      .092*size,.237*size,.052*size,['#387055','#699053','#96ac62'][i%3],a,.84-i*.09);
+  }
 }
 function rug(p, x, z, w, d, paint) {
-  p.box(x, .013, z, w, .024, d, paint, 'timber');
+  p.box(x, .013, z, w, .024, d, paint, 'linen');
+  for (const sign of [-1,1]) {
+    p.box(x + sign*w*.455,.027,z,.028,.008,d*.84,cream);
+    for(let i=-4;i<=4;i++) p.box(x+w*i*.089,.028,z+sign*d*.345,.072,.009,.055,'#e6b166','linen');
+  }
   p.box(x, .027, z - d * .41, w * .91, .008, .039, cream);
   p.box(x, .027, z + d * .41, w * .91, .008, .039, cream);
 }
 
 const floors = {
-  campus: ['#b79a80', 'timber'], school: ['#bcaa80', 'timber'], hospital: ['#afc2ad', 'concrete'],
-  police: ['#a0aaae', 'stone'], fire: ['#979b93', 'concrete'], airport: ['#a1b8ae', 'stone'],
-  market: ['#bba58b', 'stone'], office: ['#b6a394', 'timber'], tower: ['#bfaf96', 'stone'],
+  campus: ['#b79a80', 'timber'], school: ['#bcaa80', 'timber'], hospital: ['#afc2ad', 'terrazzo'],
+  police: ['#a0aaae', 'stone'], fire: ['#979b93', 'concrete'], airport: ['#a1b8ae', 'terrazzo'],
+  market: ['#bba58b', 'terrazzo'], office: ['#b6a394', 'timber'], tower: ['#bfaf96', 'terrazzo'],
   'souvenir-shop': ['#ad957c', 'timber'], 'village-store': ['#b49c77', 'timber']
 };
 
@@ -136,7 +153,10 @@ export function interiorWall(k, place, y, side) {
   const p = pieces(k, y);
   const [w,d] = place.size;
   const colored = { hospital: '#cad9cb', fire: '#c99d8b', police: '#aebdcc', airport: '#a7c4bd', school: '#d9bb8e' };
-  const paint = colored[place.id] ?? '#d3c2a6';
+  const home = place.model === 'village-home' || place.model === 'housing';
+  const paint = colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
+  const accent = home ? colors[Number(place.id.split('-').at(-1)) % colors.length] ?? '#867163'
+    : ({ campus:'#326869', school:'#427e84', airport:'#357392', hospital:'#468887', fire:'#b55946', police:'#4e6889' })[place.id] ?? '#876758';
   const back = side === 'back', lateral = side === 'left' || side === 'right';
   const direction = side === 'left' || back ? -1 : 1;
   const height = side === 'front' ? .23 : lateral ? .81 : 1.18;
@@ -150,20 +170,44 @@ export function interiorWall(k, place, y, side) {
     p.box(x, height * .5, z, wTo, height, dTo, paint, 'concrete');
     p.box(x, height + .026, z, wTo + .035, .064, dTo + .035, cream, 'stone');
   }
+  if (back || lateral) {
+    const at = (up, h, thickness, distance, color, finish) => p.box(
+      x - (lateral ? direction * distance : 0), up, z + (back ? distance : 0),
+      lateral ? thickness : w - .11, h, lateral ? d - .1 : thickness, color, finish);
+    at(.245,.37,.04,.065,accent,home ? 'timber' : 'paint');
+    at(.44,.047,.067,.084,cream,'timber');
+    at(.09,.11,.07,.085,walnut,'timber');
+    if (lateral) for(let i=0;i<4;i++)
+      p.box(x-direction*.094,.255,d*(i-1.5)*.234,.025,.309,.034,cream,'timber');
+  }
   if (back) for (const s of [-1,1]) {
     const px = w * .26 * s, f = z + .069;
     p.detail(px, .895, f, w * .245, .38, .08, cream, 'timber');
     p.box(px, .895, f + .046, w * .203, .30, .018, '#739594', 'glass');
     p.box(px, .895, f + .059, .034, .31, .024, cream);
     p.box(px, .708, f + .064, w * .263, .055, .15, oak, 'timber');
+    p.box(px, .932, f + .061, w*.21,.022,.026,cream);
+    p.box(px,1.125,f+.095,w*.29,.045,.064,walnut,'timber');
+    if (home) for (const end of [-1,1]) for (let i=0;i<3;i++) {
+      const cx = px + end*w*(.12-i*.014);
+      p.soft(cx,.869,f+.103+(i%2)*.018,w*.02,.495,.063, i===1 ? cream : accent);
+      p.box(cx,.787,f+.144+(i%2)*.018,w*.02,.035,.02,'#d8b271');
+    }
+    if (w>4 && home) plant(p,px+s*w*.053,f+.086,.74,.68);
+    const lampX = s * w * .439;
+    p.box(lampX,.92,f,.157,.285,.072,walnut,'timber');
+    p.round(lampX,.924,f+.09,.14,.204,'#ffe2a8');
+    p.lamp(lampX,.924,f+.16,.108,.16,.026,'#ffdc8c');
   }
 }
 
 function bed(p, x, z, w, d, tint) {
   p.detail(x, .116, z, w, .19, d, walnut, 'timber');
-  p.detail(x, .238, z, w - .024, .119, d - .022, '#e6dfcc');
-  p.detail(x, .303, z + d * .164, w * .97, .067, d * .65, tint);
-  p.detail(x, .316, z - d * .302, w * .74, .080, d * .23, '#efdec2');
+  p.soft(x, .238, z, w - .024, .119, d - .022, '#e6dfcc');
+  p.soft(x, .303, z + d * .164, w * .97, .067, d * .65, tint);
+  p.soft(x, .316, z - d * .302, w * .74, .080, d * .23, '#efdec2');
+  p.soft(x,.35,z - d*.113,w*.965,.042,d*.096,'#f6e4c3');
+  for (const side of [-1,1]) p.box(x+side*w*.372,.338,z+d*.17,.016,.009,d*.51,'#edc893','linen');
   p.box(x, .141, z + d * .427, w + .026, .080, .041, walnut, 'timber');
   p.box(x, .32, z - d * .498, w, .30, .066, oak, 'timber');
   for (const side of [-1,1]) p.box(x, .346, z + d * (.17 + side * .09), w * .88, .012, .018, '#d8c8ae');
@@ -185,7 +229,10 @@ function housing(p, place, floor, collection, keep) {
     for (const [slot, souvenir] of (collection[i] ?? []).entries()) {
       keep(souvenir.item, dresserX + (slot - 1) * .15, .419, dresserZ, .75);
     }
-    if (!collection[i]?.length) p.round(dresserX + width * .24, .443, dresserZ, .079, .094, color);
+    if (!collection[i]?.length) {
+      taskLight(p,dresserX+width*.225,.425,dresserZ);
+      for(let n=0;n<3;n++) p.box(dresserX-width*.22,.45+n*.036,dresserZ,.174,.033,.131,colors[(n+i)%5]);
+    }
     p.box(at.x, .042, village ? dresserZ + .38 : at.z + .68, spacing * .80, .020, .26, tint);
 
     if (i < count - 1) {
@@ -195,6 +242,7 @@ function housing(p, place, floor, collection, keep) {
     if (village) {
       const tableX = at.x + (i ? .72 : -.72);
       table(p, tableX, d * .23, .53, .30, .52);
+      cup(p,tableX,.554,d*.23);
       chair(p, tableX, d * .33, color, -1, .25);
       plant(p, at.x + (i ? .67 : -.67), -d * .42, 0, .8);
     }
@@ -205,37 +253,102 @@ function housing(p, place, floor, collection, keep) {
     for (const side of [-1, 1]) p.box(x + side * .40, .64, z, .055, 1.28, .27, '#81908a', 'metal');
     p.box(x, 1.31, z, .855, .06, .27, '#81908a', 'metal');
     p.box(x, .64, z + .15, .86, 1.28, .035, '#74837d', 'metal');
-    p.box(x + .52, .87, z - .02, .12, .16, .033, cinder);
+    for (const side of [-1,1]) {
+      p.box(x+side*.19,.62,z+.187,.366,1.207,.036,'#92a4a4','metal');
+      p.box(x+side*.19,.87,z+.212,.178,.41,.025,'#466568','glass');
+    }
+    p.box(x,1.203,z+.215,.252,.129,.04,'#2e4846');
+    for (let i=0;i<=floor;i++) p.box(x+(i-floor/2)*.055,1.202,z+.241,.024,.071,.012,'#ffdb8c');
+    p.box(x+.415,.79,z+.192,.081,.185,.032,cinder);
+    for (const s of [-1,1]) p.box(x+.415,.79+s*.041,z+.214,.031,.036,.016,'#ffd499');
   }
+}
+
+// Small objects stay on existing worktops, leaving the walking graph untouched.
+function notebook(p,x,y,z,cover) {
+  p.detail(x,y+.024,z,.26,.048,.32,cover,'timber');
+  p.box(x+.014,y+.053,z,.208,.017,.289,'#f9ebce');
+  for (let i=0;i<4;i++) p.box(x+.008,y+.064,z-.097+i*.046,.145-i*.009,.005,.011,'#708686');
+  p.box(x+.14,y+.035,z,.022,.023,.247,'#e5a33d');
+}
+function taskLight(p,x,y,z) {
+  p.round(x,y+.019,z,.181,.038,walnut,'metal');
+  p.round(x,y+.144,z,.026,.26,'#b38243','metal');
+  p.round(x,y+.287,z,.188,.107,'#326458','metal');
+  p.round(x,y+.23,z,.158,.019,'#fff1be');
+  p.lamp(x,y+.214,z,.114,.02,.106,'#ffe1a5');
+}
+function cup(p,x,y,z) {
+  p.round(x,y+.054,z,.099,.108,'#f8ebd4','stone');
+  p.round(x,y+.111,z,.078,.008,'#744023');
+  p.detail(x+.055,y+.06,z,.044,.051,.031,cream);
+}
+function workstation(p,x,y,z) {
+  p.box(x,y+.018,z,.28,.036,.14,metal,'metal');
+  p.box(x,y+.14,z,.046,.24,.053,cinder,'metal');
+  screen(p,x,y+.29,z,.51,.29,'#46818b');
+  p.box(x,y+.021,z+.19,.32,.042,.11,'#495963','metal');
+  for (let i=0;i<3;i++) p.box(x,y+.045,z+.16+i*.029,.287,.006,.012,'#afbebd');
+  for (let i=0;i<4;i++) p.box(x-.055+i*.009,y+.35-i*.037,z+.032,.235-i*.027,.016,.009,i?'#dbe4d4':'#ebc471');
 }
 
 function campusOrSchool(p, place, w, d) {
   const school = place.id === 'school';
   screen(p, 0, 1.12, -d * .46, w * .30, .42, '#537c70');
-  table(p, w * .255, -d * .33, w * .29, .52, .69);
-  p.box(w * .20, .744, -d * .33, .15, .036, .18, '#b29d7d');
-  shelf(p, -w * .33, -d * .34, w * .21, 1.12, 1);
+  table(p, school ? w*.255 : 0, -d * .33, w * .29, .52, .69);
+  p.box(school ? w * .20 : -.67, .744, -d * .33, .15, .036, .18, '#b29d7d');
+  if (school) shelf(p, -w * .33, -d * .34, w * .21, 1.12, 1);
+  workstation(p,school?w*.27:0,.724,-d*.34);
+  plant(p,school?w*.36:w*.09,-d*.33,.724,1);
+  for(let i=0;i<3;i++) p.box(-w*.052,1.192-i*.069,-d*.46+.033,w*(.10-i*.016),.021,.012,'#f3e4bd');
   if (school) {
     for (const [x, seatZ, facing] of seatsFor('school', w, d)) {
       const z = seatZ - .42;
       table(p, x, z, w * .15, .39, .54);
       chair(p, x, seatZ, '#729690', facing, .51, .17);
-      p.box(x + .06, .584, z, .132, .026, .173, '#c5a477');
+      notebook(p,x+.06,.574,z,'#c58d53');
     }
   } else {
     for (const x of [-w * .22, w * .22]) {
       const z = d * .10;
       rug(p, x, z, w * .33, d * .48, x < 0 ? '#849584' : '#b99777');
       table(p, x, z, w * .22, .90, .67);
-      for (const side of [-1, 1]) for (const pos of [-.20,.20]) chair(p, x + pos, z + side * .59, oak, -side);
+      for (const side of [-1,1]) {
+        for (const pos of [-.83,0,.83]) {
+          chair(p,x+pos,z+side*.71,side>0?'#53877e':'#bf7956',-side,.51);
+          notebook(p,x+pos,.704,z+side*.239,side>0?'#ac6a4d':'#438891');
+        }
+        taskLight(p,x+side*1.21,.704,z);
+      }
+      plant(p,x, z,.704,1.08);
+      shelf(p,x,d*-.4, w*.28, 1.17, x<0?2:4);
+      plant(p,x+Math.sign(x)*w*.165,-d*.36,0,2.4);
     }
-    table(p, -w * .34, d * .39, w * .19, .34, .76);
+    for(const side of [-1,1]) {
+      const x = side*w*.335;
+      table(p,x,d*.39,w*.19,.50,.76);
+      workstation(p,x,.794,d*.378);
+      taskLight(p,x-.86,.794,d*.39);
+      plant(p,x+.85,d*.39,.794,1.3);
+    }
+    rug(p,0,-d*.17,w*.17,d*.32,'#437777');
   }
 }
 
 function clinic(p,w,d) {
   table(p, w * .26, d * .28, w * .32, .48, .73, '#97afa4');
-  screen(p, w * .30, .94, d * .27, .29, .19);
+  workstation(p,w*.30,.764,d*.27);
+  plant(p,w*.39,d*.28,.764,1.12);
+  notebook(p,w*.175,.764,d*.28,'#5f8b83');
+  for (let i=0;i<6;i++) {
+    const at = -w*.32 + (i-2.5)*.218;
+    p.round(at,.877,-d*.37,.133,.195,cream);
+    p.round(at,.989,-d*.37,.14,.04,i%2?'#589186':'#c25842');
+    p.box(at,.88,-d*.37+.065,.111,.051,.016,'#688f9b');
+  }
+  p.box(0,.88,-d*.44,.79,.79,.07,cream);
+  p.box(0,.88,-d*.44+.047,.16,.56,.032,'#c45142');
+  p.box(0,.88,-d*.44+.055,.56,.16,.032,'#c45142');
   for (const z of [-d * .13, d * .16]) bench(p, -w * .28, z, w * .31, '#708e88', true, .162);
   cabinet(p, -w * .32, -d * .37, w * .23, .32, .70, '#b5c7b0');
   const x = w * .28,z = -d * .27;
@@ -252,7 +365,8 @@ function clinic(p,w,d) {
 function service(p,place,w,d) {
   const fire = place.id === 'fire';
   table(p, w * .26, d * .09, w * .43, .64, .73, fire ? '#a57d68' : '#879aa5');
-  screen(p,w * .33,.943,d * .06,.255,.182);
+  workstation(p,w*.33,.764,d*.061);
+  notebook(p,w*.158,.764,d*.086,fire?'#ba5343':'#385688');
   chair(p,w * .23,d * .02 - .41, fire ? '#b38066' : '#738c93');
   if (fire) {
     for (let i = 0; i < 3; i++) {
@@ -277,6 +391,7 @@ function airport(p,w,d) {
   }
   cabinet(p,.60,d * .31,1.0,.35,.67,'#b1ae9a');
   screen(p,.63,.86,d * .23,.26,.16);
+  for(let i=0;i<3;i++) p.box(.52,.838-i*.077,-d*.45+.031,.21,.025,.012,'#f2d078');
   screen(p,-.10,1.14,-d * .45,.98,.28,'#4f7473');
   for (let i = 0; i < 4; i++) {
     p.box(-.41 + i * .19,1.174,-d * .45+.027,.116,.017,.006,'#c8e1ae');
@@ -298,6 +413,13 @@ function market(p,w,d) {
     }
     p.box(x,.87,-d * .15,w * .22,.30,.018,'#7da4a0','glass');
     table(p,x,d * .26,w * .19,.60,.58);
+    for (const diner of [-1,1]) {
+      const bx = x+diner*w*.062;
+      p.round(bx,.66,d*.26,.261,.093,'#ebddb9','stone');
+      p.round(bx,.71,d*.26,.219,.013,'#bc7336');
+      for (let i=0;i<3;i++) p.round(bx-.045+i*.043,.726,d*.26,.04,.028,'#70954a');
+    }
+    cup(p,x,.614,d*.26);
 
   }
   for (const [x,z,facing] of seatsFor('market', w, d)) chair(p,x,z,'#8d9b76',facing,.51,.17);
@@ -312,8 +434,9 @@ function office(p,w,d) {
   for (const [x,z,facing] of seatsFor('office', w, d)) chair(p,x,z,'#688e84',facing,.51,.17);
   for (const side of [-1,1]) {
     table(p,side * w * .26,-d * .13,w * .28,.70,.66);
-    screen(p,side * w * .24,.827,-d * .17,.35,.24);
-    p.box(side * w * .24,.708,-d * .08,.23,.023,.095,'#d4c8b3');
+    workstation(p,side*w*.26,.694,-d*.17);
+    cup(p,side*w*.26+.4,.694,-d*.09);
+    taskLight(p,side*w*.26-.46,.694,-d*.16);
 
   }
   shelf(p,-w * .30,-d * .39,w * .26,1.10,6);
@@ -364,7 +487,8 @@ function tower(p,w,d,floor) {
     if (floor === 1) {
       shelf(p,side*w*.26,-d*.29,w*.29,1.19,side+3);
       table(p,side*w*.28,d*.03,1.26,.70,.69);
-      p.box(side*w*.28,.746,d*.05,.29,.050,.39,'#b7987d');
+      notebook(p,side*w*.28,.724,d*.05,'#b7987d');
+      taskLight(p,side*w*.28+.39,.724,d*.03);
     } else {
       cabinet(p,side*w*.24,-d*.23,w*.27,.72,.64,paint);
       for (let i=0;i<5;i++) {
@@ -374,7 +498,7 @@ function tower(p,w,d,floor) {
     }
   }
   table(p,w*.16,d*.30,w*.32,.50,.73,'#a1af93');
-  screen(p,w*.224,.931,d*.29,.27,.20);
+  workstation(p,w*.224,.764,d*.29);
   for (let i=0;i<5;i++) p.box(-w*.28+i*.16,.019,d*.30,.028,.030,.59,'#b5a183');
 }
 
@@ -426,9 +550,5 @@ export function buildInterior(k, place, y, floor, collection, keepsake) {
     buildVillageShopFurniture(k, y);
     return;
   }
-  for (const side of [-1,1]) {
-    const x = side * w * .31, z = -d * .32;
-    p.round(x, 1.28, z, .18, .067, '#caba9b', 'metal');
-    p.lamp(x,1.25,z,.128,.047,.13,'#ffe1a7');
-  }
+
 }

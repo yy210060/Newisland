@@ -38,7 +38,7 @@ import { makeIslandLabelLayout } from './map-labels.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
-import { clearCameraDepth, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from './map-view.js';
+import { clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from './map-view.js';
 import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
@@ -171,6 +171,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
     const height = { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1;
+    if (place.interior && place.id !== 'tower') {
+      label.userData.normalHeight = island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height;
+      label.userData.roofHeight = island.id === okinawa.id ? label.userData.normalHeight + 2.1 :
+        ({ hospital: 8.6, school: 8.2, villa: 8.6, 'villa-east': 8.6, market: 6.4,
+          airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8;
+    }
     label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
     label.userData.villageName = place.id === village.id;
     label.userData.villageHouse = place.model === 'village-home';
@@ -434,7 +440,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     baseSize = overviewHalfSize(aspect);
     focusScale = baseSize / legacyMapSize(aspect);
     controls.minZoom = h < 450 && aspect > 1.4 ? .83 : .74;
-    controls.maxZoom = (interior ? interior.userData.room ? 11 : 7.4 :
+    controls.maxZoom = (interior ? interior.userData.room ? 34 : 26 :
       followed && walkers.lookup(followed) ? 8.6 : 4.8) * focusScale;
     camera.zoom = Math.max(controls.minZoom, camera.zoom);
     if (camera.zoom > 1.01 && oldScale !== focusScale) camera.zoom = Math.min(controls.maxZoom, camera.zoom * focusScale / oldScale);
@@ -636,6 +642,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     setInteriorGroundOpening(grounds.get(interior.userData.groundOpening));
     shadowDirty = true;
     scene.remove(interior);
+    interior.getObjectByName('room-shade')?.removeFromParent();
     interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
     landmarks.traverse(part => {
       if (part.userData.exterior === interior.userData.cutaway) part.visible = true;
@@ -668,7 +675,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
           [localX - width / 2, localZ - depth / 2, localX + width / 2, localZ + depth / 2]);
         interior.userData.groundOpening = island.id;
       }
-      controls.maxZoom = (room ? 11 : 7.4) * focusScale;
+      controls.maxZoom = (room ? 34 : 26) * focusScale;
       setNightLights(interior, Boolean(nightActive));
       landmarks.traverse(part => { if (part.userData.exterior === id) part.visible = false; });
       scene.add(interior);
@@ -677,20 +684,19 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     const landmark = floor === null && id === 'tower';
     const facade = floor === null;
-    const framing = room ? new THREE.Vector3(22, 71, 106) : landmark ? new THREE.Vector3(18, 61, 114) : facade ? new THREE.Vector3(19, 88, 138) : offset.clone();
+    const framing = room ? new THREE.Vector3(22, 89, 106) : landmark ? new THREE.Vector3(18, 61, 114) : facade ? new THREE.Vector3(19, 88, 138) : new THREE.Vector3(21, 107, 112);
     const roomOffset = room ? (place.model === 'village-home' ? villageRoom(place, room) :
       { x: (room - 3) * .74, z: -.25 * place.size[1] }) : { x: 0, z: 0 };
     const centerX = x + roomOffset.x + (floor === null && id === 'fire' ? -1.7 : 0);
-    const centerY = interior ? interior.userData.floorHeight + .38 : landmark ? (towerTop + 1.6) / 2 :
+    const centerY = interior ? interior.userData.floorHeight + .79 : landmark ? (towerTop + 1.6) / 2 :
       island.id === okinawa.id ? groundHeight(...place.local) : 1;
-    const fit = interior && !room ? Math.min(6.7 * focusScale,
-      baseSize * Math.min(1, root.clientWidth / root.clientHeight) / (Math.hypot(...place.size) * .66 + 1.9)) : 3.4 * focusScale;
     const center = new THREE.Vector3(centerX, centerY, z + roomOffset.z);
     if (interior) {
       measureOverview();
-      const view = overviewViewport;
-      const clearance = view ? Math.max(.65, 1 - (view.top + view.bottom) / view.height * .63) : 1;
-      const zoom = (room ? 10.5 * focusScale : fit) * clearance;
+      const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
+      const bounds = room ? [place.model === 'village-home' ? 2.55 : 1.75, 3.28] : place.size;
+      const zoom = THREE.MathUtils.clamp(interiorZoom(bounds, framing, view, baseSize),
+        1.6 * focusScale, controls.maxZoom * .84);
       move(readingTarget(center, zoom, view, framing), zoom, true, framing);
     } else if (id === inset.id) {
       measureOverview();
@@ -700,7 +706,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       center.z -= .68;
       move(readingTarget(center, zoom, overviewViewport, angle), zoom, true, angle);
     } else {
-      move(center, fit, true, framing);
+      if (place.interior && !landmark) {
+        measureOverview();
+        controls.maxZoom = 9 * focusScale;
+        center.y += 2.3;
+        const zoom = overviewViewport ? Math.max(1.6 * focusScale, Math.min(6.7 * focusScale,
+          interiorZoom([place.size[0] + 2, place.size[1] + 6], framing, overviewViewport, baseSize))) : 4.6 * focusScale;
+        move(readingTarget(center, zoom, overviewViewport, framing), zoom, true, framing);
+      } else move(center, 3.4 * focusScale, true, framing);
     }
   }
 
@@ -1016,7 +1029,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     focusArtLight(controls.target, close && !model && !interior);
     const compact = smallViewport.matches;
-    const compactScale = interior ? .78 : close ? .74 : .86;
+    const compactScale = interior ? .94 : close ? .74 : .86;
     const ratio = Math.min(devicePixelRatio, compact ? 1.5 : close ? 2 : 1.75) * (compact ? compactScale : 1);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     const shadow = close;
@@ -1043,6 +1056,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (labelsDirty) {
       for (const label of labelGroup.children) {
         const distance = Math.hypot(label.position.x - controls.target.x, label.position.z - controls.target.z);
+        if (label.userData.roofHeight) {
+          const { normalHeight, roofHeight } = label.userData;
+          const near = THREE.MathUtils.smoothstep(camera.zoom / focusScale, 3.45, 5.35);
+          label.position.y = THREE.MathUtils.lerp(normalHeight, roofHeight, near);
+        }
         const local = label.userData.villageName ? camera.zoom >= 1.16 && distance < 64 :
           label.userData.villageHouse ? camera.zoom / focusScale >= (label.visible ? 4.6 : 4.8) && distance < 10 :
             camera.zoom >= (label.visible ? 1.4 : 1.5) && distance <= (label.visible ? 30 : 26);
