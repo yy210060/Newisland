@@ -1,3 +1,5 @@
+import { createBreeze } from './breeze.js';
+import { createCoastalLife } from './coastal-life.js';
 import { makeOffshoreTraffic } from './offshore.js';
 import { makeMarineScenery } from './marine-scenery.js';
 import { focusArtLight, setArtLight } from './art-light.js';
@@ -224,7 +226,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const weather = createWeather(invalidate);
   scene.add(weather.group);
   const posts = [];
-  const landmarks = makeLandmarks(invalidate, posts);
+  const breeze = createBreeze();
+  const landmarks = makeLandmarks(invalidate, posts, breeze.material);
+  const coastalLife = createCoastalLife(posts);
+  scenery.add(coastalLife.group);
   const streetLights = makeStreetLights(posts, bridges.railLights);
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
@@ -1033,6 +1038,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
     }
     const close = camera.zoom / focusScale >= 2.55;
+    const still = isReduced || memorial || Boolean(interior || model);
+    breeze.update(activitySeconds, weatherNow, still);
+    if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, controls.target,
+      camera.zoom / focusScale, nightActive, air.wet);
     showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air);
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);

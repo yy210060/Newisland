@@ -160,7 +160,7 @@ export function buildVillageScenery(k, island, details = []) {
     k.part('column', x, y + .65 * scale, z, .11 * scale, 1.29 * scale, .10 * scale, '#817457', 0, 0, 'timber');
     for (const [dx, dy, dz] of [[0,1.33,0], [.24,1.14,.12], [-.23,1.17,-.14], [.05,1.57,-.10]]) {
       k.part('canopy', x + dx * scale, y + dy * scale, z + dz * scale, .86 * scale, .56 * scale, .68 * scale,
-        ['#608347', '#426c46', '#547d49', '#77974e'][i % 4]);
+        ['#608347', '#426c46', '#547d49', '#77974e'][i % 4], 0, 0, 'foliage');
     }
   }
 }

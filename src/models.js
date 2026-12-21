@@ -50,7 +50,7 @@ const geometry = {
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
 const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 
-function kit(shadows = false, contact = null) {
+function kit(shadows = false, contact = null, foliage = null) {
   const items = new Map();
   const glow = [];
   const transform = new THREE.Object3D();
@@ -73,7 +73,7 @@ function kit(shadows = false, contact = null) {
       const group = new THREE.Group();
       for (const [key, parts] of items) {
         const [shape, surface] = key.split(':');
-        const batch = new THREE.InstancedMesh(geometry[shape], materialFor(surface), parts.length);
+        const batch = new THREE.InstancedMesh(geometry[shape], surface === 'foliage' ? foliage ?? materialFor('paint') : materialFor(surface), parts.length);
         batch.castShadow = shadows;
         batch.receiveShadow = true;
         for (const [index, part] of parts.entries()) {
@@ -253,10 +253,10 @@ function hospitalRoof(k, x, roofHeight, z) {
 function tree(k, x, y, z, size, color, rng, tall = false) {
   k.part('cylinder', x, y + size * .32, z, size * .12, size * .65, size * .12, '#765a42');
   if (tall) {
-    k.part('pine', x, y + size * .69, z, size * .66, size * .92, size * .66, color, rng() * 6);
-    k.part('pine', x, y + size * 1.05, z, size * .48, size * .69, size * .48, color, rng() * 6);
+    k.part('pine', x, y + size * .69, z, size * .66, size * .92, size * .66, color, rng() * 6, 0, 'foliage');
+    k.part('pine', x, y + size * 1.05, z, size * .48, size * .69, size * .48, color, rng() * 6, 0, 'foliage');
   } else {
-    for (let i = 0; i < 2; i++) k.part('canopy', x + (rng() - .5) * size * .42, y + size * (.62 + i * .25), z + (rng() - .5) * size * .40, size * (.76 - i * .10), size * (.73 - i * .12), size * (.78 - i * .10), color, rng() * 6);
+    for (let i = 0; i < 2; i++) k.part('canopy', x + (rng() - .5) * size * .42, y + size * (.62 + i * .25), z + (rng() - .5) * size * .40, size * (.76 - i * .10), size * (.73 - i * .12), size * (.78 - i * .10), color, rng() * 6, 0, 'foliage');
   }
 }
 
@@ -611,14 +611,14 @@ function landscape(k, island, facilities) {
   }
 }
 
-export function makeLandmarks(invalidate, streetPostsOut = []) {
+export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null) {
   const scene = new THREE.Group();
   const interactive = new THREE.Group();
   scene.add(interactive);
   for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
-    const k = kit();
+    const k = kit(false, null, foliage);
     const localPlaces = places.filter(place => place.island === island.id);
-    const streetscape = kit(true);
+    const streetscape = kit(true, null, foliage);
     const details = buildPocketDetails(streetscape, island);
     if (island.biome !== 'village') thematic(k, island);
     const lot = landmarkLots[island.id];

@@ -40,7 +40,7 @@ const oceanFragment = `
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
   #endif
-  uniform float time, dark, cloudCover, windForce, warmth, mist;
+  uniform float time, dark, cloudCover, windForce, warmth, mist, rain;
   uniform vec2 hazeDepth, sunBearing;
   uniform bool highWaves;
   uniform vec2 wind;
@@ -69,20 +69,24 @@ const oceanFragment = `
       seaPoint.y = waterLevel;
     #endif
     vec2 p = seaPoint.xz;
+    // Detail is filtered in world units per pixel, including phone overview scales.
+    float closeWater = 1. - smoothstep(.055, .32, length(fwidth(p)));
     vec2 across = vec2(-wind.y, wind.x);
     vec2 warped = p + vec2(sin(p.y * .111 + p.x * .051), cos(p.x * .088 - p.y * .064)) * 6.1;
     vec3 waves = wave(warped, wind, .27, .57, .057, 0.);
     waves += wave(warped, normalize(wind + across * 1.24), .73, .93, .044, 2.39);
     waves += wave(warped, normalize(wind - across * .89), 1.63, 1.72, .017, 4.2);
     if (highWaves) waves += wave(p, normalize(wind + across * 1.90), 3.74, 2.35, .0075, .8);
-    vec3 normal = normalize(vec3(-waves.x * windForce, 1., -waves.y * windForce));
+    float slope = windForce * mix(.25, .69, closeWater);
+    vec3 normal = normalize(vec3(-waves.x * slope, 1., -waves.y * slope));
     vec3 eye = normalize(eyeDirection);
     float cosine = max(0., dot(normal, eye));
     float fresnel = .024 + .976 * pow(1. - cosine, 4.25);
     float highlight = max(0., dot(reflect(-lightDirection, normal), eye));
     float gloss = pow(highlight, 108.);
     float sheen = pow(highlight, 22.);
-    float waveShade = .97 + clamp(waves.z * .52 + dot(waves.xy, wind) * .30 + (warped.x - p.x) * .004, -.068, .068);
+    float waveShade = .98 + (waves.z * .17 + dot(waves.xy, wind) * .12) * (.24 + .76 * closeWater);
+    waveShade += .019 * sin(warped.x*.039 + time*.058) * cos(warped.y*.072 - time*.045);
     vec3 color = waterDeep * waveShade;
     #ifdef COAST
       float depth = bedProfile.y;
@@ -95,7 +99,7 @@ const oceanFragment = `
         vec3 stone = vec3(.17, .23, .19) * mix(.64, 1.40, sediments.b);
         vec3 bottomLight = mix(sand, stone, reef);
         float caustic = 1. - smoothstep(.018, .17, abs(waves.z * 5.4 + sediments.b - .62));
-        bottomLight += .045 * caustic * (1. - cloudCover * .8) * (1. - dark);
+        bottomLight += .022 * caustic * (1. - cloudCover * .8) * (1. - dark);
         vec3 transmission = exp(-vec3(.88, .39, .24) * depth / max(.56, cosine));
         color = mix(scatter, bottomLight * mix(1., .31, dark), transmission) * waveShade;
       } else {
@@ -104,7 +108,7 @@ const oceanFragment = `
       }
     #endif
     color = mix(color, skyReflection, min(.81, .13 + fresnel * .65));
-    color += lightTint * (gloss * .22 + sheen * .024) * (1. - cloudCover * .80) * mix(1., .38, dark);
+    color += lightTint * (gloss * .084 + sheen * .014) * (1. - cloudCover * .80) * mix(1., .38, dark);
     // Orthographic rays are parallel. Shape the glitter path in world space,
     // narrowing the bright flecks toward the direction of the setting sun.
     float along = dot(p, sunBearing);
@@ -115,17 +119,32 @@ const oceanFragment = `
     float streak = .5 + .5 * sin(along * 2.6 + 18. * waves.z - time * 1.32);
     float detail = 1. - smoothstep(.32, 1.3, fwidth(along));
     float sparkle = facets * mix(.24, streak * streak, detail);
-    color += vec3(1., .48, .14) * warmth * path * (.19 + sparkle * 1.45);
-    color += lightTint * (1. - cloudCover) * (.018 + .047 * dark) * sparkle;
+    color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
+    color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     float swell = sin(p.x * .89 + p.y * .34 + time * .94);
     float surf = abs(p.y - beachSurf.z + sin(p.x * 2.2 - time * .8) * .16 + swell * .13);
     float inBeach = 1. - smoothstep(2.65, 3.55, abs(p.x - beachSurf.x));
     float foam = (1. - smoothstep(.071, .245, surf)) * inBeach * smoothstep(-.58, .59, swell);
     color = mix(color, mix(vec3(.58,.78,.74), vec3(.14,.24,.31), dark), foam * .72);
+    #ifdef COAST
+      // Thin, broken swash at the foot of the rocky shore.
+      float tide = dot(p, vec2(1.19,.71)) + time*.82;
+      float rim = abs(bedProfile.x - .33 - .046*sin(tide) - .024*sin(p.y*3.2 - time));
+      float wash = (1.-smoothstep(.006,.05,rim)) * smoothstep(.04,.86,sin(tide + 2.*waves.z));
+      color = mix(color,vec3(.62,.84,.79),.30 * wash * closeWater * (1.-.87*dark));
+    #endif
+    if (rain > 0. && closeWater > .01) {
+      vec2 cell = floor(p*.77);
+      vec2 seed = fract(sin(vec2(dot(cell,vec2(19.2,75.1)),dot(cell,vec2(46.3,9.7))))*1853.5);
+      float age = fract(time*.75 + seed.y);
+      float radius = length(fract(p*.77) - .28 - seed*.44);
+      float ring = 1.-smoothstep(.004,.032,abs(radius - age*.25));
+      color += skyReflection * ring * rain * closeWater * .21 * (1.-age) * step(.52,seed.x);
+    }
     float depthFromEye = dot(cameraPosition - seaPoint, eye);
     float veil = smoothstep(hazeDepth.x, hazeDepth.y, depthFromEye);
     float drift = .5 + .5 * sin(p.x * .052 + p.y * .11 + waves.z + time * .048);
-    color = mix(color, skyline, min(.92, veil + mist * (.028 + drift * .075)));
+    color = mix(color, skyline, min(.92, veil + mist * (.028 + drift * .027)));
     float distant = length(seaPoint.xz - cameraPosition.xz);
     color = mix(color, skyline, smoothstep(328., 760., distant));
     #ifdef COAST
@@ -161,7 +180,7 @@ function makeSeabedTexture() {
 
 export function createOcean() {
   const uniforms = {
-    warmth: { value: 0 }, mist: { value: 0 }, sunBearing: { value: new THREE.Vector2(0, -1) },
+    rain: { value: 0 }, warmth: { value: 0 }, mist: { value: 0 }, sunBearing: { value: new THREE.Vector2(0, -1) },
     hazeDepth: { value: new THREE.Vector2(150, 600) },
     time: { value: 0 }, dark: { value: 0 }, cloudCover: { value: .25 }, windForce: { value: 1 }, highWaves: { value: true },
     wind: { value: new THREE.Vector2(.92, .38).normalize() },
@@ -190,6 +209,7 @@ export function createOcean() {
     mesh, coastMaterial,
     weather(data, wet) {
       const angle = ((data?.windDirection ?? 253) + 180) * Math.PI / 180;
+      uniforms.rain.value = wet ? THREE.MathUtils.clamp(.45 + (data?.rain ?? 0)*.14, .45, 1) : 0;
       uniforms.wind.value.set(Math.sin(angle), Math.cos(angle));
       uniforms.cloudCover.value = THREE.MathUtils.clamp((data?.cloud ?? 25) / 100, 0, 1);
       uniforms.windForce.value = THREE.MathUtils.clamp(.72 + (data?.wind ?? 7) * .034 + (wet ? .27 : 0), .72, 1.65);

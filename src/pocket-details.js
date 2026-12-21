@@ -99,12 +99,18 @@ const sites = {
   ]
 };
 
+const flowers = new Set(['roses', 'lavender', 'sunflowers']);
+export function flowerBeds(island) {
+  return (sites[island.id] ?? []).filter(([kind]) => flowers.has(kind));
+}
+
 export function buildPocketDetails(kit, island) {
   return (sites[island.id] ?? []).map(([kind, x, z, s]) => {
     const y = island.id === 'okinawa' ? groundHeight(x, z) : elevation(x, z, island);
+    const planting = flowers.has(kind) || kind === 'grasses' || kind === 'topiary';
     const narrow = kind === 'surf' || kind === 'rescue';
     const part = (shape, dx, dy, dz, w, h, d, color, tilt = 0) =>
-      kit.part(shape, x + dx * s, y + dy * s, z + dz * s, w * s, h * s, d * s, color, 0, tilt);
+      kit.part(shape, x + dx * s, y + dy * s, z + dz * s, w * s, h * s, d * s, color, 0, tilt, planting && shape === 'canopy' ? 'foliage' : 'paint');
     draw(kind, part);
     return { kind, local: [x, z], size: narrow ? [1.85 * s, 0.77 * s] : [2.1 * s, 1.48 * s] };
   });

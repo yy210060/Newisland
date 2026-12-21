@@ -118,7 +118,7 @@ function waterCrests(group) {
         float foam=(edge+trail)*streak*smoothstep(.29,.69,height);
         vec3 blue=mix(vec3(.028,.14,.22),vec3(.025,.055,.10),night);
         vec3 white=mix(vec3(.68,.76,.65),vec3(.21,.32,.41),night);
-        gl_FragColor=vec4(mix(blue,white,foam),activity*taper*max(.55*height,.88*foam));
+        gl_FragColor=vec4(mix(blue,white,foam),activity*taper*max(.34*height,.64*foam));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

@@ -106,7 +106,7 @@ function ship(cargo) {
 function wakeTrail() {
   const positions = [], colors = [];
   for (let i = 0; i < 15; i++) {
-    const fade = 1 - i / 16, z = -4.8 - i * .64;
+    const fade = (1 - i / 15) ** 1.5, z = -4.8 - i * .64;
     for (const sign of [-1, 1]) {
       const x = sign * (.24 + i * .12);
       positions.push(x, -.423, z, x + sign * (.52 + i * .07), -.423, z - .39);
@@ -160,7 +160,7 @@ export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x10000000
       wake.rotation.y = ship.rotation.y;
       const scale = ship.userData.wakeScale ?? 1;
       wake.scale.set(scale, 1, scale);
-      wake.material.opacity = .58 + .08 * Math.sin(seconds * 3.55);
+      wake.material.opacity = .39 + .035 * Math.sin(seconds * 1.55);
     }
   };
 }
