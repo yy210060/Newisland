@@ -956,6 +956,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const running = !paused && !document.hidden;
     if (running) activitySeconds += frame;
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
+      const liftFrame = activitySeconds - lastActivityUpdate;
       lastActivityUpdate = activitySeconds;
       const now = residentClock ? Date.now() + residentClock.skew : Date.now();
       const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
@@ -966,7 +967,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
       flags.update(activitySeconds, isReduced);
-      bridges.syncLifts(walkers.positions);
+      bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
       if (!isReduced) forestTrain?.(activitySeconds);

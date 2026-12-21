@@ -224,7 +224,8 @@ export function createWalkers(transit, invalidate) {
       else if (resting) outfit = '#9db4a8';
       else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
       const homeIsland = villageHome ? groundById.get(home.island) : null;
-      const sheltered = homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+      const atLift = travel && bridgeLiftAt(point);
+      const sheltered = atLift || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
       const umbrella = !sheltered && rain && (profile?.rain ?? 'umbrella') === 'umbrella' && travel;
       if (rain && !umbrella && !sheltered && travel) outfit = '#d7ae62';
@@ -232,7 +233,7 @@ export function createWalkers(transit, invalidate) {
       const wheelchair = person.usesWheelchair;
       const chairSeated = wheelchair && !resting;
       if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
-      const cycle = trip?.mode === 'bike' && travel && !trip.train && !umbrella && !bridgeLiftAt(point) &&
+      const cycle = trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
         (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
         (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);

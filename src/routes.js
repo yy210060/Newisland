@@ -1,7 +1,7 @@
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
-import { bridgePath } from './bridges.js';
+import { bridgePath, bridgeLobbies } from './bridges.js';
 import { villageRoom } from './village-layout.js';
 import { places, placesById, buildingAccess } from './places.js';
 import { dwell, lap, stations } from './rail-data.js';
@@ -62,6 +62,13 @@ for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
     const z = Math.sin(angle) * r * island.along;
     const y = island.biome === 'beach' ? beachHeight(z) : 1.7;
     const vector = new THREE.Vector3(island.x + Math.cos(angle) * r, y, island.z + z);
+    // Leave room to turn in front of the lift instead of cutting through a side wall.
+    const lobby = bridgeLobbies.get(island.id);
+    if (lobby) {
+      const offset = vector.clone().sub(lobby.base);
+      const lateral = Math.abs(offset.x*lobby.axis.z-offset.z*lobby.axis.x);
+      if (lateral < 3.12) vector.addScaledVector(lobby.axis, Math.min(0,-1.52-offset.dot(lobby.axis)));
+    }
     return point(`${island.id}:${i}`, clearWaypoint(island, footprints.get(island.id), vector));
   });
   rings.set(island.id, ring);
@@ -72,11 +79,22 @@ for (const [from, to] of [...links, ...dailyLinks]) {
   const path = bridgePath(from, to);
   const ident = `${from}:${to}`;
   const nodes = path.map((vector, i) => point(`${ident}:${i}`, vector));
-  connectInside(groundById.get(from), nearest(from, path[0]), nodes[0]);
+  function connectEnd(id, index) {
+    const island = groundById.get(id);
+    const base = path[index];
+    const site = bridgeLobbies.get(id);
+    if (site && site.base.equals(base)) {
+      const approach = base.clone().addScaledVector(site.axis,-1.54);
+      const lobby = point(nodes[index]+'-lobby',approach);
+      connectInside(island, nearest(id,approach), lobby);
+      connectInside(island, lobby, nodes[index]);
+    } else connectInside(island, nearest(id,base), nodes[index]);
+  }
+  connectEnd(from,0);
   if (from !== memorialId && to !== memorialId) {
     for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i]);
   }
-  connectInside(groundById.get(to), nodes.at(-1), nearest(to, path.at(-1)));
+  connectEnd(to,path.length-1);
   if (from === 'justice' && to === 'soochow') {
     const island = groundById.get(from);
     const portico = point('justice-portico', new THREE.Vector3(island.x - .5, 1.65, island.z + .35));

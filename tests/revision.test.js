@@ -34,7 +34,8 @@ test('resident rail movement includes waiting, boarding and walking after disemb
   assert.equal(commute.phase, 'commute-shop');
   assert.equal(railItinerary(commute, 0), null, 'too little time for the station transfer');
   const epoch = Date.UTC(2026, 11, 1);
-  const home = residentPhase(residents[5], 5, epoch, epoch + 3652039);
+  const home = residentPhase(residents[5], 5, epoch, epoch + 2690000);
+  assert.equal(home.phase, 'commute-home');
   const trip = railItinerary(home, epoch, 0, 7);
   assert.ok(trip);
   assert.ok(trip.finish <= home.endsAt - 7000);

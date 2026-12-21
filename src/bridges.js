@@ -1,10 +1,11 @@
+import { fitLift, headroom, thresholdMaterial } from './bridge-lift.js';
 import { bridgeSurface } from './bridge-surfaces.js';
 import * as THREE from 'three';
 import { dailyLinks, districtLinks, groundById, links } from './islands.js';
 import { railPoint } from './rail-geometry.js';
 import { nightBatch } from './night-lighting.js';
 import { makeBridgeDesign } from './bridge-designs.js';
-import { shorePoint } from './terrain.js';
+import { shore, shorePoint } from './terrain.js';
 import { reflectMaterial } from './art-light.js';
 import { bridgeRibbon } from './bridge-deck.js';
 import { groundHeight } from './okinawa.js';
@@ -24,10 +25,24 @@ const districtDestinations = new Set(districtLinks.map(([, to]) => to));
 const spans = [...links, ...dailyLinks];
 const bridgeWidth = to => to === 'red-tile-village' ? 2.6 : districtDestinations.has(to) ? liftWidth : 1.35;
 const centerline = Array.from({ length: 720 }, (_, i) => railPoint(i / 720));
-const liftLandings = districtLinks.flatMap(([from, to]) => {
+// Angular offset from the span axis and fractional shoreline radius.
+// Keep the tower clear of the adjacent station ramp and align with the loop.
+const liftSites = {
+  migration:[-.28,.90], 'airport-island':[0,.84],
+  disability:[-.30,.90], 'care-island':[-.04,.91],
+  children:[-.28,.90], 'learning-island':[.12,.91],
+  labor:[.22,.91], 'leisure-island':[-.13,.90],
+  justice:[-.19,.86], 'civic-services-island':[-.13,.86],
+  expression:[.17,.91], 'mall-island':[.14,.86],
+  housing:[-.11,.90], 'housing-services-island':[-.02,.91],
+  environment:[-.50,.86], 'beach-island':[.26,.86]
+};
+export const bridgeLobbies = new Map(districtLinks.flatMap(([from, to]) => {
   const points = bridgePath(from, to);
-  return [points[0], points.at(-1)];
-});
+  const axis = points[2].clone().sub(points[1]).normalize();
+  return [[from,{ base:points[0], axis }],[to,{ base:points[3], axis:axis.clone().negate() }]];
+}));
+const liftLandings = [...bridgeLobbies.values()].map(lobby=>lobby.base);
 
 function slab(group, point, width, height, depth, material, angle = 0) {
   const mesh = new THREE.Mesh(box, material);
@@ -41,7 +56,13 @@ function slab(group, point, width, height, depth, material, angle = 0) {
 export function bridgePath(fromId, toId) {
   const from = groundById.get(fromId), to = groundById.get(toId);
   const approaches = (a, b) => {
-    const point = shorePoint(a, b, a.id === 'environment' && b.id === 'beach-island' ? .60 : .84);
+    if (districtDestinations.has(fromId) || districtDestinations.has(toId)) {
+      const [offset,scale] = liftSites[a.id];
+      const angle = Math.atan2((b.z-a.z)/a.along,b.x-a.x) + offset;
+      const r = shore(angle,a.radius,a.seed)*scale;
+      return new THREE.Vector3(a.x+r*Math.cos(angle),1.65,a.z+r*Math.sin(angle)*a.along);
+    }
+    const point = shorePoint(a,b,.84);
     if (a.biome === 'okinawa') point.y = groundHeight(point.x - a.x, point.z - a.z);
     return point;
   };
@@ -64,7 +85,7 @@ export function bridgePath(fromId, toId) {
 }
 
 export function bridgeLiftAt(point) {
-  return liftLandings.some(dock => Math.abs(point.x - dock.x) <= .08 && Math.abs(point.z - dock.z) <= .08);
+  return liftLandings.some(dock => (point.x-dock.x)**2 + (point.z-dock.z)**2 < 1.55**2);
 }
 
 export function bridgeStreetEnds(island) {
@@ -94,27 +115,23 @@ function post(group, point, top) {
   group.add(mesh);
 }
 
-function lift(group, base, direction, island) {
+function lift(group, base, direction, island, destination, lamps) {
   const angle = Math.atan2(direction.x, direction.z);
   const up = elevation - base.y;
   const transverse = new THREE.Vector3(direction.z, 0, -direction.x);
   for (const side of [-1, 1]) {
-    for (const end of [-1, 1]) {
-      const corner = base.clone().addScaledVector(transverse, side * 1.03).addScaledVector(direction, end * .83);
-      slab(group, corner.setY(base.y + up / 2 + .41), .14, up + .95, .15, stone, angle);
-    }
-    const wall = base.clone().addScaledVector(transverse, side * 1.05).setY(base.y + up / 2 + .40);
-    slab(group, wall, .05, up + .70, 1.51, glass, angle);
+    const wall = base.clone().addScaledVector(transverse, side * 1.103).setY(base.y + (up + headroom)/2);
+    slab(group, wall, .035, up + headroom - .18, 1.474, glass, angle).name = 'lift-glazing';
   }
-  slab(group, base.clone().setY(elevation + 1.17), 2.22, .16, 1.90, stone, angle);
-  slab(group, base.clone().setY(base.y - .40), 2.13, .18, 1.87, stone, angle);
+  const { move } = fitLift(group, base, angle, up, platformDepth, liftWidth, destination, lamps);
+  slab(group, base.clone().setY(base.y - .29), 2.13, .27, 1.87, stone, angle);
   const landing = [-1, 1].map(sign => base.clone().addScaledVector(direction, sign * platformDepth / 2));
   addRibbon(group, landing, liftWidth, road, [island], { thickness: .14 }).name = 'bridge-lift-landing';
   const floor = slab(group, base.clone().setY(base.y - .05), liftWidth, .10, platformDepth, road, angle);
   floor.name = 'bridge-lift-platform';
   floor.visible = false;
   floor.receiveShadow = true;
-  return { base, floor };
+  return { base, floor, direction, move, height: 0 };
 }
 
 function addRibbon(group, path, width, material, land, profile) {
@@ -149,13 +166,15 @@ export function makeBridges() {
       const direction = deck[1].clone().sub(deck[0]).normalize();
       deck[0] = deck[0].clone().addScaledVector(direction, platformDepth / 2);
       deck[1] = deck[1].clone().addScaledVector(direction, -platformDepth / 2);
-      lifts.push(lift(group, points[0], direction, land[0]), lift(group, points.at(-1), direction, land[1]));
+      lifts.push(lift(group, points[0], direction, land[0], to, lamps),
+        lift(group, points.at(-1), direction.clone().negate(), land[1], to, lamps));
     }
     const design = makeBridgeDesign(to, deck, width);
     if (design) group.add(design);
     const ribbon = raised ? deck : extendToLand(deck);
     const coastlines = raised ? [] : land;
-    const floor = addRibbon(group, ribbon, width, surface.deck, coastlines);
+    const finish = raised ? thresholdMaterial(surface.deck, deck[0].distanceTo(deck[1])) : surface.deck;
+    const floor = addRibbon(group, ribbon, width, finish, coastlines);
     floor.name = 'bridge-deck:' + from + ':' + to;
     if (design) floor.userData.bridge = to;
     for (const side of [-1, 1]) {
@@ -183,21 +202,37 @@ export function makeBridges() {
       }
     }
   }
-  for (const { base } of lifts) lamps.push({ x: base.x, y: elevation + 1.28, z: base.z, w: .30, h: .12, d: .30, paint: '#ffe7bb' });
   group.add(nightBatch(lamps));
   return {
     group,
-    syncLifts(people) {
-      for (const { base, floor } of lifts) {
-        let y = base.y;
+    syncLifts(people, elapsed = Infinity) {
+      for (const lift of lifts) {
+        const { base, floor, direction, move } = lift;
+        const rise = elevation - base.y;
+        let rider, upper = false, lower = false;
         for (const point of people) {
-          if (point.y <= base.y || point.y > elevation ||
-              Math.abs(point.x - base.x) > .08 || Math.abs(point.z - base.z) > .08) continue;
-          y = point.y;
-          break;
+          const dx = point.x-base.x, dz = point.z-base.z;
+          if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
+          const along = dx*direction.x + dz*direction.z;
+          const across = Math.abs(dx*direction.z - dz*direction.x);
+          if (across > .86) continue;
+          const h = point.y-base.y;
+          if (across < .08 && Math.abs(along)<.08 && h>=0 && h<=rise) {
+            rider = h;
+            break;
+          }
+          // Call from the deck before entry and hold until the last foot clears.
+          if (along>=0 && along<3.9 && Math.abs(h-rise)<.08) upper = true;
+          if (along<=0 && along>-1.5 && Math.abs(h)<.09) lower = true;
         }
-        floor.position.y = y - .05;
-        floor.visible = y > base.y + .025;
+        const goal = upper && !lower ? rise : 0;
+        const step = elapsed*3.55;
+        const height = rider ?? THREE.MathUtils.clamp(goal,lift.height-step,lift.height+step);
+        if (height === lift.height) continue;
+        lift.height = height;
+        move(height);
+        floor.position.y = base.y + height - .05;
+        floor.visible = height > .025;
       }
     }
   };

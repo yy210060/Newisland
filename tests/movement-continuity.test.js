@@ -74,8 +74,8 @@ test('sample a full routine for duplicate activity positions and entrance jumps'
 });
 
 test('ferry starts at the shop exit and leaves time for both walks', () => {
-  const now = epoch + 588263;
   const state = time => residentPhase(residents[8], 8, epoch, time, epoch);
+  const now = state(epoch + 588263).startsAt;
   const prior = state(now - 1), trip = state(now);
   assert.equal(prior.phase, 'shop');
   assert.equal(trip.phase, 'duck-outing');
