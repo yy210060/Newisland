@@ -65,6 +65,16 @@ test('a followed resident retains the same rig and size through zoom and posture
   const initial = rig.scale.y;
   const height = new Box3().setFromObject(rig, true).max.y;
   assert.ok(Math.abs(height - (.99 + .17 / 2) * standingScale) < .001);
+  gait.phase = Math.PI / 2;
+  gait.motion = 1;
+  pose('walk');
+  const yaw = name => rig.getObjectByName(name).rotation.y;
+  const pelvis = yaw('hips');
+  const shoulders = pelvis + yaw('spine') + yaw('chest');
+  assert.ok(pelvis * shoulders < 0);
+  assert.ok(Math.abs(shoulders + yaw('neck')) < Math.abs(shoulders));
+  pose('seat');
+  for (const name of ['hips', 'spine', 'chest', 'neck']) assert.ok(Math.abs(yaw(name)) < 1e-6);
   for (const mode of ['bike', 'seat', 'umbrella', 'walk']) {
     art.show(origin, false, positions, person.id);
     pose(mode);

@@ -1,7 +1,7 @@
 import { Box3, Color, Group, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { makeLimb } from './character-rig.js';
-import { humanStep } from './human-gait.js';
+import { bodyStep, humanStep } from './human-gait.js';
 import { guestResident } from './guest-resident-looks.js';
 
 const xAxis = new Vector3(1, 0, 0), up = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
@@ -84,6 +84,7 @@ export function buildGuestResident(template, person) {
   const bounds = new Box3().setFromObject(model, true);
   const scale = config.height / (bounds.max.y - bounds.min.y);
   const hipStart = hips.position.clone(), hipLift = localDirection(model, hips.parent, up);
+  const pelvis = jointAngles(model, hips);
   const torso = jointAngles(model, chest), gaze = jointAngles(model, head);
   const limbs = sides.map(side => {
     const joint = label => joints.get(label + side);
@@ -110,10 +111,12 @@ export function buildGuestResident(template, person) {
       model.position.copy(point);
       model.position.y += resting ? .19 : -bounds.min.y * scale * bodySize;
       model.scale.setScalar(scale * bodySize);
-      const drop = seated ? -.10 : walking ? -.018 * gait.motion : 0;
+      const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walking ? gait.motion : 0);
+      const drop = seated ? -.10 : walking ? rise - .018 * gait.motion : 0;
+      pelvis(0, hipTurn);
       hips.position.copy(hipStart).addScaledVector(hipLift, drop);
-      torso(bike ? .20 : 0, walking ? -.038 * Math.sin(gait.phase) * gait.motion : 0);
-      gaze(bike ? -.10 : 0, 0);
+      torso(bike ? .20 : 0, shoulderTurn - hipTurn);
+      gaze(bike ? -.10 : 0, -shoulderTurn * .75);
       for (const [i, { leg, arm, shoulder, armLength }] of limbs.entries()) {
         const sign = i ? -1 : 1;
         const step = humanStep(gait.phase, sign, gait.motion, .78 / bodySize);
@@ -133,7 +136,7 @@ export function buildGuestResident(template, person) {
         const armSide = shoulder.x + sign * (config.accent === 'tabard' ? .04 : .02);
         const handHeight = hold ? shoulder.y - .025 : shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop;
         const handReach = hold ? .18 : bike ? .24 : seated ? .12 : .025 + step.swing * .94;
-        arm.solve(armSide, handHeight, shoulder.z + handReach);
+        arm.solve(armSide, handHeight, shoulder.z + handReach - shoulder.x * shoulderTurn);
       }
       enabled.value = outfit ? .88 : 0;
       if (outfit) tint.value.set(outfit);

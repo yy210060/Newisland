@@ -2,7 +2,7 @@ import { Box3, Color, Group, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { loadCloseModel } from './close-models.js';
 import { makeLimb } from './character-rig.js';
 import { cozyLook } from './cozy-looks.js';
-import { humanStep } from './human-gait.js';
+import { bodyStep, humanStep } from './human-gait.js';
 import { buildGuestResident } from './guest-residents.js';
 import { guestResident } from './guest-resident-looks.js';
 import { mountWheelchair, poseCozyWheelchair, wheelchairModel } from './wheelchair-art.js';
@@ -73,7 +73,7 @@ export function buildCozyPerson(template, person, look, appearance) {
   });
   const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
   const height = bounds.max.y - bounds.min.y;
-  return { model, hips, chest, head, start, legs, arms, shoulder, armLengths, shirts,
+  return { model, hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
     skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
 }
 
@@ -180,7 +180,7 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
         return true;
       }
       const scale = bodySize * rig.scale;
-      const { model, hips, start, chest, head, chair } = rig;
+      const { model, hips, spine, start, chest, neck, head, chair } = rig;
       const useChair = mode === 'chair' && Boolean(chair);
       if (chair) chair.model.visible = useChair;
       const pitch = mode === 'rest' ? Math.PI / 2 : useChair ? -(gait.chairPitch ?? 0) : 0;
@@ -190,6 +190,14 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       model.scale.setScalar(scale);
       rig.color.set(outfit);
       for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);
+      const walk = mode === 'walk' || mode === 'umbrella';
+      const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walk ? gait.motion : 0);
+      // Rotations accumulate along hips -> spine -> chest -> neck -> head.
+      // Split counter-rotation between spine and chest and stabilize the gaze.
+      const twist = shoulderTurn - hipTurn;
+      hips.rotation.y = hipTurn;
+      spine.rotation.y = twist * .45;
+      neck.rotation.y = -shoulderTurn * .75;
       if (useChair) {
         poseCozyWheelchair(rig, scale, gait, umbrella);
         model.updateMatrixWorld(true);
@@ -197,12 +205,11 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
       }
       hips.position.copy(start);
       chest.rotation.set(mode === 'bike' ? .26 : mode === 'chair' ? .06 : 0,
-        mode === 'walk' ? -.035 * Math.sin(gait.phase) * gait.motion : 0, 0);
+        twist * .55, 0);
       head.rotation.x = mode === 'bike' ? -.11 : .018 * Math.sin(gait.phase) * gait.motion;
       const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
-      const walk = mode === 'walk' || mode === 'umbrella';
       if (sit) hips.position.y -= .095;
-      else if (walk) hips.position.y -= .018 * gait.motion;
+      else if (walk) hips.position.y += rise - .018 * gait.motion;
       else if (mode === 'rest') hips.position.y += .12;
       for (const [side, leg] of rig.legs.entries()) {
         const sign = side ? -1 : 1;
@@ -230,9 +237,9 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
         const extent = rig.armLengths[side];
         const right = side === 0 ? 1 : -1;
         const hold = mode === 'umbrella' && side === 0;
-        const bend = mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .035 + step.swing * .87;
+        const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .035 + step.swing * .87);
         const down = hold ? .027 : mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
-        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? -.018 * gait.motion : 0;
+        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
         arm.solve(shoulder.x + right * .028, shoulder.y - down + up, hold ? .17 : bend);
       }
       model.updateMatrixWorld(true);

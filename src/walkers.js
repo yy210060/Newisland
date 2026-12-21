@@ -1,6 +1,7 @@
+import { mapSkeleton, poseMapSide } from './map-skeleton.js';
 import { bikeProgress } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
-import { bodyStep, humanLeg, humanStep } from './human-gait.js';
+import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
 import { createPetMovement } from './pet-motion.js';
 import { makeCozyPets } from './cozy-pets.js';
@@ -139,7 +140,7 @@ export function createWalkers(transit, invalidate) {
   const peopleArt = makeCozyPeople(group, people, appearances, invalidate);
   const coats = animals.map(petAppearance);
   const petMovement = animals.map(createPetMovement);
-  const peopleGait = people.map(() => ({ angle: 0, phase: 0, motion: 0, pedal: 0,
+  const peopleGait = people.map(() => ({ skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
     feet: [{ planted: false, x: 0, z: 0, reach: 0, offset: 0 }, { planted: false, x: 0, z: 0, reach: 0, offset: 0 }] }));
   const animalGait = animals.map(() => ({ angle: 0, phase: 0, motion: 0 }));
   const petNext = new THREE.Vector3();
@@ -252,7 +253,8 @@ export function createWalkers(transit, invalidate) {
       const walking = !resting && !seated && !cycle && !wheelchair;
       if (cycle && travelDistance < 2.4) gait.pedal = (gait.pedal + travelDistance * 4.8) % (Math.PI * 2);
       const swing = walking ? gait.motion : 0;
-      const step = Math.cos(gait.phase) * .12 * swing;
+      const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
+        seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       const low = (seated || cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
@@ -307,9 +309,9 @@ export function createWalkers(transit, invalidate) {
         if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
           angle, gait.pedal * 2);
         else hide(spokes, leg);
+        const step = walking ? humanStep(gait.phase, side, swing, .78 / bodySize) : null;
         if (walking) {
-          const { reach, lift, pitch, stance, swing: arm } = humanStep(gait.phase, side, swing, .78 / bodySize);
-          const footY = .047 + Math.abs(pitch) * .072;
+          const { reach, stance } = step;
           const cos = Math.cos(angle), sin = Math.sin(angle), footBase = side * .097;
           if (stance && swing > .6 && travelDistance < .16) {
             const x = point.x + (cos * footBase + sin * reach) * bodySize;
@@ -325,50 +327,21 @@ export function createWalkers(transit, invalidate) {
           const footZ = plant.planted ? THREE.MathUtils.clamp(sin * dx + cos * dz, -.19, .19) : reach;
           plant.reach = footZ;
           plant.offset = footX - footBase;
-          const { kneeY, kneeZ } = humanLeg(footZ, lift, motion.rise, footY);
-          const kneeX = (footX + footBase) * .5;
-          segment(legs, leg, '#596263', .123, .127, side * .097,
-            .389 + motion.rise, side * motion.hipTurn * .09, kneeY, kneeZ, kneeX);
-          segment(calves, leg, '#596263', .105, .111, kneeX,
-            kneeY, kneeZ, footY + lift, footZ, footX);
-          local(shoes, leg, '#464e50', .126, .092, .193, footX, footY + lift, footZ + .041, angle, pitch);
-          const hold = umbrella && side === 1;
-          const elbowY = hold ? .63 : .486 + motion.rise + Math.abs(arm) * .25;
-          const elbowZ = hold ? .14 : arm * .70;
-          const wristY = hold ? .88 : elbowY - .101;
-          const wristZ = hold ? .19 : elbowZ + .042 + arm * .43;
-          segment(arms, leg, outfit, .094, .094, side * .215, elbowY, elbowZ, .675 + motion.rise, 0);
-          segment(forearms, leg, outfit, .080, .080, side * .215, wristY, wristZ, elbowY, elbowZ);
-          local(hands, leg, skin, .080, .084, .084, side * .215, wristY, wristZ);
-          continue;
-        }
-        plant.planted = false;
-        if (cycle) {
-          const phase = gait.pedal + (side === 1 ? Math.PI : 0);
-          const y = .16 + Math.sin(phase) * .085, z = .041 + Math.cos(phase) * .085;
-          const x = side * .093, kneeY = (y + .36) * .5 + .040, kneeZ = (z + .04) * .5 + .14;
-          segment(legs, leg, '#596263', .123, .127, x, .41, -.073, kneeY, kneeZ);
-          segment(calves, leg, '#596263', .105, .111, x, kneeY, kneeZ, y, z);
-          local(shoes, leg, '#464e50', .125, .071, .172, x, y, z + .032, angle, .10);
-          segment(arms, leg, outfit, .094, .094, side * .215, .66, .025, .54, .16);
-          segment(forearms, leg, outfit, .080, .080, side * .215, .54, .16, .44, .245);
-          local(hands, leg, skin, .080, .084, .084, side * .215, .44, .245);
-          continue;
-        }
-        for (const batch of [calves, forearms, hands]) hide(batch, leg);
-        const lift = Math.max(0, Math.sin(gait.phase) * side) * .09 * swing;
-        const shortLeg = resting || seated || cycle || wheelchair;
-        const legY = resting ? .11 : seated ? .23 : shortLeg ? .24 - low : .203 + lift * .5;
-        local(legs, leg, '#596263', .116, shortLeg ? .29 : .335, .13, side * .10, legY,
-          resting ? -.24 : side * step * .65, angle, resting || seated ? Math.PI / 2 : side * step * 2.8);
-        if (!resting && !seated && !cycle && !wheelchair) {
-          local(shoes, leg, '#464e50', .126, .105, .193, side * .10, .034 + lift, .033 + side * step);
-        } else local(shoes, leg, '#464e50', .001, .001, .001, 0, 0, 0);
-        local(arms, leg, outfit, .09, .31, .10, side * .22, resting ? .12 : .52 - low, resting ? .08 : -side * step, angle, side * step * 3);
+        } else plant.planted = false;
+        const joints = gait.skeleton[side === 1 ? 1 : 0];
+        poseMapSide(joints, mode, gait, motion, plant, step, reading);
+        const { leg: lower, arm } = joints;
+        const bone = (batch, paint, width, a, b) =>
+          segment(batch, leg, paint, width, width, a.x, a.y, a.z, b.y, b.z, b.x);
+        bone(legs, '#596263', .123, lower.root, lower.joint);
+        bone(calves, '#596263', .106, lower.joint, lower.end);
+        bone(arms, outfit, .094, arm.root, arm.joint);
+        bone(forearms, outfit, .080, arm.joint, arm.end);
+        local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
+        local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
+          lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step?.pitch ?? 0);
       }
       if (detailed) {
-        const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
-          seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
         const guestOutfit = outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
       }
