@@ -684,6 +684,7 @@ function openPlace(id, floor = null) {
     ${place.island === 'okinawa' ? '<button class="button secondary" data-action="village">前往紅瓦村</button>' : ''}
     ${id === 'shureimon' ? '<button class="button secondary" data-action="magician">觀看黑魔導士</button>' : ''}
     ${place.island === 'red-tile-village' ? '<button class="button secondary" data-action="village-region">查看潮港一帶</button>' : ''}
+    ${community.shopButton(id)}
     ${place.interior ? `<button class="button secondary" data-interior="${id}">${mapStyle === 'ink' ? '以 3D 觀看室內' : '觀看室內'}</button>` : ''}
 </div>`);
 }

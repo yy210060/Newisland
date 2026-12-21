@@ -279,6 +279,15 @@ export default {
         if (claimManagement) return await manageClaims(request, env.DB);
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);
+      if (url.pathname === '/api/home' && request.method === 'POST') {
+        if (!env.RESIDENT_LEDGER) return reject('家居帳本暫時無法連線。',503);
+        const input = await request.json();
+        const {owner} = await ownerFor(request);
+        if (!owner || !residentsById.has(input?.id) ||
+          !await env.DB.prepare("SELECT 1 FROM claims WHERE kind='resident' AND item=? AND owner=?").bind(input.id,owner).first())
+          return reject('只有這位居民的認領者可以布置。',403);
+        return await residentLedger(env).fetch('https://ledger.internal/home',{method:'POST',body:JSON.stringify(input)});
+      }
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
       const plazaPath = moderationPath ? '/api' + url.pathname.slice('/api/promo'.length) : url.pathname;

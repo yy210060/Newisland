@@ -671,11 +671,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     scenery.visible = !model;
   }
 
+  function homeSignature(id) {
+    const state = lifeStates.get(id);
+    return JSON.stringify([state?.decor?.selected,state?.souvenirs?.map(s=>s.item)]);
+  }
+
   function refreshHomeDisplay() {
     const person = interior?.userData.occupant;
     if (!person) return;
-    const items = lifeStates.get(person.id)?.souvenirs ?? [];
-    if (items.map(s => s.item).join(',') !== interior.userData.display) {
+    if (homeSignature(person.id) !== interior.userData.display) {
       focusPlace(person.home, person.floor, person.room);
     }
   }
@@ -688,14 +692,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     clearInterior();
     const x = island.x + place.local[0], z = island.z + place.local[1];
     if (floor !== null && place.interior) {
-      const occupant = residents.find(p => p.home === id && p.floor === floor && p.room === (room ?? 1));
+      const tenant = residents.find(p => p.home === id && p.floor === floor && p.room === (room ?? 1));
+      const occupant = tenant && {...tenant, furnishings:lifeStates.get(tenant.id)?.decor?.selected};
       const collection = [];
       if (occupant) collection[occupant.room - 1] = lifeStates.get(occupant.id)?.souvenirs ?? [];
       room = occupant?.room;
       interior = makeInterior(place, island, floor, collection, occupant);
       if (occupant) {
         interior.userData.occupant = occupant;
-        interior.userData.display = collection[occupant.room - 1].map(s => s.item).join(',');
+        interior.userData.display = homeSignature(occupant.id);
         const layers = [islandGroup, terrain, sky.group, ocean.mesh, streetLights.group, weather.group];
         interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
         for (const layer of layers) layer.visible = false;
@@ -1003,8 +1008,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       if (interior?.userData.occupant) {
         const action = walkers.atHome(interior.userData.occupant.id, now);
-        if (residentClock && interior.userData.action !== (action ?? 'away')) {
-          interior.userData.action = action ?? 'away';
+        const status = walkers.social(interior.userData.occupant.id)?.label ?? action ?? 'away';
+        if (residentClock && interior.userData.action !== status) {
+          interior.userData.action = status;
           onHomeActivity?.(interior.userData.occupant, interior.userData.action);
         }
         const lit = Boolean(nightActive && action && action !== 'sleep');
@@ -1211,6 +1217,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const center = new THREE.Vector3(promoIsland.x, promoDisplay.y - 1.10, promoIsland.z);
       move(readingTarget(center, zoom, overviewViewport, direction), zoom, true, direction);
     },
+    social(id) { return walkers.social(id); },
     residentMode(id) { return walkers.mode(id); },
     previewOutfit(id, outfit) { walkers.previewOutfit(id, outfit); primeLife = true; invalidate(); },
     get rail() { return { ...transit.rail, passengers: walkers.passengers }; },

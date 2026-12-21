@@ -1,3 +1,4 @@
+import { shops, slots, goods, good, favorite } from './home-goods.js';
 import { homeItem, homeStyle, homeLabels, homeActivity } from './resident-home.js';
 import { claimManagement } from './claim-management.js';
 import { residentPortrait } from './resident-portraits.js';
@@ -259,6 +260,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const index = residents.indexOf(item);
     const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
     const shopping = current && shopState(current, now);
+    const meeting = world()?.social?.(item.id);
     const representative = item.kind === 'representative';
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
@@ -268,15 +270,18 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
-      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
+      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
-      <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
+      <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
+      ${meeting ? `<p>同行鄰居　${esc(nameFor(profiles.get(meeting.partner.id)) ?? meeting.partner.name)}</p>
+        ${meeting.guest && !meeting.point ? button('到用餐的家看看','resident-room',meeting.host.id) : ''}` : ''}
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
         ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
         ${representative ? '' : button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
+        ${claim?.mine ? button('布置我的家','home-goods',item.id) : ''}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}
       </div>`, 'person');
@@ -383,9 +388,79 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     finally { save.disabled = false; }
   }
 
+  let storeFilter = '', activeShopper = '', savingHome = false;
+
+  function shopButton(place) {
+    return Object.hasOwn(shops,place) ? button('家居選物','home-shop',place) : '';
+  }
+
+  function store(id, message = '') {
+    const person = residentsById.get(id);
+    const mine = profiles.get(id)?.mine;
+    const state = life.get(id);
+    activeShopper = mine ? id : '';
+    const owned = state?.decor?.owned ?? [];
+    const applied = state?.decor?.selected ?? {};
+    const name = mine ? nameFor(profiles.get(id)) ?? person.name : '';
+    const filters = [['','全部'],...Object.entries(shops),['owned','我的收藏']];
+    const tabs = filters.map(([key,title])=>`<button type="button" class="button secondary" data-community="home-tab"
+      data-value="${key}" aria-pressed="${storeFilter===key}">${title}</button>`).join('');
+    const list = goods.filter(g=>!storeFilter || g.shop===storeFilter || storeFilter==='owned' && owned.includes(g.id));
+    const cards = list.map(g=>{
+      const used = applied[g.slot]===g.id;
+      const has = owned.includes(g.id);
+      const control = used ? button('換回原款','home-reset',g.slot) : has ? button('換上','home-equip',g.id) :
+        button('選購','home-confirm',g.id);
+      return `<li><span class="goods-swatch" style="background:${g.color}" aria-hidden="true"></span>
+        <div><strong>${g.name}</strong><small>${slots[g.slot]} · ${shops[g.shop]}</small>
+        <small>${used?'使用中':has?'已收藏':g.price+' 島幣'}${mine&&favorite(person,g)?' · 喜愛款':''}</small></div>
+        ${mine&&state?control:''}</li>`;
+    }).join('');
+    present('家居選物',`<p>${mine?`${esc(name)} · ${state?state.balance+' 島幣':'帳本同步中，請稍後再開啟'}`:'認領居民後，就能用他的島幣購買與布置。'}</p>
+      <p class="profile-note">商品留在居民家中，解除認領後仍會保留。買過的款式可免費換用。</p>
+      <div class="action-row goods-tabs">${tabs}</div>
+      <p class="form-status" role="status">${esc(message)}</p>
+      <ul class="home-goods">${cards || '<li>還沒有收藏，先逛逛三間店吧。</li>'}</ul>
+      <div class="action-row">${mine?button('查看房間','resident-room',id,'primary')+button('島幣帳本','ledger',id):button('等待認領','directory','unclaimed')}</div>`,'home-store');
+  }
+
+  function confirmGood(product) {
+    const g = good(product);
+    const balance = life.get(activeShopper)?.balance ?? 0;
+    present('確認選購',`<p>${shops[g.shop]} · ${slots[g.slot]}</p><p><strong>${g.name}</strong>　${g.price} 島幣</p>
+      <p>${balance>=g.price?'購買後會立即換上，餘額為 '+(balance-g.price)+' 島幣。':'目前有 '+balance+' 島幣，餘額不足。'}</p>
+      <p class="form-status" role="status"></p><div class="action-row">${balance>=g.price?button('確認購買並換上','home-buy',product,'primary'):''}
+      ${button('返回選物','home-tab',storeFilter)}</div>`,'home-store');
+  }
+
+  async function saveHome(action, value, trigger) {
+    if (savingHome) return;
+    const id = activeShopper, item = good(value);
+    const slot = item?.slot ?? value;
+    const buy = action==='home-buy';
+    savingHome = true;
+    trigger.disabled = true;
+    try {
+      const result = await api('home','POST',{id,slot,product:item?.id ?? null,buy});
+      const updates = { balance:result.balance,decor:result.home };
+      Object.assign(life.get(id),updates);
+      const entry = lastLife?.states.find(s=>s.id===id);
+      if (entry) Object.assign(entry,updates);
+      publishWorld();
+      const person = residentsById.get(id);
+      const reaction = !item ? '已換回原款。' : favorite(person,item) ?
+        `${nameFor(profiles.get(id)) ?? person.name}笑著說「這款${item.name}正是我喜歡的！」` : `已換上${item.name}。`;
+      const message = (result.paid?'已扣除 '+result.paid+' 島幣。':'')+reaction;
+      if (root.open && view==='home-store' && activeShopper===id) store(id,message);
+      announce(message);
+    } catch (error) {
+      if (trigger.isConnected) root.querySelector('.form-status').textContent = error.message;
+    } finally { savingHome=false; trigger.disabled=false; }
+  }
+
   function homeStatus(person, action) {
     if (document.getElementById('floor-picker')?.value !== person.id) return;
-    const activity = homeLabels[action] ?? '外出中';
+    const activity = homeLabels[action] ?? (action==='away' ? '外出中' : action);
     document.getElementById('map-subheading').textContent = homeStyle(person).name + ' · ' + activity;
   }
 
@@ -779,6 +854,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'confirm-release': confirmRelease(id); break;
       case 'release': void release(id, item); break;
       case 'ledger': void ledger(id); break;
+      case 'home-shop':
+        storeFilter = id;
+        store(residents.find(p=>profiles.get(p.id)?.mine)?.id);
+        break;
+      case 'home-goods': storeFilter=''; store(id); break;
+      case 'home-tab': storeFilter=id; store(activeShopper); break;
+      case 'home-confirm': confirmGood(id); break;
+      case 'home-buy': case 'home-equip': case 'home-reset': void saveHome(item.dataset.community,id,item); break;
       case 'resident-room': {
         const person = residentsById.get(id);
         if (!person) break;
@@ -822,7 +905,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
-    directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    shopButton, directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();

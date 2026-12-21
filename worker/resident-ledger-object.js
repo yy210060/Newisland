@@ -1,3 +1,4 @@
+import { installHomes, readHomes, decorate } from './home-store.js';
 import { advance, residentLife } from './resident-life.js';
 import { ledgerSchema, ledgerTriggers } from './resident-ledger-schema.js';
 
@@ -35,6 +36,7 @@ export class ResidentLedger {
     this.storage.transactionSync(() => {
       const schema = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'resident_import'").toArray();
       if (!schema.length) sql.exec(ledgerSchema);
+      installHomes(sql);
     });
     this.schemaReady = true;
   }
@@ -103,9 +105,17 @@ export class ResidentLedger {
       await this.settlement;
       return new Response(null, { status: 204 });
     }
+    if (request.method === 'POST' && url.pathname === '/home') {
+      if (!this.importState()?.complete) return Response.json({error:'帳本同步中，請稍後再試。'},{status:503});
+      const input = await request.json();
+      const result = this.storage.transactionSync(()=>decorate(this.storage.sql,input,Date.now()));
+      return Response.json(result,{status:result.error?409:200,headers:{'cache-control':'no-store'}});
+    }
     if (request.method !== 'GET' || url.pathname !== '/life') return new Response(null, { status: 404 });
     if (!this.importState()?.complete) return new Response(null, { status: 425 });
     const body = await residentLife(this.db, url.searchParams.get('resident'), Date.now());
+    const homes = readHomes(this.storage.sql,url.searchParams.get('resident'));
+    for (const state of body.states) if (homes.has(state.id)) state.decor = homes.get(state.id);
     return Response.json(body, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 }

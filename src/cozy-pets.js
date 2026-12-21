@@ -6,7 +6,6 @@ import { petAppearance } from './pet-appearance.js';
 import { quadrupedStep } from './walking-animation.js';
 
 const petModels = { cat: 'cozy-cat-vuena', dog: 'cozy-biscuit-puppy' };
-const puppyColors = ['#ae6d45', '#f4c699', '#c3976d', '#784e3f', '#b68f65', '#daa160'];
 
 function recolor(material, coat, cat) {
   const result = material.clone();
@@ -77,7 +76,7 @@ function buildPet(template, pet, index) {
   model.name = 'detailed-' + pet.id;
   model.userData.animal = pet;
   const cat = pet.kind === 'cat', id = index >> 1;
-  const tint = cat ? petAppearance(pet).coat : puppyColors[id % puppyColors.length];
+  const tint = petAppearance(pet).coat;
   model.traverse(part => {
     if (!part.isSkinnedMesh) return;
     part.material = recolor(part.material, tint, cat);

@@ -1,3 +1,4 @@
+import { good } from './home-goods.js';
 import { homeItem, bedX, homeStyle } from './resident-home.js';
 import { seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
@@ -156,7 +157,7 @@ export function interiorWall(k, place, y, side) {
   const [w,d] = place.size;
   const colored = { hospital: '#cad9cb', fire: '#c99d8b', police: '#aebdcc', airport: '#a7c4bd', school: '#d9bb8e' };
   const home = place.model === 'village-home' || place.model === 'housing';
-  const paint = (place.occupant && homeStyle(place.occupant).wall) ?? colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
+  const paint = good(place.occupant?.furnishings?.wall)?.color ?? (place.occupant && homeStyle(place.occupant).wall) ?? colored[place.id] ?? (home ? '#f0d7af' : '#e0d3bb');
   const accent = place.occupant ? suiteTint(place.occupant) : home ? colors[Number(place.id.split('-').at(-1)) % colors.length] ?? '#867163'
     : ({ campus:'#326869', school:'#427e84', airport:'#357392', hospital:'#468887', fire:'#b55946', police:'#4e6889' })[place.id] ?? '#876758';
   const back = side === 'back', lateral = side === 'left' || side === 'right';
@@ -586,6 +587,13 @@ function displayModel(k, p, y, item, tint) {
   const wheel = dx => ring(dx,.132,.045,.23,navy);
   p.detail(x,base-.023,z,1.14,.046,.55,'#eddab8','timber');
   switch (item) {
+    case '星環夜燈':
+      p.round(x,base+.034,z,.417,.068,walnut);
+      p.round(x,base+.16,z,.038,.26,gold);
+      shape('sphere',0,.422,0,.377,.377,.377,gold);
+      k.part('hoop',x,y+base+.422,z,.684,.684,.257,cream,0,1.18);
+      p.lamp(x,base+.422,z+.187,.123,.105,.02,'#fff0ba');
+      break;
     case '籃球':
       shape('sphere',0,.243,0,.49,.49,.49,'#df7133');
       for (const a of [0,Math.PI/2]) k.part('hoop',x,y+base+.243,z,.49,.49,.12,navy,a,Math.PI/4);
@@ -696,15 +704,17 @@ function displayModel(k, p, y, item, tint) {
 function furnishSuite(k,p,y,person,souvenirs,keep) {
   const seed = Number(person.id.slice(-2)), tint = suiteTint(person);
   const {wood} = homeStyle(person);
+  const {bed:sheet,display,sofa} = person.furnishings ?? {};
+  const cloth = good(sofa)?.color ?? cream;
   p.detail(0,-.213,0,10.62,.096,5.95,walnut,'timber');
   rug(p,bedX,-1.37,2.07,2.49,'#e2c697');
-  bed(p,bedX,-1.36,1.4,2.1,tint);
+  bed(p,bedX,-1.36,1.4,2.1,good(sheet)?.color ?? tint);
   cabinet(p,-.79,-2.365,.805,.57,.45,wood);
   for(const [i,s] of souvenirs.slice(0,3).entries()) keep(s.item,-.79+(i-(Math.min(3,souvenirs.length)-1)/2)*.25,.535,-2.36,1.23);
   if (!souvenirs.length) taskLight(p,-.78,.535,-2.36);
   plant(p,-2.987,-2.32,0,1.89);
   cabinet(p,.36,-2.35,1.34,.66,.5,wood);
-  displayModel(k,p,y,homeItem(person),tint);
+  displayModel(k,p,y,good(display)?.name ?? homeItem(person),tint);
 
   table(p,2.22,-2.251,1.984,.804,.66,wood);
   taskLight(p,1.5,.695,-2.43);
@@ -716,12 +726,20 @@ function furnishSuite(k,p,y,person,souvenirs,keep) {
   shelf(p,2.71,-.822,1.09,1.335,seed);
   plant(p,1.718,-.81,0,1.33);
 
+  if (sofa) for (const sign of [-1,1]) {
+    const side = seed%4<2;
+    const x = side ? -2.81 : -2+sign*.979, z = side ? 1.699+sign*.921 : 2.116;
+    if (sofa==='rattan') {
+      for(let i=-2;i<=2;i++) p.round(x+(side?i*.118:0),.42,z+(side?0:i*.118),.044,.424,wood);
+      p.detail(x,.649,z,side?.62:.093,.058,side?.093:.62,wood,'timber');
+    } else p.soft(x,.476,z,side?.61:.106,sofa==='velvet'?.32:.225,side?.106:.61,cloth);
+  }
   rug(p,-1.98,1.67,2.411,1.897,tint);
   if (seed % 4 < 2) {
     p.detail(-2.816,.215,1.699,.677,.308,1.863,wood,'timber');
     for (const side of [-1,1]) {
-      p.soft(-2.766,.406,1.699+side*.452,.57,.158,.892,cream);
-      p.soft(-3.053,.607,1.699+side*.452,.172,.526,.90,cream);
+      p.soft(-2.766,.406,1.699+side*.452,.57,.158,.892,cloth);
+      p.soft(-3.053,.607,1.699+side*.452,.172,.526,.90,cloth);
       p.soft(-2.823,.602,1.699+side*.664,.205,.326,.332,side===1?tint:'#de9748');
     }
     table(p,-1.764,1.667,.563,1.145,.339,wood);
@@ -730,8 +748,8 @@ function furnishSuite(k,p,y,person,souvenirs,keep) {
   } else {
     p.detail(-2,.215,2.12,1.961,.308,.684,wood,'timber');
     for(const side of [-1,1]) {
-      p.soft(-2+side*.47,.406,2.083,.92,.158,.57,cream);
-      p.soft(-2+side*.47,.607,2.371,.944,.526,.172,cream);
+      p.soft(-2+side*.47,.406,2.083,.92,.158,.57,cloth);
+      p.soft(-2+side*.47,.607,2.371,.944,.526,.172,cloth);
       p.soft(-2+side*.722,.602,2.146,.332,.326,.205,side===1?tint:'#de9748');
     }
     table(p,-2,1.203,1.132,.54,.339,wood);

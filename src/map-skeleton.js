@@ -49,7 +49,12 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     const hold = mode === 'umbrella' && side === 1;
     const y = .047 + Math.abs(step.pitch) * .072 + step.lift;
     leg.solve(hip, .389 + motion.rise, -hip * motion.hipTurn, hip + plant.offset, y, plant.reach);
-    arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, hold ? .232 : shoulder,
+    if (gait.wave != null && side===1) {
+      arm.solve(shoulder,.675,0,.421+gait.wave*.062,.848,.056);
+    } else if (gait.home?.playing) {
+      const reach = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
+      arm.solve(shoulder,.675,0,side*.13,.492+reach*.06,.231+reach*.073);
+    } else arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, hold ? .232 : shoulder,
       hold ? .506 : .381 + motion.rise + Math.abs(step.swing) * .18,
       hold ? .128 : .038 + step.swing);
   }

@@ -974,3 +974,10 @@ body.full-map-open { overflow: hidden; }
     border: 2px solid Highlight;
   }
 }
+
+.home-goods { padding:0; list-style:none; }
+.home-goods li { display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; padding:.9rem 0; border-bottom:1px solid #889f99; }
+.home-goods li div { flex:1 1 9rem; }
+.home-goods small { display:block; font-size:.9em; }
+.goods-swatch { width:2.5rem; height:2.5rem; border:1px solid #526462; border-radius:.7rem; }
+.goods-tabs [aria-pressed=true] { outline:2px solid currentColor; text-decoration:underline; text-underline-offset:.25em; }

@@ -110,6 +110,9 @@ export function buildVillagePlace(k, place) {
   if (home) {
     const accent = ['#457984','#9b5040','#3e745c','#a27140','#64517a'][index % 5];
     const awning = roofY - .18;
+    // A deep, post-free canopy shelters the entrance without narrowing the ramp.
+    k.part('box',x,roofY+.04,front+.54,opening+.46,.082,1.28,accent,0,.085,'linen');
+    k.part('box',x,roofY-.046,front+1.161,opening+.49,.092,.061,timber);
     for (const s of [-1,1]) {
       const sx = x + s*w*.315;
       k.part('box', sx, awning, front+.269, w*.32,.082,.50,timber,0,.14,'timber');

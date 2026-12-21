@@ -1,0 +1,79 @@
+import { Vector3 } from 'three';
+import { residents } from './citizens.js';
+import { footPath, pathDistance, walkPosition, residencePosition } from './routes.js';
+import { roomDirection } from './resident-home.js';
+
+const clamp = t=>Math.max(0,Math.min(1,t));
+const pairs = residents.flatMap((host,i)=>{
+  const friend = residents[i+1];
+  return friend?.home===host.home && friend.floor===host.floor &&
+    (host.shop || host.room===4) ? [[host,friend]] : [];
+});
+const routes = new Map();
+function lane(host) {
+  if (!routes.has(host.home)) {
+    const path = footPath(host.home,'village-store');
+    routes.set(host.home,{path,length:pathDistance(path)});
+  }
+  return routes.get(host.home);
+}
+
+// Only share time that both neighbours already have off. The return to their
+// own suites meets the next ordinary activity at the central aisle.
+export function meetings(states,now,rain) {
+  const active = new Map();
+  for (const [host,friend] of pairs) {
+    const a=states.get(host.id), b=states.get(friend.id);
+    if (a?.phase!=='sleep' || b?.phase!=='sleep' || b.startsAt>=a.startsAt) continue;
+    const time=(now-a.startsAt)/1000;
+    const overlap=(Math.min(a.endsAt,b.endsAt)-a.startsAt)/1000;
+    if (overlap<39 || time<0 || time>=overlap) continue;
+    const village=!!host.shop;
+    const end=village ? 46.64 : 24;
+    if (time>=end || overlap<end+2) continue;
+    const outside=village && time>=24;
+    const game=(Math.floor(a.startsAt/480000)+Number(host.id.slice(-2)))%3===0;
+    for (const person of [host,friend]) {
+      const guest=person===friend;
+      const partner=guest?host:friend;
+      if (!outside) {
+        if (guest && time<7.19) continue;
+        // The visitor slides into the far chair before the host takes the near seat.
+        const enter=guest?7.19:7,leave=guest?20:17;
+        const t=clamp(Math.min((time-enter)/(guest?3.6:5),(24-time)/(24-leave)));
+        const seat=guest?2.583:1.726;
+        const x=guest?seat*t:seat*clamp((t-.55)/.45);
+        const z=guest?2.72-.35*t:.21+2.16*clamp(t/.55);
+        const seated=t>=1;
+        active.set(person.id,{host,partner,guest,location:host.id,
+          label:guest?'到鄰居家用餐':time<7?'準備招待鄰居':'招待鄰居',x,z,action:seated?'meal':'walk',
+          angle:seated?Math.PI:undefined,sit:1,gesture:.5+.5*Math.sin(time*3)});
+        continue;
+      }
+      const offset=guest?1.38:0;
+      const remaining=end-time;
+      const elapsed=time-24;
+      const t=Math.max(0,Math.min(elapsed-offset,remaining-offset));
+      const {path,length}=lane(host);
+      const shelter=rain;
+      const reach = shelter ? (guest ? 0 : .46) : game ? (guest ? .88 : 3.03) : (guest ? 3.63 : 4.82);
+      const dist=Math.min(reach,Math.max(0,t-3.6)*.84);
+      const point=new Vector3();
+      if (t<3.6) residencePosition(person,.89*(1-t/3.6),point);
+      else walkPosition(path,dist/length,point);
+      const playing=game&&!shelter && elapsed>8 && remaining>8;
+      const atDoor=t<3.6;
+      if (shelter && guest && !atDoor) point.z-=.41*clamp((t-3.6)/.6);
+      active.set(person.id,{host,partner,guest,point,playing,elapsed,location:atDoor?person.id:null,
+        label:shelter?'在屋簷下避雨':playing?'和鄰居傳球':'和鄰居散步',action:'walk',
+        x:0,z:.21+2.59*clamp(t/3.6)});
+    }
+  }
+  return active;
+}
+
+export function visitPosition(meeting,view,point) {
+  if (!meeting.location || view?.occupant?.id!==meeting.location) return false;
+  point.set(view.x+meeting.x*roomDirection(view.occupant),view.y,view.z+meeting.z);
+  return true;
+}

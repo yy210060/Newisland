@@ -8,6 +8,8 @@ const catCoats = {
   'pet-11': { model: 'cat-frost', coat: '#ece9dd' }
 };
 
+const puppyColors = ['#ae6d45', '#f4c699', '#c3976d', '#784e3f', '#b68f65', '#daa160'];
+
 export function petAppearance(pet) {
-  return catCoats[pet.id] ?? { model: 'dog-natural', coat: pet.color };
+  return catCoats[pet.id] ?? { model: 'dog-natural', coat: puppyColors[(Number(pet.id.split('-')[1])/2-1)%6] ?? pet.color };
 }
