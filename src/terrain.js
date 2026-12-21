@@ -326,3 +326,39 @@ export function shorePoint(from, toward, scale = .84) {
   const r = shore(a, from.radius, from.seed) * scale;
   return new THREE.Vector3(from.x + Math.cos(a) * r, 1.65, from.z + Math.sin(a) * r * from.along);
 }
+
+// Index the rendered surface in local XZ cells. Roads and props still sample
+// the very same triangles, without a scene-wide raycast for every placement.
+export function terrainSampler(island) {
+  const { index, attributes: { position } } = makeTerrain(island).children[0].geometry;
+  const cells = new Map();
+  const cell = value => Math.floor(value / 2);
+  const key = (x,z) => x + 65536 * z;
+  const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
+  const ray = new THREE.Ray(a.clone(), new THREE.Vector3(0,-1,0));
+  function triangle(i) {
+    a.fromBufferAttribute(position,index.getX(i));
+    b.fromBufferAttribute(position,index.getX(i+1));
+    c.fromBufferAttribute(position,index.getX(i+2));
+  }
+  for (let i=0; i<index.count; i+=3) {
+    triangle(i);
+    const right = cell(Math.max(a.x,b.x,c.x)), bottom = cell(Math.max(a.z,b.z,c.z));
+    for (let x=cell(Math.min(a.x,b.x,c.x)); x<=right; x++) {
+      for (let z=cell(Math.min(a.z,b.z,c.z)); z<=bottom; z++) {
+        const id = key(x,z);
+        if (!cells.has(id)) cells.set(id,[]);
+        cells.get(id).push(i);
+      }
+    }
+  }
+  return (x,z) => {
+    ray.origin.set(x,50,z);
+    let top = -Infinity;
+    for (const i of cells.get(key(cell(x),cell(z))) ?? []) {
+      triangle(i);
+      if (ray.intersectTriangle(a,b,c,false,hit)) top = Math.max(top,hit.y);
+    }
+    return top === -Infinity ? elevation(x,z,island) : top;
+  };
+}

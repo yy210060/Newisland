@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { usesNaturalSurface } from './city-surfaces.js';
+import { naturalSurfaceTest } from './city-surfaces.js';
 import { urbanPlots } from './city-beautification.js';
 import { places } from './places.js';
 import { waterEntry } from './beach.js';
@@ -36,10 +36,11 @@ function paintMask(island, extent) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const coverage = new Uint8Array(side * side * 4);
   const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'court', 'court-mark'].map(layer => [layer, []]));
-  for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
+  const natural = naturalSurfaceTest(island);
+  if (natural) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
     const x = ((col + .5) / side * 2 - 1) * extent;
     const z = ((row + .5) / side * 2 - 1) * extent;
-    if (usesNaturalSurface(island, x, z)) coverage[(row * side + col) * 4] = 255;
+    if (natural(x, z)) coverage[(row * side + col) * 4] = 255;
   }
 
   function square([x, z, w, d], layer) {

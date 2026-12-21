@@ -77,6 +77,7 @@ async function loadWorld() {
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
+      onFirstFrame() { status.hidden = true; },
       onZoom: level => { $('#zoom-level').textContent = level + '%'; } });
     world.night(night);
     world.pause(activityPaused);
@@ -87,8 +88,6 @@ async function loadWorld() {
     syncMapVisibility();
     community.publishWorld();
     promo.paint();
-    await world.ready;
-    status.hidden = true;
     if (mapStyle === '3d' && !$('#main').hidden) restoreWorldFocus();
     return world;
   } catch (error) {

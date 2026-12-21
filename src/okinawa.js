@@ -1,21 +1,12 @@
 import * as THREE from 'three';
 import { okinawa } from './islands.js';
-import { elevation, makeTerrain } from './terrain.js';
+import { terrainSampler } from './terrain.js';
 
 export const okinawaRunway = { x: 0, z: 14, length: 28, width: 4.05, surface: 1.8 };
 const roadPoints = [[-7, 7.52], [-10.8, 5.8], [-16, 1], [-17, -10], [-10, -19], [0, -21], [13.8, -12.5],
   [15.2, -2.2], [12.5, 5.52], [8.2, 7.61], [4.0, 7.43], [-3.7, 7.34]];
 const curve = new THREE.CatmullRomCurve3(roadPoints.map(([x, z]) => new THREE.Vector3(x, 0, z)), true);
-const ground = makeTerrain(okinawa);
-const probe = new THREE.Raycaster();
-const down = new THREE.Vector3(0, -1, 0);
-const start = new THREE.Vector3();
-
-export function groundHeight(x, z) {
-  start.set(x, 30, z);
-  probe.set(start, down);
-  return probe.intersectObject(ground.children[0], false)[0]?.point.y ?? elevation(x, z, okinawa);
-}
+export const groundHeight = terrainSampler(okinawa);
 
 export function roadPosition(t, target = new THREE.Vector3()) {
   return curve.getPointAt(t, target);

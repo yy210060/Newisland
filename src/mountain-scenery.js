@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { elevation, makeTerrain, random } from './terrain.js';
+import { elevation, terrainSampler, random } from './terrain.js';
 import { materialFor } from './materials.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
 import { addDistrictSigns } from './district-features.js';
@@ -361,18 +361,8 @@ function loveSign(k, group, x, y, z) {
   k.part('box', x, y - .34, z, 6.56, .64, 1.10, '#555e56', 1.17, 0, 'stone');
 }
 
-function meshGround(island) {
-  const terrain = makeTerrain(island);
-  terrain.updateMatrixWorld(true);
-  const probe = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  return (x, z) => {
-    probe.ray.origin.set(island.x + x, 50, island.z + z);
-    return probe.intersectObject(terrain, true)[0]?.point.y ?? elevation(x, z, island);
-  };
-}
-
 function wulingRoad(island) {
-  const at = meshGround(island);
+  const at = terrainSampler(island);
   const path = [[-9.8, 15.1], [-7.5, 13.4], [-4.7, 11.6], [-2.0, 8.3], [-1.77, 5.5],
     [-1.73, 3.7], [-.93, 1.3], [1.55, -.65], [2.68, -4.55], [4.97, -8.0], [7.87, -11.2]];
   const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
@@ -683,8 +673,8 @@ export function buildMountainScenery(kit, island, house, invalidate) {
   const height = (x, z) => elevation(x, z, island);
   const clear = (x, z, w, d) => clearings.push({ local: [x, z], size: [w, d] });
   switch (island.profile) {
-    case 'qixing': jiufen(kit, group, meshGround(island), clear, house); break;
-    case 'shamao': wulai(kit, group, meshGround(island), clear); break;
+    case 'qixing': jiufen(kit, group, terrainSampler(island), clear, house); break;
+    case 'shamao': wulai(kit, group, terrainSampler(island), clear); break;
     case 'hehuan': wuling(kit, group, height, clear, island); break;
     case 'tashan': alishan(kit, group, height, clear, house, island, invalidate); break;
   }

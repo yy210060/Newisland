@@ -43,7 +43,7 @@ import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onDaylight, onOverview, onReset, reduced = false } = {}) {
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -917,14 +917,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   controls.addEventListener('change', scheduleLabelLayout);
   reset(false, 1);
   resize();
-  let assetsLoaded = false;
+  // The base map is interactive independently of the last GLB download.
+  // Refresh paused views as well once all background attachments have settled.
   const ready = Promise.allSettled([transit.ready, offshore.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
     airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
-    .then(() => { assetsLoaded = true; primeLife = true; invalidate(); });
+    .then(() => { shadowDirty = true; primeLife = true; invalidate(); });
   let sceneVisible = true;
   let nearArt = false;
   function renderFrame(time) {
-    if (!assetsLoaded) return;
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
       const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
@@ -1074,6 +1074,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       onZoom?.(Math.round(camera.zoom * 100));
     }
     sceneDirty = false;
+    if (onFirstFrame) {
+      onFirstFrame();
+      onFirstFrame = null;
+    }
   }
   renderer.setAnimationLoop(renderFrame);
   return {

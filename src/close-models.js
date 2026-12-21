@@ -3,11 +3,13 @@ const models = new Map();
 // Load each authored asset once and share its immutable geometry and textures.
 export function loadCloseModel(name) {
   if (!models.has(name)) {
+    const version = typeof __ATLAS_ART_VERSIONS__ === 'undefined' ? null : __ATLAS_ART_VERSIONS__[name];
+    const url = '/art/' + name + '.glb' + (version ? '?v=' + version : '');
     models.set(name, Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js')
     ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) =>
-      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/art/' + name + '.glb')
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
     ).then(({ scene, animations }) => {
       scene.animations = animations;
       return scene;
