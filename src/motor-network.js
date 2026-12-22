@@ -34,7 +34,7 @@ const stops = new Map(Object.entries(sites).map(([id,[x,z,index]])=>{
 const junctions = {
   west:[-43,26,3.85], north:[38,-36,3.2], east:[60,18,4.1],
   south:[-4,58,3.9], central:[-3,32,2.4], channel:[-42,-9,4.3],
-  northSea:[46,-74,2.6], southSea:[39,54,3.75]
+  northSea:[46,-74,2.6]
 };
 const deckSamples=new Set();
 const nodes = new Map([...stops].map(([id,s])=>[id,s.point]));
@@ -57,20 +57,15 @@ function road(a,b,...via) {
 // The original coral arch is the east coast link.
 road(mall,home);
 road(mall,'east',[76.8,1.25],[74,5.4,1.96],[67,9,2.65]);
-road(home,'east',[70,31,1.85],[64,29,2.5]);
 road('east','expression',[53,14,4.2]);
 road('east','civic-services-island',[57,5,2.3],[56,-8,2.32],[58,-24,2.9]);
-road('east','southSea',[52,23,3.65],[48,34,2.3],[46,43,3.8]);
-road('southSea','indigenous',[32,53,2.7]);
 road('indigenous','housing',[30,36,2.4],[32,27,2.3]);
 road('housing','expression',[37,14,2.55]);
 road('expression','transitional-justice',[47,1,2.1],[46,-10,2.4]);
 road('transitional-justice','north',[44,-27,3.8]);
 road('north','justice',[37,-30,3.6],[34,-25,4.4],[26,-20,4.3]);
-road('north','civic-services-island',[50,-38,3.8]);
 road('north','harbor-island',[35,-40,2.2],[31,-46,2.25]);
 road('harbor-island','migration',[27,-60,4.05],[19,-67,3.68]);
-road('migration','northSea',[12,-71,3.85],[15,-76,4.4],[32,-80,3.4]);
 road('northSea','civic-services-island',[47,-57,3.7],[52,-49,2.1]);
 road('northSea','okinawa',[58,-98,3.6],[73,-117,4.9],[79,-136,3.8]);
 road('okinawa',village,[78,-173,2.65],[81,-181,2.6]);
@@ -78,12 +73,10 @@ road(village,'village-west',[80,-191,4.1]);
 road(village,'village-east',[105,-186,2.5],[114,-193,2.3]);
 road('village-west','village-north',[80,-217,2.5]);
 road('village-north','village-east',[110,-218,2.55]);
-road('migration','airport-island',[5,-71,3.9],[-4,-77,4.5],[-23,-85,3.8],[-45,-88,2.7],[-56,-79,2.25]);
 road('airport-island','plaza',[-45,-58,3.8],[-39,-52,4.45]);
 road('plaza','gender',[-36,-32,3.76]);
 road('gender','channel');
 road('channel','disability',[-42,2,2.4]);
-road('channel','care-island',[-52,-5,3.95],[-55,1,2.4]);
 road('care-island','disability',[-49,11,3.85]);
 road('disability','west',[-43,18,2.95]);
 road('west','learning-island',[-49,34,3.9],[-51,41,2.15]);
@@ -98,7 +91,6 @@ road('children','central');
 road('central','housing',[10,32,3.9],[17,32,4.25],[26,30,2.25],[29,25,2.2]);
 road('central','soochow',[-1,24,2.35]);
 road('soochow','west',[-10,14,4.45],[-22,14,4.25],[-34,20,2.6]);
-road('soochow','justice',[7,13,4.15],[17,7,4.25],[19,-3,4.3],[15,-12,3.9]);
 
 export const motorStops=[...stops.values()];
 const routes=new Map();
@@ -194,6 +186,7 @@ export function makeMotorNetwork() {
   const group=new THREE.Group();
   group.name='群島濱海機車道';
   const vertices=[],colors=[],indices=[],lamps=[],details=[];
+  const outlines=[];
   const ink='#315962', stone='#ddcfae', ochre='#ffc15d', asphalt='#586d77';
   const tint=new THREE.Color();
   const add=(p,c)=>{
@@ -221,6 +214,8 @@ export function makeMotorNetwork() {
     box(raised(p,.055-p.y),.50,.24,.58,ink,yaw);
   }
   function span(path,walk=false) {
+    // At island scale keep one quiet line per span, including bay access.
+    for(let i=1;i<path.length;i++) outlines.push(path[i-1],path[i]);
     const w=walk?.52:.77;
     const pts=path.map((p,i)=>{
       const d=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(0,i-1)]);
@@ -296,7 +291,20 @@ export function makeMotorNetwork() {
     tmp.position.copy(p);tmp.position.y-=.076;tmp.scale.set(r,1,r);tmp.updateMatrix();
     disk.setMatrixAt(i,tmp.matrix);disk.setColorAt(i,tint.set(asphalt));
   });
-  group.add(surface,blocks,disk,nightBatch(lamps));
+  const detail=new THREE.Group();
+  detail.add(surface,blocks,disk,nightBatch(lamps));
+  const overview=new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(outlines),
+    new THREE.LineBasicMaterial({color:'#b3dbd7',transparent:true,depthWrite:false})
+  );
+  group.add(overview,detail);
+  group.userData.setZoom=zoom=>{
+    // Hysteresis avoids flicker during small corrections to pinch zoom.
+    detail.visible=zoom>=(detail.visible?1.72:1.88);
+    overview.visible=!detail.visible;
+    overview.material.opacity=.32+.44*THREE.MathUtils.smoothstep(zoom,.9,1.88);
+  };
+  group.userData.setZoom(1);
   return group;
 }
 

@@ -76,7 +76,7 @@ test('residents really walk the bridge on a dry commute without switching to a b
   assert.equal(seen.size,workers.length);
 });
 
-import { motorPath, motorStops, scenicOptions, ridePlan, roads } from '../src/motor-network.js';
+import { makeMotorNetwork, motorPath, motorStops, scenicOptions, ridePlan, roads } from '../src/motor-network.js';
 import { residentSchedule } from '../src/life-data.js';
 import { motorcycles } from '../src/garage.js';
 
@@ -148,4 +148,17 @@ test('each resident can ride during at least one normal leg without extending th
       return ridePlan(places[i],destination,seconds-(i===0||i===3?Math.min(7,seconds*.3):0));
     }),p.id);
   }
+});
+
+test('overview keeps a single route trace and zoom restores bridge details',()=>{
+  const network=makeMotorNetwork();
+  const [trace,details]=network.children;
+  assert.ok(trace.isLineSegments && trace.visible && !details.visible);
+  assert.ok(trace.material.opacity<.4);
+  network.userData.setZoom(2);
+  assert.ok(!trace.visible && details.visible);
+  network.userData.setZoom(1.8);
+  assert.ok(details.visible);
+  network.userData.setZoom(1);
+  assert.ok(trace.visible && !details.visible);
 });
