@@ -47,7 +47,8 @@ export function kerbBlocks(island, plan) {
   if (!loop.length) return [];
   const routes = [...streetLayout(island).protectedRoutes];
   for (const {local:[x,z],size:[width,length]} of scooterClearings(island.id)) {
-    routes.push({line:[[x,z-length/2],[x,z+length/2]],width});
+    if (width>length) routes.push({line:[[x-width/2,z],[x+width/2,z]],width:length});
+    else routes.push({line:[[x,z-length/2],[x,z+length/2]],width});
   }
   const boxes = outdoorFootprints(island);
   const court = forecourts[island.id];

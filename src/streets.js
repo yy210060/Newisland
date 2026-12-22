@@ -1,3 +1,4 @@
+import { bridgeHeads } from './scooter-bridge.js';
 import { mineral } from './land-materials.js';
 import * as THREE from 'three';
 import { naturalSurfaceTest } from './city-surfaces.js';
@@ -134,27 +135,35 @@ function paintMask(island, extent, plan) {
       stroke(lines, width + .32, 'edging');
       stroke(lines, width, 'path');
     }
-    // Continuous paving through the fork, with a flush inset stone band.
+    // Flare the actual branch into the ring instead of stamping a disk
+    // over each fork. The cut follows the incoming street bearing.
     for (const [x,z] of landings) {
-      for (const [layer,r] of [['edging',1.18],['path',1.06]]) {
-        plots.get(layer).push(()=>{
+      for (const line of walks[1].lines) {
+        const [a,b]=line;
+        const p=Math.hypot(a[0]-x,a[1]-z)<.01?b:Math.hypot(b[0]-x,b[1]-z)<.01?a:null;
+        if(!p)continue;
+        const reach=Math.min(1.16,Math.hypot(p[0]-x,p[1]-z));
+        for(const [layer,margin] of [['edging',.16],['path',0]]) plots.get(layer).push(()=>{
+          ctx.save();
+          ctx.translate(x,z);
+          ctx.rotate(Math.atan2(p[1]-z,p[0]-x));
+          const half=walks[1].width/2+margin;
           ctx.beginPath();
-          ctx.arc(x,z,r,0,Math.PI*2);
+          ctx.moveTo(0,-half-.39);
+          ctx.quadraticCurveTo(reach*.6,-half,reach,-half);
+          ctx.lineTo(reach,half);
+          ctx.quadraticCurveTo(reach*.6,half,0,half+.39);
           ctx.fill();
+          ctx.restore();
         });
       }
     }
-    for (const [x,z] of landings) {
-      plots.get('path').push(()=>{
-        ctx.save();
-        ctx.globalCompositeOperation='destination-out';
-        ctx.globalAlpha=.58;
-        ctx.beginPath();
-        ctx.arc(x,z,.84,0,2*Math.PI);
-        ctx.lineWidth=.115;
-        ctx.stroke();
-        ctx.restore();
-      });
+    const head=bridgeHeads.find(h=>h.island.id===island.id);
+    if(head) {
+      const z=head.z-island.z;
+      const link=[[[head.end-.05,z],[head.walk,z]]];
+      stroke(link,1.89,'edging');
+      stroke(link,1.74,'path');
     }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');

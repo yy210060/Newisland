@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { circuit, deckPoint, makeScooterBridge, walkwayPoint, scooterPoint } from '../src/scooter-bridge.js';
+import { Raycaster, Vector3 } from 'three';
+import { bridgeHeads, circuit, deckPoint, makeScooterBridge, walkwayPoint, scooterPoint } from '../src/scooter-bridge.js';
 import { groundById } from '../src/islands.js';
 import { places } from '../src/places.js';
 import { buildPocketDetails } from '../src/pocket-details.js';
@@ -10,7 +11,7 @@ import { residents } from '../src/citizens.js';
 import { footPath, usesPromenade, pathDistance, railItinerary } from '../src/routes.js';
 import { createWalkers } from '../src/walkers.js';
 
-test('road and both turning circles clear buildings, kiosks and public squares',()=>{
+test('road and both junctions clear buildings, kiosks and public squares',()=>{
   for (const id of ['mall-island','housing-services-island']) {
     const island=groundById.get(id);
     const plots=[...places.filter(p=>p.island===id),...buildPocketDetails({part(){}},island)]
@@ -108,4 +109,23 @@ test('both manual motorcycles have rolling wheels and freeze with reduced motion
     bridge.update(i+1.5,true);
     assert.equal(wheel.rotation.x,moved);
   }
+});
+
+test('both bridge approaches meet the street grade and support the complete riding line',()=>{
+  const {group}=makeScooterBridge();
+  group.updateMatrixWorld();
+  const surfaces=group.children.filter(mesh=>mesh.isMesh && !mesh.isInstancedMesh && !mesh.name.includes('步道'));
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  function check(p) {
+    ray.ray.origin.copy(p).y+=.2;
+    const hit=ray.intersectObjects(surfaces,false)[0];
+    assert.ok(hit && Math.abs(hit.point.y-p.y)<.001,JSON.stringify(p));
+  }
+  for(const {island,start,end,z,sign} of bridgeHeads){
+    const y=deckPoint(z).y;
+    assert.ok(y>=1.65 && y-1.65<.005);
+    for(let x=start+.2;x<end;x+=.08) check(new Vector3(island.x+x,y,z));
+    for(let d=0;d<2;d+=.02) for(const side of [-.97,.97]) check(deckPoint(z+sign*d,side));
+  }
+  for(let d=0;d<circuit;d+=.035) check(scooterPoint(d));
 });
