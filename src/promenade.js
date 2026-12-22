@@ -1,3 +1,4 @@
+import { terraces } from './terraces.js';
 import { scooterClearings } from './scooter-bridge.js';
 import * as THREE from 'three';
 import { walkLoop } from './routes.js';
@@ -46,6 +47,8 @@ export function kerbBlocks(island, plan) {
   const {loop,landings} = plan;
   if (!loop.length) return [];
   const routes = [...streetLayout(island).protectedRoutes];
+  const t=Object.values(terraces).find(item=>item.island===island.id);
+  if(t) routes.push({line:[[t.first,t.runZ+t.gap],[t.last+1,t.runZ+t.gap]],width:t.gap+.18});
   for (const {local:[x,z],size:[width,length]} of scooterClearings(island.id)) {
     if (width>length) routes.push({line:[[x-width/2,z],[x+width/2,z]],width:length});
     else routes.push({line:[[x,z-length/2],[x,z+length/2]],width});

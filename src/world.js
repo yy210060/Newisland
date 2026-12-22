@@ -1,3 +1,4 @@
+import { levelFor } from './terraces.js';
 import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
@@ -175,12 +176,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.textContent = place.name;
     button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
-    const height = { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1;
+    const height = levelFor(place.id) + ({ tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1);
     if (place.interior && place.id !== 'tower') {
       label.userData.normalHeight = island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height;
       label.userData.roofHeight = island.id === okinawa.id ? label.userData.normalHeight + 2.1 :
-        ({ hospital: 8.6, school: 8.2, villa: 8.6, 'villa-east': 8.6, market: 6.4,
-          airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8;
+        levelFor(place.id)+(({ hospital: 8.6, school: 8.2, villa: 8.6, 'villa-east': 8.6, market: 6.4,
+          airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8);
     }
     label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
     label.userData.villageName = place.id === village.id;
@@ -1030,7 +1031,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
       flags.update(activitySeconds, isReduced);
-      scooterBridge.update(activitySeconds, isReduced, walkers.positions);
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;

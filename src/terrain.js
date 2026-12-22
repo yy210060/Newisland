@@ -1,9 +1,11 @@
+import { terraces } from './terraces.js';
 import { mountainMaterial } from './land-materials.js';
 import { waterCourt } from './district-designs.js';
 import * as THREE from 'three';
 import { beachHeight, beachShore } from './beach.js';
 import { mountainHeight } from './mountains.js';
-import { campusEntrance } from './entrances.js';
+
+const uplands=new Map(Object.values(terraces).map(t=>[t.island,t]));
 
 export function random(seed) {
   return () => {
@@ -55,14 +57,19 @@ const mountainRock = new THREE.Color('#8b8d7a');
 const summitGrass = new THREE.Color('#9eaa72');
 
 export function elevation(x, z, island) {
-  if (island.biome === 'beach') return beachHeight(z);
-  if (island.id === 'soochow') {
-    const { door, approach, width } = campusEntrance;
-    const side = 1 - THREE.MathUtils.smoothstep(Math.abs(x - door[0]), width / 2, width / 2 + .50);
-    const back = THREE.MathUtils.smoothstep(z, door[2] - .82, door[2] - .34);
-    const slope = THREE.MathUtils.clamp((approach[2] - z) / (approach[2] - door[2]), 0, 1);
-    return approach[1] + (door[1] - approach[1]) * side * back * slope;
+  const t=uplands.get(island.id);
+  if(t){
+    // The crown slopes down to the quay behind the retaining wall.
+    // Keep the street, bridge landings and front stair apron level.
+    const [cx,cz,w,d]=t.lot;
+    const lateral=Math.abs(x-cx)-w/2;
+    const back=cz-d/2-z;
+    const shoulder=island.id==='soochow'?1.45:.76;
+    const fade=THREE.MathUtils.smoothstep(Math.max(lateral,back),-.5,shoulder);
+    const front=THREE.MathUtils.smoothstep(z,cz+.12,cz+d/2-.28);
+    return 1.65+(t.rise-.06)*(1-fade)*(1-front);
   }
+  if (island.biome === 'beach') return beachHeight(z);
   if (island.id === 'environment') {
     const [cx, cz, w, d] = waterCourt;
     const edge = Math.max(Math.abs(x - cx) / (w / 2), Math.abs(z - cz) / (d / 2));
@@ -213,7 +220,7 @@ export function makeTerrain(island) {
     return index;
   }
   const coast = outline.map(([x, , z]) => new THREE.Vector2(x, z));
-  const fine = island.id === 'environment' || island.id === 'soochow' || island.biome === 'beach';
+  const fine = island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
   const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
   for (const face of THREE.ShapeUtils.triangulateShape(coast, [])) {
     const tri = face.map(i => [coast[i].x, coast[i].y]);

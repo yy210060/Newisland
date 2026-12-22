@@ -232,7 +232,7 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
           const actual = gaitFoot ?? step;
           const reach = actual.reach / rig.scale;
           z += reach * .84;
-          y += step.lift / rig.scale + Math.abs(step.pitch) * .038;
+          y += (step.lift+(actual.height??0)) / rig.scale + Math.abs(step.pitch) * .038;
           pitch = step.pitch;
           x += (actual.offset ?? 0) / rig.scale * .70;
         } else if (mode === 'bike') {

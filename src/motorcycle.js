@@ -59,7 +59,7 @@ function vehicle(name,body,tires,radius) {
   return group;
 }
 
-function scooter(paint) {
+function scooter(paint,jacket='#fbebca') {
   const {oval,tube,build} = assembly();
   const tires = [wheel(false,true),wheel(false,false)];
   for (const side of [-1,1]) {
@@ -70,8 +70,8 @@ function scooter(paint) {
     tube(v(side*.068,.397,-.065),v(side*.082,.37,.091),.048,graphite);
     tube(v(side*.082,.37,.091),v(side*.082,.202,.073),.037,graphite);
     oval(side*.082,.195,.104,.038,.031,.079,rubber);
-    tube(v(side*.093,.623,-.051),v(side*.133,.51,.039),.042,'#fbebca');
-    tube(v(side*.133,.51,.039),v(side*.137,.515,.183),.032,'#fbebca');
+    tube(v(side*.093,.623,-.051),v(side*.133,.51,.039),.042,jacket);
+    tube(v(side*.133,.51,.039),v(side*.137,.515,.183),.032,jacket);
     oval(side*.137,.515,.183,.034,.035,.04,rubber);
     tube(v(side*.118,.515,.19),v(side*.17,.586,.216),.006,chrome);
     oval(side*.17,.59,.216,.029,.024,.018,graphite);
@@ -85,22 +85,22 @@ function scooter(paint) {
   oval(0,.503,.257,.065,.041,.023,'#ffefbb');
   oval(0,.259,-.38,.079,.036,.02,'#cf2c29');
   tube(v(-.153,.515,.183),v(.153,.515,.183),.013,graphite);
-  tube(v(0,.416,-.098),v(0,.625,-.051),.107,'#fbebca');
-  oval(0,.63,-.051,.122,.079,.088,'#fbebca');
+  tube(v(0,.416,-.098),v(0,.625,-.051),.107,jacket);
+  oval(0,.63,-.051,.122,.079,.088,jacket);
   oval(0,.769,-.039,.133,.137,.136,paint);
   oval(0,.771,.032,.126,.061,.092,'#1e384b');
-  oval(0,.892,-.039,.034,.02,.081,'#fbebca');
+  oval(0,.892,-.039,.034,.02,.081,jacket);
   return vehicle('速克達',build(),tires,.12);
 }
 
-export function makeMotorcycle(style,paint) {
-  if (style==='scooter') return scooter(paint);
+export function makeMotorcycle(style,paint,outfit) {
+  if (style==='scooter') return scooter(paint,outfit);
   const sport = style==='sport';
 
   const {oval,tube,build} = assembly();
   const axle = sport?.343:.365;
   const tires = [wheel(sport,true),wheel(sport,false)];
-  const jacket = sport?'#213248':'#a65731';
+  const jacket = outfit ?? (sport?'#213248':'#a65731');
   const tank = sport?.478:.454;
   const grip = sport?.525:.596;
   const shoulder = sport?.09:-.025;

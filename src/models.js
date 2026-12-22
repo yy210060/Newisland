@@ -1,3 +1,5 @@
+import {terraces,levelFor} from './terraces.js';
+import {terraceArt} from './terrace-art.js';
 import { scooterClearings } from './scooter-bridge.js';
 import { suiteSize, roomDirection } from './resident-home.js';
 import { streetPosts } from './night-streets.js';
@@ -332,7 +334,7 @@ function thematic(k, island) {
       }
     }
   }
-  if (island.id === 'soochow' && walkwayOpen(island, 4.3, 5.35, 1.5)) fountain(k, 4.3, 5.35);
+  if (island.id === 'soochow' && walkwayOpen(island, 5.25, 5.92, 1.3)) fountain(k, 5.25, 5.92);
 }
 
 function pathLamp(k, x, z) {
@@ -657,6 +659,12 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (island.biome !== 'village') thematic(k, island);
     const lot = landmarkLots[island.id];
     const clearings = [...localPlaces];
+    const terrace=Object.values(terraces).find(t=>t.island===island.id);
+    if(terrace){
+      const {x,door,bottom,width,last}=terrace;
+      const left=x-width/2-.8,right=last+1.1;
+      clearings.push({local:[(left+right)/2,(door+bottom)/2],size:[right-left,bottom-door+1]});
+    }
     const reserve = island.id && streetLayout(island).reserve;
     if (reserve) clearings.push(reserve);
     clearings.push(...scooterClearings(island.id));
@@ -697,6 +705,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     group.position.set(island.x, 0, island.z);
     group.userData.area = island.id ?? 'range';
     scene.add(group);
+    if(terrace) group.add(terraceArt(terrace));
     const publicSpace = streetscape.build();
     if (island.id === okinawa.id) {
       const statue = kit(true);
@@ -738,6 +747,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       const mesh = kit(true, null, foliage, fabric);
       buildLandmark(mesh, island.id, building);
       const landmark = mesh.build();
+      if(terrace) landmark.position.y=terrace.rise+.02;
       if (island.id === 'soochow') landmark.userData.exterior = 'campus';
       group.add(landmark);
     }
@@ -753,6 +763,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       else if (island.id === okinawa.id) overseasBuilding(mesh, place);
       else facilityModel(mesh, place);
       const building = mesh.build();
+      if(levelFor(place.id)) building.position.y=levelFor(place.id)+.02;
       building.userData.place = place.id;
       building.userData.exterior = place.id;
       if (place.model === 'village-store') {
@@ -782,7 +793,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       const hit = new THREE.Mesh(geometry.box, hitMat);
       const h = place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;
       hit.scale.set(place.size[0], h, place.size[1]);
-      hit.position.set(island.x + place.local[0], (island.id === okinawa.id ? groundHeight(...place.local) : 1.6) + h / 2, island.z + place.local[1]);
+      hit.position.set(island.x + place.local[0], (island.id === okinawa.id ? groundHeight(...place.local) : 1.6+levelFor(place.id)) + h / 2, island.z + place.local[1]);
       if (place.id === 'campus') hit.userData.island = island.id;
       else hit.userData.place = place.id;
       hit.userData.area = island.id;

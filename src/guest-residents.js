@@ -128,7 +128,7 @@ export function buildGuestResident(template, person) {
           const foot = feet?.[1 - i] ?? step;
           const reach = foot.reach * .78 / scale;
           const strideWidth = (foot.offset ?? 0) * .55 / scale;
-          leg.solve(x + strideWidth, y + step.lift / scale + Math.abs(step.pitch) * .032, z + reach, step.pitch);
+          leg.solve(x + strideWidth, y + (step.lift+(foot.height??0)) / scale + Math.abs(step.pitch) * .032, z + reach, step.pitch);
         } else if (seated) {
           const cycle = gait.pedal + i * Math.PI;
           const lift = bike ? .16 + Math.sin(cycle) * .071 : y;

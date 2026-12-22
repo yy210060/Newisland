@@ -45,7 +45,7 @@ export function outingPosition(state, now, transit, point) {
   const { from, until, dock, seat } = state.outing;
   let legs = duckCache.get(state.home);
   if (!legs) {
-    legs = [footPath('tower', 'duck-campus-pier'), footPath('duck-campus-pier', state.home)];
+    legs = [footPath('tower', 'duck-campus-pier'), footPath('duck-campus-pier', state.home,true,true)];
     duckCache.set(state.home, legs);
   }
   const [out, back] = legs;
@@ -75,7 +75,7 @@ export function overseasPosition(state, now, transit, point) {
   const time = Math.max(0, (now - state.tripStart) / 1000);
   const mix = (a, b) => (time - a) / (b - a);
   const walk = (path, start, end, reverse = false) => walkPosition(path, reverse ? 1 - mix(start, end) : mix(start, end), point);
-  const route = footPath(state.home, 'airport');
+  const route = footPath(state.home, 'airport',true,true);
   if (time < 8) residencePosition(state, 1 - mix(0, 8), point);
   else if (time < 45) walk(route, 8, 45);
   else if (time < 50) point.copy(gate);

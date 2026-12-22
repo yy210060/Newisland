@@ -13,7 +13,7 @@ import { bridgeDesigns } from './bridge-references.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { places, placesById } from './places.js';
-import { modeLabels } from './trips.js';
+import { modeLabels, commuterBike } from './trips.js';
 import { residentPhase, shopState } from './life-data.js';
 import { civicServices, serviceState } from './service-clock.js';
 import { stations } from './rail-data.js';
@@ -262,6 +262,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const shopping = current && shopState(current, now);
     const meeting = world()?.social?.(item.id);
     const representative = item.kind === 'representative';
+    const bridgeBike = placesById.get(item.job?.at)?.island==='mall-island' && commuterBike(item,false);
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
@@ -272,6 +273,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
+      ${bridgeBike?`<div><dt>潮弧大橋</dt><dd>晴天通勤可騎${bridgeBike.name}，雨天走海景步道</dd></div>`:''}
       <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
       <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
       ${meeting ? `<p>同行鄰居　${esc(nameFor(profiles.get(meeting.partner.id)) ?? meeting.partner.name)}</p>

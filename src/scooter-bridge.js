@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { makeMotorcycle } from './motorcycle.js';
 import { nightBatch } from './night-lighting.js';
 import { groundById } from './islands.js';
 import { scooterReserve } from './scooter-reserve.js';
@@ -74,17 +73,6 @@ export function scooterClearings(id) {
   const {start,walk,z,island}=head;
   return [island===mall ? {local:[3.22,6.6], size:[4.5,16]} : {local:[3.32,-9.5], size:[4.7,10]},
     {local:[(start+walk)/2,z-island.z],size:[walk-start+.35,2.12]}];
-}
-
-// Right-hand traffic. Both semicircles are tangent to the straight approaches.
-export const circuit = 2 * span + 2 * Math.PI * lane;
-export function scooterPoint(distance) {
-  const s = THREE.MathUtils.euclideanModulo(distance, circuit);
-  const direction = s < circuit / 2 ? 1 : -1;
-  const t = direction === 1 ? s : s - circuit / 2;
-  if (t <= span) return deckPoint(direction === 1 ? north + t : south - t, -direction * lane);
-  const a = (t - span) / lane;
-  return deckPoint((direction === 1 ? south : north) + direction * lane * Math.sin(a), -direction * lane * Math.cos(a));
 }
 
 const steel = '#215967', ivory = '#fff0c9', coral = '#ed6646', asphalt = '#465665';
@@ -254,37 +242,5 @@ export function makeScooterBridge() {
     for(let z=9;z<25;z++) beam(deckPoint(z,side*1.10,-.08),deckPoint(z+1,side*1.10,-.08),.19,.19,coral);
   }
   group.add(build(),nightBatch(lamps));
-  const bikes = [
-    makeMotorcycle('scooter','#ffd053'), makeMotorcycle('sport','#dc3928'),
-    makeMotorcycle('scooter','#43bfae'), makeMotorcycle('classic','#325396')
-  ];
-  group.add(...bikes);
-  const progress = bikes.map((_,i)=>circuit*[.09,.31,.56,.78][i]);
-  const crossings = [deckPoint(1),deckPoint(33.5)];
-  let last = 0;
-  function update(seconds,reduced,people = []) {
-    const dt = reduced ? 0 : THREE.MathUtils.clamp(seconds-last,0,.16);
-    last = seconds;
-    const occupied = crossings.filter(c=>people.some(p=>
-      Math.abs(p.x-c.x)<1.56 && Math.abs(p.z-c.z)<1.34 && Math.abs(p.y-c.y)<.85));
-    for(const [i,bike] of bikes.entries()) {
-      const s = progress[i], pos = bike.position;
-      const direction = s < circuit/2 ? 1 : -1;
-      const clearance = THREE.MathUtils.euclideanModulo(progress[(i+1)%bikes.length]-s,circuit);
-      const toTurn = Math.min(pos.z-north,south-pos.z);
-      let speed = .77+1.78*smoothstep(toTurn,.2,3.2);
-      if (pos.z>-4 && pos.z<2.5) speed = Math.min(speed,1.28);
-      for(const c of occupied) {
-        const ahead = (c.z-pos.z)*direction;
-        if(ahead>1.38) speed *= smoothstep(ahead,1.68,3.8);
-      }
-      const step = Math.min(speed*dt,Math.max(0,clearance-1.08));
-      progress[i] = (s+step)%circuit;
-      pos.copy(scooterPoint(progress[i]));
-      bike.lookAt(scooterPoint(progress[i]+.035));
-      bike.userData.roll?.(step);
-    }
-  }
-  update(0,true);
-  return {group,update};
+  return {group};
 }

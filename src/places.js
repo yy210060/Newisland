@@ -1,3 +1,4 @@
+import {levelFor} from './terraces.js';
 import { airportIslandId, civicIslandId } from './islands.js';
 import { okinawaPlaces } from './okinawa-places.js';
 import { villageHomeOpening, villagePlaces, villageRoom } from './village-layout.js';
@@ -30,6 +31,20 @@ export const places = [
 export const placesById = new Map(places.map(place => [place.id, place]));
 
 export function buildingAccess(place, floor = 0) {
+  const access=streetAccess(place,floor);
+  const rise=levelFor(place.id);
+  if (!rise) return access;
+  const delta=1.65+rise-access.lobby[1];
+  for(const key of ['door','lift','lobby','room']){
+    const [x,y,z]=access[key];
+    access[key]=[x,key==='door'?1.65+rise:y+delta,z];
+  }
+  return access;
+}
+
+// Stable street graph for the shared commute clock. Entrance paths are
+// resolved separately so a ramp and stairs can use the same street node.
+export function streetAccess(place, floor = 0) {
   const [x, z] = place.local;
   const [width, depth] = place.size;
   if (place.id === 'beach') return { door: [x, 1.65, 1.05] };

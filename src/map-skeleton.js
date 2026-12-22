@@ -47,7 +47,7 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
       reading ? .39 : .33, reading ? .21 : .148 * settle);
   } else {
     const hold = mode === 'umbrella' && side === 1;
-    const y = .047 + Math.abs(step.pitch) * .072 + step.lift;
+    const y = .047 + Math.abs(step.pitch) * .072 + step.lift + (plant.height??0);
     leg.solve(hip, .389 + motion.rise, -hip * motion.hipTurn, hip + plant.offset, y, plant.reach);
     if (gait.wave != null && side===1) {
       arm.solve(shoulder,.675,0,.421+gait.wave*.062,.848,.056);

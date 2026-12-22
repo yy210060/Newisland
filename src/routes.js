@@ -1,10 +1,11 @@
+import {terraces,entranceLine} from './terraces.js';
 import { walkwayPoint, walkwayStart, walkwayEnd } from './scooter-bridge.js';
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
 import { bridgePath, bridgeLobbies } from './bridges.js';
 import { villageRoom } from './village-layout.js';
-import { places, placesById, buildingAccess } from './places.js';
+import { places, placesById, buildingAccess, streetAccess } from './places.js';
 import { dwell, lap, stations } from './rail-data.js';
 import { stationAccess } from './rail-geometry.js';
 import { shore } from './terrain.js';
@@ -129,7 +130,7 @@ for (const [from, to] of [...links, ...dailyLinks]) {
 for (const place of places) {
   const island = groundById.get(place.island);
   if (!island || !rings.has(island.id)) continue;
-  const access = buildingAccess(place);
+  const access = streetAccess(place);
   const toWorld = ([x, y, z]) => new THREE.Vector3(island.x + x, y, island.z + z);
   const door = toWorld(access.door);
   const id = point(place.id, door);
@@ -173,8 +174,8 @@ export function walkwayOpen(island, x, z, radius = 0) {
 const walkingOnly = new WeakSet();
 export const usesPromenade = path => walkingOnly.has(path);
 
-export function footPath(from, to, pedestrian = true) {
-  const key = `${from}:${to}:${pedestrian}`;
+export function footPath(from, to, pedestrian = true, ramp = false) {
+  const key = `${from}:${to}:${pedestrian}:${ramp}`;
   if (cache.has(key)) return cache.get(key);
   if (!graph.has(from) || !graph.has(to)) return [];
   const pending = new Map([[from, 0]]);
@@ -209,6 +210,17 @@ export function footPath(from, to, pedestrian = true) {
     for (const p of crossing) {
       const taper = THREE.MathUtils.smoothstep(Math.min(p.z-walkwayStart,walkwayEnd-p.z),0,1.5);
       p.x -= direction*.385*taper;
+    }
+  }
+  if(pedestrian && from!==to) {
+    for(const id of [from,to]){
+      const t=terraces[id];
+      if(!t)continue;
+      const island=groundById.get(t.island);
+      const access=entranceLine(t,ramp).map(([x,y,z])=>new THREE.Vector3(island.x+x,y,island.z+z));
+      const n=id==='campus'?2:1;
+      if(id===from)path.splice(0,n,...access);
+      else path.splice(-n,n,...access.reverse());
     }
   }
   cache.set(key, path);
@@ -294,14 +306,14 @@ export function residencePosition({ floor, home, room }, progress, result) {
   return residenceSleepPosition(floor, home, room, result).lerp(path.at(-1), THREE.MathUtils.smoothstep(1 - progress, 0, .1));
 }
 
-export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0) {
+export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, ramp = false) {
   if (!Number.isFinite(epoch) || placesById.get(state.from)?.island === placesById.get(state.destination)?.island) return null;
   if (usesPromenade(footPath(state.from,state.destination))) return null;
   const availableFrom = state.startsAt + enterSeconds * 1000;
   const availableUntil = state.endsAt - exitSeconds * 1000;
   const bestLegs = (id, reverse) => stations.map((station, index) => {
     const key = stationNode(station);
-    const path = reverse ? footPath(key, id) : footPath(id, key);
+    const path = reverse ? footPath(key, id,true,ramp) : footPath(id, key,true,ramp);
     return { station, index, path, seconds: pathDistance(path) / feederSpeed };
   }).filter(leg => leg.path.length).sort((a, b) => a.seconds - b.seconds).slice(0, 2);
   let best = null;

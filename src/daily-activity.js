@@ -1,3 +1,4 @@
+import {levelFor} from './terraces.js';
 import { seatsFor } from './seat-layout.js';
 import { walkingRate } from './walking-animation.js';
 import * as THREE from 'three';
@@ -219,7 +220,7 @@ function activityPosition(state, seconds, now, transit, index, result) {
   const edge = place.id === 'park' || place.id === 'garden' || place.id === 'office' ? .15 : .40;
   const walk = .53;
   const seat = ((index % 3) - 1) * .60;
-  result.set(island.x + x + seat + Math.cos(activityAngle) * walk, 1.72,
+  result.set(island.x + x + seat + Math.cos(activityAngle) * walk, 1.72+levelFor(place.id),
     island.z + z + place.size[1] * edge + Math.sin(activityAngle) * walk);
   if (place.id === 'harbor' || place.id === 'fire') return 'working';
   return 'ground';

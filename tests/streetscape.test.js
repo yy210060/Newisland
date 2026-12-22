@@ -1,3 +1,4 @@
+import { buildingAccess, placesById } from '../src/places.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -74,11 +75,15 @@ test('pedestrian joins are level, and the shared campus approach follows the ram
     assert.equal(buildStreetEdges(island, makeTerrain(island)), undefined, island.id);
   }
   const island = groundById.get('soochow');
-  const { door, approach, width } = campusEntrance;
-  const route = footPath('campus', 'hospital');
-  assert.deepEqual(route[0].toArray(), [island.x + door[0], door[1], island.z + door[2]]);
-  assert.deepEqual(route[1].toArray(), [island.x + approach[0], approach[1], island.z + approach[2]]);
-  assert.ok((door[1] - approach[1]) / (approach[2] - door[2]) <= 1 / 12);
+  const {width}=campusEntrance;
+  const route=footPath('campus','hospital',true,true);
+  const {door}=buildingAccess(placesById.get('campus'));
+  assert.deepEqual(route[0].toArray(),[island.x+door[0],door[1],island.z+door[2]]);
+  assert.ok(route[0].y>2);
+  for(let i=1;i<9;i++){
+    const d=route[i].clone().sub(route[i-1]);
+    assert.ok(Math.abs(d.y)<=Math.hypot(d.x,d.z)/12+.0001);
+  }
   assert.ok(streetLayout(island).walks.some(walk => walk.width === width));
   assert.ok(footPath('campus', 'justice-portico').length > 3);
   assert.equal(footPath('duck-plaza-pier', 'plaza').length, 3);
