@@ -1,3 +1,4 @@
+import { makeMotorNetwork } from './motor-network.js';
 import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
@@ -154,7 +155,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const bridges = makeBridges();
   terrain.add(bridges.group);
   const scooterBridge = makeScooterBridge();
-  terrain.add(scooterBridge.group);
+  terrain.add(scooterBridge.group,makeMotorNetwork());
   for (const island of [...dailyIslands, ...overseasIslands]) {
     const ground = makeTerrain(island);
     addPaving(island, ground);
@@ -1030,7 +1031,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
       flags.update(activitySeconds, isReduced);
-      scooterBridge.update(activitySeconds, isReduced, walkers.positions);
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;

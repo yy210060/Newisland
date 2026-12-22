@@ -1,3 +1,6 @@
+import { currentMotor } from './garage.js';
+import { ridePlan, ridePosition } from './motor-network.js';
+import { makeMotorcycle } from './motorcycle.js';
 import { meetings, visitPosition } from './neighbourhood.js';
 import { curledPet } from './sleeping-pet.js';
 import { positionInSuite, roomDirection, homeActivity } from './resident-home.js';
@@ -89,6 +92,19 @@ export function residentScale(person) {
   return person.usesWheelchair ? 1 : standingScale;
 }
 
+export function roadBlocked(id,point,forward,positions,modes) {
+  if(!forward) return false;
+  for(const [other,p] of positions) {
+    if(other===id || Math.abs(point.y-p.y)>.65) continue;
+    const dx=p.x-point.x, dz=p.z-point.z;
+    const ahead=dx*forward.x+dz*forward.z;
+    if(ahead<=0 || ahead>1.55) continue;
+    const lateral=Math.abs(dx*forward.z-dz*forward.x);
+    if(lateral<(modes.get(other)==='motorcycle'?.4:.53)) return true;
+  }
+  return false;
+}
+
 export function createWalkers(transit, invalidate) {
   const group = new THREE.Group();
   const count = people.length;
@@ -147,6 +163,25 @@ export function createWalkers(transit, invalidate) {
   group.add(passBall);
   let railRiders = [];
   const trips = new Map();
+  const garages = new Map();
+  const vehicles = new Map();
+  const motorHeading = new THREE.Vector3();
+  function mount(person,item) {
+    let vehicle=vehicles.get(person.id);
+    const jacket=outfits[profiles.get(person.id)?.outfit ?? person.outfit]?.color;
+    if(vehicle?.userData.product===item.id && vehicle.userData.jacket===jacket) return vehicle;
+    if(vehicle) {
+      group.remove(vehicle);
+      vehicle.children.forEach(mesh=>mesh.geometry.dispose());
+    }
+    vehicle=makeMotorcycle(item.id,item.color,jacket);
+    vehicle.userData.jacket=jacket;
+    vehicle.userData.person=person;
+    vehicle.userData.product=item.id;
+    vehicles.set(person.id,vehicle);
+    group.add(vehicle);
+    return vehicle;
+  }
   const modes = new Map();
 
   function update(seconds, now = Date.now()) {
@@ -172,8 +207,16 @@ export function createWalkers(transit, invalidate) {
         const path = footPath(state.from, state.destination);
         const mode = usesPromenade(path) ? 'ground' : surfaceMode({ distance: pathDistance(path), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
-        const train = railItinerary(state, epoch, state.phase === 'commute-work' ? Math.min(7, duration * .30) : 0, state.phase === 'commute-home' ? Math.min(7, duration * .30) : 0);
-        trip = { startsAt: state.startsAt, mode, train };
+        const homeTime=Math.min(7,duration*.30);
+        const enter=state.phase==='commute-work'?homeTime:0;
+        const exit=state.phase==='commute-home'?homeTime:0;
+        const garage=garages.get(person.id);
+        const item=person.kind==='resident' && garage && state.startsAt >= (garage.changedAt??0) && currentMotor(garage);
+        const via=garage?.viaPhase===state.phase ? garage.via : null;
+        const plan=item && (ridePlan(state.from,state.destination,duration-enter-exit,via) ||
+          (via && ridePlan(state.from,state.destination,duration-enter-exit)));
+        const train = !plan && railItinerary(state,epoch,enter,exit);
+        trip = { startsAt: state.startsAt, mode:plan?'ground':mode, train, plan, item, enter };
         trips.set(person.id, trip);
       }
       const riding = travel && trip?.train && now >= trip.train.availableFrom &&
@@ -181,6 +224,10 @@ export function createWalkers(transit, invalidate) {
       const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
       let pose = !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
+      let motor=false;
+      const motorTime=(now-state?.startsAt)/1000-(trip?.enter??0);
+      const vehicle=vehicles.get(person.id);
+      if(vehicle) vehicle.visible=false;
       if (scenicTravel) localTransit = state.phase === 'okinawa'
         ? overseasPosition(state, now, transit, next) : outingPosition(state, now, transit, next);
       else if (service) {
@@ -189,6 +236,19 @@ export function createWalkers(transit, invalidate) {
           firefighterPosition(service, now, next, heading);
           if (service.phase === 'outbound' || service.phase === 'return') localTransit = 'fire-truck';
         }
+      } else if (travel && trip?.plan && motorTime>=0 && motorTime<trip.plan.seconds) {
+        const dt=motorTime-trip.lastTime;
+        const plan=trip.plan;
+        // Brake for pedestrians and queue behind the next rider. Recover
+        // small delays gradually, without shifting the shared arrival time.
+        if(dt>=0 && dt<.35 && motorTime>=plan.board && motorTime<plan.park) {
+          const blocked=roadBlocked(person.id,point,trip.forward,peopleAt,modes);
+          const slack=Math.min(2,(plan.park-motorTime)*.3);
+          trip.delay=Math.min(slack,Math.max(0,(trip.delay??0)+(blocked?dt:-dt*.24)));
+        } else trip.delay=0;
+        trip.lastTime=motorTime;
+        motor=ridePosition(plan,Math.max(motorTime-trip.delay,Math.min(motorTime,plan.board)),next,motorHeading);
+        if(motor) (trip.forward??=new THREE.Vector3()).subVectors(motorHeading,next).normalize();
       } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
       if (meeting?.point) next.copy(meeting.point);
@@ -209,7 +269,7 @@ export function createWalkers(transit, invalidate) {
       if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const greeting = greetings.get(person.id);
-      if (greeting && now-greeting.start < 2100 && !cutaway && !riding && !rain &&
+      if (greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
           greeting.phase === state?.startsAt && next.distanceToSquared(greeting.stop)<6.25) {
         next.lerp(greeting.stop,1-THREE.MathUtils.smoothstep(now-greeting.start,600,2100));
       }
@@ -220,17 +280,26 @@ export function createWalkers(transit, invalidate) {
       const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
       const otherFloor = cutaway?.occupant ? !atSuite : cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
         Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
-      peopleArt.setVisible(index, !onboard && !otherFloor);
+      peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);
-      if (onboard || otherFloor) {
-        modes.set(person.id, onboard);
-        if (!targets[index].hidden) {
+      if (onboard || otherFloor || motor) {
+        modes.set(person.id, motor?'motorcycle':onboard);
+        if (motor && !otherFloor) {
+          const bike=mount(person,trip.item);
+          bike.visible=true;
+          bike.position.copy(point);
+          bike.lookAt(motorHeading);
+          bike.userData.roll(Math.min(.5,travelDistance));
+          targets[index].point.copy(point);
+          targets[index].point.y+=.73;
+        }
+        if (motor || !targets[index].hidden) {
           for (const [slots, meshes] of riderBatches) for (const mesh of meshes) {
             for (let slot = 0; slot < slots; slot++) mesh.setMatrixAt(index * slots + slot, hiddenInstance);
           }
           for (const foot of gait.feet) foot.planted = false;
         }
-        targets[index].hidden = true;
+        targets[index].hidden = !!(onboard || otherFloor);
         continue;
       }
       targets[index].hidden = false;
@@ -417,7 +486,7 @@ export function createWalkers(transit, invalidate) {
       const state = states.get(companion);
       const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
-        modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
+        modes.get(companion) === 'motorcycle' || modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
       petMovement[index](seconds, owner, waiting, petNext);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
@@ -513,7 +582,21 @@ export function createWalkers(transit, invalidate) {
       if (state?.phase === 'commute-home' && now >= state.endsAt - Math.min(7000,(state.endsAt-state.startsAt)*.3)) return 'walk';
       return homeActivity(state,now)?.action;
     },
-    setLife(data) { states = new Map(data.states.map(state => [state.id, state])); epoch = data.epoch; travelEpoch = data.travelEpoch; },
+    setLife(data) {
+      states = new Map(data.states.map(state => [state.id, state]));
+      garages.clear();
+      for(const [id,trip] of trips) {
+        if(trip.item && !states.get(id)?.garage?.owned?.includes(trip.item.id)) trips.delete(id);
+      }
+      for(const state of data.states) {
+        if (!state.garage) continue;
+        garages.set(state.id,state.garage);
+        const trip=trips.get(state.id);
+        if(trip && state.garage.changedAt<=trip.startsAt && currentMotor(state.garage)?.id!==trip.item?.id) trips.delete(state.id);
+      }
+      epoch = data.epoch;
+      travelEpoch = data.travelEpoch;
+    },
     setCutaway(view) {
       cutaway = view;
       for (const target of targets.slice(people.length)) target.hidden = !!view?.occupant;
