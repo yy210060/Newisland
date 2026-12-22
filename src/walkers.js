@@ -1,5 +1,5 @@
 import { terraces, treadHeight } from './terraces.js';
-import { commuterBike } from './trips.js';
+import { createParking } from './parking.js';
 import { ridePlan, ridePosition } from './bridge-rides.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { meetings, visitPosition } from './neighbourhood.js';
@@ -169,6 +169,7 @@ export function createWalkers(transit, invalidate) {
   group.add(passBall);
   let railRiders = [];
   const trips = new Map();
+  const parking=createParking(group);
 
   const vehicles = new Map();
   const motorHeading = new THREE.Vector3();
@@ -196,7 +197,7 @@ export function createWalkers(transit, invalidate) {
     let playing = false;
     for (const [i,person] of residents.entries()) {
       const state=states.get(person.id);
-      if (state && now>=state.endsAt) states.set(person.id,residentPhase(person,i,epoch,now,travelEpoch));
+      if (state && now>=state.endsAt) states.set(person.id,{...residentPhase(person,i,epoch,now,travelEpoch),garage:state.garage});
     }
     encounters = meetings(states,now,rain);
     passBall.visible = false;
@@ -208,16 +209,17 @@ export function createWalkers(transit, invalidate) {
       const scenicTravel = state?.phase === 'okinawa' || state?.phase === 'duck-outing';
       const profile = profiles.get(person.id);
       const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : state?.phase.startsWith('commute') ?? true;
+      const bay=parking.visit(person,state,epoch,travelEpoch,rain);
       let trip = trips.get(person.id);
-      if (state && travel && trip?.startsAt !== state.startsAt) {
+      if (state && travel && (trip?.startsAt !== state.startsAt || trip.item!==bay?.item)) {
         const path = footPath(state.from, state.destination);
         const mode = usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance: pathDistance(path), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
         const homeTime=Math.min(7,duration*.30);
         const enter=state.phase==='commute-work'?homeTime:0;
         const exit=state.phase==='commute-home'?homeTime:0;
-        const item=commuterBike(person,rain);
-        const plan=item && ridePlan(state.from,state.destination,duration-enter-exit);
+        const item=bay?.item;
+        const plan=item && ridePlan(state.from,state.destination,duration-enter-exit,bay.slot,bay.transfer);
         const train = !plan && railItinerary(state,epoch,enter,exit,person.usesWheelchair);
         trip = { startsAt: state.startsAt, bridge:usesPromenade(path), mode:plan?'ground':mode, train, plan, item, enter };
         trips.set(person.id, trip);
@@ -253,6 +255,7 @@ export function createWalkers(transit, invalidate) {
         motor=ridePosition(plan,Math.max(motorTime-trip.delay,Math.min(motorTime,plan.board)),next,motorHeading);
         if(motor) (trip.forward??=new THREE.Vector3()).subVectors(motorHeading,next).normalize();
       } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
+      parking.position(bay,motor,travel && trip?.plan && motorTime>=trip.plan.park);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
       if (meeting?.point) next.copy(meeting.point);
       const atSuite = meeting ? visitPosition(meeting,cutaway,next) :
@@ -611,6 +614,7 @@ export function createWalkers(transit, invalidate) {
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
     setRain(on) { rain = on; },
     get passengers() { return railRiders; },
+    parking:parking.location,
     mode(id) { return modes.get(id); },
     lookup(id) { return peopleAt.get(id) ?? petsAt.get(id); },
     pick(instance, type) {

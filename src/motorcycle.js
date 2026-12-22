@@ -59,7 +59,7 @@ function vehicle(name,body,tires,radius) {
   return group;
 }
 
-function scooter(paint,jacket='#fbebca') {
+function scooter(paint,jacket='#fbebca',parked) {
   const {oval,tube,build} = assembly();
   const tires = [wheel(false,true),wheel(false,false)];
   for (const side of [-1,1]) {
@@ -67,12 +67,14 @@ function scooter(paint,jacket='#fbebca') {
     tire.position.set(0,.12,side*.263);
     tire.scale.setScalar(.75);
     tube(v(side*.055,.12,.263),v(side*.055,.49,.183),.015,chrome);
-    tube(v(side*.068,.397,-.065),v(side*.082,.37,.091),.048,graphite);
-    tube(v(side*.082,.37,.091),v(side*.082,.202,.073),.037,graphite);
-    oval(side*.082,.195,.104,.038,.031,.079,rubber);
-    tube(v(side*.093,.623,-.051),v(side*.133,.51,.039),.042,jacket);
-    tube(v(side*.133,.51,.039),v(side*.137,.515,.183),.032,jacket);
-    oval(side*.137,.515,.183,.034,.035,.04,rubber);
+    if(!parked) {
+      tube(v(side*.068,.397,-.065),v(side*.082,.37,.091),.048,graphite);
+      tube(v(side*.082,.37,.091),v(side*.082,.202,.073),.037,graphite);
+      oval(side*.082,.195,.104,.038,.031,.079,rubber);
+      tube(v(side*.093,.623,-.051),v(side*.133,.51,.039),.042,jacket);
+      tube(v(side*.133,.51,.039),v(side*.137,.515,.183),.032,jacket);
+      oval(side*.137,.515,.183,.034,.035,.04,rubber);
+    }
     tube(v(side*.118,.515,.19),v(side*.17,.586,.216),.006,chrome);
     oval(side*.17,.59,.216,.029,.024,.018,graphite);
   }
@@ -85,16 +87,18 @@ function scooter(paint,jacket='#fbebca') {
   oval(0,.503,.257,.065,.041,.023,'#ffefbb');
   oval(0,.259,-.38,.079,.036,.02,'#cf2c29');
   tube(v(-.153,.515,.183),v(.153,.515,.183),.013,graphite);
-  tube(v(0,.416,-.098),v(0,.625,-.051),.107,jacket);
-  oval(0,.63,-.051,.122,.079,.088,jacket);
-  oval(0,.769,-.039,.133,.137,.136,paint);
-  oval(0,.771,.032,.126,.061,.092,'#1e384b');
-  oval(0,.892,-.039,.034,.02,.081,jacket);
+  if(!parked) {
+    tube(v(0,.416,-.098),v(0,.625,-.051),.107,jacket);
+    oval(0,.63,-.051,.122,.079,.088,jacket);
+    oval(0,.769,-.039,.133,.137,.136,paint);
+    oval(0,.771,.032,.126,.061,.092,'#1e384b');
+    oval(0,.892,-.039,.034,.02,.081,jacket);
+  }
   return vehicle('速克達',build(),tires,.12);
 }
 
-export function makeMotorcycle(style,paint,outfit) {
-  if (style==='scooter') return scooter(paint,outfit);
+export function makeMotorcycle(style,paint,outfit,parked=false) {
+  if (style==='scooter') return scooter(paint,outfit,parked);
   const sport = style==='sport';
 
   const {oval,tube,build} = assembly();
@@ -114,15 +118,17 @@ export function makeMotorcycle(style,paint,outfit) {
     tube(v(x,.16,axle),v(x,grip,.22),.019,sport?gold:chrome);
     tube(v(x,.247,-.06),v(x,.46,.21),.018,paint);
     tube(v(x,.247,-.06),v(x,.406,-.225),.018,paint);
-    // Bent legs straddle the tank, with boots resting on the foot pegs.
-    const hip=v(side*.071,.455,-.122), knee=v(side*.137,.358,.056);
-    tube(hip,knee,.047,'#36425b');
-    tube(knee,v(side*.126,.231,-.082),.036,'#303b52');
-    oval(side*.126,.221,-.053,.041,.033,.074,rubber);
-    const elbow=v(side*.163,chest-.105,shoulder+.041);
-    tube(v(side*.085,chest,shoulder),elbow,.046,jacket);
-    tube(elbow,v(side*.158,grip,.215),.036,jacket);
-    oval(side*.158,grip,.215,.037,.035,.04,rubber);
+    if(!parked) {
+      // Bent legs straddle the tank, with boots resting on the foot pegs.
+      const hip=v(side*.071,.455,-.122), knee=v(side*.137,.358,.056);
+      tube(hip,knee,.047,'#36425b');
+      tube(knee,v(side*.126,.231,-.082),.036,'#303b52');
+      oval(side*.126,.221,-.053,.041,.033,.074,rubber);
+      const elbow=v(side*.163,chest-.105,shoulder+.041);
+      tube(v(side*.085,chest,shoulder),elbow,.046,jacket);
+      tube(elbow,v(side*.158,grip,.215),.036,jacket);
+      oval(side*.158,grip,.215,.037,.035,.04,rubber);
+    }
     tube(v(side*.135,grip,.224),v(side*.193,grip+.088,.25),.007,graphite);
     oval(side*.193,grip+.088,.25,.036,.021,.015,chrome);
   }
@@ -146,10 +152,12 @@ export function makeMotorcycle(style,paint,outfit) {
     tube(v(0,.485,.237),v(0,.485,.348),.083,chrome);
     tube(v(0,.485,.348),v(0,.485,.357),.069,'#fff0af');
   }
-  tube(v(0,.463,-.128),v(0,chest,shoulder),.105,jacket);
-  oval(0,chest,shoulder,.126,.081,.09,jacket);
-  oval(0,chest+.13,helmet,.134,.141,.142,sport?paint:'#fff1c9');
-  oval(0,chest+.15,helmet+.067,.128,.066,.099,'#172e42');
-  oval(0,chest+.246,helmet,.036,.028,.087,sport?'#fff1c9':paint);
+  if(!parked) {
+    tube(v(0,.463,-.128),v(0,chest,shoulder),.105,jacket);
+    oval(0,chest,shoulder,.126,.081,.09,jacket);
+    oval(0,chest+.13,helmet,.134,.141,.142,sport?paint:'#fff1c9');
+    oval(0,chest+.15,helmet+.067,.128,.066,.099,'#172e42');
+    oval(0,chest+.246,helmet,.036,.028,.087,sport?'#fff1c9':paint);
+  }
   return vehicle(sport?'運動檔車':'復古檔車',build(),tires,.16);
 }

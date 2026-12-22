@@ -1,3 +1,4 @@
+import { motorcycles, motorcycle, eligible, currentMotor } from './garage.js';
 import { shops, slots, goods, good, favorite } from './home-goods.js';
 import { homeItem, homeStyle, homeLabels, homeActivity } from './resident-home.js';
 import { claimManagement } from './claim-management.js';
@@ -13,7 +14,7 @@ import { bridgeDesigns } from './bridge-references.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { places, placesById } from './places.js';
-import { modeLabels, commuterBike } from './trips.js';
+import { modeLabels } from './trips.js';
 import { residentPhase, shopState } from './life-data.js';
 import { civicServices, serviceState } from './service-clock.js';
 import { stations } from './rail-data.js';
@@ -260,9 +261,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const index = residents.indexOf(item);
     const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
     const shopping = current && shopState(current, now);
+    const parked=world()?.parking?.(item.id);
     const meeting = world()?.social?.(item.id);
     const representative = item.kind === 'representative';
-    const bridgeBike = placesById.get(item.job?.at)?.island==='mall-island' && commuterBike(item,false);
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
@@ -273,8 +274,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
-      ${bridgeBike?`<div><dt>潮弧大橋</dt><dd>晴天通勤可騎${bridgeBike.name}，雨天走海景步道</dd></div>`:''}
-      <div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
+      ${parked?`<div><dt>機車位置</dt><dd>${esc(parked)}</dd></div>`:''}
+      <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
       <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
       ${meeting ? `<p>同行鄰居　${esc(nameFor(profiles.get(meeting.partner.id)) ?? meeting.partner.name)}</p>
         ${meeting.guest && !meeting.point ? button('到用餐的家看看','resident-room',meeting.host.id) : ''}` : ''}
@@ -283,7 +284,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <div class="action-row">
         ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
         ${representative ? '' : button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
-        ${claim?.mine ? button('布置我的家','home-goods',item.id) : ''}
+        ${claim?.mine ? button('布置我的家','home-goods',item.id)+button('機車行','garage',item.id) : ''}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}
       </div>`, 'person');
@@ -392,8 +393,68 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   let storeFilter = '', activeShopper = '', savingHome = false;
 
+  let rider='', savingRide=false;
+  function bikeArt({id,color}) {
+    const scooter=id==='scooter', sport=id==='sport';
+    return `<svg width="105" viewBox="0 0 108 64" aria-hidden="true" stroke="#263d49" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="54" cy="57" rx="49" ry="4" fill="#7395a4" opacity=".2" stroke="none"/>
+      ${[22,86].map(x=>`<circle cx="${x}" cy="44" r="11" fill="#e4e9dc" stroke-width="5"/><circle cx="${x}" cy="44" r="3" fill="#668390"/>`).join('')}
+      <path d="M22 44L49 42L68 15H59M68 15L86 44" fill="none" stroke-width="4"/>
+      <g fill="${color}">${scooter?'<path d="M9 35Q14 21 41 25L45 38H61L68 14Q82 20 70 44H42L33 38Z"/>':
+      `<path d="M12 21L48 26Q56 12 69 23L59 32L40 35Z"/><path d="M40 33L62 31L58 45H45Z" fill="#73808b"/>
+      ${sport?'<path d="M59 26L66 9L85 25L71 28L61 46H48Z"/>':'<circle cx="76" cy="18" r="5" fill="#ffdf85"/>'}<path d="M18 49L43 45" stroke="#abb8bf" stroke-width="5"/>`}</g>
+      <path d="${scooter?'M18 24H43':sport?'M12 19L44 25':'M14 22H44'}" stroke="${id==='classic'?'#804628':'#263d49'}" stroke-width="6"/></svg>`;
+  }
+
+  function showroom(id,message='') {
+    rider=profiles.get(id)?.mine?id:'';
+    const state=life.get(rider), active=currentMotor(state?.garage);
+    const riders=residents.filter(eligible);
+    const slot=riders.findIndex(p=>p.id===rider);
+    const cards=motorcycles.map(bike=>{
+      const owned=state?.garage?.owned.includes(bike.id);
+      const control=active===bike?'使用中':owned?button('選用','ride-use',bike.id):
+        state?.balance>=bike.price?button('選購','ride-check',bike.id):'島幣不足';
+      return `<li>${bikeArt(bike)}<div><strong>${bike.name}</strong><small>${bike.detail}</small>
+        <small>${owned?'已購入':bike.price+' 島幣'}</small></div>${state&&slot>=0?control:''}</li>`;
+    }).join('');
+    present('群島機車行',`<p>${rider?esc(nameFor(profiles.get(rider))??residentsById.get(rider).name)+' · '+(state?state.balance+' 島幣':'帳本同步中'):'認領居民後，就能用這位居民的島幣買車。'}</p>
+      <p>${slot>=0?'潮弧大橋兩端 · 固定車位 '+String(slot+1).padStart(2,'0')+' 號。選用從下次上班生效，車會停在商業島，離開商圈時再取車騎回住宅島。雨天出門改步行。':'僅供走潮弧大橋通勤且能騎車的居民購買。'}</p>
+      <p class="form-status" role="status">${esc(message)}</p>
+      ${active?`<strong>目前選用 · ${active.name}</strong><br>${button('恢復原交通方式','ride-use')}`:''}
+      <ul class="home-goods">${cards}</ul>
+      <div class="action-row">${rider?button('跟著走','follow',rider,'primary')+button('島幣帳本','ledger',rider)+button('居民資料','person',rider):button('等待認領','directory','unclaimed')}</div>`,'garage');
+
+  }
+
+  function confirmRide(product) {
+    const bike=motorcycle(product), balance=life.get(rider).balance;
+    present('確認購車',`${bikeArt(bike)}<h3>${bike.name}</h3>
+      <p>從這位居民的 ${balance} 島幣扣除 ${bike.price} 島幣，購買後剩下 ${balance-bike.price} 島幣。車輛會留在居民名下，之後可免費換車或停用。</p>
+      <p class="form-status" role="status"></p><div class="action-row">${button('確認購買並選用','ride-buy',product,'primary')}${button('返回機車行','garage',rider)}</div>`,'garage');
+  }
+
+  async function saveRide(action,product,trigger) {
+    if(savingRide || !rider)return;
+    const id=rider, buy=action==='ride-buy';
+    const data={id,product:product||null,buy};
+    savingRide=true;
+    trigger.disabled=true;
+    try {
+      const {balance,garage,home,paid}=await api('garage','POST',data);
+      Object.assign(life.get(id),{balance,garage,decor:home});
+      storeLocal(lifeCacheKey,{data:lastLife,skew:lifeSkew});
+      publishWorld();
+      const message=(paid?'已扣除 '+paid+' 島幣。':'')+(product?'已儲存，下次合適的行程會騎乘'+motorcycle(product).name+'。':'下次上班起恢復原交通方式。');
+      if(root.open && view==='garage' && rider===id) showroom(id,message);
+      announce(message);
+    } catch(error) {
+      if(trigger.isConnected)root.querySelector('.form-status').textContent=error.message;
+    } finally {savingRide=false;trigger.disabled=false;}
+  }
+
   function shopButton(place) {
-    return Object.hasOwn(shops,place) ? button('家居選物','home-shop',place) : '';
+    return (Object.hasOwn(shops,place) ? button('家居選物','home-shop',place) : '') + (place==='tower'?button('機車行','garage'):'');
   }
 
   function store(id, message = '') {
@@ -856,6 +917,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'confirm-release': confirmRelease(id); break;
       case 'release': void release(id, item); break;
       case 'ledger': void ledger(id); break;
+      case 'garage': showroom(id||residents.find(p=>eligible(p)&&profiles.get(p.id)?.mine)?.id||residents.find(p=>profiles.get(p.id)?.mine)?.id); break;
+      case 'ride-check': confirmRide(id); break;
+      case 'ride-buy': case 'ride-use': void saveRide(item.dataset.community,id,item); break;
       case 'home-shop':
         storeFilter = id;
         store(residents.find(p=>profiles.get(p.id)?.mine)?.id);

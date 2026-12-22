@@ -27,6 +27,21 @@ export function terraceArt(t) {
   for(let j=1;j<rise/.18;j++){
     block(lx,base+j*.18,lz,w+.024,.018,d+.024,'#c3b4a1');
   }
+  if(t.garden){
+    // Stagger the joints on the low stone parapet along the back of the garden.
+    for(let j=0;j<3;j++){
+      for(let i=0;i<11;i++){
+        const u=lx+(i-5)*.55+(j%2?.12:0);
+        block(u,high+.06+.128*j,lz-.83,.541,.121,.21,['#948875','#b7a689','#a59f8c'][(i+j)%3]);
+      }
+    }
+    block(lx+.06,high+.397,lz-.83,6.26,.066,.26,cap);
+    for(const side of [-1,1]){
+      block(lx+side*2.9,high+.085,lz,.39,.23,1.52,wall);
+      block(lx+side*2.9,high+.24,lz,.35,.16,1.45,'#628660');
+    }
+    for(let i=-4;i<=4;i++)block(lx+i*.54,high-.019,lz-.09,.525,.049,1.45,i%2?'#d7c9ad':'#ddceb2');
+  }
   const step=(bottom-.32-top)/steps;
   for(let i=0;i<steps;i++){
     const h=high-rise*(i+1)/steps;

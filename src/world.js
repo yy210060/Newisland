@@ -1229,6 +1229,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       move(readingTarget(center, zoom, overviewViewport, direction), zoom, true, direction);
     },
     social(id) { return walkers.social(id); },
+    parking:walkers.parking,
     residentMode(id) { return walkers.mode(id); },
     previewOutfit(id, outfit) { walkers.previewOutfit(id, outfit); primeLife = true; invalidate(); },
     get rail() { return { ...transit.rail, passengers: walkers.passengers }; },

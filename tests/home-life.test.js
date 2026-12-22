@@ -9,15 +9,15 @@ import { goods } from '../src/home-goods.js';
 import { meetings, visitPosition } from '../src/neighbourhood.js';
 import { curledPet } from '../src/sleeping-pet.js';
 
-function fixture() {
+function fixture(owner="resident-01") {
   const DB=database();
   const db=DB.sql;
   db.exec('DROP TABLE home_collections');
-  db.prepare("INSERT INTO claims VALUES('resident','resident-01',?,'{}',0)").run(createHash('sha256').update('3'.repeat(64)).digest('hex'));
+  db.prepare("INSERT INTO claims VALUES('resident',?,?,'{}',0)").run(owner,createHash('sha256').update('3'.repeat(64)).digest('hex'));
   const env = {DB,base:120,RESIDENT_LEDGER:{idFromName:()=>1,get:()=>({fetch:()=>Response.json({
-    now:Date.now(),epoch:Date.now(),states:[{id:'resident-01',balance:env.base,expenses:0}],entries:[]
+    now:Date.now(),epoch:Date.now(),states:[{id:owner,balance:env.base,expenses:0}],entries:[]
   })})}};
-  const request=(product,slot='bed',buy=true,id='resident-01',signed=true)=>api.fetch(new Request('https://local.test/api/home',{
+  const request=(product,slot='bed',buy=true,id=owner,signed=true)=>api.fetch(new Request('https://local.test/api/home',{
     method:'POST',headers:signed?{cookie:'atlas-owner='+'3'.repeat(64)}:{},body:JSON.stringify({id,slot,buy,product,price:-100})
   }),env);
   return {db,request,env};
@@ -75,4 +75,27 @@ test('all curled pets fit the mat and breathe without sliding',()=>{
       assert.ok(bounds.min.x>-.6 && bounds.max.x<.6 && bounds.min.z>-.65 && bounds.max.z<.65);
     }
   }
+});
+
+test('motorcycles use the resident ledger, including duplicate requests and free reselection',async()=>{
+  const {db,env,request}=fixture('resident-02');
+  const post=(product,buy=false,extra={})=>api.fetch(new Request('https://local.test/api/garage',{
+    method:'POST',headers:{cookie:'atlas-owner='+'3'.repeat(64)},
+    body:JSON.stringify({id:'resident-02',product,buy,price:0,...extra})
+  }),env);
+  assert.equal((await post('classic',true,{id:'resident-03'})).status,403);
+  assert.equal((await post('classic')).status,409);
+  const results=await Promise.all([post('classic',true),post('classic',true),request('linen')]);
+  assert.deepEqual((await Promise.all(results.map(r=>r.json()))).map(r=>r.paid).sort((a,b)=>a-b),[0,10,94]);
+  assert.equal((await post('sport',true)).status,409);
+  assert.equal((await (await post(null)).json()).garage.selected,null);
+  assert.equal((await (await post('classic')).json()).paid,0);
+  const life=await (await api.fetch(new Request('https://local.test/api/life?resident=resident-02'),env)).json();
+  const state=life.states[0];
+  assert.equal(state.balance,16);
+  assert.deepEqual(state.decor.owned,['linen']);
+  assert.deepEqual(state.garage.owned,['classic']);
+  assert.equal(state.garage.selected,'classic');
+  assert.equal(life.entries.length,2);
+  db.close();
 });

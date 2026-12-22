@@ -83,7 +83,14 @@ export const bridgeHeads = [
   {island:homes, z:south, sign:-1, end:6.85, walk:8.12}
 ].map(head=>({...head, start:scooterReserve(head.island.id).line[0][0]+.24}));
 
-const throat=1.5, halfStreet=.87;
+const throat=1.5, halfStreet=1.14;
+const pitch=.59;
+export function parkingBay(home,index) {
+  const {island,z,sign}=bridgeHeads[home?1:0];
+  const row=index<7?-1:1;
+  const x=island.x+(home?-1.49:4.54)+(index%7+.5)*pitch;
+  return {point:new THREE.Vector3(x,streetY,z+sign*row*.72),row,heading:sign*row>0?Math.PI:0};
+}
 function addJunction(group,material,head,beam,box) {
   const {island,z,sign,start,end}=head;
   const cx=deckPoint(z).x-island.x;
@@ -124,14 +131,15 @@ function addJunction(group,material,head,beam,box) {
   }
   // Recessed scooter bays, a stop line at the incoming lane and a pair
   // of slotted drains at the low edge of the crossing.
-  // Angled bays leave a clear aisle on the bridge side. Place the
-  // longer row against the tower frontage or the residential garden.
-  const [left,right]=island===mall?[cx+1.44,end-.84]:[start+.2,cx-1.3];
-  const count=Math.floor((right-left-.45)/.61);
-  for(let i=0;i<=count;i++){
-    const x=left+i*.61;
-    beam(at(x,-.73,.006),at(x+.45,.06,.006),.035,.009,ivory);
-    if(i<count) box(at(x+.37,-.61,.022),.31,.04,.071,'#a4aaa2');
+  // Two short rows face a common aisle, clear of the bridge throat.
+  for(let i=0;i<13;i++){
+    const {point,row}=parkingBay(island===homes,i);
+    const x=point.x-island.x;
+    for(const side of i%7===0?[-1,1]:[1]) {
+      const u=x+side*pitch/2;
+      beam(at(u,row*1.05,.006),at(u,row*.35,.006),.026,.009,ivory);
+    }
+    box(at(x,row*1.014,.022),.32,.04,.06,'#a4aaa2');
   }
   // A flush stone threshold and two reflective bollards keep the ring
   // sidewalk continuous without suggesting an onward motor route.

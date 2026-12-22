@@ -1,3 +1,5 @@
+import { hasRelief, relief } from './relief.js';
+import { terraceArt } from './terrace-art.js';
 import { terraces } from './terraces.js';
 import { mountainMaterial } from './land-materials.js';
 import { waterCourt } from './district-designs.js';
@@ -57,6 +59,7 @@ const mountainRock = new THREE.Color('#8b8d7a');
 const summitGrass = new THREE.Color('#9eaa72');
 
 export function elevation(x, z, island) {
+  const lift=relief(island.id,x,z);
   const t=uplands.get(island.id);
   if(t){
     // The crown slopes down to the quay behind the retaining wall.
@@ -67,13 +70,13 @@ export function elevation(x, z, island) {
     const shoulder=island.id==='soochow'?1.45:.76;
     const fade=THREE.MathUtils.smoothstep(Math.max(lateral,back),-.5,shoulder);
     const front=THREE.MathUtils.smoothstep(z,cz+.12,cz+d/2-.28);
-    return 1.65+(t.rise-.06)*(1-fade)*(1-front);
+    return 1.65+lift+(t.rise-.06)*(1-fade)*(1-front);
   }
   if (island.biome === 'beach') return beachHeight(z);
   if (island.id === 'environment') {
     const [cx, cz, w, d] = waterCourt;
     const edge = Math.max(Math.abs(x - cx) / (w / 2), Math.abs(z - cz) / (d / 2));
-    return 1.65 - .34 * (1 - THREE.MathUtils.smoothstep(edge, .56, 1));
+    return 1.65 + lift - .34 * (1 - THREE.MathUtils.smoothstep(edge, .56, 1));
   }
   if (island.biome === 'okinawa') {
     const ripple = Math.sin(x * .36 + island.seed) * Math.cos(z * .29) * .28;
@@ -87,7 +90,7 @@ export function elevation(x, z, island) {
     const radius = shore(Math.atan2(z / island.along, x), island.radius, island.seed);
     return mountainHeight(x, z, island, radius);
   }
-  return 1.65;
+  return 1.65+lift;
 }
 
 function makeRing(island, scale, shift) {
@@ -215,12 +218,15 @@ export function makeTerrain(island) {
         tint.lerp(mountainRock, band * THREE.MathUtils.smoothstep(slope, .11, .36));
       }
     }
+    if(hasRelief(island.id) && y>1.65){
+      tint.lerp(moss,Math.min(.52,(y-1.65)*.62)).lerp(scree,Math.min(.75,(1-normal.y)*2));
+    }
     const index = vertex(x, y, z, tint, normal, x / 9, z / 9);
     vertices.set(key, index);
     return index;
   }
   const coast = outline.map(([x, , z]) => new THREE.Vector2(x, z));
-  const fine = island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
+  const fine = hasRelief(island.id) || island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
   const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
   for (const face of THREE.ShapeUtils.triangulateShape(coast, [])) {
     const tri = face.map(i => [coast[i].x, coast[i].y]);
@@ -255,6 +261,11 @@ export function makeTerrain(island) {
   terrain.receiveShadow = true;
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);
+  if(island.id==='civic-services-island')group.add(terraceArt({
+    garden:true,lot:[1.25,-5.18,6.32,1.96],x:-.69,top:-3.34,bottom:-.72,width:1.62,
+    rise:.48,steps:6,first:.62,last:3.59,runZ:-3.54,gap:1.24,
+    wall:'#828878',cap:'#e8d7b5',rail:'#315863'
+  }));
   return group;
 }
 

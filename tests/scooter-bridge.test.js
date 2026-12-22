@@ -130,3 +130,52 @@ test('both bridge approaches meet the street grade and support the complete ridi
     for(let i=1;i<path.length;i++)for(let k=0;k<=20;k++)check(path[i-1].clone().lerp(path[i],k/20));
   }
 });
+
+import { eligible } from '../src/garage.js';
+import { residentSchedule } from '../src/life-data.js';
+import { parkingBay } from '../src/scooter-bridge.js';
+
+test('each owner walks back to the same bay after shopping, including a reload and a change of preference',()=>{
+  const epoch=Date.UTC(2026,11,22);
+  const owners=residents.filter(eligible);
+  assert.equal(owners.length,13);
+  for(const home of [true,false]){
+    const points=owners.map((_,slot)=>parkingBay(home,slot).point);
+    for(const [i,p] of points.entries())for(const other of points.slice(i+1))assert.ok(p.distanceTo(other)>.58);
+  }
+  for(const [slot,p] of owners.entries()){
+    const {phases,span}=residentSchedule(p);
+    const start=i=>epoch+(phases[i]?.[0]??span);
+    const back=p.hobby==='market'?7:5;
+    const garage={selected:'classic',owned:['classic','sport'],changedAt:epoch-1};
+    const state=(i,from,destination)=>({id:p.id,garage,phase:phases[i][1],from,destination,startsAt:start(i),endsAt:start(i+1)});
+    const walkers=createWalkers({});
+    const at=(w,phase,ms)=>{
+      w.setLife({epoch,states:[phase]});
+      w.update(ms/1000,ms);
+      return w.group.children.find(v=>v.userData.parkedFor===p.id);
+    };
+    const out=state(1,p.home,p.job.at);
+    const parked=at(walkers,out,start(1)+1000);
+    assert.ok(parked.position.equals(parkingBay(true,slot).point));
+    at(walkers,out,start(2)-1000);
+    assert.ok(parked.visible && parked.position.equals(parkingBay(false,slot).point));
+    garage.changes=[{at:start(3),previous:'classic'}];
+    garage.changedAt=start(3);
+    garage.selected='sport';
+    const fresh=createWalkers({});
+    const retained=at(fresh,state(4,'tower','tower'),start(4)+1000);
+    assert.equal(retained.userData.product,'classic');
+    assert.ok(retained.position.equals(parked.position));
+    fresh.setRain(true);
+    const from=back===7?p.hobby:'tower',to=back===7?p.home:p.hobby;
+    const trip=state(back,from,to);
+    const plan=ridePlan(from,to,(start(back+1)-start(back))/1000-(back===7?7:0),slot,back===5);
+    assert.ok(plan.lead.at(-1).equals(retained.position));
+    at(fresh,trip,start(back)+500*(plan.board+plan.park));
+    assert.equal(fresh.mode(p.id),'motorcycle');
+    assert.equal(retained.visible,false);
+    at(fresh,trip,start(back)+1000*(plan.park+.1));
+    assert.ok(retained.visible && retained.position.equals(parkingBay(true,slot).point));
+  }
+});
