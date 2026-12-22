@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Frustum, Group, Matrix4, OrthographicCamera, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { residents } from '../src/citizens.js';
@@ -56,9 +56,10 @@ test('a followed resident retains the same rig and size through zoom and posture
   let loaded;
   const ready = new Promise(resolve => { loaded = resolve; });
   const art = makeCozyPeople(group, [person], [residentAppearance(person)], loaded);
-  art.show(origin, true, positions);
+  art.show(positions);
+  assert.equal(art.fallback(0), false);
   await ready;
-  art.show(origin, true, positions);
+  art.show(positions);
   const rig = group.children[0];
   const gait = { phase: 0, angle: 0, motion: 0, pedal: 0 };
   const pose = mode => art.pose(0, origin, gait, standingScale, '#bdbdbd', mode);
@@ -77,7 +78,7 @@ test('a followed resident retains the same rig and size through zoom and posture
   pose('seat');
   for (const name of ['hips', 'spine', 'chest', 'neck']) assert.ok(Math.abs(yaw(name)) < 1e-6);
   for (const mode of ['bike', 'seat', 'umbrella', 'walk']) {
-    art.show(origin, false, positions, person.id);
+    art.show(positions, undefined, person.id);
     pose(mode);
     assert.equal(group.children[0], rig);
     assert.equal(rig.scale.y, initial);
@@ -106,22 +107,41 @@ test('a followed resident retains the same rig and size through zoom and posture
     previous = hip;
   }
   assert.ok(Math.abs(new Box3().setFromObject(rig, true).min.y) < .01);
-  art.show(new Vector3(10, 0, 0), true, positions);
+  const camera = new OrthographicCamera(-50, 50, 50, -50, .1, 200);
+  const view = (x, zoom) => {
+    camera.position.set(x, 0, 90);
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(
+      camera.projectionMatrix, camera.matrixWorldInverse));
+  };
+  for (const zoom of [1, 2.2, 2.4, 3, 8, 26, 1]) {
+    art.show(positions, view(0, zoom));
+    assert.ok(art.active(0));
+    assert.equal(group.children[0], rig);
+  }
+  art.show(positions, view(35, 8));
+  assert.equal(art.active(0), false);
+  assert.equal(rig.visible, false);
+  assert.equal(art.fallback(0), false);
+  art.show(positions, view(0, 8));
+  pose('walk');
+  assert.equal(rig.visible, true);
   assert.equal(group.children[0], rig);
-  art.show(new Vector3(12, 0, 0), true, positions);
-  assert.equal(group.children.length, 0);
 
-  const crowd = residents.slice(0, 6);
-  const near = makeCozyPeople(group, crowd, crowd.map(p => residentAppearance(p)), loaded);
-  const points = new Map(crowd.map((p, i) => [p.id, new Vector3(i, 0, 0)]));
-  near.show(origin, true, points);
-  await new Promise(resolve => setImmediate(resolve));
-  near.show(origin, true, points);
-  const original = group.children.slice();
+  const crowd = [...residents.slice(0, 6), {kind:'staff', id:'staff-1'}, {kind:'staff', id:'staff-2'}];
+  const street = new Group();
+  const near = makeCozyPeople(street, crowd, crowd.map(p => residentAppearance(p)), loaded);
+  const points = new Map(crowd.map((p, i) => [p.id, new Vector3(i * 2, 0, 0)]));
+  await near.ready;
+  near.show(points, view(0, 1));
+  const original = street.children.slice();
   assert.equal(original.length, crowd.length);
-  for (let x = 0; x <= 5; x += .25) {
-    near.show(new Vector3(x, 0, 0), true, points);
-    assert.ok(original.every(model => model.parent === group));
+  for (const zoom of [1, 2.4, 2.2, 3, 1]) {
+    near.show(points, view(0, zoom));
+    assert.ok(crowd.every((_, i) => near.active(i)));
+    assert.ok(original.every(model => model.parent === street));
   }
 });
 

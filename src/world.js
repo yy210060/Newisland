@@ -971,6 +971,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     .then(() => { shadowDirty = true; primeLife = true; invalidate(); });
   let sceneVisible = true;
   let nearArt = false;
+  const peopleView = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
   function renderFrame(time) {
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
@@ -994,8 +995,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const clockNow = Date.now(), minute = Math.floor(clockNow / 60_000);
     // Give close models a separate exit threshold during pinch and wheel zoom.
     nearArt = !model && !interior && camera.zoom / focusScale >= (nearArt ? 2.2 : 2.4);
-    if (walkers.showDetails(controls.target, nearArt, followed, Boolean(interior))) primeLife = true;
-    if (staff.showDetails(controls.target, nearArt)) primeLife = true;
+    camera.updateMatrixWorld();
+    peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
+    if (staff.showDetails(peopleView)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);

@@ -1,4 +1,4 @@
-import { Box3, Color, Group, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { loadCloseModel } from './close-models.js';
 import { makeLimb } from './character-rig.js';
 import { cozyLook } from './cozy-looks.js';
@@ -51,8 +51,14 @@ export function buildCozyPerson(template, person, look, appearance) {
       mesh.position.copy(source.position);
       mesh.quaternion.copy(source.quaternion);
       mesh.scale.copy(source.scale);
-      if (!skeletons.has(source.skeleton)) skeletons.set(source.skeleton,
-        new Skeleton(source.skeleton.bones.map(bone => bonesRoot.getObjectByName(bone.name)), source.skeleton.boneInverses));
+      // Wardrobe pieces can share one bone texture when their bind poses match.
+      if (!skeletons.has(source.skeleton)) {
+        const bones = source.skeleton.bones.map(bone => bonesRoot.getObjectByName(bone.name));
+        const inverses = source.skeleton.boneInverses;
+        const shared = [...skeletons.values()].find(s => s.bones.length === bones.length &&
+          bones.every((bone, i) => bone === s.bones[i] && inverses[i].equals(s.boneInverses[i])));
+        skeletons.set(source.skeleton, shared ?? new Skeleton(bones, inverses));
+      }
       mesh.bind(skeletons.get(source.skeleton), source.bindMatrix);
       if (mesh.morphTargetDictionary && look.body in mesh.morphTargetDictionary) {
         mesh.morphTargetInfluences[mesh.morphTargetDictionary[look.body]] = 1;
@@ -76,7 +82,7 @@ export function buildCozyPerson(template, person, look, appearance) {
   const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
   const height = bounds.max.y - bounds.min.y;
   return { model, grip: bone('hand', 'L'), hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
-    skeletons: [...skeletons.values()], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
+    skeletons: [...new Set(skeletons.values())], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
 }
 
 export function disposeCozyPerson(rig) {
@@ -85,14 +91,14 @@ export function disposeCozyPerson(rig) {
   for (const material of rig.materials) material.dispose();
 }
 
-export function makeCozyPeople(group, people, appearances, invalidate, budget = 4) {
+export function makeCozyPeople(group, people, appearances, invalidate) {
   const templates = new Map();
   const requested = new Map();
   const rigs = new Map();
   let selected = new Set();
+  const fallback = new Set();
   const looks = people.map((person, index) => cozyLook(person, appearances[index].index ?? index));
-  const persistent = people.flatMap((person, index) => guestResident(person) || person.usesWheelchair ? [index] : []);
-  const persistentIndices = new Set(persistent);
+  const bounds = new Sphere(new Vector3(), 1.8);
 
   function request(name) {
     if (!requested.has(name)) {
@@ -104,7 +110,8 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
     return requested.get(name);
   }
   const ready = typeof document === 'undefined' ? Promise.resolve() : Promise.all([
-    ...persistent.map(index => request(guestResident(people[index])?.model ?? modelName)),
+    request(modelName),
+    ...people.flatMap(person => guestResident(person) ? [request(guestResident(person).model)] : []),
     ...(people.some(person => person.usesWheelchair) ? [request(wheelchairModel)] : [])
   ]);
 
@@ -112,18 +119,19 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
     const person = people[index], guest = guestResident(person);
     let rig;
     if (guest) {
-      request(guest.model);
       if (!templates.has(guest.model)) return;
       const model = templates.get(guest.model);
       if (model) rig = buildGuestResident(model, person);
     }
     if (!rig) {
-      request(modelName);
-      if (person.usesWheelchair) request(wheelchairModel);
+      if (!templates.has(modelName)) return;
       const template = templates.get(modelName);
       if (template) rig = buildCozyPerson(template, person, looks[index], appearances[index]);
     }
-    if (!rig) return;
+    if (!rig) {
+      fallback.add(index);
+      return;
+    }
     if (!rig.pose) rig.model.name = 'cozy-' + person.id;
     rig.model.visible = false;
     group.add(rig.model);
@@ -131,9 +139,10 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
   }
 
   function select(index, next) {
+    if (fallback.has(index)) return false;
     if (!rigs.has(index)) create(index);
     const rig = rigs.get(index);
-    if (!rig) return false;
+    if (!rig) return fallback.has(index);
     next.add(index);
     if (people[index].usesWheelchair && !rig.chairChecked && templates.has(wheelchairModel)) {
       rig.chairChecked = true;
@@ -144,47 +153,41 @@ export function makeCozyPeople(group, people, appearances, invalidate, budget = 
 
   return {
     ready,
-    show(target, near, positions, followed) {
+    show(positions, view, followed) {
+      if (typeof document === 'undefined') return false;
       const next = new Set();
-      const old = selected;
-      let chairAttached = false;
-      if (typeof document !== 'undefined') {
-        for (const index of persistent) chairAttached = select(index, next) || chairAttached;
+      let changed = false;
+      // Keep the same rig across zoom, crowding and camera movements. A
+      // padded sphere includes the feet, chair and head at the frame edge.
+      for (const [index, person] of people.entries()) {
+        bounds.center.copy(positions.get(person.id));
+        if (view && person.id !== followed && !view.intersectsSphere(bounds)) continue;
+        changed = select(index, next) || changed;
       }
-      if ((near || followed) && typeof document !== 'undefined') {
-        const candidates = people.map(({ id }, index) => ({
-          index, distance: positions.get(id).distanceToSquared(target), followed: id === followed
-        })).filter(item => !persistentIndices.has(item.index) && (item.followed || (near && item.distance < (old.has(item.index) ? 115 : 95))));
-        const rank = item => item.distance - (old.has(item.index) ? 12 : 0);
-        candidates.sort((a, b) => Number(b.followed) - Number(a.followed) || rank(a) - rank(b));
-        // Never evict a close resident just because a neighbour passed nearer.
-        // The normal budget still applies around the periphery and to staff.
-        for (const [order, { index, distance }] of candidates.entries()) {
-          if (order >= budget && (people[index].kind === 'staff' || distance > (old.has(index) ? 64 : 36))) continue;
-          chairAttached = select(index, next) || chairAttached;
-        }
+      for (const index of selected) {
+        if (!next.has(index)) rigs.get(index).model.visible = false;
       }
-      for (const i of old) if (!next.has(i)) {
-        disposeCozyPerson(rigs.get(i));
-        rigs.delete(i);
-      }
+      changed ||= selected.size !== next.size || [...next].some(i => !selected.has(i));
       selected = next;
-      return chairAttached || old.size !== next.size || [...next].some(i => !old.has(i));
+      return changed;
     },
     grip(index, out) {
       const wrist = rigs.get(index)?.grip;
       if (wrist) group.worldToLocal(wrist.getWorldPosition(out));
       return out;
     },
+    // The primitive body is for asset errors only, never loading or zoom.
+    fallback(index) { return typeof document === 'undefined' || fallback.has(index); },
     active(index) { return selected.has(index); },
     setVisible(index, visible) {
       const model = rigs.get(index)?.model;
-      if (model) model.visible = visible;
+      if (model) model.visible = visible && selected.has(index);
     },
     hasWheelchair(index) { return Boolean(rigs.get(index)?.chair); },
     pose(index, point, gait, bodySize, outfit, mode, feet, guestOutfit, umbrella) {
       const rig = rigs.get(index);
       if (!rig || !selected.has(index)) return false;
+      rig.model.visible = true;
       if (rig.pose) {
         rig.pose(point, gait, bodySize, guestOutfit, mode, feet);
         return true;

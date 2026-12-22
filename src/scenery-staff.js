@@ -52,7 +52,7 @@ export function makeStaff(invalidate) {
     skin: ['#bb8e69', '#d4ab85', '#9c745a'][index % 3], hair: '#50433c', shirt: palette[index % palette.length]
   }));
   const positions = new Map(wardrobe.map(({ id }, index) => [id, people[index].point]));
-  const art = makeCozyPeople(group, wardrobe, appearances, invalidate, 1);
+  const art = makeCozyPeople(group, wardrobe, appearances, invalidate);
   const next = new THREE.Vector3();
   for (let i = 0; i < posts.length; i++) {
     body.setColorAt(i, color.set(palette[i % palette.length]));
@@ -71,7 +71,7 @@ export function makeStaff(invalidate) {
       next.set(at.x + Math.cos(time) * radius, at.y, at.z + Math.sin(time) * radius);
       advanceGait(gait, gait.point, next, .65);
       gait.point.copy(next);
-      if (art.pose(i, next, gait, standingScale * .80, appearances[i].shirt, 'walk')) {
+      if (art.pose(i, next, gait, standingScale * .80, appearances[i].shirt, 'walk') || !art.fallback(i)) {
         local.scale.setScalar(.0001);
         local.updateMatrix();
         for (const mesh of [head, body, caps]) mesh.setMatrixAt(i, local.matrix);
@@ -112,5 +112,5 @@ export function makeStaff(invalidate) {
     for (const mesh of group.children) if (mesh.isInstancedMesh) mesh.instanceMatrix.needsUpdate = true;
   }
   update(0);
-  return { group, update, showDetails: (target, close) => art.show(target, close, positions) };
+  return { group, update, showDetails: view => art.show(positions, view) };
 }

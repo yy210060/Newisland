@@ -377,10 +377,11 @@ export function createWalkers(transit, invalidate) {
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
       const bodySize = residentScale(person);
       const detailed = peopleArt.active(index);
+      const simpleBody = peopleArt.fallback(index);
       const bedOffset = gait.inBed ? .54 : 0;
       const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
       const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
-        const detailPart = detailed && (part === bodies || part === heads || part === legs || part === calves ||
+        const detailPart = !simpleBody && (part === bodies || part === heads || part === legs || part === calves ||
           part === shoes || part === arms || part === forearms || part === hands || part === hats);
         const renderSize = detailPart ? .0001 : bodySize;
         setPart(part, i, temp, color, paint, point, w * renderSize, h * renderSize, d * renderSize,
@@ -587,8 +588,8 @@ export function createWalkers(transit, invalidate) {
   update(0);
   return {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
-    showDetails(target, close, followed, indoor = false) {
-      const peopleChanged = peopleArt.show(target, close || indoor, peopleAt, followed);
+    showDetails(target, close, followed, view) {
+      const peopleChanged = peopleArt.show(peopleAt, view, followed);
       return petArt.show(target, close || !!cutaway?.occupant, petsAt, followed,
         id => cutaway?.occupant ? companions.get(id) === cutaway.occupant.id : true) || peopleChanged;
     },
