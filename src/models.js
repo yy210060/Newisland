@@ -1,3 +1,4 @@
+import { scooterClearings } from './scooter-bridge.js';
 import { suiteSize, roomDirection } from './resident-home.js';
 import { streetPosts } from './night-streets.js';
 import { buildPocketDetails } from './pocket-details.js';
@@ -658,6 +659,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     const clearings = [...localPlaces];
     const reserve = island.id && streetLayout(island).reserve;
     if (reserve) clearings.push(reserve);
+    clearings.push(...scooterClearings(island.id));
     if (island.id === inset.id) clearings.push(plazaScreenPlot);
     if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
     const feature = buildDistrictFeature(streetscape, island);

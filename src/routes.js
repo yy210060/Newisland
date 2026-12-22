@@ -1,3 +1,4 @@
+import { walkwayPoint, walkwayStart, walkwayEnd } from './scooter-bridge.js';
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
@@ -75,6 +76,30 @@ for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
   const runs = ring.flatMap((id, i) => connectInside(island, id, ring[(i + 1) % ring.length]).slice(0, -1));
   ringWalks.set(island.id, [...runs, runs[0]]);
 }
+// Insert a pedestrian-only branch on each ring without changing its paving
+// or the cycle route used by the shared resident ledger.
+const promenadeNodes = new Set();
+function attachPromenade(island, index, z) {
+  const [a,b] = rings.get(island).slice(index,index+2);
+  const start = graph.get(a).vector, end = graph.get(b).vector;
+  const x = walkwayPoint(z).x;
+  const p = start.clone().lerp(end,(x-start.x)/(end.x-start.x));
+  const id = point('tidal-'+island,p);
+  connect(a,id);
+  connect(id,b);
+  return id;
+}
+let prior = attachPromenade('mall-island',3,walkwayStart);
+for(let z=2.25; z<walkwayEnd; z+=.5) {
+  const p = walkwayPoint(z);
+  p.y += .05;
+  const id = point('tidal-walk-'+z,p);
+  promenadeNodes.add(id);
+  connect(prior,id);
+  prior = id;
+}
+connect(prior,attachPromenade('housing-services-island',12,walkwayEnd));
+
 for (const [from, to] of [...links, ...dailyLinks]) {
   const path = bridgePath(from, to);
   const ident = `${from}:${to}`;
@@ -145,8 +170,11 @@ export function walkwayOpen(island, x, z, radius = 0) {
     distanceToFootway(island.x + x, island.z + z, a, b) >= .59 + radius);
 }
 
-export function footPath(from, to) {
-  const key = `${from}:${to}`;
+const walkingOnly = new WeakSet();
+export const usesPromenade = path => walkingOnly.has(path);
+
+export function footPath(from, to, pedestrian = true) {
+  const key = `${from}:${to}:${pedestrian}`;
   if (cache.has(key)) return cache.get(key);
   if (!graph.has(from) || !graph.has(to)) return [];
   const pending = new Map([[from, 0]]);
@@ -158,6 +186,7 @@ export function footPath(from, to) {
     pending.delete(id);
     if (id === to) break;
     for (const [next, distance] of graph.get(id).edges) {
+      if (!pedestrian && promenadeNodes.has(next)) continue;
       if (cost + distance >= (best.get(next) ?? Infinity)) continue;
       pending.set(next, cost + distance);
       best.set(next, cost + distance);
@@ -166,7 +195,22 @@ export function footPath(from, to) {
   }
   if (!best.has(to)) return [];
   const path = [];
-  for (let id = to; id; id = parents.get(id)) path.unshift(graph.get(id).vector.clone());
+  const crossing = [];
+  for (let id = to; id; id = parents.get(id)) {
+    const p = graph.get(id).vector.clone();
+    if (promenadeNodes.has(id)) crossing.push(p);
+    path.unshift(p);
+  }
+  // Keep opposing travellers on their own side, tapering to the ring at each end.
+  if (crossing.length) {
+    walkingOnly.add(path);
+    // The parent chain runs from destination to origin.
+    const direction = Math.sign(crossing[0].z-crossing.at(-1).z);
+    for (const p of crossing) {
+      const taper = THREE.MathUtils.smoothstep(Math.min(p.z-walkwayStart,walkwayEnd-p.z),0,1.5);
+      p.x -= direction*.385*taper;
+    }
+  }
   cache.set(key, path);
   return path;
 }
@@ -252,6 +296,7 @@ export function residencePosition({ floor, home, room }, progress, result) {
 
 export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0) {
   if (!Number.isFinite(epoch) || placesById.get(state.from)?.island === placesById.get(state.destination)?.island) return null;
+  if (usesPromenade(footPath(state.from,state.destination))) return null;
   const availableFrom = state.startsAt + enterSeconds * 1000;
   const availableUntil = state.endsAt - exitSeconds * 1000;
   const bestLegs = (id, reverse) => stations.map((station, index) => {

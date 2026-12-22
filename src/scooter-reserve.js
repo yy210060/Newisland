@@ -1,5 +1,5 @@
-// Local centre lines only. No transport graph edges until crossings and
-// turnarounds are designed. One-way clear width plus two planting setbacks.
+// Local reserve strips. The mall and housing turnarounds connect to the
+// independent scooter circuit, separate from pedestrian routing.
 const alignments = {
   'housing-services-island': [[-2,-6],[5.5,-6]],
   'mall-island': [[.5,0],[7,0]],

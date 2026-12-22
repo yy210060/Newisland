@@ -1,3 +1,4 @@
+import { scooterClearings } from './scooter-bridge.js';
 import * as THREE from 'three';
 import { walkLoop } from './routes.js';
 import { streetLayout, overlapsCorridor } from './street-layout.js';
@@ -44,7 +45,10 @@ const stone = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.82,
 export function kerbBlocks(island, plan) {
   const {loop,landings} = plan;
   if (!loop.length) return [];
-  const routes = streetLayout(island).protectedRoutes;
+  const routes = [...streetLayout(island).protectedRoutes];
+  for (const {local:[x,z],size:[width,length]} of scooterClearings(island.id)) {
+    routes.push({line:[[x,z-length/2],[x,z+length/2]],width});
+  }
   const boxes = outdoorFootprints(island);
   const court = forecourts[island.id];
   const blocks = [];

@@ -16,7 +16,7 @@ import { outingPosition, overseasPosition } from './travel-motion.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { animals, outfits, representatives, residents, servicePeople } from './citizens.js';
-import { footPath, pathDistance, railItinerary, railPosition, residencePosition, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
+import { footPath, usesPromenade, pathDistance, railItinerary, railPosition, residencePosition, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
 import { dailyPosition, seatOf, seatProgress } from './daily-activity.js';
@@ -169,7 +169,8 @@ export function createWalkers(transit, invalidate) {
       const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : state?.phase.startsWith('commute') ?? true;
       let trip = trips.get(person.id);
       if (state && travel && trip?.startsAt !== state.startsAt) {
-        const mode = surfaceMode({ distance: pathDistance(footPath(state.from, state.destination)), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
+        const path = footPath(state.from, state.destination);
+        const mode = usesPromenade(path) ? 'ground' : surfaceMode({ distance: pathDistance(path), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
         const train = railItinerary(state, epoch, state.phase === 'commute-work' ? Math.min(7, duration * .30) : 0, state.phase === 'commute-home' ? Math.min(7, duration * .30) : 0);
         trip = { startsAt: state.startsAt, mode, train };

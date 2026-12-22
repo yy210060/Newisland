@@ -1,3 +1,4 @@
+import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
 import { createCoastalLife } from './coastal-life.js';
@@ -152,6 +153,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
   const bridges = makeBridges();
   terrain.add(bridges.group);
+  const scooterBridge = makeScooterBridge();
+  terrain.add(scooterBridge.group);
   for (const island of [...dailyIslands, ...overseasIslands]) {
     const ground = makeTerrain(island);
     addPaving(island, ground);
@@ -633,7 +636,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       button.setAttribute('aria-label', nodes[i][0] + '・' + name);
       button.addEventListener('click', () => onNode?.(i));
       const label = pinLabel(button);
-      label.position.set(0, 4.20, 0);
+      label.position.set(0, 5.18, 0);
       item.add(label);
       satellites.add(item);
     }
@@ -1027,6 +1030,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
       flags.update(activitySeconds, isReduced);
+      scooterBridge.update(activitySeconds, isReduced, walkers.positions);
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;

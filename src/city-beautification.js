@@ -110,6 +110,10 @@ function buildPlot(kit, island, plot, labels) {
       break;
     case 'campus-rain':
     case 'environment':
+      // A funnel and downpipe make rain collection visible from a distance.
+      column(-.355,1.39,-.31,'#497e7e');
+      for(let i=0;i<4;i++) part('cylinder',-.355,1.35+i*.084,-.31,.085+i*.063,.096,.12+i*.075,'#63afaa','metal');
+      part('cylinder',-.355,1.655,-.31,.23,.025,.29,'#305e68','glass');
       box(0,.066,0,.78,.043,.61,'#7a8a72','stone');
       box(0,.093,0,.68,.043,.19,'#56958c','glass');
       for (const v of [-.116,.116]) box(0,.15,v,.73,.14,.051,'#9fa48a','stone');
@@ -125,18 +129,31 @@ function buildPlot(kit, island, plot, labels) {
       sign(.22,.33,.36,.29,['小鴨船','碼頭 →']); spot(-.36,.32);
       break;
     case 'equality':
+      // Coloured ribs form a walk-through arcade above the mosaic.
+      for (const [i,paint] of rainbow.entries()) {
+        const u = -.365+i*.146, h = 1.29+.55*Math.sin(i*Math.PI/5);
+        for(const v of [-.36,.18]) column(u,h,v,paint);
+        box(u,h,-.09,.082,.118,.65,paint,'metal');
+      }
       for(let row=0;row<6;row++) for(let i=0;i<7;i++) box(-.36+i*.12,.067,-.34+row*.138,.104,.026,.097,
         rainbow[(row + (i > 2 ? 1 : 0))%rainbow.length],'stone');
       for(const [u,v,rotation] of [[-.30,.33,.39],[.01,.41,0],[.31,.33,-.39]]) box(u,.238,v,.27,.237,.111,'#ecc39b','timber',rotation);
       spot(-.41,-.39); spot(.41,-.39);
       break;
     case 'justice':
+      for (const u of [-.32,.12]) column(u,1.64,-.34,'#e1d5bc');
+      box(-.1,1.66,-.21,.58,.13,.47,'#51677b','metal');
+      for (const u of [-.31,-.17,-.03,.11]) box(u,1.74,-.21,.018,.05,.47,'#d9c8a3');
       for(const v of [-.23,.12]) box(0,.072,v,.83,.027,.014,'#beac84','metal');
       for(const u of [-.38,.38]) flowers(u,0,.18,.78,'#a5b378',true);
       tree(.24,-.22,1.35,'#748a77'); bench(-.11,-.19,.44,'#8a8c86');
       sign(.29,.25,.24,.20,['等候區'],'#56626e');
       break;
     case 'migration':
+      for(const u of [-.40,-.14,.12]) {
+        column(u,1.50,-.34,'#2e7474');
+        part('box',u,1.53,-.17,.25,.09,.49,'#e6be7d','roof',0,-.24);
+      }
       for(const [i,paint] of ['#e7c38b','#def1cb','#78c4b6'].entries()) {
         const v=-.27+i*.25;
         box(-.10,.063,v,.68,.020,.042,paint,'paint',-.18+i*.16);
@@ -149,6 +166,9 @@ function buildPlot(kit, island, plot, labels) {
       sign(-.28,.27,.36,.35,['碼頭・Pier','Dermaga']);
       break;
     case 'access':
+      for (const u of [-.38,.084]) column(u,1.60,-.39,'#4a789b');
+      box(-.148,1.58,-.37,.54,.18,.15,'#ffce65','metal');
+      for (const u of [-.32,-.15,.02]) box(u,1.586,-.287,.075,.075,.034,'#334b63');
       box(-.15,.147,-.37,.46,.061,.20,'#d5dad3','stone');
       box(-.15,.064,.325,.46,.061,.22,'#d5dad3','stone');
       part('box',-.15,.105,-.025,.46,.058,.56,'#c3cdca','stone',0,Math.atan2(.083,.56*depth));
@@ -159,6 +179,13 @@ function buildPlot(kit, island, plot, labels) {
       }
       bench(.33,.34,.25,'#789eab'); break;
     case 'play':
+      for (const u of [-.426,.425]) column(u,1.44,-.34,'#497c81');
+      box(0,1.45,-.34,.91,.104,.09,'#497c81');
+      for(let i=0;i<6;i++) {
+        const u=-.36+i*.143;
+        box(u,1.20,-.35,.012,.50,.018,iron);
+        part('sphere',u,1.14,-.35,.095,.34,.123,rainbow[i]);
+      }
       for(const [i,paint] of rainbow.entries()) {
         const u=-.36+i*.143,v=.10+Math.sin(i*1.25)*.16;
         part(i % 2 ? 'cylinder' : 'sphere',u,.12+i%3*.055,v,.123,.17+i%3*.09,.25,paint);
@@ -167,6 +194,8 @@ function buildPlot(kit, island, plot, labels) {
       bench(.22,.32,.38,'#9b7967'); spot(-.42,.34);
       break;
     case 'expression':
+      for(const u of [-.37,.37]) column(u,1.6,-.34);
+      for(let i=0;i<7;i++) part('box',-.375+i*.125,1.61,-.17,.119,.105,.56,i%2?'#ffce87':'#b76a58','roof',0,-.16);
       ring(0,.09,.42,'#d4a37f');
       box(0,.62,-.35,.87,1.22,.10,'#8a7892','brick');
       for(const [i,paint] of ['#e39778','#a8bdab','#e6c586','#7a9aa9','#a887be'].entries()) {
@@ -189,6 +218,9 @@ function buildPlot(kit, island, plot, labels) {
       spot(-.38,-.31);
       break;
     case 'indigenous':
+      for(const u of [-.39,.39]) column(u,1.48,-.03,wood);
+      part('cone',0,1.87,-.03,.945,.86,.90,'#9f6945','timber');
+      part('cylinder',0,1.46,-.03,.95,.087,.91,'#e2b37e','timber');
       ring(0,.03,.50,'#867f69');
       for(let i=0;i<7;i++) {
         const angle=.46+i*.83;
@@ -197,6 +229,13 @@ function buildPlot(kit, island, plot, labels) {
       flowers(-.35,-.30,.20,.23,'#b58270',true); flowers(.36,-.22,.20,.31,'#a4a475',true);
       sign(.31,.30,.31,.27,['土地與生活'],'#645952'); break;
     case 'housing':
+      for(const u of [-.42,.27]) column(u,1.38,-.36,wood);
+      box(-.075,1.36,-.36,.77,.11,.078,wood,'timber');
+      for(let i=0;i<7;i++) {
+        const u=-.38+i*.10;
+        box(u,1.45,-.22,.04,.093,.48,wood,'timber');
+        part('canopy',u,1.51,-.25,.14,.27,.32,i%2?leaf:shrub);
+      }
       for(const [i,u] of [-.29,-.04,.22].entries()) flowers(u,-.20,.21,.38,i%2?'#d9af6a':'#be856e',i===1);
       part('cylinder',.37,.34,-.13,.135,.63,.17,'#6c8f86','timber');
       slabTable(-.12,.19,.34); bench(.22,.25,.31,'#997257',false);

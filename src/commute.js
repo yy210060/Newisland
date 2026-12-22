@@ -56,7 +56,8 @@ export function bikeProgress(path, progress, duration, narrow) {
 }
 
 export function requiredCommute(from, to, homePhase, narrow) {
-  const path = footPath(from, to);
+  // Preserve the ledger’s cycling time budget even when a foot-only shortcut opens.
+  const path = footPath(from, to, false);
   const minTravel = pathDistance(path) < 22 ? 9 : bikeProfile(path, narrow).time;
   return Math.ceil((minTravel + (homePhase ? 7 : 0)) * 1000);
 }
