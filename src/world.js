@@ -1,4 +1,3 @@
-import { makeMotorNetwork } from './motor-network.js';
 import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
@@ -155,8 +154,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const bridges = makeBridges();
   terrain.add(bridges.group);
   const scooterBridge = makeScooterBridge();
-  const motorNetwork = makeMotorNetwork();
-  terrain.add(scooterBridge.group,motorNetwork);
+  terrain.add(scooterBridge.group);
   for (const island of [...dailyIslands, ...overseasIslands]) {
     const ground = makeTerrain(island);
     addPaving(island, ground);
@@ -994,7 +992,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     lastFrame = time;
     const clockNow = Date.now(), minute = Math.floor(clockNow / 60_000);
     // Give close models a separate exit threshold during pinch and wheel zoom.
-    motorNetwork.userData.setZoom(camera.zoom / focusScale);
     nearArt = !model && !interior && camera.zoom / focusScale >= (nearArt ? 2.2 : 2.4);
     if (walkers.showDetails(controls.target, nearArt, followed, Boolean(interior))) primeLife = true;
     if (staff.showDetails(controls.target, nearArt)) primeLife = true;
@@ -1033,6 +1030,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       offshore.update(activitySeconds, isReduced);
       marine.update(activitySeconds, isReduced);
       flags.update(activitySeconds, isReduced);
+      scooterBridge.update(activitySeconds, isReduced, walkers.positions);
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;

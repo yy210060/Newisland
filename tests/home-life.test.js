@@ -76,29 +76,3 @@ test('all curled pets fit the mat and breathe without sliding',()=>{
     }
   }
 });
-
-test('motorcycles use the resident ledger, including duplicate requests and free reselection',async()=>{
-  const {db,env,request}=fixture();
-  const post=(product,buy=false,extra={})=>api.fetch(new Request('https://local.test/api/garage',{
-    method:'POST',headers:{cookie:'atlas-owner='+'3'.repeat(64)},
-    body:JSON.stringify({id:'resident-01',product,buy,price:0,...extra})
-  }),env);
-  assert.equal((await post('classic',true,{id:'resident-02'})).status,403);
-  assert.equal((await post('classic')).status,409);
-  const results=await Promise.all([post('classic',true),post('classic',true),request('linen')]);
-  assert.deepEqual((await Promise.all(results.map(r=>r.json()))).map(r=>r.paid).sort((a,b)=>a-b),[0,10,94]);
-  assert.equal((await post('sport',true)).status,409);
-  assert.equal((await (await post(null)).json()).garage.selected,null);
-  assert.equal((await (await post('classic')).json()).paid,0);
-  assert.equal((await post('classic',false,{via:'ocean',viaPhase:'commute-shop'})).status,409);
-  assert.equal((await post('classic',false,{via:'gender',viaPhase:'commute-shop'})).status,200);
-  const life=await (await api.fetch(new Request('https://local.test/api/life?resident=resident-01'),env)).json();
-  const state=life.states[0];
-  assert.equal(state.balance,16);
-  assert.deepEqual(state.decor.owned,['linen']);
-  assert.deepEqual(state.garage.owned,['classic']);
-  assert.equal(state.garage.via,'gender');
-  assert.equal(state.garage.selected,'classic');
-  assert.equal(life.entries.length,2);
-  db.close();
-});

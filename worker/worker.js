@@ -280,14 +280,12 @@ export default {
         if (claimManagement) return await manageClaims(request, env.DB);
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);
-      if (['/api/home','/api/garage'].includes(url.pathname) && request.method === 'POST') {
+      if (url.pathname === '/api/home' && request.method === 'POST') {
         const input = await request.json();
         const {owner} = await ownerFor(request);
         if (!owner || !residentsById.has(input?.id) ||
           !await env.DB.prepare("SELECT 1 FROM claims WHERE kind='resident' AND item=? AND owner=?").bind(input.id,owner).first())
-          return reject('只有這位居民的認領者可以操作。',403);
-        if (url.pathname === '/api/garage') input.slot='motorcycle';
-        else if(input.slot==='motorcycle') return reject('請至機車行選購。');
+          return reject('只有這位居民的認領者可以布置。',403);
         const result = await decorate(env.DB,owner,input,async()=>{
           if (!env.RESIDENT_LEDGER) return (await residentLife(env.DB,input.id,Date.now())).states[0]?.balance;
           const response = await residentLedger(env).fetch('https://ledger.internal/life?resident='+input.id);
