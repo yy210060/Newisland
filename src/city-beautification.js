@@ -8,7 +8,7 @@ const designs = {
     ['campus-landing', -4.25, -9.05, 2.45, 1.65]
   ],
   gender: [['equality', 2.62, 6.55, 4.6, 3.0], ['mosaic-bench', -6.2, 1.0, 2.32, 1.12]],
-  justice: [['justice', 2.90, 4.95, 4.2, 2.65], ['wayfinding', -5.9, 4.4, 2.16, 1.15]],
+  justice: [['justice', 2.95, 3.41, 3.48, 2.23], ['wayfinding', -5.9, 4.4, 2.16, 1.15]],
   migration: [['migration', 3.85, 4.25, 4.5, 2.62], ['harbor-waypost', -4.95, 4.8, 2.10, 1.32]],
   disability: [['access', -4.30, 5.30, 4.25, 2.65], ['rest-ledge', 5.40, 5.0, 2.10, 1.34]],
   children: [['play', 4.18, 4.70, 4.32, 2.65], ['adults-bench', -4.60, 5.72, 2.05, 1.20]],

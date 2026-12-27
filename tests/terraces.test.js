@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Raycaster,Vector3} from 'three';
+import {Box3,Object3D,Raycaster,Vector3} from 'three';
 import {groundById} from '../src/islands.js';
 import {footPath} from '../src/routes.js';
 import {residents} from '../src/citizens.js';
@@ -8,8 +8,42 @@ import {createWalkers} from '../src/walkers.js';
 import {terraces,entranceLine,terraceBase} from '../src/terraces.js';
 import {terraceArt} from '../src/terrace-art.js';
 import {elevation} from '../src/terrain.js';
+import {buildCityBeautification} from '../src/city-beautification.js';
+import {buildDistrictFeature} from '../src/district-features.js';
+import {buildPocketDetails} from '../src/pocket-details.js';
+import {footwayWidth,overlapsCorridor} from '../src/street-layout.js';
 
 for(const [id,t] of Object.entries(terraces)){
+  test(id+' keeps street furniture clear of both approaches and their shared exit',()=>{
+    const island=groundById.get(t.island);
+    const obj=new Object3D(), obstacles=[];
+    const kit={
+      lamp(){},
+      part(shape,x,y,z,w,h,d,color,yaw=0,tilt=0){
+        obj.position.set(x,y,z);
+        obj.rotation.set(tilt,yaw,0);
+        obj.scale.set(w,h,d);
+        obj.updateMatrix();
+        const {min,max}=new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5)).applyMatrix4(obj.matrix);
+        if(max.y<=terraceBase+.025) return; // Flush paving inlays.
+        obstacles.push([[min.x,min.z],[min.x,max.z],[max.x,max.z],[max.x,min.z]]);
+      }
+    };
+    buildCityBeautification(kit,island);
+    buildDistrictFeature(kit,island);
+    buildPocketDetails(kit,island);
+    for(const ramp of [false,true]){
+      const end=entranceLine(t,ramp).length;
+      // Include the segment between the apron and the original street.
+      const path=footPath(id,'tower',true,ramp).slice(0,end+1).map(p=>[p.x-island.x,p.z-island.z]);
+      for(let i=1;i<path.length;i++){
+        const line=[path[i-1],path[i]];
+        const width=i>=end-1 ? footwayWidth : ramp ? Math.min(1.06,t.gap) : t.width;
+        assert.ok(!obstacles.some(box=>overlapsCorridor(box,{line,width})),JSON.stringify({id,ramp,line,width}));
+      }
+    }
+  });
+
   test(id+' has a raised crown, real steps and a continuous two-run ramp',()=>{
     const island=groundById.get(t.island);
     assert.ok(elevation(...t.lot.slice(0,2),island)>terraceBase+.1);

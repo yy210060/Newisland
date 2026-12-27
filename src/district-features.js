@@ -48,9 +48,16 @@ export function buildDistrictFeature(kit, island) {
       box(0, 1.32, -.30, .92, .10, .21, pale, 'stone');
       for (const dx of [-.27, 0, .27]) {
         box(dx, .74, -.195, .21, .58, .044, '#dcd6b9', 'timber');
+        box(dx, 1.09, -.16, .221, .075, .132, timber, 'timber');
         for (const k of [-1, 0, 1]) box(dx, .72 + k * .11, -.165, .145, .034, .013, '#795c4a');
         light(dx, 1.04, -.13, .14);
       }
+      // Three linked notice bays with a continuous lintel and rolled eaves.
+      box(0, 1.39, -.21, .93, .11, .34, timber, 'timber');
+      for (const dx of [-.405, -.135, .135, .405])
+        box(dx, .80, -.19, .032, 1.14, .107, pale, 'stone');
+      for (const dx of [-.302, 0, .302])
+        part('vault', dx, 1.568, -.207, .302, .34, .49, '#30766f', 'metal');
       plant(-.32, .23, .29);
       seat(.22, .24, .36);
       break;
@@ -59,6 +66,10 @@ export function buildDistrictFeature(kit, island) {
         const dx = -.36 + n * .18, dz = -.23 + n % 2 * .19, height = .57 + (n * 3 % 5) * .13;
         box(dx, .13, dz, .17, .25, .32, '#9b5770', 'stone');
         part('box', dx, .22 + height / 2, dz, .125, height, .053, ['#f5b859', '#56b2ab', '#e3888b', '#a58cd0', '#dc78a6'][n], 'glass');
+        // Freestanding coloured glass fins, capped and framed on both edges.
+        for (const side of [-1, 1]) box(dx + side * .066, .24 + height / 2, dz, .011, height, .074, metal, 'metal');
+        box(dx, .238 + height, dz, .144, .043, .074, pale, 'metal');
+        box(dx, .33 + height * .52, dz, .122, .026, .056, '#f7dbbc');
         light(dx, .25, dz + .06, .11, '#eabb90');
       }
       seat(-.23, .33, .35, '#c7948b');
@@ -68,22 +79,38 @@ export function buildDistrictFeature(kit, island) {
       for (const dx of [-.38, -.13, .13, .38]) part('column', dx, .73, -.31, .076, 1.46, .13, '#c2cad4', 'stone');
       box(0, 1.50, -.18, .94, .20, .44, '#c8cfde', 'stone');
       box(0, 1.64, -.18, .96, .085, .53, '#647ba5', 'stone');
+      for (const dx of [-.38, -.13, .13, .38]) {
+        for (const y of [.084, 1.35]) box(dx, y, -.31, .114, .14, .19, pale, 'stone');
+      }
+      part('roof', 0, 1.907, -.18, .911, .49, .49, '#667aaa', 'roof');
+      box(0, 1.51, .044, .84, .044, .023, warm, 'metal');
+      post(-.27, .16, .77);
       sign(-.27, .75, .16, .24, .51, ['法庭導覽', 'COURT']);
       seat(.19, -.05, .45, '#586684');
       light(.20, 1.37, .03, .24);
       break;
     case 'migration':
       postsFor(1.36);
-      for (let n = 0; n < 5; n++) {
-        const dz = -.36 + n * .18, arc = .17 * Math.sin(n / 4 * Math.PI);
-        part('box', 0, 1.42 + arc, dz, .88 - n * .045, .084, .23, n % 2 ? '#d3b479' : '#ead3a3', 'roof', 0, (n - 2) * .13);
-      }
+      for (const dx of [-.4, .4]) box(dx, 1.37, 0, .055, .105, .84, metal, 'metal');
+      part('vault', 0, 1.56, 0, .89, .48, .90, '#e3c58e', 'roof');
+      for (const dz of [-.435, 0, .435]) part('vault', 0, 1.56, dz, .9, .55, .051, metal, 'metal');
+      box(0, .748, -.34, .79, 1.23, .034, '#81baba', 'glass');
+      for (const y of [.13, .82, 1.35]) box(0, y, -.34, .818, .043, .054, pale, 'metal');
+      box(.12, 1.395, .27, .64, .074, .065, metal, 'metal');
       post(-.29, .23, 1.13);
       sign(-.29, 1.06, .23, .26, .32, ['港口・轉乘', 'PIER  →']);
       seat(.17, .08, .39);
       light(.12, 1.36, .27, .28);
       break;
     case 'disability':
+      // A cantilever over the two drinking fountains keeps the approach open.
+      for (const dx of [-.385, -.052]) {
+        post(dx, -.407, 1.5);
+        box(dx, 1.5, -.18, .033, .087, .55, metal, 'metal');
+      }
+      box(-.22, 1.565, -.172, .508, .08, .589, '#4182a3', 'metal');
+      for (const dx of [-.332, -.108]) box(dx, 1.617, -.18, .198, .035, .47, '#9cd6df', 'glass');
+      light(-.22, 1.49, .09, .29);
       for (const [dx, h] of [[-.33,.62],[-.11,.92]]) {
         box(dx, .05, -.18, .185, .1, .40, '#f2d879', 'stone');
         box(dx, h / 2, -.19, .09, h, .14, '#d2e3de', 'metal');
@@ -95,6 +122,19 @@ export function buildDistrictFeature(kit, island) {
       box(.24, .019, .29, .29, .025, .25, '#dbc759', 'stone');
       break;
     case 'children':
+      // An abacus at child height along the rear of the play yard.
+      for (const side of [-1, 1]) {
+        const dx = side * .37;
+        post(dx, -.32, 1.38, '#417e7b');
+        part('sphere', dx, 1.41, -.32, .058, .225, .095, '#e9864e');
+      }
+      for (const y of [.61, .917, 1.224]) {
+        box(0, y, -.32, .731, .039, .023, timber, 'timber');
+        for (let i = 0; i < 6; i++) {
+          const dx = -.292 + i * .069 + (i > (y > 1 ? 1 : y > .8 ? 3 : 4) ? .23 : 0);
+          part('sphere', dx, y, -.32, .064, .235, .102, ['#fbd276', '#ea6856', '#61b799'][i % 3]);
+        }
+      }
       for (let n = 0; n < 6; n++) {
         const dx = -.38 + (n % 3) * .12, dz = .24 - Math.floor(n / 3) * .19;
         box(dx, .014, dz, .10, .024, .162, ['#f6d469', '#ed8d72', '#569f9a'][n % 3]);
@@ -108,6 +148,14 @@ export function buildDistrictFeature(kit, island) {
       box(.29, .16, -.30, .062, .30, .105, '#d8ad55');
       break;
     case 'expression':
+      for (const dx of [-.438, -.052]) post(dx, -.412, 1.76);
+      box(-.245, 1.76, -.412, .444, .095, .058, metal, 'metal');
+      for (const dx of [-.364, -.126]) {
+        box(dx, 1.654, -.385, .074, .154, .127, metal, 'metal');
+        light(dx, 1.641, -.313, .056);
+      }
+      box(-.27, 1.257, -.34, .012, .22, .019, metal, 'metal');
+      part('sphere', -.27, 1.38, -.34, .028, .103, .039, ink);
       risers(.18, .25, .60, '#9987bf');
       box(-.25, .16, -.29, .43, .32, .31, '#ab714d', 'timber');
       box(-.27, .69, -.34, .105, .79, .15, '#764f43', 'timber');
@@ -120,19 +168,36 @@ export function buildDistrictFeature(kit, island) {
       break;
     case 'labor':
       postsFor(1.42, '#565b62');
-      part('box', -.03, 1.52, -.09, .97, .13, .75, '#96664e', 'roof', 0, -.075);
+      part('box', 0, 1.505, -.02, .961, .13, .88, '#96664e', 'roof', 0, -.075);
+      for (const dz of [-.34, .34]) box(0, 1.409, dz, .863, .154, .062, metal, 'metal');
+      for (const dx of [-.395, .25]) box(dx, .52, -.41, .038, 1.038, .056, metal, 'metal');
+      for (const dx of [-.25, -.04, .15]) {
+        const y = dx === -.04 ? .84 : .47;
+        box(dx, y, -.167, .055, .063, .022, pale, 'metal');
+      }
       for (const y of [.26,.65,.99]) box(-.07, y, -.28, .70, .07, .30, '#6e7172', 'metal');
       for (const [n, dx] of [-.25,-.04,.15].entries()) box(dx, .46 + n % 2 * .37, -.28, .16, .30, .21, ['#c69b56','#a75b43','#738678'][n], 'metal');
       seat(.14, .22, .37);
-      light(.05, 1.35, .23, .44);
+      light(.05, 1.33, .34, .44);
       break;
     case 'indigenous':
       box(-.09, .16, -.08, .76, .32, .59, '#896648', 'timber');
-      for (let n = 0; n < 8; n++) {
-        const dx = -.29 + n % 4 * .125, dz = -.23 + Math.floor(n / 4) * .20, h = .23 + (n * 5 % 6) * .091;
-        part('roof', dx, .3 + h * .35, dz, .18, h, .31, n % 3 ? '#78905b' : '#b09c70', 'stone', n * .33);
+      // Stacked relief contours on either bank of the river.
+      box(-.09, .328, -.08, .724, .039, .554, '#739958', 'paint');
+      part('box', -.09, .349, -.08, .69, .017, .095, '#56a4b1', 'glass', -.137);
+      const contours = ['#557846', '#8fae54', '#bbb95f', '#bd8b54', '#e0c497'];
+      for (const [cx, cz, layers] of [[-.324,-.263,3],[-.117,-.244,5],[.083,-.206,4],[-.235,.041,2],[.018,.095,2]]) {
+        for (let level = 0; level < layers; level++) {
+          const scale = 1 - .72 * level / layers;
+          part('cylinder', cx + .008 * level, .39 + .093 * level, cz,
+            .248 * scale, .096, .18 * scale, contours[level]);
+        }
       }
-      part('box', -.06, .337, -.075, .68, .025, .068, '#529b9d', 'glass', -.27);
+      for (const dx of [-.458, .278]) box(dx, .351, -.08, .024, .088, .59, warm, 'timber');
+      for (const dz of [-.363, .203]) box(-.09, .355, dz, .73, .081, .024, warm, 'timber');
+      // A key beside the relief map, clear of the seated viewing area.
+      post(.389, -.163, .88, timber);
+      sign(.389, .891, -.158, .176, .37, ['流域', '地形']);
       seat(.06, .35, .66);
       break;
     case 'housing':
@@ -142,7 +207,12 @@ export function buildDistrictFeature(kit, island) {
       }
       for (const y of [.22,.48,.74]) box(0, y, -.25, .58, .065, .27, '#bc905f', 'timber');
       for (let i = 0; i < 4; i++) box(-.21 + i * .14, .36 + i % 2 * .26, -.25, .073, .18, .17, ['#bf8661','#d6b475','#778b90','#a46865'][i]);
-      sign(.03, .97, -.22, .46, .21, ['社區交換架']);
+      box(0, .568, -.407, .58, 1.13, .048, '#497364', 'timber');
+      box(0, 1.123, -.22, .79, .105, .411, timber, 'timber');
+      for (const dx of [-.2, .2]) part('roof', dx, 1.351, -.22, .4, .396, .49, '#ae563d', 'roof');
+      for (const dx of [-.31, .31]) box(dx, 1.023, -.21, .066, .192, .155, timber, 'timber');
+      light(0, .77, -.116, .393);
+      sign(0, .97, -.035, .479, .21, ['社區交換架']);
       break;
     case 'environment': {
       const [wx, wz, ww, wd] = waterCourt;
@@ -153,7 +223,11 @@ export function buildDistrictFeature(kit, island) {
         kit.part('canopy', tx, y + .11, tz, .27, .22, .31, n % 3 ? '#7e9c56' : '#b5b867');
       }
       for (let n = 0; n < 7; n++) box(-.37 + n * .114, .286, .35, .114, .067, .14, '#a17952', 'timber');
-      post(.35, -.15, .91, '#b8b295');
+      box(-.27, .54, -.057, .037, 1.54, .045, '#ffe7b3', 'metal');
+      for (let i = 0; i < 9; i++) box(-.27, .38 + i * .1, -.033, i % 2 ? .019 : .034, .037, .01, '#944539');
+      box(-.27, 1.332, -.057, .064, .092, .075, metal, 'metal');
+      light(-.27, 1.336, -.018, .034);
+      post(.35, -.101, .91, '#b8b295');
       sign(.30, .67, -.08, .24, .29, ['雨水花園', '水位觀測']);
       break;
     }
@@ -178,6 +252,13 @@ export function buildDistrictFeature(kit, island) {
       light(0, 1.40, .16, .45, '#ffe2b2');
       break;
     case 'learning-island':
+      for (const dx of [-.409, .134]) {
+        post(dx, -.314, 1.62);
+        box(dx, 1.62, -.1, .025, .094, .544, metal, 'metal');
+      }
+      box(-.137, 1.704, -.108, .665, .097, .61, '#376288', 'metal');
+      box(-.137, 1.674, .201, .673, .117, .025, '#e18d4a', 'metal');
+      light(-.137, 1.615, .176, .41);
       risers(-.11, .18, .67, '#436e91');
       for (const dx of [.20, .39]) post(dx, -.21, 1.1, '#41617b');
       sign(.295, 1.01, -.21, .34, .34, ['主  08', '客  06'], '#223b55');
@@ -256,6 +337,17 @@ export function buildDistrictFeature(kit, island) {
       }
       break;
     case 'plaza':
+      for (const side of [-1, 1]) {
+        box(-.02 + side * .129, .174, 0, .042, .334, .16, metal, 'metal');
+        post(-.02 + side * .42, -.378, 1.64, timber);
+      }
+      box(-.02, 1.625, -.378, .88, .122, .052, timber, 'timber');
+      for (let i = 0; i < 5; i++) {
+        const dx = -.34 + i * .16;
+        box(dx, 1.468, -.378, .006, .263, .009, metal, 'metal');
+        part('sphere', dx, 1.295, -.378, .069, .266, .109, i % 2 ? '#d66547' : '#e8ba60');
+        light(dx, 1.209, -.342, .041);
+      }
       for (const [dz, back] of [[-.29,-.36],[.27,.35]]) {
         seat(-.03, dz, .73, '#b58f5f');
         box(-.03, .44, back, .73, .28, .052, '#b79468', 'timber');

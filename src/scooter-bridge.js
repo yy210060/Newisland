@@ -83,6 +83,12 @@ export const bridgeHeads = [
   {island:homes, z:south, sign:-1, end:6.85, walk:8.12}
 ].map(head=>({...head, start:scooterReserve(head.island.id).line[0][0]+.24}));
 
+// The shared aisle reaches the pedestrian ring through a level west gate.
+export const westExit = {
+  id:'housing-parking-west', island:homes.id, node:homes.id+':10', width:1.30,
+  point:new THREE.Vector3(homes.x+bridgeHeads[1].start,streetY,south)
+};
+
 const throat=1.5, halfStreet=1.14;
 const pitch=.59;
 export function parkingBay(home,index) {
@@ -127,6 +133,13 @@ function addJunction(group,material,head,beam,box) {
   for(let i=1;i<edge.length;i++) {
     if(edge[i-1].x===end && edge[i].x===end)continue;
     const a=edge[i-1], b=edge[i];
+    if(island===homes && a.x===start && b.x===start){
+      for(const p of [a,b]){
+        beam(at(start,p.y,.028),at(start,Math.sign(p.y)*westExit.width/2,.028),.082,.062,'#d5cbb3');
+      }
+      box(at(start+.09,0,.005),.18,.009,westExit.width,'#c8bfa9');
+      continue;
+    }
     beam(at(a.x,a.y,.028),at(b.x,b.y,.028),.082,.062,'#d5cbb3');
   }
   // Recessed scooter bays, a stop line at the incoming lane and a pair

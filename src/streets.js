@@ -49,7 +49,7 @@ function paintMask(island, extent, plan) {
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const coverage = new Uint8Array(side * side * 4);
-  const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark'].map(layer => [layer, []]));
+  const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark', 'court-key'].map(layer => [layer, []]));
   const natural = island.biome !== 'village' && naturalSurfaceTest(island);
   if (natural) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
     const x = ((col + .5) / side * 2 - 1) * extent;
@@ -101,6 +101,19 @@ function paintMask(island, extent, plan) {
       const back = pz - depth / 2 + .12, front = pz + depth / 2 - .12;
       stroke([[[left, back], [right, back], [right, front], [left, front], [left, back]],
         [[px, back], [px, front]]], .067, 'court-mark');
+      const arc = (cx, rx, rz, from, to) => Array.from({ length: 33 }, (_, i) => {
+        const angle = from + (to - from) * i / 32;
+        return [cx + rx * Math.cos(angle), pz + rz * Math.sin(angle)];
+      });
+      stroke([arc(px, .33, .33, 0, 2 * Math.PI)], .053, 'court-mark');
+      for (const sign of [-1, 1]) {
+        const end = sign < 0 ? left : right, foul = end - sign * 1.15;
+        const angle = sign < 0 ? 0 : Math.PI;
+        square([(end + foul) / 2, pz, 1.15, .84], 'court-key');
+        stroke([[[end, pz - .42], [foul, pz - .42], [foul, pz + .42], [end, pz + .42]],
+          arc(foul, .42, .42, angle - Math.PI / 2, angle + Math.PI / 2),
+          arc(end, 1.82, 1.25, angle - Math.PI / 2, angle + Math.PI / 2)], .052, 'court-mark');
+      }
     }
     if (['gender', 'migration', 'disability'].includes(island.id)) {
       const tactile = island.id === 'disability';
@@ -192,7 +205,12 @@ function paintMask(island, extent, plan) {
   }
   const ground = paint(coverage, ['square', 'path', 'edging'], 1);
   const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks', 'shoulder']) : null;
-  const recreation = plots.get('court').length ? paint(new Uint8Array(coverage.length), ['court', 'court-mark']) : null;
+  const recreation = plots.get('court').length ? paint(new Uint8Array(coverage.length), ['court', 'court-mark', 'court-key']) : null;
+  if (recreation) {
+    recreation.generateMipmaps = true;
+    recreation.minFilter = THREE.LinearMipmapLinearFilter;
+    recreation.anisotropy = 4;
+  }
   return { ground, traffic, recreation };
 }
 
@@ -320,9 +338,9 @@ export function applyStreetSurface(island, ground, invalidate) {
           rock ? texture2D(stoneColor, slateUV).rgb : texture2D(concreteColor, slateUV).rgb;
         vec3 walls = mix(groundColor, squareColor, coverage.g);
         #ifdef RECREATION_COURT
-          vec2 court = texture2D(recreationMask, maskUV).rg;
-          vec3 playingSurface = mix(vec3(.065,.206,.329), vec3(.73,.62,.40), court.g);
-          walls = mix(walls, playingSurface, court.r);
+          vec3 court = texture2D(recreationMask, maskUV).rgb;
+          vec3 courtPaint = mix(vec3(.032,.251,.244), vec3(.69,.19,.078), court.b);
+          vec3 playingSurface = mix(courtPaint, vec3(.96,.90,.68), court.g);
         #endif
         vec2 p = mat2(pavingAxis.x,-pavingAxis.y,pavingAxis.y,pavingAxis.x)*uv;
         float grit = grain(tile)-.49;
@@ -352,6 +370,11 @@ export function applyStreetSurface(island, ground, invalidate) {
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
           groundNormal = mix(neutralNormal, n, pavementDetails*(.75-.39*coverage.b)*(1.-smoothstep(.07,.2,footprint)));
         }
+        #ifdef RECREATION_COURT
+          groundPaint = mix(groundPaint,playingSurface*(1.+.08*grit),court.r);
+          groundNormal = mix(groundNormal,neutralNormal,court.r);
+          bevel *= 1.-court.r;
+        #endif
         #ifdef VEHICLE_LANES
           vec4 lanes = texture2D(vehicleMask, maskUV);
           if (lanes.r > .003) {

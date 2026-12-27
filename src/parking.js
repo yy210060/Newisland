@@ -2,6 +2,7 @@ import { residents } from './citizens.js';
 import { eligible, currentMotor, motorcycle } from './garage.js';
 import { residentPhase, residentSchedule } from './life-data.js';
 import { commuterBike } from './trips.js';
+import { ridePlan } from './bridge-rides.js';
 import { parkingBay } from './scooter-bridge.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { readLocal, storeLocal } from './ui.js';
@@ -25,11 +26,13 @@ export function createParking(group) {
     const day=state.startsAt-(phases[phase]?.[0]??0);
     const departure=day+phases[1][0];
     const previous=garage?.changes?.find(c=>c.at>departure);
-    const shared=previous?previous.previous==='shared':!garage?.owned?.length;
-    const selected=previous?motorcycle(previous.previous):currentMotor(garage);
-    let item=shared?commuterBike(person,false):selected;
-    let away=false,ride=false;
-    if(item && phase>=1 && phase<=back){
+    // A receipt grants ownership only. Both null and legacy 'shared' mean
+    // the resident's default, including when a mid-trip change is replayed.
+    const selected = previous ? motorcycle(previous.previous) : currentMotor(garage);
+    let item = selected ?? commuterBike(person, false);
+    let away=false,ride=false,continuation=null;
+    const outing=phase===6 && back===5;
+    if(item && phase>=1 && (phase<=back || outing)){
       const key='newisland-commute-'+person.id;
       const cache=last?.departure===departure?last:readLocal(key);
       const rain=cache?.departure===departure?cache.rain:wet;
@@ -38,8 +41,19 @@ export function createParking(group) {
       const available=!rain && (!Number.isFinite(travelEpoch) ||
         (ordinary(departure)==='commute-work' && ordinary(day+phases[5][0])==='commute-hobby' &&
          ordinary(day+phases[back][0])===phases[back][1]));
-      away=available && phase>1;
+      away=available && phase>1 && phase<=back;
       ride=available && (phase===1 || phase===back);
+      // A long walk after parking can extend into the leisure interval.
+      // Derive its position from the same timestamps after a page reload.
+      if(available && outing){
+        const start=day+phases[5][0];
+        const seconds=(state.startsAt-start)/1000;
+        const plan=ridePlan('tower',person.hobby,seconds,slot,true);
+        if(plan && plan.seconds>seconds){
+          const startsAt=start+plan.seconds*1000;
+          continuation={start,plan,activity:{...state,startsAt}};
+        }
+      }
       wet=rain;
     }
     if(!ride && !away)item=currentMotor(garage);
@@ -56,7 +70,7 @@ export function createParking(group) {
       group.add(bike);
     }
     const record={start:state.startsAt,name:state.phase,stamp,bike,away,slot,departure:phase>0?departure:null,
-      rain:wet,item:ride?item:null,transfer:phase===5};
+      rain:wet,item:ride?item:null,transfer:phase===5,continuation};
     records.set(person.id,record);
     return record;
   }

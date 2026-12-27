@@ -10,7 +10,8 @@ import { stations } from './rail-data.js';
 import { shore } from './terrain.js';
 import { beachEntry } from './beach.js';
 import { districtDesigns } from './district-designs.js';
-import { streetLayout } from './street-layout.js';
+import { footwayWidth, streetLayout } from './street-layout.js';
+import { terraces, entranceLine } from './terraces.js';
 
 export const districtGrounds = [...groundById.values(), promoIsland];
 const runwayLots = { [airportIslandId]: airportRunway, [okinawa.id]: okinawaRunway };
@@ -23,6 +24,21 @@ export function layoutConstraints(island) {
   if (id === 'harbor-island') boxes.push([0, -1.05, 3.6, 1.36]);
   if (landmarkLots[id] && id !== 'soochow') boxes.push(landmarkLots[id]);
   const protectedRoutes = [...streetLayout(island).protectedRoutes];
+  // The street graph joins a building directly. Residents take the actual
+  // switchback and cross its lower apron before joining that graph.
+  const terrace = Object.values(terraces).find(t => t.island === id);
+  if (terrace) {
+    const { x, door, width, bottom, gap, last } = terrace;
+    // Include the row of stone planters beside the stair's left rail.
+    boxes.push([x - .33, (door + bottom) / 2, width + .66, bottom - door]);
+    const ramp = entranceLine(terrace, true).map(([x, , z]) => [x, z]);
+    for (let i = 1; i < ramp.length; i++) {
+      const line = [ramp[i - 1], ramp[i]];
+      const turn = line.some(([x]) => x > last);
+      const clearance = ramp[i][1] >= bottom ? footwayWidth : turn ? 1.06 : gap;
+      protectedRoutes.push({ line, width: clearance });
+    }
+  }
   for (const [from, to] of [...links, ...dailyLinks]) {
     if (id !== from && id !== to) continue;
     const ends = bridgePath(from, to);

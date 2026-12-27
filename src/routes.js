@@ -1,5 +1,5 @@
 import {terraces,entranceLine} from './terraces.js';
-import { walkwayPoint, walkwayStart, walkwayEnd } from './scooter-bridge.js';
+import { walkwayPoint, walkwayStart, walkwayEnd, westExit } from './scooter-bridge.js';
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
@@ -100,6 +100,7 @@ for(let z=2.25; z<walkwayEnd; z+=.5) {
   prior = id;
 }
 connect(prior,attachPromenade('housing-services-island',12,walkwayEnd));
+connect(point(westExit.id,westExit.point),westExit.node);
 
 for (const [from, to] of [...links, ...dailyLinks]) {
   const path = bridgePath(from, to);

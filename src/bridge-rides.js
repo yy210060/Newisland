@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { footPath, pathDistance, walkPosition } from './routes.js';
-import { parkingBay, deckPoint } from './scooter-bridge.js';
+import { bridgeHeads, parkingBay, deckPoint, westExit } from './scooter-bridge.js';
 import { placesById } from './places.js';
 
 const homes='housing-services-island', mall='mall-island';
 const journeys=new Map();
-function access(place,home,slot){
-  const path=footPath(place,home?homes+':14':mall+':0');
+function access(place,home,slot,transfer=false){
+  // Follow the aisle to the gate before turning toward the pedestrian ring.
+  const path=footPath(place,transfer?westExit.id:home?homes+':14':mall+':0');
   if(!path.length)return [];
   const end=parkingBay(home,slot).point;
   const aisle=end.clone();
-  aisle.z=home?37:-9;
+  aisle.z=bridgeHeads[home?1:0].z;
+  if(transfer)return [...path,aisle,end];
   if(place==='tower')return [path[0],new THREE.Vector3(path[0].x,1.69,-9),aisle,end];
   const gate=home?new THREE.Vector3(77.14,1.69,37):new THREE.Vector3(86.55,1.69,-9);
   return [...path,gate,aisle,end];
@@ -20,12 +22,12 @@ export function ridePlan(from,to,seconds,slot=0,transfer=false) {
   if(!((a===homes&&b===mall)||(a===mall&&b===homes)))return null;
   const key=[from,to,seconds,slot,transfer].join('/');
   if(journeys.has(key))return journeys.get(key);
-  const lead=access(from,a===homes,slot),exit=access(to,b===homes,slot).reverse();
+  const lead=access(from,a===homes,slot),exit=access(to,b===homes,slot,transfer).reverse();
   if(!lead.length||!exit.length)return null;
   const direction=a===homes?-1:1;
   const riding=[];
   const lane=-direction*.46;
-  for(let i=0;i<=360;i++){
+  for(let i=0;i<=(36+8)*8;i++){
     const z=direction===1?-8+i/8:36-i/8;
     const turn=THREE.MathUtils.smoothstep(Math.min(z+8,36-z),0,1.4);
     riding.push(deckPoint(z,lane*turn+(z<0?.58:-.58)*(1-turn)));
@@ -44,10 +46,18 @@ export function ridePlan(from,to,seconds,slot=0,transfer=false) {
   riding.unshift(...turn(lead.at(-1),riding[0],1));
   riding.push(...turn(exit[0],riding.at(-1),-1));
   const length=pathDistance(riding),before=pathDistance(lead),after=pathDistance(exit);
-  if(!transfer && (before+after)/2.4+length/4>seconds)return null;
-  const speed=(before+after+length*.48)/seconds;
-  const board=before/speed,park=seconds-after/speed;
-  const plan={lead,exit,riding,length,seconds,board,park};
+  const walkLimit=2.4, rideLimit=4;
+  const minimum=(before+after)/walkLimit+length/rideLimit;
+  // The final walk can form part of the outing. Reserve two seconds for
+  // yielding and never compress a journey to make up a missed connection.
+  const scheduled=seconds;
+  if(transfer)seconds=Math.max(seconds,minimum+2);
+  if(seconds<minimum || seconds-scheduled>30)return null;
+  const walkSpeed=Math.min(walkLimit,(before+after+length*walkLimit/rideLimit)/Math.max(minimum,seconds-2));
+  const board=before/walkSpeed,park=seconds-after/walkSpeed;
+  if(park>scheduled)return null;
+  const recovery=Math.max(0,Math.min(.24,rideLimit*(park-board)/length-1));
+  const plan={lead,exit,riding,length,seconds,board,park,recovery};
   journeys.set(key,plan);
   return plan;
 }

@@ -14,7 +14,7 @@ import { bridgeDesigns } from './bridge-references.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { places, placesById } from './places.js';
-import { modeLabels } from './trips.js';
+import { modeLabels, commuterBike } from './trips.js';
 import { residentPhase, shopState } from './life-data.js';
 import { civicServices, serviceState } from './service-clock.js';
 import { stations } from './rail-data.js';
@@ -262,6 +262,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const current = snapshot && now >= snapshot.endsAt ? residentPhase(item, index, lastLife.epoch, now, lastLife.travelEpoch) : snapshot;
     const shopping = current && shopState(current, now);
     const parked=world()?.parking?.(item.id);
+    const transfer = world()?.transferring?.(item.id);
     const meeting = world()?.social?.(item.id);
     const representative = item.kind === 'representative';
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
@@ -272,7 +273,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
-      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
+      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(transfer ? '已停妥機車，步行前往休閒設施' : meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       ${parked?`<div><dt>機車位置</dt><dd>${esc(parked)}</dd></div>`:''}
       <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
@@ -411,6 +412,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const state=life.get(rider), active=currentMotor(state?.garage);
     const riders=residents.filter(eligible);
     const slot=riders.findIndex(p=>p.id===rider);
+    const defaultMode = slot >= 0 && commuterBike(riders[slot], false) ? '共享機車' : '步行';
     const cards=motorcycles.map(bike=>{
       const owned=state?.garage?.owned.includes(bike.id);
       const control=active===bike?'使用中':owned?button('選用','ride-use',bike.id):
@@ -420,6 +422,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     }).join('');
     present('群島機車行',`<p>${rider?esc(nameFor(profiles.get(rider))??residentsById.get(rider).name)+' · '+(state?state.balance+' 島幣':'帳本同步中'):'認領居民後，就能用這位居民的島幣買車。'}</p>
       <p>${slot>=0?'潮弧大橋兩端 · 固定車位 '+String(slot+1).padStart(2,'0')+' 號。選用從下次上班生效，車會停在商業島，離開商圈時再取車騎回住宅島。雨天出門改步行。':'僅供走潮弧大橋通勤且能騎車的居民購買。'}</p>
+      ${slot >= 0 ? `<p>原交通方式為${defaultMode}。恢復後從下次上班生效，已購車輛仍可免費選用。</p>` : ''}
       <p class="form-status" role="status">${esc(message)}</p>
       ${active?`<strong>目前選用 · ${active.name}</strong><br>${button('恢復原交通方式','ride-use')}`:''}
       <ul class="home-goods">${cards}</ul>

@@ -170,6 +170,7 @@ export function createWalkers(transit, invalidate) {
   let railRiders = [];
   const trips = new Map();
   const parking=createParking(group);
+  const transfers=new Set();
 
   const vehicles = new Map();
   const motorHeading = new THREE.Vector3();
@@ -200,18 +201,21 @@ export function createWalkers(transit, invalidate) {
       if (state && now>=state.endsAt) states.set(person.id,{...residentPhase(person,i,epoch,now,travelEpoch),garage:state.garage});
     }
     encounters = meetings(states,now,rain);
+    transfers.clear();
     passBall.visible = false;
     for (const [index, person] of people.entries()) {
       const point = peopleAt.get(person.id);
-      const state = states.get(person.id);
+      const snapshot = states.get(person.id);
+      const bay=parking.visit(person,snapshot,epoch,travelEpoch,rain);
+      const state=bay?.continuation?.activity ?? snapshot;
+      const continuing=bay?.continuation && now<state.startsAt;
       const meeting = encounters.get(person.id);
       const service = person.kind === 'service' ? serviceState(person.facility, epoch ?? localEpoch, now) : null;
       const scenicTravel = state?.phase === 'okinawa' || state?.phase === 'duck-outing';
       const profile = profiles.get(person.id);
-      const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : state?.phase.startsWith('commute') ?? true;
-      const bay=parking.visit(person,state,epoch,travelEpoch,rain);
-      let trip = trips.get(person.id);
-      if (state && travel && (trip?.startsAt !== state.startsAt || trip.item!==bay?.item)) {
+      const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : continuing || (state?.phase.startsWith('commute') ?? true);
+      let trip = continuing ? null : trips.get(person.id);
+      if (!continuing && state && travel && (trip?.startsAt !== state.startsAt || trip.item!==bay?.item)) {
         const path = footPath(state.from, state.destination);
         const mode = usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance: pathDistance(path), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
@@ -227,13 +231,17 @@ export function createWalkers(transit, invalidate) {
       const riding = travel && trip?.train && now >= trip.train.availableFrom &&
         !(state.phase === 'commute-home' && now >= state.endsAt - Math.min(7000, (state.endsAt - state.startsAt) * .30));
       const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
-      let pose = !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
+      let pose = !continuing && !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
       let motor=false;
       const motorTime=(now-state?.startsAt)/1000-(trip?.enter??0);
       const vehicle=vehicles.get(person.id);
       if(vehicle) vehicle.visible=false;
-      if (scenicTravel) localTransit = state.phase === 'okinawa'
+      if (continuing) {
+        const {plan,start}=bay.continuation;
+        ridePosition(plan,(now-start)/1000,next,motorHeading);
+        transfers.add(person.id);
+      } else if (scenicTravel) localTransit = state.phase === 'okinawa'
         ? overseasPosition(state, now, transit, next) : outingPosition(state, now, transit, next);
       else if (service) {
         if (person.facility === 'police') officerPosition(service, now, next);
@@ -246,13 +254,14 @@ export function createWalkers(transit, invalidate) {
         const plan=trip.plan;
         // Brake for pedestrians and queue behind the next rider. Recover
         // small delays gradually, without shifting the shared arrival time.
-        if(dt>=0 && dt<.35 && motorTime>=plan.board && motorTime<plan.park) {
-          const blocked=roadBlocked(person.id,point,trip.forward,peopleAt,modes);
-          const slack=Math.min(2,(plan.park-motorTime)*.3);
-          trip.delay=Math.min(slack,Math.max(0,(trip.delay??0)+(blocked?dt:-dt*.24)));
+        if(dt>=0 && motorTime>=plan.board && motorTime<plan.park) {
+          const blocked=dt<.35 && roadBlocked(person.id,point,trip.forward,peopleAt,modes);
+          const slack=Math.min(2,(plan.park-motorTime)*plan.recovery);
+          trip.delay=Math.min(slack,Math.max(0,(trip.delay??0)+(blocked?dt:-dt*plan.recovery)));
         } else trip.delay=0;
         trip.lastTime=motorTime;
         motor=ridePosition(plan,Math.max(motorTime-trip.delay,Math.min(motorTime,plan.board)),next,motorHeading);
+        if(bay.transfer && motorTime>=plan.park)transfers.add(person.id);
         if(motor) (trip.forward??=new THREE.Vector3()).subVectors(motorHeading,next).normalize();
       } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
       parking.position(bay,motor,travel && trip?.plan && motorTime>=trip.plan.park);
@@ -275,7 +284,7 @@ export function createWalkers(transit, invalidate) {
       if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const greeting = greetings.get(person.id);
-      if (!trip?.bridge && greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
+      if (!continuing && !trip?.plan && !trip?.bridge && greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
           greeting.phase === state?.startsAt && next.distanceToSquared(greeting.stop)<6.25) {
         next.lerp(greeting.stop,1-THREE.MathUtils.smoothstep(now-greeting.start,600,2100));
       }
@@ -314,7 +323,7 @@ export function createWalkers(transit, invalidate) {
       gait.home = activity;
       // Exchange a brief wave only on foot, never during a rail ride or a crossing by bike.
       const onFoot = person.kind === 'resident' && state && travel && !onboard && !riding && !cutaway && !rain && !person.usesWheelchair &&
-        !trip?.bridge && trip?.mode !== 'bike' && !atSuite && point.y>=1.5 && point.y<1.95 &&
+        !continuing && !trip?.plan && !trip?.bridge && trip?.mode !== 'bike' && !atSuite && point.y>=1.5 && point.y<1.95 &&
         state.endsAt-now>9000 && now-state.startsAt>7500;
       const wave = greetings.get(person.id);
       if (onFoot && (!wave || now-wave.start>24000)) {
@@ -616,6 +625,7 @@ export function createWalkers(transit, invalidate) {
     setRain(on) { rain = on; },
     get passengers() { return railRiders; },
     parking:parking.location,
+    transferring(id) { return transfers.has(id); },
     mode(id) { return modes.get(id); },
     lookup(id) { return peopleAt.get(id) ?? petsAt.get(id); },
     pick(instance, type) {

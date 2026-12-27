@@ -6,7 +6,7 @@ import { streetPosts } from './night-streets.js';
 import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
-import { seatsFor } from './seat-layout.js';
+import { recreationFurniture, vaultedRoof, basketballNet } from './recreation-art.js';
 import { buildInterior, buildVillageShopFurniture, interiorWall } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
 import { buildVillagePlace, buildVillageScenery } from './village-art.js';
@@ -37,6 +37,7 @@ const roofProfile = new THREE.Shape().moveTo(-.49, -.47).lineTo(.49, -.47)
 const roof = new THREE.ExtrudeGeometry(roofProfile, { depth: .968, bevelEnabled: true, bevelThickness: .016,
   bevelSize: .012, bevelSegments: 1, steps: 1 }).translate(0, 0, -.484);
 const geometry = {
+  vault: vaultedRoof(), basketNet: basketballNet(),
   box: new THREE.BoxGeometry(1, 1, 1),
   cushion: new RoundedBoxGeometry(1, 1, 1, 2, .19),
   masonry: new RoundedBoxGeometry(1, 1, 1, 1, .013),
@@ -418,18 +419,8 @@ function facilityModel(k, place) {
       civicBuilding(k, x, z, w, d, place.id === 'fire');
       break;
     case 'park':
-      for (const s of [-1, 1]) pathLamp(k, x + s * w * .43, z - d * .29);
-      for (const [sx, sz] of seatsFor(place.id, w, d)) {
-        k.part('box', x + sx, 1.838, z + sz, .88, .084, .33, '#a37e5c');
-        k.part('box', x + sx, 2.00, z + sz + .18, .88, .29, .065, '#a37e5c');
-        for (const side of [-1, 1]) k.part('box', x + sx + side * .33, 1.71, z + sz, .06, .19, .24, '#655747');
-      }
-      break;
     case 'court':
-      k.part('column', x + w / 2 - .32, 2.5, z, .15, 1.67, .15, '#bdc3b9');
-      k.part('box', x + w / 2 - .49, 3.24, z, .11, .42, .62, '#e8dbc0');
-      k.part('hoop', x + w / 2 - .72, 2.94, z, .44, .44, .44, '#bd7e58', 0, Math.PI / 2);
-      for (const sign of [-1, 1]) pathLamp(k, x + sign * w * .44, z - d * .54);
+      recreationFurniture(k,place);
       break;
     case 'lookout':
       pavilion(k, x, z, w, d, '#b38d64');

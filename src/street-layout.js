@@ -1,9 +1,10 @@
 import { scooterReserve } from './scooter-reserve.js';
+import { westExit } from './scooter-bridge.js';
 import { campusEntrance } from './entrances.js';
 import { civicIslandId } from './islands.js';
 import { roadPosition } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
-import { islandFootways } from './routes.js';
+import { footPath, islandFootways } from './routes.js';
 import { fireCourse } from './service-routes.js';
 import { harborWalks } from './streetscape-plan.js';
 import { bridgeStreetEnds } from './bridges.js';
@@ -43,6 +44,13 @@ export function streetLayout(island) {
   const protectedRoutes = vehicle ? [...protectedWalks, ...segments(vehicle.line).map(line => ({ line, width: vehicle.width }))] : protectedWalks;
   const reserve = scooterReserve(island.id);
   if (reserve) protectedRoutes.push({ line: reserve.line, width: reserve.width + 2*reserve.buffer, reserved: true });
+  if (island.id === westExit.island) {
+    // This dedicated parking connection abuts the reserved strip. Keep the
+    // entire paved approach clear of kerbs, planting and public buildings.
+    const line = footPath(westExit.id, westExit.node).map(({ x, z }) => local([x, z]));
+    walks.push({ lines: [line], width: westExit.width });
+    protectedRoutes.push({ line, width: westExit.width, reserved: true });
+  }
   const layout = { walks, vehicle, protectedRoutes, reserve };
   streetById.set(island.id, layout);
   return layout;
