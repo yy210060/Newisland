@@ -81,6 +81,7 @@ test('public endpoint exposes only active news, expires at midnight and needs no
   const load=async(url,options)=>{
     assert.equal(new URL(url).hostname,'raw.githubusercontent.com');
     assert(!options.headers.Authorization);
+    assert.equal(options.redirect,'manual');
     return Response.json(feed);
   };
   const result=await weeklyNewsResponse(monday-1000,load);
@@ -89,7 +90,7 @@ test('public endpoint exposes only active news, expires at midnight and needs no
   assert.deepEqual(await result.json(),{editions:feed.editions.slice(0,1)});
   const next=await weeklyNewsResponse(monday,load);
   assert.deepEqual(newsForWeek(await next.json(),monday),newsForWeek(feed,monday));
-  for (const bad of [()=>Response.json({}),()=>new Response('404',{status:404}),()=>new Response('bad'),()=>{throw Error()}]){
+  for (const bad of [()=>Response.redirect('https://example.org/'),()=>Response.json({}),()=>new Response('404',{status:404}),()=>new Response('bad'),()=>{throw Error()}]){
     const response=await weeklyNewsResponse(monday,bad);
     assert.equal(response.status,503);
     assert.equal(response.headers.get('cache-control'),'no-store');

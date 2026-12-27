@@ -9,7 +9,7 @@ export async function weeklyNewsResponse(now = Date.now(), requestFeed = fetch) 
     const response = await requestFeed(source, {
       headers: { Accept: 'application/json, text/plain' },
       cf: { cacheEverything: true, cacheTtl: 300 },
-      redirect: 'error', signal: AbortSignal.timeout(5500)
+      redirect: 'manual', signal: AbortSignal.timeout(5500)
     });
     if (!response.ok || Number(response.headers.get('content-length')) > 192000) throw Error();
     const text = await response.text();
