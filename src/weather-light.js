@@ -46,12 +46,13 @@ function seaBow() {
 export const swash = `
   float phase = time*.84 + .40*sin(dot(p,vec2(.64,.27)));
   float tide = sin(phase + .29*sin(phase));
-  float front = .34 - .080*tide*windForce + .016*sin(dot(p,vec2(2.,1.6)) - time);
-  float gap = bedProfile.x - front;
+  float front = .245 - .30*tideHeight - .069*tide*windForce + .016*sin(dot(p,vec2(2.,1.6)) - time);
+  float gap = bedProfile.x - front + .014*sin(8.1*p.x+4.5*p.y-time);
+  float breakUp = .60+.40*sin(p.x*6.1-time*1.2)*cos(p.y*4.05+time*.91);
   float foamEdge = 1. - smoothstep(.007,.045,abs(gap));
   float trace = (1. - smoothstep(.006,.033,abs(gap+.061))) * smoothstep(.1,.8,-cos(phase));
   float wash = (foamEdge + .41*trace) * smoothstep(-.3,.72,sin(1.19*p.x+.71*p.y+phase+2.*waves.z));
-  color = mix(color, vec3(.62,.84,.79),.26*wash*closeWater*(1.-.87*dark));
+  color = mix(color, vec3(.62,.84,.79),.40*wash*breakUp*closeWater*(1.-.87*dark));
 `;
 
 // Sample the drip line under the modelled canopies and fabric valances.

@@ -1,4 +1,5 @@
 import { atmosphere } from './atmosphere.js';
+import { reefBed, shoals } from './littoral.js';
 import { swash } from './weather-light.js';
 import * as THREE from 'three';
 import { mountSceneModel } from './close-models.js';
@@ -11,10 +12,15 @@ const surfZ = waterEntry + (waterEntry - beachEntry) * (.5 + beachHeight(waterEn
 
 const coastVertex = `
   attribute float rockiness;
+  uniform vec3 beachSurf;
   varying vec3 seaPoint;
   varying vec3 bedProfile;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.);
+    vec2 shore = world.xz-beachSurf.xz;
+    if (abs(shore.x)<5.1 && abs(shore.y)<1.6) {
+      world.y += (1.-smoothstep(3.18,4.52,abs(shore.x)))*max(0.,-shore.y)*${((1.65-beachHeight(waterEntry))/(waterEntry-beachEntry)).toFixed(6)};
+    }
     seaPoint = world.xyz;
     bedProfile = vec3(uv, rockiness);
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -88,25 +94,16 @@ const oceanFragment = `
     float sheen = pow(highlight, 22.);
     float waveShade = .98 + (waves.z * .17 + dot(waves.xy, wind) * .12) * (.24 + .76 * closeWater);
     waveShade += .019 * sin(warped.x*.039 + time*.058) * cos(warped.y*.072 - time*.045);
+    float sunlight = (1. - cloudCover*.8) * (1. - dark);
     vec3 color = waterDeep * waveShade;
+    // Broad blue-green depth shifts carry across the overview. Only the
+    // few facets facing the wind pick up a fine glint at reading distance.
+    float current = .5 + .5*sin(warped.x*.105 - time*.074)*cos(warped.y*.163 + time*.11);
+    color = mix(color, waterShelf, sunlight*(.02+.072*current));
+    float glimmer = smoothstep(.095,.153,waves.z + dot(waves.xy,wind)*.46);
+    color += skyReflection * glimmer * closeWater * sunlight * .072;
     #ifdef COAST
-      float depth = bedProfile.y;
-      vec3 scatter = mix(waterDeep, waterShelf, .52);
-      if (seeBottom) {
-        vec2 bottom = p - (eye.xz * .24 + normal.xz * .46) * depth;
-        vec3 sediments = texture2D(seabed, bottom * .19).rgb;
-        float reef = smoothstep(.41, .75, sediments.g + (bedProfile.z - .5) * .54);
-        vec3 sand = vec3(.46, .36, .23) * mix(.78, 1.20, sediments.r);
-        vec3 stone = vec3(.17, .23, .19) * mix(.64, 1.40, sediments.b);
-        vec3 bottomLight = mix(sand, stone, reef);
-        float caustic = 1. - smoothstep(.018, .17, abs(waves.z * 5.4 + sediments.b - .62));
-        bottomLight += .022 * caustic * (1. - cloudCover * .8) * (1. - dark);
-        vec3 transmission = exp(-vec3(.88, .39, .24) * depth / max(.56, cosine));
-        color = mix(scatter, bottomLight * mix(1., .31, dark), transmission) * waveShade;
-      } else {
-        vec3 bedTint = mix(vec3(.40,.32,.23), vec3(.21,.25,.21), bedProfile.z) * mix(1., .33, dark);
-        color = mix(bedTint, scatter, smoothstep(0., 2.45, depth)) * waveShade;
-      }
+      ${shoals}
     #endif
     color = mix(color, skyReflection, min(.81, .13 + fresnel * .65));
     color += lightTint * (gloss * .084 + sheen * .014) * (1. - cloudCover * .80) * mix(1., .38, dark);
@@ -122,13 +119,25 @@ const oceanFragment = `
     float sparkle = facets * mix(.24, streak * streak, detail);
     color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
-    float swell = sin(p.x * .89 + p.y * .34 + time * .94);
-    float surf = abs(p.y - beachSurf.z + sin(p.x * 2.2 - time * .8) * .16 + swell * .13);
-    float inBeach = 1. - smoothstep(2.65, 3.55, abs(p.x - beachSurf.x));
-    float foam = (1. - smoothstep(.071, .245, surf)) * inBeach * smoothstep(-.58, .59, swell);
-    color = mix(color, mix(vec3(.58,.78,.74), vec3(.14,.24,.31), dark), foam * .72);
     #ifdef COAST
       ${swash}
+      float sandFade=1.;
+      vec2 bay=p-beachSurf.xz;
+      if (abs(bay.x)<5. && abs(bay.y)<2.) {
+        float sandy=1.-smoothstep(3.3,4.7,abs(bay.x));
+        float scallop=.027*sin(bay.x*9.8+time*.52)+.17*sin(bay.x*1.84+time*.33) + .061*sin(bay.x*4.1-time*.59);
+        float channel=1.-smoothstep(2.24,3.55,abs(bay.x));
+        float toe=bay.y+.12+channel*(.53+scallop+.19*sin(time*.75+bay.x*1.12)+.14*sin(time*.079));
+        float thin=smoothstep(-.037,mix(.145,.58,channel),toe);
+        float wet=smoothstep(-.39,-.01,toe);
+        float froth=(1.-smoothstep(.012,.110,abs(toe)))*(.45+.28*sin(bay.x*10.+time*.86)+.11*sin(23.*bay.x-time));
+        float flecks=(1.-smoothstep(.009,.085,abs(toe-.22+.048*sin(bay.x*7.+time))))*.24;
+        float lace=clamp(froth+flecks,0.,1.)*channel;
+        float edge=smoothstep(-1.39,-1.10,bay.y);
+        sandFade=mix(1.,edge*(.32*wet+.68*thin+.55*lace),sandy);
+        color=mix(color,vec3(.095,.103,.089)*(1.-dark*.65),sandy*(1.-thin)*.71);
+        color=mix(color,vec3(.92,.98,.90)*(1.-dark*.76),sandy*lace*.96);
+      }
     #endif
     if (rain > 0. && closeWater > .01) {
       vec2 cell = floor(p*.77);
@@ -146,7 +155,7 @@ const oceanFragment = `
     color = mix(color, skyline, smoothstep(328., 760., distant));
     #ifdef COAST
       float shoreFade = 1. - smoothstep(.44, .99, bedProfile.x);
-      gl_FragColor = vec4(color, shoreFade * (1. - smoothstep(610., 740., distant)));
+      gl_FragColor = vec4(color, sandFade * shoreFade * (1. - smoothstep(610., 740., distant)));
     #else
       gl_FragColor = vec4(color, 1.);
     #endif
@@ -154,26 +163,6 @@ const oceanFragment = `
     #include <colorspace_fragment>
   }
 `;
-
-function makeSeabedTexture() {
-  const size = 128, data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size * Math.PI * 2, v = y / size * Math.PI * 2;
-      const ripples = Math.sin(u * 9 + v * 2 + .85 * Math.sin(v * 3 + u));
-      const banks = Math.sin(u * 2 + .75 * Math.sin(v * 3)) * Math.cos(v * 3 + .40 * Math.cos(u * 4));
-      const rock = Math.sin(u * 13 - v * 9) * Math.sin(u * 17 + v * 19) + .42 * Math.cos(v * 7 + u * 3);
-      data.set([128 + ripples * 36 + rock * 15, 128 + banks * 72, 131 + rock * 68, 255], (y * size + x) * 4);
-    }
-  }
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 export function createOcean() {
   const uniforms = {
@@ -194,9 +183,9 @@ export function createOcean() {
     vertexShader: oceanVertex, fragmentShader: oceanFragment
   });
   const coastMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, seabed: { value: makeSeabedTexture() }, seeBottom },
+    uniforms: { ...uniforms, seabed: { value: reefBed() }, seeBottom },
     vertexShader: coastVertex, fragmentShader: oceanFragment,
-    defines: { COAST: 1 }, transparent: true, depthWrite: false, side: THREE.DoubleSide
+    defines: { COAST: 1 }, transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), oceanMaterial);
   mesh.frustumCulled = false;
@@ -216,8 +205,8 @@ export function createOcean() {
       uniforms.warmth.value = air.warmth;
       uniforms.mist.value = air.mist;
       uniforms.sunBearing.value.set(direction.x, direction.z).normalize();
-      uniforms.waterDeep.value.set('#165e78').lerp(new THREE.Color('#0d2946'), air.dark);
-      uniforms.waterShelf.value.set('#4abfb4').lerp(new THREE.Color('#236075'), air.dark);
+      uniforms.waterDeep.value.set('#125e78').lerp(new THREE.Color('#0d2946'), air.dark);
+      uniforms.waterShelf.value.set('#46bdbb').lerp(new THREE.Color('#236075'), air.dark);
       uniforms.skyReflection.value.copy(air.zenith).lerp(horizon, .20 + air.warmth * .26);
       uniforms.skyline.value.copy(horizon);
       uniforms.lightDirection.value.copy(direction);

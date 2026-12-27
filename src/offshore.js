@@ -1,3 +1,5 @@
+import { vesselWake } from './vessel-wake.js';
+import { seaLevel } from './ocean.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { reflectMaterial } from './art-light.js';
@@ -103,28 +105,10 @@ function ship(cargo) {
   return group;
 }
 
-function wakeTrail() {
-  const positions = [], colors = [];
-  for (let i = 0; i < 15; i++) {
-    const fade = (1 - i / 15) ** 1.5, z = -4.8 - i * .64;
-    for (const sign of [-1, 1]) {
-      const x = sign * (.24 + i * .12);
-      positions.push(x, -.423, z, x + sign * (.52 + i * .07), -.423, z - .39);
-      colors.push(.52 * fade, .81 * fade, .80 * fade, .36 * fade, .67 * fade, .70 * fade);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const wake = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .67, depthWrite: false, blending: THREE.AdditiveBlending }));
-  wake.raycast = () => {};
-  return wake;
-}
-
 export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x100000000), invalidate) {
   const group = new THREE.Group();
   const vessels = { cruise: new THREE.Group(), cargo: new THREE.Group() };
-  const wake = wakeTrail();
+  const wake = vesselWake(true);
   group.add(vessels.cruise, vessels.cargo, wake);
   const ready = Promise.all(Object.entries(vessels).map(([kind, vessel]) => {
     vessel.visible = false;
@@ -156,11 +140,11 @@ export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x10000000
       const ship = vessels[current.kind];
       ship.position.set(current.x, -.08 + Math.sin(seconds * 2.2) * .055, current.z);
       ship.rotation.set(0, current.direction * Math.PI / 2, Math.sin(seconds * 1.3) * .018);
-      wake.position.set(current.x, 0, current.z);
+      wake.position.set(current.x, seaLevel + .031, current.z);
       wake.rotation.y = ship.rotation.y;
       const scale = ship.userData.wakeScale ?? 1;
       wake.scale.set(scale, 1, scale);
-      wake.material.opacity = .39 + .035 * Math.sin(seconds * 1.55);
+      wake.material.uniforms.time.value = seconds;
     }
   };
 }

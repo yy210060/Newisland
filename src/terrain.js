@@ -5,7 +5,7 @@ import { terraceGrades } from './terrace-grade.js';
 import { mountainMaterial } from './land-materials.js';
 import { waterCourt } from './district-designs.js';
 import * as THREE from 'three';
-import { beachHeight, beachShore } from './beach.js';
+import { beachHeight, beachShore, waterEntry } from './beach.js';
 import { mountainHeight } from './mountains.js';
 import { buildQuay } from './quay.js';
 import { appendForumGround, forumDrop, forumOpening, forumTerrace } from './forum-terrace.js';
@@ -308,7 +308,16 @@ const armorPaint = new THREE.MeshStandardMaterial({ roughness: .91 });
 
 export function addShallows(group, island, material, level) {
   const [width, rock] = reefProfiles[island.id] ?? (island.biome === 'mountain' ? [.54, .83] : [.72, .49]);
-  const inner = makeRing(island, .95, level);
+  const inner = makeRing(island, 1.031, level);
+  // The sloping beach goes under water before the decorative rim. Follow
+  // the true swim line on each spoke, keeping the nearshore sheet unbroken.
+  if (island.biome === 'beach') for (const point of inner) {
+    const limit=waterEntry-1.26;
+    if (point[2] > limit) {
+      point[0] *= limit/point[2];
+      point[2] = limit;
+    }
+  }
   const edge = makeRing(island, 1.47, level);
   const positions = [], uv = [], rockiness = [], indices = [];
   const steps = [0, .32, .66, 1];
@@ -318,12 +327,17 @@ export function addShallows(group, island, material, level) {
       const bay = .5 + .5 * Math.cos(angle * 3 + island.seed * .31);
       const widthAt = width * (.57 + .46 * bay + .14 * Math.sin(angle * 5 + island.seed));
       const bedType = THREE.MathUtils.clamp(rock + (bay - .5) * (island.biome === 'beach' ? .20 : .56), 0, 1);
-      const t = reach * widthAt;
+      let t = reach * widthAt;
+      // Keep the second strip at the wet-sand toe. Its shader can then
+      // follow the slope without lifting the water farther out to sea.
+      if (island.biome==='beach' && row===1 && inner[i][2]>3) {
+        t=Math.min(t, (waterEntry+.22-inner[i][2])/(edge[i][2]-inner[i][2]));
+      }
       positions.push(
         THREE.MathUtils.lerp(inner[i][0], edge[i][0], t), level + .016,
         THREE.MathUtils.lerp(inner[i][2], edge[i][2], t)
       );
-      uv.push(reach, .09 + reach ** 1.35 * (2.5 + bedType * 1.48 - bay * .52));
+      uv.push(reach, .09 + (t/widthAt) ** 1.35 * (2.5 + bedType * 1.48 - bay * .52));
       rockiness.push(bedType);
       if (!row) continue;
       const a = (row - 1) * ringCount + i;

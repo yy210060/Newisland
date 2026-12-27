@@ -1,3 +1,4 @@
+import { vesselWake } from './vessel-wake.js';
 import * as THREE from 'three';
 import { reflectMaterial } from './art-light.js';
 import { nightBatch } from './night-lighting.js';
@@ -131,18 +132,7 @@ export function makeInshoreBoat(kind, box, beam) {
 }
 
 export function makeInshoreWake() {
-  const line = [];
-  for (let i = 0; i < 12; i++) for (const side of [-1, 1]) {
-    const t = i / 12, x = side * (.18 + t * .78), z = -1.18 - t * 2.5;
-    line.push(x, 0, z, x + side * (.23 + t * .28), 0, z - .26);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
-  const wake = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
-    color: '#bdedf0', opacity: .63, transparent: true, depthWrite: false
-  }));
-  wake.raycast = () => {};
-  return wake;
+  return vesselWake();
 }
 
 export function poseInshoreBoat(boat, wake, time, travelling, reduced) {
@@ -163,6 +153,7 @@ export function poseInshoreBoat(boat, wake, time, travelling, reduced) {
   if (wake.visible) {
     wake.position.copy(boat.position).y = seaLevel + .031;
     wake.rotation.y = boat.rotation.y;
-    wake.material.opacity = .42 + .14 * Math.sin(phase);
+    wake.material.uniforms.time.value = time;
+    wake.material.uniforms.motor.value = boat.userData.transport === 'sail' ? .16 : .84;
   }
 }
