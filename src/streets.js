@@ -14,6 +14,7 @@ import { paintFootways } from './path-junctions.js';
 import { promenade, kerbBlocks, buildKerbs } from './promenade.js';
 import { outdoorFootprints } from './outdoor-paths.js';
 import { buildStreetEdges } from './street-edges.js';
+import { liftGuidance } from './street-details.js';
 
 const layers = ['asphalt', 'concrete', 'stone', 'brick'];
 const textures = new Map();
@@ -110,13 +111,10 @@ function paintMask(island, extent, plan) {
           arc(end, 1.82, 1.25, angle - Math.PI / 2, angle + Math.PI / 2)], .052, 'court-mark');
       }
     }
-    if (['gender', 'migration', 'disability'].includes(island.id)) {
-      const court = forecourts[island.id];
+    if (['gender', 'migration'].includes(island.id)) {
       const [x, z, w, d] = districtPlots[island.id];
-      const tactile = island.id === 'disability';
-      const center = tactile ? court[0] : x;
-      const lineZ = tactile ? court[1] + court[3] / 2 - .24 : z - d * .33;
-      stroke([[[center - w * .45, lineZ], [center + w * .45, lineZ]]], tactile ? .26 : .20, 'path');
+      const lineZ = z - d * .33;
+      stroke([[[x - w * .45, lineZ], [x + w * .45, lineZ]]], .20, 'path');
     }
     if (island.id === 'plaza') {
       const [cx, cz, width, depth] = forecourts[island.id];
@@ -489,7 +487,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
     };
   }
   const edges = buildStreetEdges(island, ground);
-  const kerbs = buildKerbs(island,blocks,pathTone);
+  const kerbs = buildKerbs(island,blocks,pathTone,liftGuidance);
   if (kerbs) {
     ground.add(kerbs);
     kerbs.userData.area = island.id;

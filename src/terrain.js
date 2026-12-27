@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { beachHeight, beachShore } from './beach.js';
 import { mountainHeight } from './mountains.js';
 import { buildQuay } from './quay.js';
+import { appendForumGround, forumDrop, forumOpening, forumTerrace } from './forum-terrace.js';
 
 const uplands = terraceGrades(terraces);
 
@@ -64,6 +65,7 @@ export function elevation(x, z, island) {
   let lift = relief(island.id,x,z);
   const grades = uplands.get(island.id);
   if (grades) for (const grade of grades) lift = grade(x,z,lift);
+  if (island.id === 'plaza') lift -= forumDrop(x,z);
   if (island.biome === 'beach') return beachHeight(z);
   if (island.id === 'environment') {
     const [cx, cz, w, d] = waterCourt;
@@ -207,8 +209,11 @@ export function makeTerrain(island) {
     return index;
   }
   const coast = outline.map(([x, , z]) => new THREE.Vector2(x, z));
-  for (const face of THREE.ShapeUtils.triangulateShape(coast, [])) {
-    const tri = face.map(i => [coast[i].x, coast[i].y]);
+  const forum = island.id === 'plaza';
+  const holes = forum ? [forumOpening()] : [];
+  const boundary = forum ? coast.concat(holes[0]) : coast;
+  for (const face of THREE.ShapeUtils.triangulateShape(coast, holes)) {
+    const tri = face.map(i => [boundary[i].x, boundary[i].y]);
     const xs = tri.map(p => p[0]), zs = tri.map(p => p[1]);
     for (let x = Math.floor(Math.min(...xs) / cell) * cell; x < Math.max(...xs); x += cell) {
       const span = clipAxis(clipAxis(tri, 0, x, 1), 0, x + cell, -1);
@@ -227,6 +232,7 @@ export function makeTerrain(island) {
       }
     }
   }
+  if (forum) appendForumGround(topVertex, indices);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
@@ -240,6 +246,7 @@ export function makeTerrain(island) {
   terrain.receiveShadow = true;
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);
+  if (forum) group.add(forumTerrace());
   if(island.id==='civic-services-island')group.add(terraceArt({
     garden:true,lot:[1.25,-5.18,6.32,1.96],x:-.69,top:-3.34,bottom:-.72,width:1.62,
     rise:.48,steps:6,first:.62,last:3.59,runZ:-3.54,gap:1.24,

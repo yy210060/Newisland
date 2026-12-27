@@ -3,21 +3,19 @@ import { usesNaturalSurface } from './city-surfaces.js';
 import { groundHeight, roadPosition, shopStop } from './okinawa.js';
 import { outdoorFootprints } from './outdoor-paths.js';
 import { elevation, shore } from './terrain.js';
-import { forecourts } from './streetscape-plan.js';
 import { overlapsCorridor, streetLayout } from './street-layout.js';
 
 const stonework = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide });
 const tintedStone = new THREE.Color('#bcb4a4');
 const mortar = new THREE.Color('#8d8576');
 const gutter = new THREE.Color('#665f54');
-const tactile = new THREE.Color('#bb9660');
 
 export function buildStreetEdges(island, ground) {
   const { vehicle, protectedRoutes } = streetLayout(island);
-  if (!vehicle && island.id !== 'disability') return;
+  if (!vehicle) return;
   const coastTown = island.biome === 'okinawa';
   const entries = outdoorFootprints(island);
-  const road = vehicle?.line.map(([x, z]) => ({ x, z })) ?? [];
+  const road = vehicle.line.map(([x, z]) => ({ x, z }));
   const traffic = road.slice(1).map((end, index) => [road[index], end]);
   const roadwayJoints = new Map();
   for (const [a, b] of traffic) {
@@ -35,7 +33,7 @@ export function buildStreetEdges(island, ground) {
   }
   for (const normal of roadwayJoints.values()) normal.normalize();
   const stop = coastTown ? roadPosition(shopStop) : undefined;
-  const court = forecourts[island.id];
+  const sections = [];
   const terrainY = coastTown ? groundHeight : (x, z) => elevation(x, z, island);
   const positions = [], colors = [], indices = [];
 
@@ -75,12 +73,14 @@ export function buildStreetEdges(island, ground) {
         continue;
       }
       const surface = terrainY(x, z);
+      const inner = terrainY(x-nx*.055,z-nz*.055), outer = terrainY(x+nx*.123,z+nz*.123);
       const row = [
-        [x - nx * .055, surface + .013, z - nz * .055],
+        [x - nx * .055, inner + .013, z - nz * .055],
         [x, surface + .014, z],
         [x, surface + level, z],
         [x + nx * .105, surface + level, z + nz * .105],
-        [x + nx * .123, surface - .025, z + nz * .123]
+        [x + nx * .123, outer - .025, z + nz * .123],
+        [x - nx * .055, inner - .025, z - nz * .055]
       ];
       if (previous) {
         const outline = [previous[0], row[0], row[4], previous[4]].map(([x, , z]) => [x, z]);
@@ -88,11 +88,7 @@ export function buildStreetEdges(island, ground) {
           previous = row;
           continue;
         }
-        const shade = .92 + (.08 * Math.sin((x * .71 + z) * 4.7));
-        addQuad(previous[0], row[0], row[1], previous[1], gutter, .92);
-        addQuad(previous[1], row[1], row[2], previous[2], mortar, shade);
-        addQuad(previous[2], row[2], row[3], previous[3], tintedStone, shade);
-        addQuad(previous[3], row[3], row[4], previous[4], mortar, shade * .91);
+        sections.push([previous, row]);
       }
       previous = row;
     }
@@ -100,23 +96,41 @@ export function buildStreetEdges(island, ground) {
 
   for (const line of traffic) for (const side of [-1, 1]) edge(line, side, vehicle.width / 2 + .075);
 
-  if (island.id === 'disability') {
-    const [cx, cz, , depth] = court;
-    const z = cz + depth / 2 - .24;
-    for (let row = -1; row <= 1; row++) for (let i = -10; i <= 10; i++) {
-      const x = cx + i * .105, pz = z + row * .080;
-      if (!canBuild(x, pz)) continue;
-      const y = terrainY(x, pz);
-      const a = [x - .029, y + .007, pz - .028], b = [x + .029, y + .007, pz - .028];
-      const c = [x + .029, y + .007, pz + .028], d = [x - .029, y + .007, pz + .028];
-      const top = ([px, , pz0]) => [x + (px - x) * .64, y + .022, pz + (pz0 - pz) * .64];
-      const [e, f, g, h] = [a, b, c, d].map(top);
-      addQuad(a, b, f, e, tactile, .76);
-      addQuad(b, c, g, f, tactile, .83);
-      addQuad(c, d, h, g, tactile, .81);
-      addQuad(d, a, e, h, tactile, .86);
-      addQuad(e, f, g, h, tactile, 1);
-    }
+  // Match neighbouring segments across road bends and the closed-loop seam.
+  // Drop the kerb on both sides of every real crossing, not just the bus stop.
+  const key = row => Math.round(row[1][0]*10000)+','+Math.round(row[1][2]*10000);
+  const starts = new Set(sections.map(([a])=>key(a)));
+  const ends = new Set(sections.map(([,b])=>key(b)));
+  const tips = [];
+  for(const [a,b] of sections){
+    if(!ends.has(key(a))) tips.push(a);
+    if(!starts.has(key(b))) tips.push(b);
+  }
+  const rows = new Set(sections.flat());
+  for (const row of rows) {
+    const [x,,z] = row[1];
+    let distance = 1.45;
+    for (const tip of tips) distance = Math.min(distance,Math.hypot(x-tip[1][0],z-tip[1][2]));
+    const grade=terrainY(x,z);
+    const rise=THREE.MathUtils.lerp(.019,row[2][1]-grade,THREE.MathUtils.smoothstep(distance,0,1.45));
+    for(const p of [row[2],row[3]]) p[1]=terrainY(p[0],p[2])+rise;
+  }
+  function cap(row) {
+    // Close the exposed return down to the paving without a vertical lip
+    // across the pedestrian path.
+    addQuad(row[1],row[2],row[3],row[4],mortar,.82);
+    addQuad(row[5],row[0],row[1],row[4],gutter,.80);
+  }
+  for (const [a,b] of sections) {
+    const [x,,z]=b[1];
+    const shade=.92+.08*Math.sin((x*.71+z)*4.7);
+    addQuad(a[5],b[5],b[0],a[0],mortar,.73);
+    addQuad(a[0],b[0],b[1],a[1],gutter,.92);
+    addQuad(a[1],b[1],b[2],a[2],mortar,shade);
+    addQuad(a[2],b[2],b[3],a[3],tintedStone,shade);
+    addQuad(a[3],b[3],b[4],a[4],mortar,shade*.91);
+    if (!ends.has(key(a))) cap(a);
+    if (!starts.has(key(b))) cap(b);
   }
 
   if (!indices.length) return;

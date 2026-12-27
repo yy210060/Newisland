@@ -7,6 +7,8 @@ import { outdoorFootprints } from './outdoor-paths.js';
 import { forecourts } from './streetscape-plan.js';
 import { elevation, shore } from './terrain.js';
 import { usesNaturalSurface } from './city-surfaces.js';
+import { memorialId } from './memorial.js';
+import { drainCover } from './street-details.js';
 
 const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
 const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
@@ -90,43 +92,60 @@ export function kerbBlocks(island, plan) {
   return blocks;
 }
 
-export function buildKerbs(island, blocks, pathTone) {
+export function buildKerbs(island, blocks, pathTone, addGuidance) {
   if (!blocks.length) return;
   const positions=[], colors=[], indices=[];
   const tint = new THREE.Color(pathTone).lerp(new THREE.Color('#c4b7a1'),.57);
-  function face(points,brightness) {
+  function face(points,brightness,paint=tint) {
     const start=positions.length/3;
     for (const p of points) {
       positions.push(...p);
-      colors.push(tint.r*brightness,tint.g*brightness,tint.b*brightness);
+      colors.push(paint.r*brightness,paint.g*brightness,paint.b*brightness);
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
   // Each run meets the paving with a dropped end stone. Use the shared
   // inner vertices, including the wrap at the start of the closed ring.
   const key = ([x,z]) => Math.round(x*1000) + ',' + Math.round(z*1000);
-  const starts = new Set(blocks.map(p => key(p[0])));
-  const ends = new Set(blocks.map(p => key(p[1])));
+  const starts = new Map(blocks.map(p => [key(p[0]),p]));
+  const ends = new Map(blocks.map(p => [key(p[1]),p]));
+  const urban = island.id!==memorialId && island.biome!=='beach';
+  // Only the low end of a sufficiently long run can take a slotted stone.
+  // Everything, including the grate, stays in the existing kerb footprint.
+  const drains=new Set();
+  if(urban) for(const poly of blocks){
+    const next=starts.get(key(poly[1]));
+    if(ends.has(key(poly[0])) || !next || !starts.has(key(next[1]))) continue;
+    if(Math.min(distance(poly[0],poly[1]),distance(poly[2],poly[3]))<.68) continue;
+    // One inlet per catchment. Avoid doubles on opposite sides of a path.
+    if(![...drains].some(other=>distance(poly[0],other[0])<6)) drains.add(poly);
+  }
   for (const [i,poly] of blocks.entries()) {
     const openStart = !ends.has(key(poly[0]));
     const openEnd = !starts.has(key(poly[1]));
+    const inlet=drains.has(poly), afterDrain=drains.has(ends.get(key(poly[0])));
     const tone=.75+.12*Math.sin(i*74.31+island.seed);
-    function row(y,inset,end,low = y) {
+    function row(y,inset,end,low = y,neck = y) {
       return poly.map((p,k)=>{
         const [x,z]=mix(mix(p,poly[k^1],end),mix(poly[k^3],poly[k^2],end),inset);
-        const dropped = k===0 || k===3 ? openStart : openEnd;
-        return [x,dropped ? low : y,z];
+        const start = k===0 || k===3;
+        const dropped = start ? openStart : openEnd;
+        return [x,dropped ? low : (start ? afterDrain : inlet) ? neck : y,z];
       });
     }
     const bottom=row(1.617,0,.006);
-    const shoulder=row(1.759,0,.006,1.655), top=row(1.814,.16,.043,1.671);
-    face(top,tone*1.13);
+    const shoulder=row(1.759,0,.006,1.655,1.687), top=row(1.814,.16,.043,1.671,1.714);
+    if(inlet) drainCover(top,tone*1.13,face);
+    else face(top,tone*1.13);
     for (let k=0;k<4;k++) {
       const n=(k+1)%4;
       face([bottom[k],bottom[n],shoulder[n],shoulder[k]],tone*.57);
       face([shoulder[k],shoulder[n],top[n],top[k]],tone*.94);
     }
   }
+  // Small walkable studs share this island's draw call but are kept out
+  // of the collision outline used for kerbs and their baked shadows.
+  if(urban && addGuidance) addGuidance(island,face);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

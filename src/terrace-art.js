@@ -3,6 +3,7 @@ import { terraceBase as base } from './terraces.js';
 
 const box = new THREE.BoxGeometry();
 const tube = new THREE.CylinderGeometry(.5,.5,1,8);
+const bead = new THREE.SphereGeometry(.5,6,3);
 const shrub = new THREE.SphereGeometry(.5,8,5);
 const finish = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.80});
 const up = new THREE.Vector3(0,1,0);
@@ -76,7 +77,7 @@ function handrail(batch, line, rail, accent) {
     block(x,foot+.012,z,.082,.036,.082,rail);
     rod(new THREE.Vector3(x,foot,z),vertex(p,.53),.043,rail);
     rod(vertex(p,.431),vertex(p,.473),.050,accent);
-    part(shrub,x,y+.53,z,.058,.058,.058,rail);
+    part(bead,x,y+.53,z,.064,.064,.064,rail);
     if(!i) continue;
     for(const [dy,d] of [[.32,.032],[.53,.057]]) {
       rod(vertex(line[i-1],dy),vertex(p,dy),d,rail);
@@ -84,10 +85,80 @@ function handrail(batch, line, rail, accent) {
   }
 }
 
+// Course depth and bond are deliberately different at each entrance.
+// The last two finishes have inset planters rather than projecting beds.
+const finishes = {
+  school: {bond:'brick', course:.11, bay:.29, colors:['#a34e35','#c66748','#b45339'], edge:'#b65436'},
+  hospital: {bond:'cast', course:.35, bay:.78, colors:['#add0c7','#b6d3ca'], edge:'#3c938e'},
+  reading: {bond:'crib', course:.16, bay:.66, colors:['#996640','#ba8255'], edge:'#734c34'},
+  soochow: {bond:'header', course:.13, bay:.40, colors:['#9d4938','#b96549','#cb8764'], edge:'#9c4833'},
+  justice: {bond:'ashlar', course:.19, bay:.52, colors:['#a7a2a1','#b6ada4','#928b89'], edge:'#536580'},
+  'housing-services-island': {bond:'garden', course:.17, bay:.42, colors:['#647261','#848e72','#9ea287'], edge:'#586c4b'}
+};
+
+// Run along +X for a front face, or +Z for an end wall. Keep cladding
+// inside the plinth's edge allowance and stop below the coping.
+function facing({block,part},finish,x,z,length,height,side=0) {
+  if(length<.12 || height<.045) return;
+  const {bond,course,bay,colors}=finish;
+  const rows=Math.max(1,Math.round(height/course));
+  const cols=Math.max(1,Math.round(length/bay));
+  const along=length/cols, rise=height/rows;
+  for(let row=0;row<rows;row++) {
+    const shift=row%2 && bond!=='cast' ? .5 : 0;
+    const y=base+(row+.5)*rise;
+    for(let col=0;col<cols+shift;col++) {
+      const a=Math.max(0,col-shift), b=Math.min(cols,col+1-shift);
+      const u=(a+b)*along/2, w=(b-a)*along-.012;
+      const v=side ? z+u : x+u, offset=side ? x : z;
+      const depth=.015+.003*((col+row*2)%3);
+      const color=colors[(col+2*row)%colors.length];
+      const face=offset+(side||1)*(depth/2-.002);
+      if(side) block(face,y,v,depth,rise-.011,w,color);
+      else block(v,y,face,w,rise-.011,depth,color);
+      if(bond==='cast' && rise>.13) {
+        for(const sign of [-1,1]) {
+          const stud=offset+(side||1)*depth;
+          part(bead,side?stud:v+sign*w*.32,y,side?v+sign*w*.32:stud,.031,.031,.031,'#658486');
+        }
+      }
+      if((bond==='crib' || bond==='garden') && (row+col)%2===0 && rise>.088) {
+        const lip=offset+(side||1)*.024;
+        const spread=w*.87;
+        part(bead,side?lip:v,y,side?v:lip,side?.060:spread,rise*.91,side?spread:.060,
+          col%3?'#688a52':'#8fa95c');
+      }
+    }
+  }
+}
+
+// The patterned pieces and the joint bed occupy the same thickness as the
+// original tread. The strips and route height are independent of the finish.
+function stepFinish(block,f,x,z,y,w,d,depth,stone,index) {
+  const {bond,edge}=f;
+  const h=y-depth/2;
+  const n=bond==='header'?5:bond==='brick'?4:bond==='ashlar'?3:2;
+  if(bond==='crib') {
+    for(let j=0;j<3;j++) block(x,h,z+(j-1)*d/3,w,depth,d/3-.012,
+      ['#be8658','#dcaa72','#cc945d'][(j+index)%3]);
+    return;
+  }
+  const band=bond==='cast'?.19:bond==='header'?.25:.127;
+  for(const sign of [-1,1]){
+    block(x+sign*(w-band)/2,h,z,band-.006,depth,d,edge);
+  }
+  const span=(w-2*band)/n;
+  for(let i=0;i<n;i++) {
+    const tone=(i+index)%2 && (bond==='brick'||bond==='garden') ? f.colors[2] : stone;
+    block(x+(i-(n-1)/2)*span,h,z,span-.012,depth,d,tone);
+  }
+}
+
 export function terraceArt(t) {
   const batch=assembly(), {block,part}=batch;
   const {x,top,bottom,width,rise,steps,first,last,runZ,gap,wall,cap,rail}=t;
   const [lx,lz,w,d]=t.lot;
+  const finish=finishes[t.style??t.island];
   const high=base+rise, mid=base+rise/2, low=base+.005;
   const back=lz+d/2, toe=bottom-.32;
   const stairL=x-width/2;
@@ -103,19 +174,20 @@ export function terraceArt(t) {
   const shade=new THREE.Color(wall).multiplyScalar(.58);
   const inlay=new THREE.Color(cap).lerp(new THREE.Color(rail),.25);
   const tile=new THREE.Color(cap).multiplyScalar(.92);
-  function slab(x0,x1,z0,z1,left,right=left,stone=cap,paved=false) {
+  function slab(x0,x1,z0,z1,left,right=left,stone=cap,paved=false,tread=-1) {
     const x=(x0+x1)/2, z=(z0+z1)/2, w=x1-x0, d=z1-z0;
     const h=(left+right)/2, slope=(right-left)/w;
     const bottom=base-.12;
     block(x,(h-.064+bottom)/2,z,w,h-.064-bottom,d,wall,slope,true);
     block(x,h-.055,z,w,.018,d,shade,slope);
-    if (!paved) {
+    if (!paved && !(finish && tread>=0)) {
       block(x,h-.023,z,w,.046,d,stone,slope);
       return;
     }
     // Cut the joints into the cap, with solid bedding directly underneath.
     const depthOfJoint=Math.min(.008,Math.min(left,right)-base-.003);
     block(x,h-(.046+depthOfJoint)/2,z,w,.046-depthOfJoint,d,inlay,slope);
+    if (tread>=0) return stepFinish(block,finish,x,z,h,w,d,depthOfJoint,stone,tread);
     const cols=Math.ceil(w/.84), rows=Math.ceil(d/.70);
     const cw=w/cols, depth=d/rows;
     for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
@@ -131,7 +203,7 @@ export function terraceArt(t) {
   for(let j=1;j*.155 < rise-.065;j++) {
     block(lx,base+j*.155,lz,w+.026,.019,d+.026,inlay);
   }
-  const bays=Math.ceil(w/.69);
+  const bays=finish ? 0 : Math.ceil(w/.69);
   for(let i=0;i<bays;i++) {
     const px=lx-w/2+(i+.5)*w/bays;
     block(px,base+(rise-.079)/2,back+.009,w/bays-.015,rise-.079,.025,i%2?wall:inlay);
@@ -152,6 +224,15 @@ export function terraceArt(t) {
 
   const left=stairL-.18, run=runZ+gap;
   const upperEnd=Math.max(top,runZ+half);
+  if(finish) {
+    const height=foundation-base-.068;
+    facing(batch,finish,lx-w/2,back,left-(lx-w/2),height);
+    if(runZ-rearHalf>back+.058) facing(batch,finish,first,back,lx+w/2-first,height);
+    for(const sign of [-1,1]) facing(batch,finish,lx+sign*w/2,back-d,d,height,sign);
+    facing(batch,finish,left,back,top-back,rise-.068,-1);
+    facing(batch,finish,stairR,upperEnd,first-stairR,rise-.068);
+    facing(batch,finish,last+1.06,runZ-rearHalf,run+half-runZ+rearHalf,rise/2-.068,1);
+  }
   slab(left,first,back,top,high,high,cap,true);
   if(upperEnd>top) slab(stairR,first,top,upperEnd,high);
   slab(last,last+1.06,runZ-rearHalf,run+half,mid,mid,cap,true);
@@ -172,7 +253,7 @@ export function terraceArt(t) {
   for(let i=0;i<steps;i++) {
     const h=i===steps-1 ? low : high-rise*(i+1)/steps+.003;
     const z=top+(i+1)*step;
-    slab(stairL,stairR,z-step,z,h,h,i%2?cap:tile);
+    slab(stairL,stairR,z-step,z,h,h,i%2?cap:tile,false,i);
     block(stairX,h+.001,z-.048,stairW-.11,.005,.074,rail);
     block(stairX,h+.004,z-.035,stairW-.13,.004,.022,'#fff0c8');
     if(i===steps-1) continue;

@@ -1,10 +1,11 @@
+import { deckApproaches } from './waterfront.js';
 import { scooterReserve } from './scooter-reserve.js';
 import { westExit } from './scooter-bridge.js';
 import { campusEntrance } from './entrances.js';
 import { civicIslandId } from './islands.js';
 import { roadPosition } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
-import { footPath, islandFootways } from './routes.js';
+import { footPath, islandFootways, walkLoop } from './routes.js';
 import { fireCourse } from './service-routes.js';
 import { harborWalks } from './streetscape-plan.js';
 import { bridgeStreetEnds } from './bridges.js';
@@ -68,6 +69,8 @@ export function streetLayout(island) {
     }
     walks.push(taper ? { lines: [line], width, entryWidth: footwayWidth, taper } : { lines: [line], width });
   }
+  const piers = deckApproaches(island, walkLoop(island.id).map(p=>local([p.x,p.z])));
+  if (piers.length) walks.push({ lines:piers, width:1.24 });
   const protectedWalks = walks.flatMap(protectWalk);
   if (island.id === 'soochow' || island.id === 'plaza') {
     const { shore, board } = duckStops[island.id === 'soochow' ? 'campus' : 'plaza'];

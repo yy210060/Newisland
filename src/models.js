@@ -1,3 +1,6 @@
+import { makeCivicSkywalk, civicSkywalkPlot } from './skywalk.js';
+import { forumPlot } from './forum-terrace.js';
+import { makeBoardwalk } from './waterfront.js';
 import { campusFootprint, schoolShell } from './entrances.js';
 import {terraces,levelFor} from './terraces.js';
 import {terraceArt} from './terrace-art.js';
@@ -664,6 +667,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
   scene.add(interactive);
   for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
     const k = kit(false, null, foliage);
+    const deck = makeBoardwalk(island, k);
     const localPlaces = places.filter(place => place.island === island.id);
     const streetscape = kit(true, null, foliage);
     const details = buildPocketDetails(streetscape, island);
@@ -679,7 +683,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     const reserve = island.id && streetLayout(island).reserve;
     if (reserve) clearings.push(reserve);
     clearings.push(...scooterClearings(island.id));
-    if (island.id === inset.id) clearings.push(plazaScreenPlot);
+    if (island.id === inset.id) clearings.push(plazaScreenPlot,forumPlot);
     if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
     const feature = buildDistrictFeature(streetscape, island);
     const civic = buildCityBeautification(streetscape, island);
@@ -699,7 +703,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       clearings.push({ local: [dock.shore[0] - island.x, dock.shore[1] - island.z], size: [2.1, 3.1] });
     }
     if (island.id === civicIslandId) {
-      clearings.push({ local: [.20, 6.4], size: [8.9, 3.6] }, { local: [-5.25, 4.55], size: [3.5, 1.2] });
+      clearings.push(civicSkywalkPlot,{ local: [.20, 6.4], size: [8.9, 3.6] }, { local: [-5.25, 4.55], size: [3.5, 1.2] });
     }
     for (const [from, to] of districtLinks) {
       if (island.id !== from && island.id !== to) continue;
@@ -720,6 +724,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     group.position.set(island.x, 0, island.z);
     group.userData.area = island.id ?? 'range';
     scene.add(group);
+    if (island.id === civicIslandId) group.add(makeCivicSkywalk());
+    if (deck) group.add(deck);
     if(terrace) group.add(terraceArt(terrace));
     const publicSpace = streetscape.build();
     if (island.id === okinawa.id) {
