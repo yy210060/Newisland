@@ -1,3 +1,4 @@
+import { qualityName } from './render-quality.js';
 import { lessonEditor, lessonTopics } from './lesson-route.js';
 import { preloadStreets } from './street-cache.js';
 import { souvenirs } from './travel-schedule.js';
@@ -77,7 +78,7 @@ async function loadWorld() {
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onHomeActivity: community.homeStatus,
-      onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(),
+      onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(), quality: qualityPicker.value,
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
       onFirstFrame() { status.hidden = true; },
@@ -137,6 +138,13 @@ function setNight(on) {
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
 const stylePicker = $('#map-style');
+const qualityKey = 'scu-atlas-quality-v1';
+const qualityPicker = $('#map-quality');
+qualityPicker.value = qualityName(readLocal(qualityKey, 'standard'));
+qualityPicker.addEventListener('change', () => {
+  storeLocal(qualityKey, qualityPicker.value);
+  world?.setQuality(qualityPicker.value);
+});
 const inkView = $('#ink-view');
 const soundButton = $('[data-action="sound"]');
 const audioKey = 'scu-atlas-muted';
@@ -176,9 +184,10 @@ function syncInkMotion() {
 
 function syncMapVisibility() {
   const showWorld = mapStyle === '3d' && !$('#main').hidden;
-  world?.setVisible(showWorld);
-  world?.audio.setVisible(showWorld && mapVisible);
-  if (showWorld && mapVisible) world?.audio.start();
+  const visible = showWorld && mapVisible && !document.hidden;
+  world?.setVisible(visible);
+  world?.audio.setVisible(visible);
+  if (visible) world?.audio.start();
   syncInkMotion();
 }
 
@@ -275,7 +284,7 @@ function chooseMapStyle(style) {
 }
 
 stylePicker.addEventListener('change', () => chooseMapStyle(stylePicker.value));
-document.addEventListener('visibilitychange', syncInkMotion);
+document.addEventListener('visibilitychange', syncMapVisibility);
 
 function restoreFullscreenElements() {
   for (const element of fullscreenElements) {

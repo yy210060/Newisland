@@ -34,6 +34,7 @@ import { createTransit } from './transport.js';
 import { createWalkers } from './walkers.js';
 import { createWeather } from './weather-effects.js';
 import { createWeatherLight } from './weather-light.js';
+import { qualityName, renderBudget, resolution, frameDeadline, unfoldExhibits } from './render-quality.js';
 import { createSeasonalEvents } from './seasonal-events.js';
 import { wetWeather } from './weather.js';
 import { bridgePath, makeBridges } from './bridges.js';
@@ -53,9 +54,12 @@ const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { garden: 5.35, park: 5.65, court: 4.86 };
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, reduced = false } = {}) {
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
+  quality = qualityName(quality);
+  let budget = renderBudget(quality, smallViewport.matches);
+  let area = 1, nextFrame = 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -104,7 +108,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const sun = new THREE.DirectionalLight('#ffdeb2', 2.85);
   sun.position.set(-76, 83, 55);
   scene.add(sun, sun.target);
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.setScalar(budget.shadow || 1024);
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 45, far: 205 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = .054;
@@ -124,7 +128,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let nightActive = null, shadowDirty = true;
   let weatherNow, followsClock = true, clockMinute = NaN;
   let lifeStates = new Map();
-  let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = 0;
+  let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
   let memorial = false;
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
   let lastActivityUpdate = -Infinity;
@@ -497,7 +501,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     measureOverview();
     frameCamera();
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, smallViewport.matches ? 1.5 : 1.75));
+    area = w * h;
+    budget = renderBudget(quality, smallViewport.matches);
+    renderer.setPixelRatio(resolution(quality, smallViewport.matches, camera.zoom / focusScale >= 2.55,
+      Boolean(interior), devicePixelRatio, area));
     renderer.setSize(w, h, false);
     labelRenderer.setSize(w, h);
     invalidateView();
@@ -573,6 +580,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function showOnly(id) {
     terrain.visible = !id;
     scenery.visible = !id && !interior;
+    if (scenery.visible) primeLife = true;
     walkers.group.visible = !id;
     streetLights.group.visible = !id;
     shadowDirty = true;
@@ -616,7 +624,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   function replay() {
     if (!satellites) return;
-    bloomStart = performance.now();
+    bloomStart = isReduced ? null : performance.now();
     for (const item of satellites.children) item.scale.setScalar(isReduced ? 1 : .08);
     invalidateView();
   }
@@ -1002,6 +1010,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let nearArt = false;
   const peopleView = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
   function renderFrame(time) {
+    const deadline = frameDeadline(time, nextFrame, budget.interval);
+    if (deadline === null) return;
+    nextFrame = deadline;
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
       const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
@@ -1012,11 +1023,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (t === 1) animation = null;
       scheduleLabelLayout();
     }
-    if (satellites && !isReduced && time - bloomStart < 1000) {
-      for (const [index, item] of satellites.children.entries()) {
-        const t = THREE.MathUtils.clamp((time - bloomStart - index * 95) / 440, .015, 1);
-        item.scale.setScalar(1 - (1 - t) ** 3);
-      }
+    if (satellites && !isReduced && bloomStart !== null) {
+      if (unfoldExhibits(satellites.children, time - bloomStart)) bloomStart = null;
       invalidateView();
     }
     const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
@@ -1027,7 +1035,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     camera.updateMatrixWorld();
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
-    if (staff.showDetails(peopleView)) primeLife = true;
+    if (scenery.visible && staff.showDetails(peopleView)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1060,10 +1068,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
           interior.userData.lit = lit;
         }
       }
-      staff.update(activitySeconds);
-      offshore.update(activitySeconds, isReduced);
-      marine.update(activitySeconds, isReduced);
-      flags.update(activitySeconds, isReduced);
+      if (scenery.visible) {
+        staff.update(activitySeconds);
+        offshore.update(activitySeconds, isReduced);
+        marine.update(activitySeconds, isReduced);
+        flags.update(activitySeconds, isReduced);
+      }
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
@@ -1083,7 +1093,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         }
       }
     }
-    controls.update();
+    controls.update(frame);
     finishManualZoom();
     const boardDistance = Math.hypot(controls.target.x - plazaBoard.group.position.x, controls.target.z - plazaBoard.group.position.z);
     plazaBoard.update(frame, !running || isReduced || Boolean(interior || model) || camera.zoom / focusScale < 1.35 || boardDistance > 34);
@@ -1135,10 +1145,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     focusArtLight(controls.target, close && !model && !interior);
     const compact = smallViewport.matches;
-    const compactScale = interior ? .94 : close ? .74 : .86;
-    const ratio = Math.min(devicePixelRatio, compact ? 1.5 : close ? 2 : 1.75) * (compact ? compactScale : 1);
+    const ratio = resolution(quality, compact, close, Boolean(interior), devicePixelRatio, area);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    const shadow = close;
+    const shadow = close && budget.shadow > 0;
     if (labelsDirty || shadowDirty) streetLights.focus(controls.target, nightActive, close && !interior);
     if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(controls.target) > 4)) {
       sun.castShadow = shadow;
@@ -1190,10 +1199,24 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   renderer.setAnimationLoop(renderFrame);
   return {
     focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
+    setQuality(value) {
+      const name = qualityName(value);
+      if (name === quality) return;
+      quality = name;
+      budget = renderBudget(name, smallViewport.matches);
+      // Three creates a shadow target once. Drop it before changing resolution.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.setScalar(budget.shadow || 1024);
+      shadowDirty = true;
+      nextFrame = 0;
+      invalidateView();
+    },
     setVisible(visible) {
       if (sceneVisible === visible) return;
       sceneVisible = visible;
-      lastFrame = 0;
+      nextFrame = lastFrame = 0;
+      if (visible) primeLife = true;
       renderer.setAnimationLoop(visible ? renderFrame : null);
       if (visible) invalidateView();
     },
@@ -1332,6 +1355,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       controls.enableDamping = !on;
       if (on) {
         controls.autoRotate = false;
+        bloomStart = null;
         if (satellites) for (const item of satellites.children) item.scale.setScalar(1);
         if (animation) move(animation.targetTo, animation.zoomTo, false, animation.to.clone().sub(animation.targetTo));
       }
