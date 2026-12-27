@@ -57,6 +57,15 @@ export function makeTackle({ball,box,ring,drum,put,strut}) {
     put(ball,white,x,floatY-.012,floatZ,.099,.075,.099);
     put(drum,dark,x,floatY+.082,floatZ,.015,.063,.015);
     if(f.cast===1){
+      if(f.surface>0){
+        // A brief flash below the float, then back under the water.
+        const h=water-.142+.196*f.surface;
+        const side=x+.17-.064*f.surface;
+        put(ball,'#739ea9',side,h,floatZ,.093,.128,.269,-.26);
+        put(ball,'#d9eee8',side,h-.032,floatZ,.094,.081,.212,-.26);
+        for(const d of [-1,1])put(ball,teal,side,h-.04+d*.029,floatZ-.147,.028,.062,.108,d*.61);
+        put(ball,dark,side+.038,h+.045,floatZ+.064,.026,.026,.026);
+      }
       const size=.265+.045*f.wind+.13*f.tug;
       put(ring,'#abede7',x,water+.014,floatZ,size,size,.041,halfPi);
     }

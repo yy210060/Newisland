@@ -76,6 +76,7 @@ function fish(actor,local,still,out) {
   const t=local;
   const tug=mod(t-16,29);
   out.tug=still?0:out.cast*fade(tug,12,12.52)*(1-fade(tug,12.52,14.35));
+  out.surface=still?0:out.cast*fade(tug,11.8,12.5)*(1-fade(tug,12.5,13.5));
   out.bob=still?0:Math.sin(t*2.45)*.011+Math.sin(t*1.19)*.008;
   out.wind=still?0:Math.sin(t*.82);
   out.reel=fullTurn*(1-out.cast)*3 + out.tug*1.6;

@@ -113,7 +113,7 @@ export function makeScenePeople() {
         }
         if(staged.hidden)continue;
         const y=staged.y??state.job?.y??state.sample(staged.x,staged.z);
-        point.set(ground.x+staged.x,y+.009,ground.z+staged.z);
+        point.set(ground.x+staged.x,y+.009+(staged.lift??0),ground.z+staged.z);
         figures.pose(i,point,staged.angle,staged.phase,staged.motion,staged.work??1,
           still?0:seconds+i,null,staged);
         if(staged.motion>0)positions.push(state.position.copy(point));
@@ -127,6 +127,7 @@ export function makeScenePeople() {
       point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
       figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
       }
+      if(staged?.lift)point.y-=staged.lift;
       const radius=.34*actor.scale;
       matrix.makeScale(radius,1,.84*radius).setPosition(point);
       if(ground.biome==='beach'||ground.biome==='okinawa') {

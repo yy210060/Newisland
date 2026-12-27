@@ -36,15 +36,16 @@ function consolePanel({B,D}){
   B('#ebca85',0,.46,.248,.494,.038,.235);
   for(let i=0;i<3;i++)D([teal,red,ink][i],-.172+i*.087,.489,.214,.055,.028,.055);
 }
-function scope(g,{hands,left,right,t,wave}){
+function scope(g,{hands,left,right,t,wave},drop=0,f=1){
   const yaw=.33*Math.sin(t*.65);
-  g.joint(0,.735,.011,0,yaw);
+  const h=.735-drop-.24*(1-f);
+  g.joint(0,h,.011,0,yaw);
   for(const s of [-1,1]){
     g.D(ink,.066*s,0,.254,.122,.2,.122,Math.PI/2);
     g.D(blue,.066*s,0,.355,.099,.018,.099,Math.PI/2);
   }
   g.joint(0,0,0);
-  left(-.119+yaw*.22,.718,.243);right(.119+yaw*.22,.718,.243);
+  left(-.119+yaw*.22,h-.017,.243);right(.119+yaw*.22,h-.017,.243);
   hands.look=yaw;hands.tilt=.039*wave;
 }
 export {scope};

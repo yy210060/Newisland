@@ -94,3 +94,16 @@ test('the operator reacts to the next cabin and the plaza observer to a new post
     assert.deepEqual(snapshot(2,true,0),snapshot(2,true,1));
   }
 });
+
+test('lookout descends on the steps before reaching sand and returns to the same platform',()=>{
+  const actor=extras.find(a=>a.role==='lifeguard');
+  const job=prepareActivity(actor),pose=t=>activity(actor,job,actor.departure+t,false);
+  assert.equal(pose(0).lift,0);
+  assert.equal(pose(9).lift,.506*actor.scale);
+  for(let t=0;t<9;t+=.1){
+    const a=pose(t),b=pose(-t);
+    assert(Math.abs(a.lift-b.lift)<1e-6);
+    assert(Math.abs(pose(t+.1).lift-a.lift)<.145);
+    if(a.lift>0 && a.lift<.506*actor.scale)assert(a.motion>0);
+  }
+});
