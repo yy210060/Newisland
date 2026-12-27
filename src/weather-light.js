@@ -24,12 +24,13 @@ function seaBow() {
   for (let i=0; i<points.count; i++) {
     const x=points.getX(i), y=points.getY(i);
     const t=THREE.MathUtils.clamp((Math.hypot(x,y)-21)/3,0,1);
-    tint.setHSL(.75*(1-t),.98,.60);
-    colors.push(tint.r,tint.g,tint.b,Math.sin(Math.PI*t)*THREE.MathUtils.smoothstep(y,0,12));
+    const fade=THREE.MathUtils.smoothstep(Math.min(t,1-t),0,.22);
+    tint.setHSL(.75*THREE.MathUtils.clamp((.90-t)/.80,0,1),.91,.58,THREE.SRGBColorSpace);
+    colors.push(tint.r,tint.g,tint.b,fade*THREE.MathUtils.smoothstep(y,0,12));
   }
   band.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
   const arc = new THREE.Mesh(band,new THREE.MeshBasicMaterial({
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,vertexColors:true
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,vertexColors:true
   }));
   const airport = groundById.get('airport-island');
   arc.name = '雨後海虹';
@@ -139,7 +140,7 @@ export function createWeatherLight(chance = Math.random) {
       if (bow) {
         const age = (now-clearAt)/60000;
         bow.visible = age>=0 && age<12;
-        bow.material.opacity=.55 * (1-THREE.MathUtils.smoothstep(age,5,12)) * (1-cover*.64);
+        bow.material.opacity=.61 * (1-THREE.MathUtils.smoothstep(age,5,12)) * (1-cover*.64);
       }
     },
     frame(seconds,still,close,target) {

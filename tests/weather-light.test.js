@@ -57,3 +57,17 @@ test('eaves run only close to wet canopies and the after-rain bow expires',()=>{
   advance(light,'20:01');
   assert.equal(bow.visible,false);
 });
+
+test('a dry spell has only one chance to produce a bow and overcast skies suppress it',()=>{
+  let attempts = 0;
+  const light = createWeatherLight(()=>{ attempts++; return 1; });
+  advance(light,'12:00',showers);
+  advance(light,'12:10',{...clear,cloud:96});
+  advance(light,'12:11');
+  assert.equal(attempts,0);
+  advance(light,'12:20',showers);
+  advance(light,'12:21');
+  advance(light,'12:22');
+  assert.equal(attempts,1);
+  assert.equal(light.group.children.length,1);
+});
