@@ -39,9 +39,9 @@ export const outerWalks = {
     ['lifeguard', [[-3.16,1.57],[-2.18,1.57],[-1.02,1.57]], .32],
     ['ranger', [[1.62,1.42],[2.55,1.52],[2.57,2.51]], -.24]
   ],
-  // The quay is tiny. Stay on the apron just seaward of the lifebuoy, inside the public loop.
+  // Fishing stool and basket on the seaward platform, outside the public loop.
   'harbor-island': [
-    ['fisher', [[-.71,1.86],[-.064,1.54]], .16]
+    ['fisher', [[-.91,4.49],[.13,4.28]], -.15]
   ],
   okinawa: [
     ['vendor', [[-4.75,.16],[-2.53,.17],[.22,.09]], 1.67],

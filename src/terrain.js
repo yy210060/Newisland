@@ -1,3 +1,4 @@
+import {makeFishingPier} from './fishing-pier.js';
 import { hasRelief, relief } from './relief.js';
 import { terraceArt } from './terrace-art.js';
 import { terraces, terraceBase } from './terraces.js';
@@ -284,6 +285,7 @@ export function makeTerrain(island) {
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);
   if (island.id === 'plaza') group.add(forumTerrace());
+  if (island.id === 'harbor-island') group.add(makeFishingPier());
   if(island.id==='civic-services-island')group.add(terraceArt({
     garden:true,lot:[1.25,-5.18,6.32,1.96],x:-.69,top:-3.34,bottom:-.72,width:1.62,
     rise:.48,steps:6,first:.62,last:3.59,runZ:-3.54,gap:1.24,

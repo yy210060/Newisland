@@ -7,6 +7,9 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { humanStep, humanLeg, bodyStep } from './human-gait.js';
+import {makeTackle} from './fishing-tackle.js';
+import {groundById} from './islands.js';
+import {seaLevel} from './ocean.js';
 
 const cream = '#fff6dc', ink = '#273453', gold = '#ffbe38', aqua = '#21686b', leather = '#8a4733';
 // Coat, trousers, trim, hat and equipment. Keep related professions legible
@@ -58,7 +61,8 @@ export function makeSceneFigures(group, actors) {
   const batches = [];
   const material = new MeshStandardMaterial({roughness:.76});
   function batch(name, geometry, allowance) {
-    const mesh = new InstancedMesh(geometry, material, allowance * actors.length);
+    const extra = name==='trim' && actors.some(a=>a.role==='fisher') ? 40 : 0;
+    const mesh = new InstancedMesh(geometry, material, allowance * actors.length+extra);
     mesh.name='scene-'+name;
     mesh.frustumCulled=false;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -250,44 +254,89 @@ export function makeSceneFigures(group, actors) {
       else put(drum,ink,0,.109,.014,.013,.085,.013);
     }
   }
-  function pose(index,point,angle,phase,motion,work,time) {
+  const tackle=makeTackle({ball,box,ring,drum,put,strut});
+  function gear(actor,point,f) {
+    const g=groundById.get(actor.island),scale=actor.scale;
+    const [bx,bz]=actor.points.at(-1);
+    base.copy(local(g.x+bx,point.y,g.z+bz,scale,scale,scale,0,actor.facing,0));
+    joint(.202,.21+.229*f.lift,.08+.081*f.lift);
+    prop('catch');
+    base.copy(local(g.x+actor.x,point.y,g.z+actor.z,scale,scale,scale,0,actor.facing,0));
+    joint(0,0,0);
+    return tackle(f,(seaLevel-point.y)/scale);
+  }
+  function fishingArm(side,skin,shirt,step,f,targets,rise,hipZ) {
+    const right=side>0,shoulder=side*.151;
+    const grab=right?f.hold:f.reach;
+    const hand=right?targets.crank:targets.grip;
+    const check=right?f.check:0;
+    const x=side*.173;
+    const restY=.31+rise+.12*f.sit, restZ=.027+hipZ*.25-step*.63;
+    const hx=x+(hand.x-x)*grab+(.202-x)*check;
+    const hy=restY+(hand.y-restY)*grab+(.21+.229*f.lift-restY)*check;
+    const hz=restZ+(hand.z-restZ)*grab+(.08+.081*f.lift-restZ)*check;
+    const sy=.552+rise,sz=hipZ+.025*f.sit;
+    const ex=side*.194,ey=(sy+hy)*.5-.068*f.sit-.021,ez=(sz+hz)*.5-.042;
+    function arm(ax,ay,az,bx,by,bz,r){
+      const dx=bx-ax,dy=by-ay,dz=bz-az;
+      put(drum,shirt,(ax+bx)*.5,(ay+by)*.5,(az+bz)*.5,r,Math.hypot(dx,dy,dz),r,
+        Math.atan2(Math.hypot(dx,dz),dy),Math.atan2(dx,dz));
+    }
+    put(ball,shirt,shoulder,sy,sz,.12,.12,.12);
+    arm(shoulder,sy,sz,ex,ey,ez,.095);
+    put(ball,shirt,ex,ey,ez,.096,.095,.096);
+    arm(ex,ey,ez,hx,hy,hz,.082);
+    put(ball,skin,hx,hy,hz,.087,.087,.087);
+  }
+  function pose(index,point,angle,phase,motion,work,time,fishing) {
     const {role,scale}=actors[index];
     const [shirt,pants,trim,hat,tool]=costumes[role];
     const skin=skins[index%skins.length], boot=boots.has(role);
-    const {rise,shoulderTurn}=bodyStep(phase,motion);
+    const targets=fishing && gear(actors[index],point,fishing);
+    const sit=fishing?.sit??0;
+    const hipZ=-.164*sit;
+    const {rise:stepRise,shoulderTurn}=bodyStep(phase,motion);
+    const rise=stepRise-.146*sit;
     const bob=Math.sin(time*2.3+index)*work, use=work*.76+bob*.23;
     const both=handheld.has(tool);
     const optical=tool==='binoculars'||tool==='camera';
     const heldY=optical ? .383+.35*use : .389+.065*use;
     const heldZ=optical ? .197+.036*use : tool==='vase' ? .219 : .194;
-    const catchCheck=tool==='catch'?use:0;
     base.copy(local(point.x,point.y,point.z,scale,scale,scale,0,angle,0));
-    joint(0,rise,0,0,shoulderTurn);
+    joint(0,rise,hipZ,0,shoulderTurn);
     jacket(role,shirt,pants,trim,tool,index);
-    const gaze=!optical && (both||tool==='catch') ? .2*use : 0;
+    const gaze=!optical && both ? .2*use : 0;
     const glance=optical ? 0 : Math.sin(time*.93+index)*.14*work;
-    joint(0,.763+rise,.008,gaze+.03*bob+.28*catchCheck,glance+.45*catchCheck,.025*bob);
+    if(fishing) {
+      const tilt=.28*sit+.38*fishing.check-.16*fishing.tug+.037*bob;
+      joint(0,.763+rise,hipZ+.008+.042*sit,tilt,.32*fishing.check-.076*sit+.04*glance,.018*bob);
+    } else joint(0,.763+rise,.008,gaze+.03*bob,glance,.025*bob);
     head(index,role,skin,shirt,trim,hat,tool);
     for(const side of sides) {
       const {reach,lift,pitch}=humanStep(phase,side,motion,.72);
       const footY=.047+Math.abs(pitch)*.064;
-      const leg=humanLeg(reach,lift,rise,footY);
-      const kneeY=leg.kneeY, kneeZ=leg.kneeZ*(.37+.63*motion);
+      const leg=humanLeg(reach-hipZ,lift,rise,footY);
+      const kneeY=leg.kneeY, kneeZ=hipZ+leg.kneeZ*(.37+.63*Math.max(motion,sit));
       const x=.068*side, shoe=boot?ink:cream;
       joint(0,0,0);
-      strut(pants,x,.38+rise,0,kneeY,kneeZ,.117);
+      strut(pants,x,.38+rise,hipZ,kneeY,kneeZ,.117);
       put(ball,pants,x,kneeY,kneeZ,.117,.113,.115);
       strut(boot?shoe:pants,x,kneeY,kneeZ,footY+lift,reach,.105);
       joint(x,footY+lift,reach,pitch);
       put(box,shoe,0,.001,.024,.118,.086,.176);
       put(box,boot?trim:ink,0,-.031,.025,.119,.029,.178);
 
+      if(fishing){
+        joint(0,0,0);
+        fishingArm(side,skin,shirt,reach,fishing,targets,rise,hipZ);
+        continue;
+      }
       // The hand on the leading leg's side trails the body. A two-handed
       // item uses a single grip height, including during work at each stop.
       const right=side>0, busy=right&&(tool==='mic'||tool==='radio'||tool==='flag');
-      const carry=right&&(tool==='catch'||tool==='case'||tool==='tote'||tool==='tool'||tool==='ball');
+      const carry=right&&(tool==='case'||tool==='tote'||tool==='tool'||tool==='ball');
       const free=right&&!busy&&!carry;
-      const raised=carry ? .105*use+.104*catchCheck : 0;
+      const raised=carry ? .105*use : 0;
       const handY=both?heldY:.301+Math.abs(reach)*.24+(busy?.07+.132*use:free?.17*use:raised);
       const handZ=both?heldZ:.026-reach*(carry?.27:.63)+(busy?.106:free?.159*use:raised*1.12);
       const armX=side*(carry ? .199 : tool==='plant' ? .124 : both ? .142 : .168);
@@ -300,7 +349,7 @@ export function makeSceneFigures(group, actors) {
       strut(shirt,armX,elbowY,elbowZ,handY,handZ,.082);
       put(ball,skin,armX,handY,handZ,.083,.087,.086);
       if(right&&!both){
-        joint(armX,handY+rise,handZ,.085*catchCheck,.43*bob*catchCheck);
+        joint(armX,handY+rise,handZ);
         prop(tool,trim);
       }
     }

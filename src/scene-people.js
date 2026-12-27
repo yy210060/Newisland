@@ -1,3 +1,4 @@
+import {pierHeight} from './fishing-pier.js';
 import {Box3,CircleGeometry,DynamicDrawUsage,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,MeshBasicMaterial,Sphere,Vector3} from 'three';
 import {groundById} from './islands.js';
@@ -10,6 +11,7 @@ export {casts,extras} from './scene-routine.js';
 // Cache a profile of the rendered triangles on first approach. Outbound and
 // return trips use the same samples, including at corners and on the beach.
 function routeProfile(actor,ground) {
+  if(actor.role==='fisher')return [[pierHeight,pierHeight]];
   const sample=terrainSampler(ground);
   return actor.points.slice(1).map(([x,z],i)=>{
     const [x0,z0]=actor.points[i];
@@ -52,6 +54,11 @@ export function makeScenePeople() {
     for(const [x,z] of actor.points) {
       bounds.expandByPoint(point.set(ground.x+x,elevation(x,z,ground)+.64,ground.z+z));
     }
+    if(actor.role==='fisher'){
+      // The bobber can still be in frame when the person has left it.
+      bounds.expandByPoint(point.set(ground.x-1.85,-.5,ground.z+7.65));
+      bounds.expandByPoint(point.set(ground.x-.91,3.6,ground.z+6.4));
+    }
     const sphere=bounds.getBoundingSphere(new Sphere());
     sphere.radius+=1.05;
     return {ground,sphere,active:false,profile:null};
@@ -86,7 +93,7 @@ export function makeScenePeople() {
       const j=Math.min(line.length-2,Math.floor(u));
       const height=line[j]+(line[j+1]-line[j])*(u-j);
       point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
-      figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure);
+      figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
       const radius=.34*actor.scale;
       matrix.makeScale(radius,1,.84*radius).setPosition(point);
       if(ground.biome==='beach'||ground.biome==='okinawa') {
