@@ -87,6 +87,7 @@ export function createPlazaBoard(invalidate) {
     frame.fill();
   }
 
+  let sequence=0;
   let posts = [], loop, index = 0, offset = 0, sincePaint = 0, lastStill;
   function update(delta, still) {
     const changed = !loop || still !== lastStill;
@@ -100,6 +101,7 @@ export function createPlazaBoard(invalidate) {
       while (offset >= loop[index].width + messageGap) {
         offset -= loop[index].width + messageGap;
         index = (index + 1) % loop.length;
+        sequence++;
       }
       sincePaint += delta;
     }
@@ -147,6 +149,7 @@ export function createPlazaBoard(invalidate) {
   update(0, true);
   return {
     group, ready, update,
+    get sequence(){return sequence;},
     show(entries) {
       const next = entries.filter(entry => typeof entry.message === 'string' && entry.message.trim()).map(entry => ({
         id: entry.id, message: clip(entry.message, 120),
@@ -155,6 +158,7 @@ export function createPlazaBoard(invalidate) {
       if (next.length === posts.length && next.every((post, i) =>
         post.id === posts[i].id && post.message === posts[i].message && post.byline === posts[i].byline)) return;
       posts = next;
+      sequence++;
       index = 0;
       offset = 0;
       loop = null;

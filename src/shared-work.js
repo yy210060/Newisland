@@ -93,8 +93,9 @@ function signing(g,{right,left,hands,wave,t},i,a){
     left(.053,.434,.211+.107*a.show);
     right(.112,.416+.033*wave,.221);hands.look=.23*wave;
   }else{
-    right(.086+.045*Math.sin(t*6),.478+.032*wave,.196+.1*a.show);
-    g.rod(ink,[.084+.042*Math.sin(t*6),.418,.229], [.119,.581,.15]);
+    const x=.086+.045*Math.sin(t*6),z=.196+.1*a.show;
+    right(x,.478+.032*wave,z);
+    g.rod(ink,[x-.009,.418,z+.033],[x+.018,.581,z-.05]);
     left(-.092,.434,.209);
   }
   hands.tilt=.28+.065*wave;

@@ -80,3 +80,17 @@ test('each shared workstation respects paths and the two partners meet at their 
     }
   }
 });
+
+test('the operator reacts to the next cabin and the plaza observer to a new post without reading its content',()=>{
+  const crowd=makeScenePeople();
+  const snapshot=(seconds,still,notice)=> {
+    crowd.update(seconds,still,null,{notice,wheel:()=>notice});
+    const m=crowd.group.getObjectByName('scene-porcelain');
+    return [...m.instanceMatrix.array.slice(0,m.count*16)];
+  };
+  for(const island of ['leisure-island','plaza']){
+    crowd.showDetails({intersectsSphere:()=>true},new Vector3(),true,island);
+    assert.notDeepEqual(snapshot(2,false,0),snapshot(2,false,1));
+    assert.deepEqual(snapshot(2,true,0),snapshot(2,true,1));
+  }
+});

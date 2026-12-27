@@ -378,7 +378,7 @@ export function makeSceneFigures(group, actors) {
         prop(tool,trim);
       }
     }
-    if(both){
+    if(both && !hands){
       const pitch=tool==='sign' ? halfPi : tool==='book'||tool==='file'||tool==='plan' ? -.39 : 0;
       joint(0,heldY+rise,heldZ,pitch,tool==='vase'?.55*bob:0,tool==='vase'?.13*bob:0);
       equipment(tool,trim);

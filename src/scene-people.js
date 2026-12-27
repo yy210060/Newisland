@@ -88,7 +88,7 @@ export function makeScenePeople() {
   }
 
   const pose={};
-  function update(seconds,still,trip=null) {
+  function update(seconds,still,trip=null,signals=null) {
     if(!group.visible)return;
     figures.begin();
     positions.length=0;
@@ -101,6 +101,10 @@ export function makeScenePeople() {
       const staged=activity(actor,state.job,seconds,still,trip);
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
+        if(!still && signals){
+          if(staged.action==='scroll')staged.notice=signals.notice;
+          if(staged.action==='operator')staged.arrival=signals.wheel();
+        }
         if(staged.station){
           const at=staged.station;
           state.sample??=actor.sample??terrainSampler(ground);

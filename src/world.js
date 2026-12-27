@@ -252,7 +252,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scenery.add(transit.group, offshore.group, marine.group);
   const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
   const extras = makeScenePeople();
-  let dutySeconds;
+  let dutySeconds,noticeAt=-10,noticeSequence=-1;
+  const activitySignals={
+    notice:0,
+    wheel:()=>1-THREE.MathUtils.smoothstep(transit.wheelDoor(activitySeconds).delay,0,.54)
+  };
   const commuters = makeCommuters(invalidate);
   scenery.add(commuters.group);
   const flags = makeWindFlags();
@@ -831,6 +835,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         size: interior.userData.size, y: interior.userData.floorHeight, occupant });
       primeLife = true;
       interior.userData.cutaway = id;
+      interior.userData.staffFloor = floor;
       interior.userData.room = room;
       if (!occupant && floor === 0) {
         const localX = interior.position.x - island.x, localZ = interior.position.z - island.z;
@@ -1133,7 +1138,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
     const localRoles = !model && !interior && camera.zoom / focusScale >= (extras.group.visible ? 1.55 : 1.72);
-    const cutaway=interior?.userData.cutaway;
+    const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
     const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
       placesById.get(cutaway)?.island;
     const showCast = Boolean(!memorial && (roomCast || localRoles || model));
@@ -1155,7 +1160,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
       walkers.update(activitySeconds, now, isReduced);
       if (running || dutySeconds === undefined) dutySeconds = railSeconds;
-      extras.update(dutySeconds, isReduced, tripSeconds);
+      if(plazaBoard.sequence!==noticeSequence){
+        noticeSequence=plazaBoard.sequence;noticeAt=activitySeconds;
+      }
+      activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
+      extras.update(dutySeconds, isReduced, tripSeconds,activitySignals);
       updateDoors(extras.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, frame, isReduced || !nearArt);
       syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
