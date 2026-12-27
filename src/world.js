@@ -840,6 +840,16 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const zoom = THREE.MathUtils.clamp(interiorZoom(bounds, framing, view, baseSize),
         1.6 * focusScale, controls.maxZoom * .84);
       move(readingTarget(center, zoom, view, framing), zoom, !room, framing);
+    } else if (id === 'harbor') {
+      // Look along the channel so the neighbouring roof and bridge cannot
+      // hide the line. Frame the quay and float below the promotions banner.
+      measureOverview();
+      const angle = new THREE.Vector3(114, 90, 46);
+      center.set(island.x - .3, 1.35, island.z + 2.25);
+      controls.maxZoom = 15 * focusScale;
+      const fit = overviewViewport && interiorZoom([7.6, 11.5], angle, overviewViewport, baseSize);
+      const zoom = THREE.MathUtils.clamp(fit || 8 * focusScale, 3.4 * focusScale, 10 * focusScale);
+      move(readingTarget(center, zoom, overviewViewport, angle), zoom, true, angle);
     } else if (id === inset.id) {
       measureOverview();
       const angle = new THREE.Vector3(10, 63, 126);
