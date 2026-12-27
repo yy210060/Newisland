@@ -7,6 +7,7 @@ export function roofscape(k, id, x, y, z, w, d) {
   const skylight = (cx, cz, width, depth, count) => {
     box(cx, .085, cz, width + .14, .17, depth + .14, slate);
     box(cx, .22, cz, width, .12, depth, '#5895a3', 'glass');
+    for (const side of [-1,1]) box(cx, .215, cz + side * (depth / 2 + .025), width + .11, .11, .064, brass);
     for (let i = 0; i <= count; i++) box(cx + width * (i / count - .5), .29, cz, .047, .055, depth + .07, ivory);
     for (const t of [-1,0,1]) box(cx, .292, cz + t * depth / 2, width + .07, .052, .042, ivory);
     for (let i = 0; i < count; i++) k.lamp(x + cx + width * ((i + .5) / count - .5), y + .285, z + cz - depth * .25,
@@ -15,6 +16,7 @@ export function roofscape(k, id, x, y, z, w, d) {
   const planter = (cx, cz, length) => {
     box(cx, .13, cz, length, .26, .42, '#ae7050', 'timber');
     box(cx, .27, cz, length - .06, .045, .36, '#66503a', 'paint');
+    for (const side of [-1,1]) box(cx, .242, cz + side * .213, length + .06, .065, .054, '#e1a46d', 'timber');
     const n = Math.ceil(length / .32);
     for (let i = 0; i < n; i++) {
       const px = x + cx + (i + .5 - n / 2) * length / n;
@@ -27,8 +29,13 @@ export function roofscape(k, id, x, y, z, w, d) {
     for (const s of [-1,1]) {
       for (const t of [-1,1]) box(cx + s * width / 2, .452, cz + t * depth / 2, .072, .88, .072, '#705040', 'timber');
       box(cx, .89, cz + s * depth / 2, width + .20, .10, .071, '#705040', 'timber');
+      box(cx + s * width / 2, .858, cz, .067, .087, depth, '#946848', 'timber');
     }
     for (let i = 0; i <= 8; i++) box(cx + width * (i / 8 - .5), .97, cz, width / 15, .071, depth + .32, '#cb9458', 'timber');
+    // Removable canvas shade over half of the pergola and a timber seat.
+    box(cx - width * .223, .918, cz, width * .428, .039, depth * .995, '#e6d7a7', 'paint');
+    box(cx, .304, cz - depth * .296, width * .81, .061, depth * .232, '#9e633c', 'timber');
+    for (const s of [-1,1]) box(cx + s * width * .319, .176, cz - depth * .296, .074, .211, depth * .19, '#66452f', 'timber');
   };
   if (id === 'soochow') {
     skylight(0, -.58, w * .43, d * .34, 7);
@@ -59,17 +66,24 @@ export function roofscape(k, id, x, y, z, w, d) {
       for (const [up,diameter,h,color] of [[.558,.62,.603,'#96aeb2'],[.298,.65,.045,slate],[.791,.65,.045,slate],[.887,.241,.056,ivory]]) {
         k.part('cylinder',x+cx,y+up,z,diameter,h,diameter,color,0,0,'metal');
       }
+      box(cx + .371, .446, 0, .048, .892, .048, slate);
+      box(cx + .311, .843, 0, .146, .055, .052, slate);
       box(cx-.38,.185,0,.046,.37,.046,brass);
       box(cx-.332,.357,0,.141,.047,.046,brass);
     }
   } else if (['labor','office','school','fire','police'].includes(id)) {
     for (const sign of [-1,1]) {
       const cz = sign * d * .186;
-      box(0,.106,cz,w*.74,.18,d*.285,slate);
+      for (const edge of [-1,1]) {
+        box(w * edge * .268, .072, cz, w * .05, .144, d * .291, '#65777b');
+        box(0, .214, cz + edge * d * .138, w * .744, .079, .044, '#b4c7c4');
+      }
+      box(0,.152,cz,w*.74,.087,d*.285,slate);
       for (let i=0;i<6;i++) {
         const cx = w * (i - 2.5) * .12;
         box(cx,.211,cz,w*.111,.041,d*.265,'#355978','glass');
         box(cx,.238,cz,w*.11,.014,.021,'#99c1c4');
+        box(cx,.236,cz,.014,.013,d*.263,'#7ea3b7');
       }
     }
   } else if (id === 'air' || id === 'airport' || id === 'disability') {

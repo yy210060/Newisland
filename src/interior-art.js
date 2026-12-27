@@ -222,6 +222,11 @@ export function interiorWall(k, place, y, side) {
     p.box(px, .708, f + .064, w * .263, .055, .15, oak, 'timber');
     p.box(px, .932, f + .061, w*.21,.022,.026,cream);
     p.box(px,1.125,f+.095,w*.29,.045,.064,walnut,'timber');
+    if (!home) {
+      // Shallow timber valances fit behind the furniture on the cutaway wall.
+      p.box(px, 1.079, f + .104, w * .241, .067, .045, accent);
+      p.box(px, 1.044, f + .127, w * .244, .022, .036, '#e3c492', 'timber');
+    }
     if (home) for (const end of [-1,1]) for (let i=0;i<3;i++) {
       const cx = px + end*w*(.12-i*.014);
       p.soft(cx,.869,f+.103+(i%2)*.018,w*.02,.495,.063, i===1 ? cream : accent);
@@ -394,7 +399,12 @@ function clinic(p,w,d) {
     .047 + i % 2 * .020, .71, .13, '#b8c8b4');
   p.box(x - .46, 1.16, z, .053, .044, 1.20, metal, 'metal');
   screen(p, x + .43, .91, z - .63, .29, .22, '#659685');
-  p.round(x + .45, .539, z - .57, .10, .050, metal, 'metal');
+  p.round(x + .43, .033, z - .66, .22, .050, metal, 'metal');
+  p.box(x + .43, .46, z - .66, .038, .84, .036, metal, 'metal');
+  for (const end of [-1,1]) {
+    p.box(x - .46, .589, z + end * .562, .041, 1.151, .041, metal, 'metal');
+    p.box(x - .46, .038, z + end * .562, .24, .056, .076, metal, 'metal');
+  }
 }
 
 function service(p,place,w,d) {
@@ -407,7 +417,9 @@ function service(p,place,w,d) {
     for (let i = 0; i < 3; i++) {
       const x = w * .08 + i * w * .146;
       cabinet(p,x,-d * .37,.49,.30,1.02,'#ad7963');
-      p.round(x,.10,-d * .21,.15,.17,'#4c5658');
+      p.box(x,.55,-d * .256,.445,.057,.422,walnut,'timber');
+      p.box(x,.038,-d * .255,.445,.058,.444,walnut,'timber');
+      p.round(x,.149,-d * .21,.15,.17,'#4c5658');
       p.round(x + .11,.64,-d * .22,.17,.13,'#deb168');
     }
     p.box(-w * .46,.65,-d * .23,.078,.51,.84,'#b58161','metal');
@@ -446,7 +458,16 @@ function market(p,w,d) {
       for (let n = 0; n < 4; n++) p.round(px + (n % 2 ? .060 : -.060),.723,-d * .22 + (n > 1 ? .067 : -.067),
         .085,.058,['#cf9367','#d7b66e','#77996b'][row]);
     }
-    p.box(x,.87,-d * .15,w * .22,.30,.018,'#7da4a0','glass');
+    const front = -d * .15;
+    p.box(x,.819,front,w * .205,.294,.018,'#7da4a0','glass');
+    for (const sign of [-1, 1]) p.box(x + sign*w*.10,.819,front,.051,.332,.064,metal,'metal');
+    p.box(x,.981,front-.070,w * .211,.043,.208,walnut,'timber');
+    p.box(x,.683,front,w * .211,.052,.074,'#bb9158','metal');
+    p.lamp(x,.957,front-.066,w*.191,.013,.048,'#ffe6ad');
+    for (let row = -1; row <= 1; row++) {
+      p.box(x + row*.406,.804,front+.019,.29,.105,.016,cream);
+      p.box(x + row*.406,.804,front+.031,.174,.031,.013,['#b45727','#b18934','#4f8659'][row+1]);
+    }
     table(p,x,d * .26,w * .19,.60,.58);
     for (const diner of [-1,1]) {
       const bx = x+diner*w*.062;
@@ -525,10 +546,18 @@ function tower(p,w,d,floor) {
       notebook(p,side*w*.28,.724,d*.05,'#b7987d');
       taskLight(p,side*w*.28+.39,.724,d*.03);
     } else {
-      cabinet(p,side*w*.24,-d*.23,w*.27,.72,.64,paint);
+      // An illuminated display niche sits wholly on the existing shop counter.
+      const cx = side*w*.24, cz = -d*.23;
+      cabinet(p,cx,cz,w*.27,.72,.64,paint);
+      for (const end of [-1,1]) p.box(cx + end*w*.122,.968,cz-.20,.044,.505,.057,metal,'metal');
+      p.box(cx,1.222,cz-.155,w*.261,.062,.264,walnut,'timber');
+      p.lamp(cx,1.184,cz-.115,w*.235,.021,.075,'#ffeac9');
+      p.box(cx,.76,cz,w*.239,.077,.399,'#d5b880','timber');
       for (let i=0;i<5;i++) {
-        p.detail(side*w*.24+(i-2)*w*.043,.767,-d*.23,.19,.22,.23,colors[(i+floor)%colors.length]);
-        p.box(side*w*.24+(i-2)*w*.043,.786,-d*.23+.124,.120,.058,.012,cream);
+        const px = cx + (i-2)*w*.043, h = .18 + (i%3) * .046;
+        p.detail(px,.794+h/2,cz,.19,h,.23,colors[(i+floor)%colors.length]);
+        p.box(px,.803+h/2,cz+.118,.120,.058,.012,cream);
+        p.box(px,.806+h,cz,.205,.033,.236,paint,'timber');
       }
     }
   }
@@ -541,7 +570,18 @@ export function buildVillageShopFurniture(k, floor) {
   const p = pieces(k, floor);
   const { goods, register, prep, tea, stools } = villageShopPlan;
   shelf(p, goods.x, goods.z, goods.width, 1.32, 2, false);
+  for (let row=0; row<3; row++) {
+    const up = .083 + 1.22 * row / 3;
+    p.box(goods.x,up,goods.z+.141,goods.width-.08,.045,.029,'#b47f54','timber');
+    for (let col=-1; col<=1; col++) {
+      const cx = goods.x + col*.486;
+      p.box(cx,up,goods.z+.155,.168,.048,.017,cream);
+      p.box(cx,up+.205,goods.z-.096,.314,.133,.049,colors[row+col+1]);
+    }
+  }
+  p.box(goods.x,1.352,goods.z,goods.width+.069,.063,.335,'#784730','timber');
   cabinet(p, register.x, register.z, register.width, register.depth, .71, '#ab9876');
+  p.box(register.x + .18, .842, register.z - .036, .087, .105, .043, metal, 'metal');
   screen(p, register.x + .18, .94, register.z - .03, .23, .17, '#79a19b');
   p.box(register.x - .22, .816, register.z, .23, .051, .16, '#e6d4ad', 'stone');
 
@@ -562,9 +602,11 @@ export function buildVillageShopFurniture(k, floor) {
     p.round(x, .033, z, .215, .051, walnut, 'timber');
     p.round(x, .655, tea.z + .013, .077, .079, '#e1dcc5', 'stone');
   }
-  for (const x of [-.84, .84]) {
-    p.round(x, 1.67, -.36, .22, .077, '#b58862', 'metal');
-    p.lamp(x, 1.63, -.36, .14, .047, .14, '#ffdd9b');
+  for (const side of [-1,1]) {
+    const x = goods.x + side * goods.width * .298;
+    p.box(x, 1.354, goods.z + .166, .053, .042, .142, metal, 'metal');
+    p.round(x, 1.315, goods.z + .222, .156, .077, '#b58862', 'metal');
+    p.lamp(x, 1.279, goods.z + .222, .102, .037, .102, '#ffdd9b');
   }
 }
 

@@ -63,6 +63,12 @@ export function buildLandmark(k, id, building) {
       }
       for (let pane = -2; pane <= 2; pane++) k.lamp(x + pane * .55, 2.69, front + .342, .47, 1.51, .035, '#ffd897');
       trim(k, x, 3.54, front + .62, 3.71, 1.41, '#b8a896');
+      k.part('box', x, 3.496, front + 1.332, 3.72, .094, .043, '#75523b', 0, 0, 'metal');
+      k.part('box', x, 3.559, front + 1.344, 3.66, .045, .052, '#cda15f', 0, 0, 'metal');
+      for (const sign of [-1,1]) {
+        k.part('box', x + sign * .11, 2.40, front + .407, .041, .46, .082, '#d5b474', 0, 0, 'metal');
+        k.lamp(x + sign * .85, 3.456, front + 1.11, 1.22, .023, .047, '#ffe7ba');
+      }
       for (const column of [-1.52, 1.52]) k.part('masonry', x + column, 2.60, front + .34, .19, 1.88, .19,
         '#b2a392', 0, 0, 'stone');
       break;
@@ -95,7 +101,7 @@ export function buildLandmark(k, id, building) {
       break;
     case 'disability':
       b(x, z, w, d, 3, '#d6caba', '#a0a797', { glass: '#578289' });
-      k.part('box', x + .25, 3.77, front + .14, 1.8, 3.78, .28, '#739b9a');
+      k.part('box', x + .25, 3.77, front + .14, 1.8, 3.78, .28, '#739b9a', 0, 0, 'glass');
       for (const pane of [-1, 0, 1]) {
         k.lamp(x + .25 + pane * .49, 3.80, front + .287, .40, 3.39, .026, '#ffd99f');
       }
@@ -137,7 +143,7 @@ export function buildLandmark(k, id, building) {
       break;
     case 'environment':
       b(x, z, w, d, 2, '#bda588', '#7c9586', { flat: false, glass: '#648788', surface: 'timber' });
-      k.part('box', x, 3.21, front + .10, w * .79, .83, .14, '#6b9991');
+      k.part('box', x, 3.21, front + .10, w * .79, .83, .14, '#6b9991', 0, 0, 'glass');
       for (let pane = -2; pane <= 2; pane++) k.lamp(x + pane * w * .147, 3.22, front + .178, w * .13, .64, .025, '#ffdaa2');
       trim(k, x, 1.73, front + .86, w + .4, 1.73, '#a98b69');
       for (let i = -4; i <= 4; i++) k.part('box', x + i * .58, 2.06, front + 1.66, .11, .58, .14, '#967859');
@@ -169,7 +175,29 @@ export function mall(k, x, z, w, d) {
     k.lamp(windowX, 3.86, z + d / 2 + .09, w / 10 - .09, .89, .026, i % 3 ? '#ffdba0' : '#ffeecc');
     if (i >= 3) k.lamp(windowX, 2.61, z + d / 2 + .092, w / 10 - .10, .62, .03, '#f9d58e');
   }
-  k.part('box', x - w * .3, 3.17, z + d * .53, 1.85, .13, .66, '#ddd2b8');
+  // A bronze-framed entrance and recessed shopfront with sun fins. The end
+  // jambs sit to either side of the full door opening [-.37w, -.22w].
+  const front = z + d / 2;
+  const rail = (dx, y, dz, width, height, depth, paint) =>
+    k.part('box', x + dx, y, front + dz, width, height, depth, paint, 0, 0, 'metal');
+  for (let i = -4; i <= 4; i++) {
+    rail(i * w / 9, 3.89, .141, .052, 1.195, .156, '#4a7270');
+    rail(i * w / 9, 3.89, .226, .032, 1.195, .031, '#dbbb85');
+  }
+  for (let i = 0; i <= 6; i++) rail(w * (-.22 + i * .12) + (i === 0 ? .041 : -.03), 2.39, .108,
+    .07, 1.50, .09, '#567675');
+  rail(-w * .37 - .051, 2.39, .12, .098, 1.50, .13, '#9b753f');
+  rail(-w * .22 + .051, 2.39, .16, .098, 1.50, .126, '#9b753f');
+  rail(.14 * w, 2.939, .208, w * .72, .115, .35, '#416467');
+  rail(.14 * w, 2.969, .404, w * .72, .055, .066, '#ddbb85');
+  rail(-w * .295, 3.17, .24, 1.79, .14, .74, '#346064');
+  rail(-w * .295, 3.172, .62, 1.82, .077, .056, '#d5aa65');
+  k.lamp(x - w * .295, 3.096, front + .49, 1.46, .024, .056, '#ffda95');
+  // Low coping around the podium. Leave the central climbing face free.
+  for (const sign of [-1,1]) {
+    rail(sign * (w / 2 + .025), 4.711, -d / 2, .108, .138, d + .18, '#658583');
+    rail(0, 4.711, -d / 2 + sign * (d / 2 + .03), w, .137, .116, '#658583');
+  }
   const upper = {
     part(shape, px, y, pz, width, height, depth, ...appearance) {
       k.part(shape, px, towerElevation(y), pz, width, height * towerStretch, depth, ...appearance);
@@ -218,7 +246,14 @@ export function mall(k, x, z, w, d) {
         .065, .075, '#c5cdb7', 0, 0, 'metal');
     }
     for (const side of [-1, 1]) {
-      upper.part('box', shaft + side * w * .23 * size, y + .39, back, .08, .96, d * .58 * size, '#b6c6b2');
+      // Narrow end fins instead of a solid spandrel hiding the side windows.
+      const sideX = shaft + side * w * .224 * size;
+      for (const edge of [-1,1]) {
+        upper.part('box', sideX, y + .49, back + edge * d * .226 * size,
+          .087, .79, .061, '#a8b9ab', 0, 0, 'metal');
+      }
+      upper.part('box', shaft + side * w * .242 * size, y + .91, back,
+        .074, .065, d * .537 * size, '#c5cdb7', 0, 0, 'metal');
       for (const pane of [-1, 0, 1]) {
         if ((floor + pane + side) % 4 === 0) continue;
         const depth = d * .62 * size * .926;
@@ -247,13 +282,33 @@ export function civicBuilding(k, x, z, w, d, fire) {
     for (const offset of [-.48, -.09, .38]) k.part('box', x + w * offset, 2.37, z + d / 2, .25, 1.48, .26, accent);
     k.part('box', x + w * .15, 2.35, z + d / 2, w * .32, 1.44, .19, '#855b51');
   } else {
-    k.part('box', x + w * .13, 2.36, z + d / 2, w * .72, 1.43, .15, wall);
+    // Match the cutaway's clear opening centred on the police entry at -.30w.
+    k.part('box', x + w * .16, 2.36, z + d / 2, w * .66, 1.43, .15, wall);
   }
   trim(k, x, 3.11, z + d / 2 + .15, w + .14, .44, accent);
-  for (let i = 0; i < 5; i++) {
-    const windowX = x + (i - 2) * w / 5.5;
-    k.part('box', windowX, 3.72, z + d / 2 + .08, w * .13, .64, .09, glass);
-    k.lamp(windowX, 3.72, z + d / 2 + .131, w * .106, .49, .026, '#ffd99a');
+  const face = (dx, y, dz, width, height, depth, paint, finish = 'metal') =>
+    k.part('box', x + dx, y, z + d / 2 + dz, width, height, depth, paint, 0, 0, finish);
+  face(0, 4.29, .04, w + .05, .091, .14, accent);
+  face(0, 3.32, .085, w + .06, .079, .205, '#eadcc0', 'stone');
+  for (let i = -2; i <= 2; i++) {
+    const wx = i * w / 5.5;
+    face(wx, 3.786, .056, w * .152, .756, .129, '#364950');
+    face(wx, 3.787, .124, w * .13, .642, .034, glass, 'glass');
+    face(wx, 3.929, .165, w * .145, .042, .055, '#dfd1aa');
+    k.lamp(x + wx, 3.703, z + d / 2 + .148, w * .106, .37, .023, '#ffd99a');
+  }
+  // Keep the fire appliance bay and the police entrance open at street level.
+  if (fire) {
+    for (let slat = 0; slat < 7; slat++)
+      face(w * .15, 1.83 + slat * .151, .104, w * .30, .135, .052, '#ad7561');
+    face(w * .15, 2.406, .141, w * .284, .22, .041, '#456166', 'glass');
+    for (const side of [-1,1]) face(w * .15 + side * .19, 2.406, .169, .036, .225, .04, '#ceaa8f');
+  } else {
+    face(w * .135, 2.526, .093, w * .52, .72, .086, '#365468');
+    face(w * .135, 2.53, .142, w * .49, .60, .036, '#668992', 'glass');
+    for (let i = -1; i <= 1; i++) face(w * .135 + i * w * .123, 2.51, .175, .035, .687, .066, '#cfccb6');
+    face(w * .135, 2.153, .14, w * .55, .076, .23, '#d7cebb', 'stone');
+    k.lamp(x + w * .135, 2.536, z + d / 2 + .165, w * .465, .483, .016, '#ffd699');
   }
   k.lamp(opening, 3.07, z + d / 2 + .383, fire ? 1.08 : .63, .105, .037, '#ffe5aa');
 }

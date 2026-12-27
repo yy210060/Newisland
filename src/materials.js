@@ -41,7 +41,8 @@ const surfaces = {
   concrete: { repeat: [.55, .55], roughness: .93, relief: .012, pattern(u, v) {
     const seam = soften(.005, .026, Math.min(u, 1 - u, v, 1 - v));
     const mineral = Math.sin(u * Math.PI * 34 + 2 * Math.sin(v * Math.PI * 8)) * Math.sin(v * Math.PI * 24);
-    return [.75 + .18 * seam + mineral * .037, .38 + .44 * seam + mineral * .048];
+    const tie = 1 - soften(.018, .014, Math.hypot(fract(u * 2)-.5, fract(v * 2)-.5));
+    return [.75 + .18 * seam + mineral * .037 - tie * .20, .38 + .44 * seam + mineral * .048 - tie * .25];
   }},
   timber: { repeat: [.82, .82], roughness: .78, relief: .014, pattern(u, v) {
     const seam = soften(.014, .052, Math.min(fract(v * 5), 1 - fract(v * 5)));
@@ -52,18 +53,19 @@ const surfaces = {
   }},
   roof: { repeat: [1.08, 1.08], roughness: .87, relief: .027, pattern(u, v) {
     const seam = soften(.02, .13, Math.min(fract(v * 6), 1 - fract(v * 6)));
-    const ridge = Math.sin(u * Math.PI * 16) * .5 + .5;
+    const ridge = (.5 + .5 * Math.sin(u * Math.PI * 16)) ** 2;
     const lip = fract(v * 6) * seam;
     const kiln = grain(Math.floor(u*8), Math.floor(v*6));
-    return [.54 + .21*ridge + .12*seam + .10*lip + .09*kiln, .16 + .45*ridge**.64 + .13*seam + .25*lip];
+    return [.50 + .23*ridge + .11*seam + .14*lip + .14*kiln, .16 + .43*ridge + .16*seam + .25*lip];
   }},
   metal: { repeat: [.65, .65], roughness: .37, metalness: .32, relief: .004, pattern(u, v) {
     const brush = Math.sin(v * Math.PI * 94 + .22 * Math.sin(u * Math.PI * 6));
     return [.91 + .04 * brush, .68 + .08 * brush];
   }},
   glass: { roughness: .17, metalness: .19, pattern(u, v) {
-    const glare = Math.sin(Math.PI * (v - .27)) * .5 + .5;
-    return [.75 + .21 * glare, 0];
+    // Soft seal shadow, with a darker sill and a cooler sky reflection above.
+    const frame = soften(0, .082, Math.min(u, 1-u, v, 1-v));
+    return [(.56 + .39 * soften(.21, .55, v)) * (.77 + .23 * frame), 0];
   }}
 };
 
@@ -85,7 +87,26 @@ export function materialFor(name = 'paint') {
   const { pattern, repeat, relief, ...props } = surfaces[name];
   const material = new THREE.MeshStandardMaterial(props);
   if (name === 'metal') reflectMaterial(material, .48);
-  if (name === 'glass') reflectMaterial(material, 1.23);
+  if (name === 'glass') {
+    reflectMaterial(material, 1.23);
+    // A broad sky break moves across the pane with the eye, including in the
+    // map's orthographic projection. Fade it before the pane becomes subpixel.
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        #if defined(USE_MAP) && defined(USE_ENVMAP)
+          vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
+          vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+          float grazing = 1. - clamp(dot(eye, normal), 0., 1.);
+          float span = vMapUv.y + .31 * (vMapUv.x - .5) + ray.x * .16;
+          float gleam = 1. - smoothstep(.0, .13, abs(span - .72));
+          float visible = 1. - smoothstep(.055, .22, length(fwidth(vMapUv)));
+          outgoingLight += vec3(.68, .89, 1.) * visible * envMapIntensity * envMapIntensity
+            * (.036 * gleam + .21 * grazing * grazing);
+        #endif
+        #include <opaque_fragment>
+      `);
+    };
+  }
   if (pattern) {
     const side = name === 'glass' ? 64 : 256;
     const albedo = new Uint8Array(side * side * 4);

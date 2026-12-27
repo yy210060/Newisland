@@ -40,6 +40,7 @@ function reflectionSky(night, origin) {
   const grove = night ? new THREE.Color('#142b31') : new THREE.Color('#5e7568');
   const windows = new THREE.Color('#a38c65');
   const warmLight = new THREE.Color(night ? '#a1b6d1' : '#fff0c9');
+  const shallows = new THREE.Color(night ? '#29475a' : '#82b8b5');
   const skyline = silhouettes(origin);
   const rgb = new THREE.Color();
   const wall = new THREE.Color();
@@ -48,6 +49,16 @@ function reflectionSky(night, origin) {
     for (let i = 0; i < width; i++) {
       const u = i / width;
       rgb.copy(horizon).lerp(elevation > 0 ? zenith : sea, Math.min(1, Math.abs(elevation) * .98));
+      // A down-looking camera sees the lower hemisphere in vertical windows.
+      // Carry the lit sky across the water rather than leaving a flat colour.
+      if (elevation < -.16) {
+        const sway = Math.sin(u * Math.PI * 6 + elevation * 2);
+        const band = Math.cos(elevation * 11 + sway) * .5 + .5;
+        const azimuth = Math.max(0, Math.cos((u - .72) * Math.PI * 2)) ** 8;
+        const fade = Math.min(1, (-elevation - .16) * 3) * Math.cos(elevation);
+        rgb.lerp(shallows, (.26 + band * .49) * fade);
+        rgb.lerp(warmLight, azimuth * (.18 + .49 * band) * fade);
+      }
       if (elevation < .28 && elevation > -.41) {
         const banks = (.036 + Math.sin(u * 22) * .023 + Math.sin(u * 57) * .029);
         if (elevation < banks && elevation > -.16) rgb.copy(grove);
@@ -79,9 +90,11 @@ function reflectionSky(night, origin) {
 
 export function reflectMaterial(material, intensity) {
   reflecting.set(material, intensity);
-  material.envMap = reflectionSky(dark, district);
+  const next = reflectionSky(dark, district);
+  // Day and night use the same map layout and resolution.
+  if (material.envMap?.mapping !== next.mapping) material.needsUpdate = true;
+  material.envMap = next;
   material.envMapIntensity = intensity * (dark ? .62 : 1);
-  material.needsUpdate = true;
   return material;
 }
 
