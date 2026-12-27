@@ -7,8 +7,7 @@ export const campusEntrance = {
   width: 2.78
 };
 
-// Front colonnade sits back from the school lot boundary. Both the building
-// and the tiled entry use this footprint, independent of the commute graph.
+// Keep the school facade and its picking volume behind the raised entry.
 export function schoolShell({local:[x,z],size:[width,depth]}) {
-  return [x, z - .65, width, depth * .62];
+  return [x+.13, z - .70, width-.34, depth * .51];
 }

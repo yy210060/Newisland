@@ -49,9 +49,25 @@ export function bikeProgress(path, progress, duration, narrow) {
   const { segments, distance, time } = bikeProfile(path, narrow);
   if (!distance || progress >= 1) return 1;
   const t = Math.max(0, progress) * Math.min(time, duration);
-  const segment = segments.find(item => t < item.end);
-  if (!segment) return 1;
-  const elapsed = t - segment.time;
+  // Raised entrances add a short walk to the fixed commute window. Blend
+  // the normal clock with travel at the speed cap, preserving the position
+  // of every turn instead of jumping the remaining distance at arrival.
+  const cap = narrow ? bikeCornerSpeed : bikeTopSpeed;
+  const fastest = distance / cap;
+  if (duration <= fastest) return Math.max(0, progress);
+  const weight = duration < time ? (time - duration) / (time - fastest) : 0;
+  const clock = 1 - weight, pace = weight / cap;
+  let low = 0, high = segments.length;
+  while (low + 1 < high) {
+    const mid = (low + high) >> 1, segment = segments[mid];
+    if (segment.time * clock + segment.distance * pace <= t) low = mid;
+    else high = mid;
+  }
+  // Solve the blended clock on this constant-acceleration segment.
+  const segment = segments[low];
+  const remaining = t - segment.time * clock - segment.distance * pace;
+  const rate = clock + segment.speed * pace;
+  const elapsed = 2 * remaining / (rate + Math.sqrt(rate * rate + 2 * segment.acceleration * pace * remaining));
   return (segment.distance + elapsed * (segment.speed + segment.acceleration * elapsed / 2)) / distance;
 }
 

@@ -1,4 +1,4 @@
-import { terraces, treadHeight } from './terraces.js';
+import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
 import { createParking } from './parking.js';
 import { ridePlan, ridePosition } from './bridge-rides.js';
 import { makeMotorcycle } from './motorcycle.js';
@@ -7,7 +7,7 @@ import { curledPet } from './sleeping-pet.js';
 import { positionInSuite, roomDirection, homeActivity } from './resident-home.js';
 import { mapSkeleton, poseMapSide } from './map-skeleton.js';
 import { createUmbrellas } from './rain-gear.js';
-import { bikeProgress } from './commute.js';
+import { bikeProgress, bikeTopSpeed } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
 import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
@@ -60,7 +60,7 @@ function setPart(batch, index, temp, color, paint, world, w, h, d, x, y, z, turn
   batch.setColorAt(index, color.set(paint));
 }
 
-function personAt(person, index, now, activitySeconds, state, result, bike) {
+function personAt(person, index, now, activitySeconds, state, result, trip) {
   const stroll = activitySeconds * walkingRate;
   if (person.kind === 'representative') {
     if(person.island==='justice') {
@@ -75,12 +75,11 @@ function personAt(person, index, now, activitySeconds, state, result, bike) {
   const progress = THREE.MathUtils.clamp(elapsed / (state.endsAt - state.startsAt), 0, 1);
   if (state.phase.startsWith('commute')) {
     const seconds = (state.endsAt - state.startsAt) / 1000;
-    const homePortion = Math.min(.30, 7 / seconds);
-    if (state.phase === 'commute-work' && progress < homePortion) return residencePosition(state, 1 - progress / homePortion, result);
-    if (state.phase === 'commute-home' && progress > 1 - homePortion) return residencePosition(state, (progress - (1 - homePortion)) / homePortion, result);
-    const start = state.phase === 'commute-work' ? homePortion : 0;
-    const end = state.phase === 'commute-home' ? 1 - homePortion : 1;
-    const path = footPath(state.from, state.destination,true,person.usesWheelchair);
+    const start = trip.enter / seconds, end = 1 - trip.exit / seconds;
+    if (progress < start) return residencePosition(state, 1 - progress / start, result);
+    if (progress > end) return residencePosition(state, (progress - end) / (1 - end), result);
+    const path = trip.path;
+    const bike = trip.mode === 'bike' && !trip.train;
     const step = (progress - start) / (end - start);
     return walkPosition(path, bike ? bikeProgress(path, step, seconds * (end - start), !!person.shop) : step, result);
   }
@@ -214,22 +213,26 @@ export function createWalkers(transit, invalidate) {
       const scenicTravel = state?.phase === 'okinawa' || state?.phase === 'duck-outing';
       const profile = profiles.get(person.id);
       const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : continuing || (state?.phase.startsWith('commute') ?? true);
-      let trip = continuing ? null : trips.get(person.id);
-      if (!continuing && state && travel && (trip?.startsAt !== state.startsAt || trip.item!==bay?.item)) {
-        const path = footPath(state.from, state.destination);
-        const mode = usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance: pathDistance(path), usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
+      let trip = continuing || !state ? null : trips.get(person.id);
+      if (!continuing && state && travel && (trip?.startsAt !== state.startsAt || trip.endsAt!==state.endsAt ||
+          trip.from!==state.from || trip.destination!==state.destination || trip.item!==bay?.item)) {
+        const path = footPath(state.from, state.destination, true, person.usesWheelchair);
+        const distance = pathDistance(path);
+        const mode = usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance, usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
-        const homeTime=Math.min(7,duration*.30);
+        // Two switchbacks can require a little more time outside. Leave the
+        // lobby earlier without changing the resident's departure or arrival.
+        const homeTime=Math.min(7,duration*.30,person.usesWheelchair?Math.max(5,duration-distance/bikeTopSpeed):7);
         const enter=state.phase==='commute-work'?homeTime:0;
         const exit=state.phase==='commute-home'?homeTime:0;
         const item=bay?.item;
         const plan=item && ridePlan(state.from,state.destination,duration-enter-exit,bay.slot,bay.transfer);
         const train = !plan && railItinerary(state,epoch,enter,exit,person.usesWheelchair);
-        trip = { startsAt: state.startsAt, bridge:usesPromenade(path), mode:plan?'ground':mode, train, plan, item, enter };
+        trip = { startsAt: state.startsAt, endsAt:state.endsAt, from:state.from, destination:state.destination,
+          path, bridge:usesPromenade(path), mode:plan?'ground':mode, train, plan, item, enter, exit };
         trips.set(person.id, trip);
       }
-      const riding = travel && trip?.train && now >= trip.train.availableFrom &&
-        !(state.phase === 'commute-home' && now >= state.endsAt - Math.min(7000, (state.endsAt - state.startsAt) * .30));
+      const riding = travel && trip?.train && now >= trip.train.availableFrom && now < state.endsAt-trip.exit*1000;
       const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
       let pose = !continuing && !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
@@ -263,12 +266,13 @@ export function createWalkers(transit, invalidate) {
         motor=ridePosition(plan,Math.max(motorTime-trip.delay,Math.min(motorTime,plan.board)),next,motorHeading);
         if(bay.transfer && motorTime>=plan.park)transfers.add(person.id);
         if(motor) (trip.forward??=new THREE.Vector3()).subVectors(motorHeading,next).normalize();
-      } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip?.mode === 'bike' && !trip.train);
+      } else if (!riding && !pose) personAt(person, index, now, seconds, state, next, trip);
       parking.position(bay,motor,travel && trip?.plan && motorTime>=trip.plan.park);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
       if (meeting?.point) next.copy(meeting.point);
       const atSuite = meeting ? visitPosition(meeting,cutaway,next) :
-        cutaway?.occupant?.id === person.id && state && positionInSuite(state, now, cutaway, next);
+        cutaway?.occupant?.id === person.id && state && positionInSuite(state, now, cutaway, next,
+          trip ? (trip.enter+trip.exit)*1000 : undefined);
       if (meeting && cutaway?.occupant?.id===person.id) cutaway.activity=meeting;
       const activity = atSuite ? (meeting ?? cutaway.activity) : meeting?.point ? meeting : null;
       if (!cutaway?.occupant && meeting?.playing) {
@@ -283,8 +287,9 @@ export function createWalkers(transit, invalidate) {
       }
       if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
+      const entrance = travel && !atSuite && !motor && !aboard && entranceAt(next);
       const greeting = greetings.get(person.id);
-      if (!continuing && !trip?.plan && !trip?.bridge && greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
+      if (!entrance && !continuing && !trip?.plan && !trip?.bridge && greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
           greeting.phase === state?.startsAt && next.distanceToSquared(greeting.stop)<6.25) {
         next.lerp(greeting.stop,1-THREE.MathUtils.smoothstep(now-greeting.start,600,2100));
       }
@@ -322,7 +327,7 @@ export function createWalkers(transit, invalidate) {
       const villageHome = home?.model === 'village-home';
       gait.home = activity;
       // Exchange a brief wave only on foot, never during a rail ride or a crossing by bike.
-      const onFoot = person.kind === 'resident' && state && travel && !onboard && !riding && !cutaway && !rain && !person.usesWheelchair &&
+      const onFoot = person.kind === 'resident' && state && travel && !entrance && !onboard && !riding && !cutaway && !rain && !person.usesWheelchair &&
         !continuing && !trip?.plan && !trip?.bridge && trip?.mode !== 'bike' && !atSuite && point.y>=1.5 && point.y<1.95 &&
         state.endsAt-now>9000 && now-state.startsAt>7500;
       const wave = greetings.get(person.id);
@@ -330,7 +335,7 @@ export function createWalkers(transit, invalidate) {
         const friend = residents.find(p=>{
           if (p===person || p.usesWheelchair || p.home!==person.home && p.job.at!==person.job.at) return false;
           const d=point.distanceToSquared(peopleAt.get(p.id));
-          return d>.89 && d<3.61 && states.get(p.id)?.phase.startsWith('commute') &&
+          return d>.89 && d<3.61 && !entranceAt(peopleAt.get(p.id)) && states.get(p.id)?.phase.startsWith('commute') &&
             modes.get(p.id)==='ground' && now-(greetings.get(p.id)?.start ?? -Infinity)>24000;
         });
         if (friend) {
@@ -356,6 +361,7 @@ export function createWalkers(transit, invalidate) {
         gait.angle = activity.angle * (atSuite ? roomDirection(cutaway.occupant) : 1);
         gait.sit = activity.sit;
       }
+      const stairs = !person.usesWheelchair && stairRhythm(entrance,point,gait);
       const angle = gait.angle;
       const scale = person.kind === 'representative' ? 1.11 : 1;
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
@@ -376,13 +382,8 @@ export function createWalkers(transit, invalidate) {
       const wheelchair = person.usesWheelchair;
       const chairSeated = wheelchair && !resting && !(activity && seated);
       if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
-      const onSteps=travel && point.y>1.645 && Object.values(terraces).some(t=>{
-        const site=groundById.get(t.island);
-        return Math.abs(point.x-site.x-t.x)<t.width/2+.32 && point.z>=site.z+t.door-.1 && point.z<=site.z+t.bottom+.12;
-      });
-      const cycle = !onSteps && !atSuite && trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
-        (state.phase !== 'commute-work' || now >= state.startsAt + 7000) &&
-        (state.phase !== 'commute-home' || now <= state.endsAt - 7000);
+      const cycle = !entrance && !atSuite && trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
+        now >= state.startsAt + trip.enter*1000 && now <= state.endsAt - trip.exit*1000;
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
       const bodySize = residentScale(person);
       const detailed = peopleArt.active(index);
@@ -456,7 +457,7 @@ export function createWalkers(transit, invalidate) {
         if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
           angle, gait.pedal * 2);
         else hide(spokes, leg);
-        const step = walking ? humanStep(gait.phase, side, swing, .78 / bodySize) : null;
+        const step = walking ? humanStep(gait.phase, side, swing, (stairs ? 2*stairs.run : .78) / bodySize) : null;
         if (walking) {
           const { reach, stance } = step;
           const cos = Math.cos(angle), sin = Math.sin(angle), footBase = side * .097;
@@ -473,15 +474,10 @@ export function createWalkers(transit, invalidate) {
           const footX = plant.planted ? THREE.MathUtils.clamp(cos * dx - sin * dz, footBase - .044, footBase + .044) : footBase;
           const footZ = plant.planted ? THREE.MathUtils.clamp(sin * dx + cos * dz, -.19, .19) : reach;
           plant.height=0;
-          const terrace=terraces[state?.from]??terraces[state?.destination]??(person.island==='justice'?terraces['justice-portico']:null);
-          if(terrace){
-            const site=groundById.get(terrace.island);
-            const z=point.z-site.z;
-            if(Math.abs(point.x-site.x-terrace.x)<terrace.width/2 && z>=terrace.top-.19 && z<=terrace.bottom-.1)
-              plant.height=(treadHeight(terrace,z+cos*footZ*bodySize)-point.y)/bodySize;
-          }
+          plant.stair=stairs?.blend ?? 0;
           plant.reach = footZ;
           plant.offset = footX - footBase;
+          if(stairs) stairFoot(stairs,side,point,bodySize,plant,step);
         } else plant.planted = false;
         const joints = gait.skeleton[side === 1 ? 1 : 0];
         poseMapSide(joints, mode, gait, motion, plant, step, reading);

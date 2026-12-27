@@ -1,4 +1,4 @@
-import { schoolShell } from './entrances.js';
+import { campusFootprint, schoolShell } from './entrances.js';
 import {terraces,levelFor} from './terraces.js';
 import {terraceArt} from './terrace-art.js';
 import { scooterClearings } from './scooter-bridge.js';
@@ -8,7 +8,7 @@ import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
 import { recreationFurniture, vaultedRoof, basketballNet } from './recreation-art.js';
-import { buildInterior, buildVillageShopFurniture, interiorWall } from './interior-art.js';
+import { buildInterior, buildVillageShopFurniture, interiorWall, interiorShell } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
 import { buildVillagePlace, buildVillageScenery } from './village-art.js';
 import { walkwayOpen } from './routes.js';
@@ -355,11 +355,21 @@ function facilityModel(k, place) {
     case 'plaza':
     case 'wheel': return;
     case 'school': {
-      const [, cz, , depth] = schoolShell(place);
-      building(k, x, 1.63, cz, w, depth, 3, '#bb8a70', '#a38870', { flat: true, district: place.id, doorOffset, glass: '#65838a' });
-      for (let i = -3; i <= 3; i++) if (Math.abs(i * .92 - doorOffset) > .68) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
-      k.part('box', x, 3.85, z + .96, w + .35, .24, 1.26, '#bf9c61');
-      for (const s of [-1, 1]) k.part('column', x + s * w * .42, 2.55, z + 1.35, .25, 1.94, .25, '#b99859');
+      const [cx,cz,span,depth] = schoolShell(place);
+      const edge = cz + depth/2;
+      building(k, cx, 1.63, cz, span, depth, 3, '#bb8a70', '#a38870', { flat: true, district: place.id,
+        doorOffset:x + doorOffset - cx, glass: '#65838a' });
+      // Suspend the canopy from the wall so the whole ramp turn stays open.
+      k.part('box',cx,3.85,edge+.53,span+.30,.18,1.30,'#be945d',0,0,'timber');
+      k.part('box',cx,3.968,edge+.53,span+.35,.055,1.34,'#477174',0,0,'metal');
+      for (let i=-3;i<=3;i++) {
+        const px=cx+i*.97;
+        k.part('box',px,3.735,edge+.48,.085,.095,1.11,'#754d3d',0,0,'timber');
+        if (Math.abs(px - x - doorOffset) > .68) {
+          k.part('masonry',px,2.68,edge+.042,.13,2.10,.128,'#ab7257');
+          k.part('box',px,3.45,edge+.34,.074,.088,.85,'#73624e',0,-.72,'metal');
+        }
+      }
       break;
     }
     case 'hospital':
@@ -373,13 +383,12 @@ function facilityModel(k, place) {
       k.part('box',x-.45,3.32,z+d*.47,w*.71,.16,1.30,'#43787b',0,0,'metal');
       k.part('box',x-.45,3.42,z+d*.47,w*.72,.065,1.32,'#efe5c6',0,0,'stone');
       k.lamp(x-.45,3.226,z+d*.57,w*.67,.032,.052,'#ffedbc');
-      const { door, lobby } = buildingAccess(place);
-      const start = door[2] + .45, end = lobby[2] + .18;
-      k.part('box', door[0], 1.70, (start + end) / 2, 1.20, .073, start - end, '#b2b2a3', 0, .095, 'stone');
+      // The raised apron and hospital floor meet at one flush threshold.
+      k.part('box',x+doorOffset,1.595,z+d*.375+.10,1.48,.079,.26,'#b2c4bb',0,0,'stone');
       k.part('box', x+2.86, 4.21, z+d*.386, 1.05, 1.05, .17, '#fcf4df');
       k.part('box', x+2.86, 4.21, z+d*.386+.10, .235,.78,.047,'#c15042');
       k.part('box', x+2.86, 4.21, z+d*.386+.11, .78,.235,.047,'#c15042');
-      for(let i=-3;i<=3;i++) k.part('box',x+i*.76,2.43,z+d*.378,.64,1.26,.048,'#46858c',0,0,'glass');
+      for(let i=-3;i<=3;i++) if(Math.abs(i*.76-doorOffset)>.8) k.part('box',x+i*.76,2.43,z+d*.378,.64,1.26,.048,'#46858c',0,0,'glass');
       break;
     case 'market':
       for (let j = 0; j < 3; j++) for (const side of [-1, 1]) {
@@ -769,7 +778,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       else if (island.id === okinawa.id) overseasBuilding(mesh, place);
       else facilityModel(mesh, place);
       const building = mesh.build();
-      if(levelFor(place.id)) building.position.y=levelFor(place.id)+.02;
+      if (levelFor(place.id)) building.position.y = levelFor(place.id) + (place.id === 'garden' ? 0 : .02);
       building.userData.place = place.id;
       building.userData.exterior = place.id;
       if (place.model === 'village-store') {
@@ -798,8 +807,11 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     for (const place of localPlaces) {
       const hit = new THREE.Mesh(geometry.box, hitMat);
       const h = place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;
-      hit.scale.set(place.size[0], h, place.size[1]);
-      hit.position.set(island.x + place.local[0], (island.id === okinawa.id ? groundHeight(...place.local) : 1.6+levelFor(place.id)) + h / 2, island.z + place.local[1]);
+      // Do not let a building's old hit box cover residents on the steps.
+      const [cx,cz,width,depth] = place.id === 'campus' ? campusFootprint : place.id === 'school' ? schoolShell(place)
+        : [...place.local, place.size[0], place.size[1] * (place.id === 'hospital' ? .75 : 1)];
+      hit.scale.set(width, h, depth);
+      hit.position.set(island.x + cx, (island.id === okinawa.id ? groundHeight(...place.local) : 1.6+levelFor(place.id)) + h / 2, island.z + cz);
       if (place.id === 'campus') hit.userData.island = island.id;
       else hit.userData.place = place.id;
       hit.userData.area = island.id;
@@ -842,20 +854,21 @@ export function makeInterior(place, island, floor, collection = [], occupant = n
   const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
   const fixtures = [];
   const k = kit(true, { floor: y, fixtures });
-  buildInterior(k, place, y, floor, collection, keepsake);
+  const shell = interiorShell(place);
+  buildInterior(k, place, y, floor, collection, keepsake, shell);
   const group = k.build();
-  group.position.set(island.x + place.local[0], 0, island.z + place.local[1]);
-  const shade = roomShade(...place.size, fixtures);
+  group.position.set(island.x + shell.local[0], 0, island.z + shell.local[1]);
+  const shade = roomShade(...shell.size, fixtures);
   shade.position.y = y + .036;
   group.add(shade);
   if (occupant) group.scale.x = roomDirection(occupant);
-  group.userData.size = place.size;
+  group.userData.size = shell.size;
   group.userData.floorHeight = y;
   group.userData.cutWalls = [
     ['back', 0, -1], ['front', 0, 1], ['left', -1, 0], ['right', 1, 0]
   ].map(([side, x, z]) => {
     const wall = kit();
-    interiorWall(wall, place, y, side);
+    interiorWall(wall, shell, y, side);
     const wallGroup = wall.build();
     wallGroup.name = 'cutaway-' + side;
     group.add(wallGroup);

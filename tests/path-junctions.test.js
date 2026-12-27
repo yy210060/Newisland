@@ -6,8 +6,9 @@ import { islandFootways } from '../src/routes.js';
 import { buildKerbs, kerbBlocks, promenade } from '../src/promenade.js';
 import { paintFootways } from '../src/path-junctions.js';
 import { streetLayout } from '../src/street-layout.js';
+import { terraces, entranceLine, terraceExit } from '../src/terraces.js';
 import { schoolShell } from '../src/entrances.js';
-import { placesById, streetAccess } from '../src/places.js';
+import { placesById, buildingAccess } from '../src/places.js';
 
 function sample(walks, side=401, extent=4) {
   const pixels = new Uint8Array(side*side*4);
@@ -61,12 +62,20 @@ test('resident paths stay inside the finished walk and the port approach joins t
   }
 });
 
-test('the school path continues under the colonnade to the recessed front door',()=>{
+test('the school path joins the shared landing at full width and both routes reach the raised doorway',()=>{
   const school=placesById.get('school'), g=groundById.get(school.island);
-  const [x,,z]=streetAccess(school).door, [,cz,,depth]=schoolShell(school);
+  const t=terraces.school, [,cz,,depth]=schoolShell(school);
+  const door=buildingAccess(school).door;
+  assert.ok(door[2] >= cz+depth/2 && door[2] < cz+depth/2+.35);
+  const [[x,z],[turn]]=terraceExit(t);
   const mask=sample(promenade(g).walks,512,1.34*g.radius*Math.max(1,g.along));
-  for (let t=cz+depth/2; t<=z; t+=.05) {
-    for(const offset of [-.5,0,.5]) assert.equal(mask(x+offset,t),255);
+  for (let i=0;i<=20;i++) {
+    for(const offset of [-.5,0,.5]) assert.equal(mask(x+(turn-x)*i/20,z+offset),255);
+  }
+  for (const ramp of [false,true]) {
+    const path=entranceLine(t,ramp);
+    assert.deepEqual(path[0],door);
+    assert.deepEqual(path.at(-1),[x,door[1]-t.rise,z]);
   }
 });
 

@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {Raycaster,Vector3} from 'three';
+import {terraceArt} from '../src/terrace-art.js';
+import {terraces,entranceLine,treadHeight} from '../src/terraces.js';
+
+for (const [id,t] of Object.entries(terraces)) {
+  test(id+' has supported stair treads and space for both wheels at switchbacks',()=>{
+    const mesh=terraceArt(t);
+    const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+    function check(x,y,z,epsilon=.013) {
+      ray.ray.origin.set(x,y+1,z);
+      const hit=ray.intersectObject(mesh)[0];
+      assert.ok(hit && Math.abs(hit.point.y-y)<epsilon,JSON.stringify({id,x,y,z,surface:hit?.point.y}));
+    }
+    const step=(t.bottom-.32-t.top)/t.steps;
+    for(let i=0;i<t.steps;i++) {
+      const z=t.top+step*(i+.5);
+      for(const offset of [-.26,.26]) check(t.x+offset,treadHeight(t,z),z);
+    }
+    // Atlas wheelchair extends .293 either side of the origin and .307 in
+    // front. Sweep its sides along both runs and its full radius through turns.
+    const ramp=entranceLine(t,true);
+    for(let i=1;i<ramp.length;i++) {
+      const [x,y,z]=ramp[i], [a,b,c]=ramp[i-1];
+      for(const side of [-.30,.30]) for(const f of [.05,.5,.95]) {
+        check(a+(x-a)*f+(x===a?side:0),b+(y-b)*f,c+(z-c)*f+(z===c?side:0));
+      }
+    }
+    for(const index of [1,4,5,8,9]) {
+      const [x,y,z]=ramp[index];
+      for(let i=0;i<16;i++){
+        const angle=Math.PI*i/8;
+        check(x+Math.cos(angle)*.425,y,z+Math.sin(angle)*.425,.022);
+      }
+    }
+    mesh.geometry.dispose();
+  });
+}

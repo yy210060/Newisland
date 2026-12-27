@@ -1,4 +1,4 @@
-import {terraces,entranceLine} from './terraces.js';
+import {terraces,entranceLine,terraceExit,terraceBase} from './terraces.js';
 import { walkwayPoint, walkwayStart, walkwayEnd, westExit } from './scooter-bridge.js';
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
@@ -43,10 +43,15 @@ function connectInside(island, from, to, entrance = null) {
   if (!found) blockedOutdoorConnections.push([island.id, from, to]);
   const path = found ?? [a, b];
   const ids = [from, ...path.slice(1, -1).map(vector => point('detour-' + waypoint++, vector)), to];
-  for (let i = 1; i < ids.length; i++) {
-    connect(ids[i - 1], ids[i]);
-    walkways.get(island.id).push([path[i - 1], path[i]]);
-  }
+  for (let i = 1; i < ids.length; i++) connect(ids[i - 1], ids[i]);
+  // The shared commute clock keeps the original edge lengths. Where a
+  // new apron replaces the old door, pave only from its foot to the street.
+  const t = terraces[entrance];
+  const paved = t?.via
+    ? [...terraceExit(t).map(([x,z]) => new THREE.Vector3(island.x+x,terraceBase,island.z+z)), ...path.slice(1)]
+    : path;
+  const walks = walkways.get(island.id);
+  for (let i = 1; i < paved.length; i++) walks.push([paved[i-1], paved[i]]);
   return path;
 }
 
@@ -219,6 +224,7 @@ export function footPath(from, to, pedestrian = true, ramp = false) {
       if(!t)continue;
       const island=groundById.get(t.island);
       const access=entranceLine(t,ramp).map(([x,y,z])=>new THREE.Vector3(island.x+x,y,island.z+z));
+      if (t.via) for (const [x,z] of t.via) access.push(new THREE.Vector3(island.x+x,terraceBase,island.z+z));
       const n=id==='campus'?2:1;
       if(id===from)path.splice(0,n,...access);
       else path.splice(-n,n,...access.reverse());

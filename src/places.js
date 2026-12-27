@@ -1,4 +1,4 @@
-import {levelFor} from './terraces.js';
+import {levelFor, terraces, terraceBase} from './terraces.js';
 import { airportIslandId, civicIslandId } from './islands.js';
 import { okinawaPlaces } from './okinawa-places.js';
 import { villageHomeOpening, villagePlaces, villageRoom } from './village-layout.js';
@@ -34,11 +34,14 @@ export function buildingAccess(place, floor = 0) {
   const access=streetAccess(place,floor);
   const rise=levelFor(place.id);
   if (!rise) return access;
-  const delta=1.65+rise-access.lobby[1];
-  for(const key of ['door','lift','lobby','room']){
+  const t=terraces[place.id];
+  const delta=terraceBase+rise-access.lobby[1];
+  for(const key of ['lift','lobby','room']){
     const [x,y,z]=access[key];
-    access[key]=[x,key==='door'?1.65+rise:y+delta,z];
+    access[key]=[x,y+delta,z];
   }
+  access.door=[t.x,terraceBase+rise,t.door];
+  if (t.lobbyZ !== undefined) access.lobby=[t.x,terraceBase+rise,t.lobbyZ];
   return access;
 }
 

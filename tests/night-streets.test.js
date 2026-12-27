@@ -1,3 +1,5 @@
+import { terraces, terraceBase } from '../src/terraces.js';
+import { placesById } from '../src/places.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
@@ -47,5 +49,20 @@ test('lanterns leave paths and landings clear, and every inhabited island has li
     focus(new Vector3(), night, true);
     assert.equal(halo.visible, night);
     assert.equal(points.some(light => light.intensity > 0), night);
+  }
+});
+
+test('raised entrances light the upper platform and keep stair markings clear', () => {
+  const { group, focus } = makeStreetLights([], []);
+  const lights = group.children.filter(node => node.isPointLight);
+  for (const [id,t] of Object.entries(terraces)) {
+    if (!placesById.has(id)) continue;
+    const island = groundById.get(t.island);
+    const door = new Vector3(island.x+t.x,terraceBase+t.rise,island.z+t.door);
+    focus(door,true,true);
+    const point = lights[0].position;
+    assert.ok(lights[0].intensity > 0 && lights[0].intensity < 10, id);
+    assert.ok(Math.abs(point.x-door.x)<.001 && point.y>door.y+1.4, id);
+    assert.ok(point.z>door.z && point.z<island.z+t.top-.25, id);
   }
 });

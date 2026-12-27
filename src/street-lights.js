@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { groundById, links, dailyLinks } from './islands.js';
 import { elevation } from './terrain.js';
 import { places } from './places.js';
+import { terraces, terraceBase } from './terraces.js';
 import { bridgePath } from './bridges.js';
 import { markNightLight } from './night-lighting.js';
 import { pathStuds } from './night-streets.js';
@@ -58,18 +59,25 @@ export function makeStreetLights(posts, railLights) {
   const group = new THREE.Group();
   const studs = [...groundById.values()].flatMap(island =>
     pathStuds(island, posts.filter(p => p.island === island.id)));
-  const anchors = posts.map(({x,y,z,height}) => [x,y+.095,z,height<1 ? 1.6 : 2.28,height]);
+  const anchors = posts.map(({x,y,z,height}) => [x,y+.095,z,height<1 ? 1.6 : 2.28]);
   for (const place of places) {
     const island = groundById.get(place.island);
+    const t = terraces[place.id];
+    if (t) {
+      // Light the real doorway. The former street-level pool would float
+      // above the lower landing and wash out the safety stripes.
+      anchors.push([island.x+t.x, terraceBase+t.rise+.02, island.z+t.door+.31, 1.32, true]);
+      continue;
+    }
     const [x, z] = place.local;
     const front = z + place.size[1] / 2 + .39;
-    if (place.id !== 'yanbaru') anchors.push([island.x + x, Math.max(1.68, elevation(x, front, island) + .13), island.z + front, 2.2, .72]);
+    if (place.id !== 'yanbaru') anchors.push([island.x + x, Math.max(1.68, elevation(x, front, island) + .13), island.z + front, 2.2]);
   }
   for (const [from, to] of [...links, ...dailyLinks]) {
     const points = bridgePath(from, to);
     const raised = points.length === 4;
     const middle = points[1].clone().lerp(points[2], .5);
-    anchors.push([middle.x, middle.y + .025, middle.z, raised ? 2.15 : 1.22, .73]);
+    anchors.push([middle.x, middle.y + .025, middle.z, raised ? 2.15 : 1.22]);
   }
 
   const size = 64, bytes = new Uint8Array(size * size * 4);
@@ -105,7 +113,9 @@ export function makeStreetLights(posts, railLights) {
     new THREE.MeshStandardMaterial({color:'#ffedbf', roughness:.35}), posts.length);
   const markers = markNightLight(new THREE.InstancedMesh(new THREE.CylinderGeometry(.083,.089,.039,8),
     new THREE.MeshBasicMaterial({color:'#ffc37e',toneMapped:false}), studs.length));
-  anchors.forEach(([x, y, z, size], i) => {
+  const white = new THREE.Color(1,1,1), soft = new THREE.Color(.22,.22,.22);
+  anchors.forEach(([x, y, z, size, landing], i) => {
+    pools.setColorAt(i, landing ? soft : white);
     stamp.position.set(x, y, z);
     stamp.scale.set(size * 1.28, size * 1.28, 1);
     stamp.updateMatrix();
@@ -150,7 +160,8 @@ export function makeStreetLights(posts, railLights) {
         .sort((a, b) => Math.hypot(a[0] - target.x, a[2] - target.z) - Math.hypot(b[0] - target.x, b[2] - target.z)) : [];
       for (const [i, light] of lights.entries()) {
         const point = nearest[i];
-        light.intensity = point ? 10 : 0;
+        const landing = point?.[4];
+        light.intensity = point ? (landing ? 5.5 : 10) : 0;
         if (point) light.position.set(point[0], point[1] + 1.46, point[2]);
       }
     }

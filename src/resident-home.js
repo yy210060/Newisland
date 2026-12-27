@@ -14,14 +14,13 @@ export function homeItem(person) {
   return person.interest === '游泳' ? '游泳圈' : displays[person.hobby];
 }
 
-export function positionInSuite(state, now, view, point) {
+export function positionInSuite(state, now, view, point, travel = Math.min(7000, (state.endsAt - state.startsAt) * .30)) {
   view.activity = homeActivity(state,now);
   if (view.activity) {
     const {action,x,z} = view.activity;
     point.set(view.x + x*roomDirection(view.occupant),view.y+(action === 'sleep' ? .18 : 0),view.z+z);
     return true;
   }
-  const travel = Math.min(7000, (state.endsAt - state.startsAt) * .30);
   let t;
   switch (state.phase) {
     case 'sleep': t = 1; break;

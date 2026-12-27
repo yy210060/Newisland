@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { groundById } from './islands.js';
 import { joinedFootRoute, pathDistance, walkLoop, walkPosition } from './routes.js';
+import { petDestination } from './terrace-motion.js';
 
 function districtAt(point) {
   let best, distance = Infinity;
@@ -35,6 +36,7 @@ export function createPetMovement(pet, index) {
     previous = seconds;
     if (!dt) return result.copy(point);
     if (owner || following) {
+      if (owner) owner = petDestination(owner);
       if (owner && !wait && seconds >= readyAt && (route?.returning || !destination || owner.distanceToSquared(destination) > 1.1)) {
         readyAt = seconds + .72;
         const from = districtAt(point), to = districtAt(owner);

@@ -5,7 +5,7 @@ import { groundHeight } from './okinawa.js';
 const sites = {
   soochow: [
     ['books', -5.6, 7.35, 1.1],
-    ['roses', 6.65, 4.2, 0.78],
+    ['roses', 6.88, 4.2, 0.78],
     ['bikes', -7.7, -2.8, 0.78]
   ],
   gender: [
@@ -13,7 +13,7 @@ const sites = {
     ['lavender', -3.85, 1.75, 0.78]
   ],
   justice: [
-    ['scales', 4.55, 0.7, 1.1],
+    ['scales', 4.96, 0.7, 1.1],
     ['topiary', -5.25, -1.05, 0.78]
   ],
   migration: [
@@ -54,7 +54,7 @@ const sites = {
     ['topiary', -7, 2.1, 0.78]
   ],
   'care-island': [
-    ['firstAid', -2.8, 6.65, 1.1],
+    ['firstAid', -2.8, 7.02, 1.1],
     ['lavender', -8.05, -1.75, 0.78],
     ['water', 5.6, 1.75, 0.78]
   ],

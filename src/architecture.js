@@ -63,7 +63,7 @@ export function buildLandmark(k, id, building) {
       }
       for (let pane = -2; pane <= 2; pane++) k.lamp(x + pane * .55, 2.69, front + .342, .47, 1.51, .035, '#ffd897');
       trim(k, x, 3.54, front + .62, 3.71, 1.41, '#b8a896');
-      for (const column of [-1.52, 1.52]) k.part('masonry', x + column, 2.60, front + .71, .19, 1.88, .19,
+      for (const column of [-1.52, 1.52]) k.part('masonry', x + column, 2.60, front + .34, .19, 1.88, .19,
         '#b2a392', 0, 0, 'stone');
       break;
     case 'gender':

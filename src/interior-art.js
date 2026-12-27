@@ -2,29 +2,30 @@ import { good } from './home-goods.js';
 import { homeItem, bedX, homeStyle } from './resident-home.js';
 import { seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
+import { terraces } from './terraces.js';
 import { buildingAccess } from './places.js';
 
 const oak = '#a38265', walnut = '#765847', cream = '#efe2c9', metal = '#667477', cinder = '#617575';
 const colors = ['#b78572', '#7e9d8b', '#ab915f', '#7695a8', '#9a7990'];
 
-function pieces(k, y) {
+function pieces(k, y, offsetZ = 0) {
   return {
     box(x, up, z, w, h, d, color, surface = 'paint') {
-      k.part('box', x, y + up, z, w, h, d, color, 0, 0, surface);
+      k.part('box', x, y + up, z + offsetZ, w, h, d, color, 0, 0, surface);
     },
     soft(x, up, z, w, h, d, color) {
-      k.part('cushion', x, y + up, z, w, h, d, color, 0, 0, 'linen');
+      k.part('cushion', x, y + up, z + offsetZ, w, h, d, color, 0, 0, 'linen');
     },
     leaf(x, up, z, w, h, d, color, angle, tilt) {
-      k.part('canopy', x, y + up, z, w, h, d, color, angle, tilt);
+      k.part('canopy', x, y + up, z + offsetZ, w, h, d, color, angle, tilt);
     },
     detail(x, up, z, w, h, d, color, surface = 'paint') {
-      k.part('masonry', x, y + up, z, w, h, d, color, 0, 0, surface);
+      k.part('masonry', x, y + up, z + offsetZ, w, h, d, color, 0, 0, surface);
     },
     round(x, up, z, w, h, color, surface = 'paint') {
-      k.part('cylinder', x, y + up, z, w, h, w, color, 0, 0, surface);
+      k.part('cylinder', x, y + up, z + offsetZ, w, h, w, color, 0, 0, surface);
     },
-    lamp(x, up, z, w, h, d, color) { k.lamp(x, y + up, z, w, h, d, color); }
+    lamp(x, up, z, w, h, d, color) { k.lamp(x, y + up, z + offsetZ, w, h, d, color); }
   };
 }
 
@@ -126,6 +127,20 @@ function entrySides(place) {
   const center = place.occupant ? 0 : buildingAccess(place).door[0] - place.local[0];
   const halfOpening = place.occupant ? .72 : entryWidth(place) / 2;
   return [[-w / 2, center - halfOpening], [center + halfOpening, w / 2]];
+}
+
+// The front part of the original lot now holds the outdoor entrance.
+// Move only the front wall. Keep the rear wall and seats in world space.
+export function interiorShell(place) {
+  if (place.id === 'campus') {
+    const [x,z,w,d] = terraces.campus.lot;
+    return { ...place, local:[x,z], size:[w-.12,d-.15] };
+  }
+  if (place.id !== 'school' && place.id !== 'hospital') return place;
+  const [,cz,,depth] = terraces[place.id].lot;
+  const [x,z] = place.local, [w,d] = place.size;
+  const inset = z + interiorFloorSize(place)[1]/2 - (cz + depth/2);
+  return { ...place, local:[x,z-inset/2], size:[w,d-inset] };
 }
 
 export function interiorFloorSize(place) {
@@ -313,17 +328,18 @@ function workstation(p,x,y,z) {
 
 function campusOrSchool(p, place, w, d) {
   const school = place.id === 'school';
+  const teacherZ = school ? -1.865 : -d * .33;
   screen(p, 0, 1.12, -d * .46, w * .30, .42, '#537c70');
-  table(p, school ? w*.255 : 0, -d * .33, w * .29, .52, .69);
-  p.box(school ? w * .20 : -.67, .744, -d * .33, .15, .036, .18, '#b29d7d');
-  if (school) shelf(p, -w * .33, -d * .34, w * .21, 1.12, 1);
-  workstation(p,school?w*.27:0,.724,-d*.34);
-  plant(p,school?w*.36:w*.09,-d*.33,.724,1);
+  table(p, school ? w*.255 : 0, teacherZ, w * .29, school ? .33 : .52, .69);
+  p.box(school ? w * .20 : -.67, .744, teacherZ, .15, .036, .18, '#b29d7d');
+  if (school) shelf(p, -w * .33, teacherZ, w * .21, 1.12, 1);
+  workstation(p,school?w*.27:0,.724,teacherZ-d*.01);
+  plant(p,school?w*.36:w*.09,teacherZ,.724,1);
   for(let i=0;i<3;i++) p.box(-w*.052,1.192-i*.069,-d*.46+.033,w*(.10-i*.016),.021,.012,'#f3e4bd');
   if (school) {
     for (const [x, seatZ, facing] of seatsFor('school', w, d)) {
-      const z = seatZ - .42;
-      table(p, x, z, w * .15, .39, .54);
+      const z = seatZ - .38;
+      table(p, x, z, w * .15, .33, .54);
       chair(p, x, seatZ, '#729690', facing, .51, .17);
       notebook(p,x+.06,.574,z,'#c58d53');
     }
@@ -552,14 +568,16 @@ export function buildVillageShopFurniture(k, floor) {
   }
 }
 
-export function buildInterior(k, place, y, floor, collection, keepsake) {
-  const p = pieces(k, y), [w,d] = place.size;
-  interiorFloor(k, place, y, floor);
+export function buildInterior(k, place, y, floor, collection, keepsake, shell = interiorShell(place)) {
+  const offsetZ = shell === place ? 0 : place.local[1] - shell.local[1];
+  const p = pieces(k, y, offsetZ), [w,d] = place.size;
+  interiorFloor(k, shell, y, floor);
   const prop = (item,x,up,z,scale) => keepsake(k,item,x,y+up,z,scale);
   if (place.occupant) furnishSuite(k, p, y, place.occupant, collection[place.occupant.room - 1] ?? [], prop);
   else if (place.model === 'housing' || place.model === 'village-home') housing(p, place, floor, collection, prop);
   else if (place.id === 'tower') tower(p,w,d,floor);
-  else if (place.id === 'campus' || place.id === 'school') campusOrSchool(p,place,w,d);
+  else if (place.id === 'campus') campusOrSchool(p,place,...shell.size);
+  else if (place.id === 'school') campusOrSchool(p,place,w,d);
   else if (place.id === 'hospital') clinic(p,w,d);
   else if (place.id === 'fire' || place.id === 'police') service(p,place,w,d);
   else if (place.id === 'airport') airport(p,w,d);

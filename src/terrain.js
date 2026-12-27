@@ -1,6 +1,7 @@
 import { hasRelief, relief } from './relief.js';
 import { terraceArt } from './terrace-art.js';
-import { terraces } from './terraces.js';
+import { terraces, terraceBase } from './terraces.js';
+import { terraceGrades } from './terrace-grade.js';
 import { mountainMaterial } from './land-materials.js';
 import { waterCourt } from './district-designs.js';
 import * as THREE from 'three';
@@ -8,7 +9,7 @@ import { beachHeight, beachShore } from './beach.js';
 import { mountainHeight } from './mountains.js';
 import { buildQuay } from './quay.js';
 
-const uplands=new Map(Object.values(terraces).map(t=>[t.island,t]));
+const uplands = terraceGrades(terraces);
 
 export function random(seed) {
   return () => {
@@ -60,19 +61,9 @@ const mountainRock = new THREE.Color('#8b8d7a');
 const summitGrass = new THREE.Color('#9eaa72');
 
 export function elevation(x, z, island) {
-  const lift=relief(island.id,x,z);
-  const t=uplands.get(island.id);
-  if(t){
-    // The crown slopes down to the quay behind the retaining wall.
-    // Keep the street, bridge landings and front stair apron level.
-    const [cx,cz,w,d]=t.lot;
-    const lateral=Math.abs(x-cx)-w/2;
-    const back=cz-d/2-z;
-    const shoulder=island.id==='soochow'?1.45:.76;
-    const fade=THREE.MathUtils.smoothstep(Math.max(lateral,back),-.5,shoulder);
-    const front=THREE.MathUtils.smoothstep(z,cz+.12,cz+d/2-.28);
-    return 1.65+lift+(t.rise-.06)*(1-fade)*(1-front);
-  }
+  let lift = relief(island.id,x,z);
+  const grades = uplands.get(island.id);
+  if (grades) for (const grade of grades) lift = grade(x,z,lift);
   if (island.biome === 'beach') return beachHeight(z);
   if (island.id === 'environment') {
     const [cx, cz, w, d] = waterCourt;
@@ -91,7 +82,7 @@ export function elevation(x, z, island) {
     const radius = shore(Math.atan2(z / island.along, x), island.radius, island.seed);
     return mountainHeight(x, z, island, radius);
   }
-  return 1.65+lift;
+  return terraceBase + lift;
 }
 
 function makeRing(island, scale, shift) {

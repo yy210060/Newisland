@@ -234,9 +234,11 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         if (walk) {
           const actual = gaitFoot ?? step;
           const reach = actual.reach / rig.scale;
-          z += reach * .84;
+          // Keep a planted boot level and centred on the entire tread.
+          const stair = actual.stair ?? 0;
+          z += reach * (.84 + .16 * stair);
           y += (step.lift+(actual.height??0)) / rig.scale + Math.abs(step.pitch) * .038;
-          pitch = step.pitch;
+          pitch = step.pitch * (1 - stair);
           x += (actual.offset ?? 0) / rig.scale * .70;
         } else if (mode === 'bike') {
           const phase = gait.pedal + side * Math.PI;

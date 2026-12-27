@@ -1,7 +1,6 @@
 import { scooterReserve } from './scooter-reserve.js';
 import { westExit } from './scooter-bridge.js';
-import { placesById, streetAccess } from './places.js';
-import { campusEntrance, schoolShell } from './entrances.js';
+import { campusEntrance } from './entrances.js';
 import { civicIslandId } from './islands.js';
 import { roadPosition } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
@@ -43,12 +42,6 @@ export function streetLayout(island) {
   if (island.id === 'soochow') {
     const { door, approach, width } = campusEntrance;
     walks.push({ lines: [[[door[0], door[2]], [approach[0], approach[2]]]], width });
-  }
-  const school = placesById.get('school');
-  if (island.id === school.island) {
-    const { door: [x,,z] } = streetAccess(school);
-    const [,cz,,depth] = schoolShell(school);
-    walks.push({ lines: [[[x,z], [x,cz+depth/2]]], width: footwayWidth });
   }
   for (const { line, width, taper } of bridgeStreetEnds(island)) {
     if (coastal) {

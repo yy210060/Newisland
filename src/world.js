@@ -193,6 +193,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
           airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8);
     }
     label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
+    // Anchor the park name over its east grove, clear of the clinic's
+    // ramp in the arrival view, including when the text size is raised.
+    if (place.id === 'park') {
+      label.position.x += place.size[0] * .39;
+      label.center.x = 0;
+    }
     label.userData.villageName = place.id === village.id;
     label.userData.villageHouse = place.model === 'village-home';
     label.visible = false;
@@ -719,13 +725,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
         for (const layer of layers) layer.visible = false;
       }
-      walkers.setCutaway({ x, z, size: interior.userData.size, y: interior.userData.floorHeight, occupant });
+      walkers.setCutaway({ x: interior.position.x, z: interior.position.z,
+        size: interior.userData.size, y: interior.userData.floorHeight, occupant });
       primeLife = true;
       interior.userData.cutaway = id;
       interior.userData.room = room;
       if (!occupant && floor === 0) {
-        const [localX, localZ] = place.local;
-        const [width, depth] = interiorFloorSize(place);
+        const localX = interior.position.x - island.x, localZ = interior.position.z - island.z;
+        const [width, depth] = interiorFloorSize(interior.userData);
         setInteriorGroundOpening(grounds.get(island.id),
           [localX - width / 2, localZ - depth / 2, localX + width / 2, localZ + depth / 2]);
         interior.userData.groundOpening = island.id;
@@ -739,11 +746,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     const landmark = floor === null && id === 'tower';
     const facade = floor === null;
-    const framing = room ? new THREE.Vector3(22, 89, 106) : landmark ? new THREE.Vector3(18, 61, 114) : facade ? new THREE.Vector3(19, 88, 138) : new THREE.Vector3(21, 107, 112);
+    // Look over the pavilion roof to keep the reading garden's steps in view.
+    const framing = room ? new THREE.Vector3(22, 89, 106) : landmark ? new THREE.Vector3(18, 61, 114) :
+      id === 'garden' ? new THREE.Vector3(13, 152, 70) :
+      facade ? new THREE.Vector3(19, 88, 138) : new THREE.Vector3(21, 107, 112);
     const centerX = x + (floor === null && id === 'fire' ? -1.7 : 0);
     const centerY = interior ? interior.userData.floorHeight + .79 : landmark ? (towerTop + 1.6) / 2 :
-      island.id === okinawa.id ? groundHeight(...place.local) : 1;
-    const center = new THREE.Vector3(centerX, centerY, z);
+      island.id === okinawa.id ? groundHeight(...place.local) : 1 + levelFor(id);
+    const center = new THREE.Vector3(centerX, centerY, interior?.position.z ?? z);
     if (interior) {
       measureOverview();
       const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
@@ -764,6 +774,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         measureOverview();
         controls.maxZoom = 9 * focusScale;
         center.y += recreation ? 1.95 : 2.3;
+        if (id === 'garden') center.z += 1.38;
         const limit = (recreation ? 8.8 : 6.7) * focusScale;
         const zoom = overviewViewport ? Math.max(1.6 * focusScale, Math.min(limit,
           interiorZoom([place.size[0] + 2, place.size[1] + 6], framing, overviewViewport, baseSize))) : 4.6 * focusScale;
