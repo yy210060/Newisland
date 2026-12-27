@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { usesNaturalSurface } from './city-surfaces.js';
-import { groundHeight, roadPosition, shopStop } from './okinawa.js';
+import { busStops, groundHeight, roadPosition } from './okinawa.js';
 import { outdoorFootprints } from './outdoor-paths.js';
 import { elevation, shore } from './terrain.js';
 import { overlapsCorridor, streetLayout } from './street-layout.js';
@@ -32,7 +32,7 @@ export function buildStreetEdges(island, ground) {
     end.copy(beginning);
   }
   for (const normal of roadwayJoints.values()) normal.normalize();
-  const stop = coastTown ? roadPosition(shopStop) : undefined;
+  const stops = coastTown ? busStops.map(([turn]) => roadPosition(turn)) : [];
   const sections = [];
   const terrainY = coastTown ? groundHeight : (x, z) => elevation(x, z, island);
   const positions = [], colors = [], indices = [];
@@ -66,7 +66,11 @@ export function buildStreetEdges(island, ground) {
       const nx = THREE.MathUtils.lerp(startNormal.x, endNormal.x, t) * side;
       const nz = THREE.MathUtils.lerp(startNormal.y, endNormal.y, t) * side;
       const x = a.x + dx * t + nx * offset, z = a.z + dz * t + nz * offset;
-      const ramp = stop ? THREE.MathUtils.smoothstep(Math.hypot(x - stop.x, z - stop.z), 1.28, 1.92) : 1;
+      // The passenger path meets the kerb ahead of the front axle.
+      // Drop both kerbs through the boarding area, tapering out past it.
+      let distance = 3;
+      for (const stop of stops) distance = Math.min(distance, Math.hypot(x - stop.x, z - stop.z));
+      const ramp = THREE.MathUtils.smoothstep(distance, 2.1, 2.95);
       const level = .014 + ramp * .112;
       if (!canBuild(x, z)) {
         previous = undefined;
