@@ -989,3 +989,24 @@ body.full-map-open { overflow: hidden; }
 .lesson-stops li > div { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
 .lesson-stops strong { margin-inline-end: auto; }
 .lesson-stops .plain { min-height: 44px; padding-inline: .35rem; }
+
+.weekly-issue {
+  margin-block: 1em;
+  padding: .9em 1em .8em;
+  color: var(--ink);
+  background: #e6f1eb;
+  border-inline-start: 4px solid #327465;
+  border-radius: 0 9px 9px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.weekly-issue h3 { font: 780 1.06em/1.5 var(--serif); margin: 0 0 .3em; color: var(--ink); }
+.weekly-issue p { margin: .5em 0; }
+.weekly-issue p:last-child { margin-bottom: 0 }
+.weekly-issue .detail-meta { color: #39584c; font-size: .88em; }
+.weekly-issue .source-link { color: #154f48; }
+.high-contrast .weekly-issue {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+.high-contrast .weekly-issue :is(.source-link, .detail-meta) { color: var(--ink) }

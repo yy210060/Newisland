@@ -1,3 +1,4 @@
+import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
 import { qualityName } from './render-quality.js';
 import { lessonEditor, lessonTopics } from './lesson-route.js';
@@ -138,6 +139,7 @@ function setNight(on) {
 
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
+watchWeeklyIssues(document);
 const endPhoto = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
@@ -539,6 +541,7 @@ function renderDetail() {
               <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="${saveLabel}" title="${saveLabel}">${icon('bookmark', 17)}</button>`}
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
+        ${weeklyIssueArticle(island.id)}
         ${newsArticle(island.id)}
         <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}${node[0] === '事件檔案' ? ' · 時間線' : ''}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
         <div class="related">${island.id === 'soochow' ? externalLink(officialProgram, 'source-link') : relatedLinks(island.id)}</div>`}
@@ -733,7 +736,7 @@ function showText(id = null) {
     view.innerHTML = `
       <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
       <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html">靜態文字版</a></div>
-      <article id="text-content">${textArticle()}</article>`;
+      <article id="text-content">${textArticle(id => weeklyIssueArticle(id, { selectable: true }))}</article>`;
     addTextSelection($('#text-content'));
   }
   $('#skip-main').href = '#text-title';

@@ -29,7 +29,7 @@ function streets() {
 
 export default defineConfig({
   define: { __ATLAS_ART_VERSIONS__: JSON.stringify(artVersions) },
-  plugins: [streets(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', textArticle) }],
+  plugins: [streets(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', () => textArticle()) }],
   server: {
     host: '0.0.0.0',
     proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } }

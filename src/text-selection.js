@@ -43,10 +43,23 @@ export function addTextSelection(article) {
   let contents;
   function populate() {
     if (contents !== undefined) return;
+    const previous = text.value;
+    const { selectionStart: start, selectionEnd: end, scrollTop } = text;
+    const selected = previous.slice(start, end);
     contents = readableText(article);
+    if (contents === previous) return;
     text.value = contents;
-    text.setSelectionRange(0, 0);
+    if (previous && selected === previous) text.setSelectionRange(0, contents.length);
+    else {
+      const match = selected && contents.includes(selected) ? contents.indexOf(selected) : start;
+      text.setSelectionRange(match, match + selected.length);
+    }
+    text.scrollTop = scrollTop;
   }
+  article.ownerDocument.addEventListener('weekly-issues-updated', () => {
+    contents = undefined;
+    if (controls.open) populate();
+  });
   controls.addEventListener('toggle', () => { if (controls.open) populate(); });
   text.addEventListener('focus', populate);
   // A native readonly textarea prevents caret navigation in Chromium.

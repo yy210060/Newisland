@@ -1,3 +1,4 @@
+import { watchWeeklyIssues } from './weekly-issue.js';
 import { $, storeLocal } from './ui.js';
 import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
 import { addTextSelection } from './text-selection.js';
@@ -12,6 +13,7 @@ function refresh(settings) {
 }
 
 refresh(readAccessSettings());
+watchWeeklyIssues(document);
 addTextSelection($('#text-content'));
 installPortraitAudio();
 $('#text-access').hidden = false;
