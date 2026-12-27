@@ -21,6 +21,7 @@ const ridges={
   'housing-services-island':[[.75,-2.25,3,-2.25,2.37,.81],[-14,-2,-14.5,1.5,2.1,1.32],[-14.5,1.5,-13.5,3.75,2.05,.84],[-2.75,11.5,-2.35,11.25,2.16,.78]]
 };
 export const hasRelief=id=>!!ridges[id];
+export const ridgesFor = id => ridges[id] ?? [];
 export function relief(id,x,z){
   const ranges=ridges[id];
   if(!ranges)return 0;

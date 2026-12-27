@@ -1,14 +1,14 @@
 import { bridgeHeads } from './scooter-bridge.js';
+import { groundContacts } from './ground-contact.js';
 import { mineral } from './land-materials.js';
 import * as THREE from 'three';
-import { naturalSurfaceTest } from './city-surfaces.js';
-import { urbanPlots } from './city-beautification.js';
+import { naturalCoverage } from './city-surfaces.js';
 import { places } from './places.js';
 import { waterEntry } from './beach.js';
 import { districtDesigns } from './district-designs.js';
 import { pavingParameters, pavingShader } from './paving.js';
 import { districtPlots } from './district-layout.js';
-import { forecourts, harborSquares } from './streetscape-plan.js';
+import { forecourts } from './streetscape-plan.js';
 import { streetLayout } from './street-layout.js';
 import { promenade, kerbBlocks, buildKerbs } from './promenade.js';
 import { outdoorFootprints } from './outdoor-paths.js';
@@ -49,23 +49,17 @@ function paintMask(island, extent, plan) {
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const coverage = new Uint8Array(side * side * 4);
-  const plots = new Map(['square', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark', 'court-key'].map(layer => [layer, []]));
-  const natural = island.biome !== 'village' && naturalSurfaceTest(island);
+  const plots = new Map(['inset', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark', 'court-key'].map(layer => [layer, []]));
+  const natural = island.biome !== 'village' && naturalCoverage(island);
   if (natural) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
     const x = ((col + .5) / side * 2 - 1) * extent;
     const z = ((row + .5) / side * 2 - 1) * extent;
-    if (natural(x, z)) coverage[(row * side + col) * 4] = 255;
+    coverage[(row * side + col) * 4] = Math.round(255 * natural(x, z));
   }
 
-  function square([x, z, w, d], layer) {
+  let courtRegion;
+  function rectangle([x, z, w, d], layer) {
     plots.get(layer).push(() => ctx.fillRect(x - w / 2, z - d / 2, w, d));
-  }
-  function patch([x, z, w, d], radius = .64) {
-    plots.get('square').push(() => {
-      ctx.beginPath();
-      ctx.roundRect(x - w / 2, z - d / 2, w, d, Math.min(radius, w / 2, d / 2));
-      ctx.fill();
-    });
   }
   function stroke(lines, width, layer) {
     plots.get(layer).push(() => {
@@ -78,25 +72,28 @@ function paintMask(island, extent, plan) {
       ctx.stroke();
     });
   }
+  // Inset, walk and outer course share a centreline. Union the paths in
+  // each channel so there are no crossbars or filled corners at junctions.
+  function paving(lines, width, margin = .16) {
+    stroke(lines, width + 2 * margin, 'edging');
+    stroke(lines, width, 'path');
+    stroke(lines, width - .23, 'inset');
+  }
   if (island.biome === 'village') {
     for (const { lines, width } of streetLayout(island).walks) {
-      stroke(lines, width + .38, 'edging');
-      stroke(lines, width, 'path');
+      paving(lines, width, .19);
     }
   } else if (island.biome !== 'beach') {
     const { vehicle } = streetLayout(island);
     const { walks, landings } = plan;
-    const court = forecourts[island.id];
-    if (court) patch(court, island.id === 'plaza' ? 2.15 : 1.08);
-    const [x, z, w, d] = districtPlots[island.id];
-    patch([x, z, w, d]);
-    for (const { local, size } of urbanPlots[island.id] ?? []) patch([...local, ...size]);
     for (const place of places) {
       if (place.island !== island.id) continue;
       const [px, pz] = place.local, [width, depth] = place.size;
-      if (['park', 'harbor', 'lookout'].includes(place.model)) patch([px, pz, width, depth], .90);
       if (place.model !== 'court') continue;
-      square([px, pz, width, depth], 'court');
+      // Use the existing texture budget on the actual playing area.
+      // Leave a blank texel border on all sides for clamp-to-edge sampling.
+      courtRegion = new THREE.Vector3(px, pz, Math.max(width, depth) + 1);
+      rectangle([px, pz, width, depth], 'court');
       const left = px - width / 2 + .1, right = px + width / 2 - .1;
       const back = pz - depth / 2 + .12, front = pz + depth / 2 - .12;
       stroke([[[left, back], [right, back], [right, front], [left, front], [left, back]],
@@ -109,20 +106,22 @@ function paintMask(island, extent, plan) {
       for (const sign of [-1, 1]) {
         const end = sign < 0 ? left : right, foul = end - sign * 1.15;
         const angle = sign < 0 ? 0 : Math.PI;
-        square([(end + foul) / 2, pz, 1.15, .84], 'court-key');
+        rectangle([(end + foul) / 2, pz, 1.15, .84], 'court-key');
         stroke([[[end, pz - .42], [foul, pz - .42], [foul, pz + .42], [end, pz + .42]],
           arc(foul, .42, .42, angle - Math.PI / 2, angle + Math.PI / 2),
           arc(end, 1.82, 1.25, angle - Math.PI / 2, angle + Math.PI / 2)], .052, 'court-mark');
       }
     }
     if (['gender', 'migration', 'disability'].includes(island.id)) {
+      const court = forecourts[island.id];
+      const [x, z, w, d] = districtPlots[island.id];
       const tactile = island.id === 'disability';
       const center = tactile ? court[0] : x;
       const lineZ = tactile ? court[1] + court[3] / 2 - .24 : z - d * .33;
       stroke([[[center - w * .45, lineZ], [center + w * .45, lineZ]]], tactile ? .26 : .20, 'path');
     }
     if (island.id === 'plaza') {
-      const [cx, cz, width, depth] = court;
+      const [cx, cz, width, depth] = forecourts[island.id];
       const arc = Array.from({ length: 31 }, (_, i) => {
         const angle = (i / 30 - .5) * Math.PI;
         return [cx + Math.sin(angle) * width * .37, cz + Math.cos(angle) * depth * .33];
@@ -130,7 +129,6 @@ function paintMask(island, extent, plan) {
       stroke([arc], .20, 'path');
     }
     if (island.biome === 'okinawa') {
-      for (const plot of harborSquares) square(plot, 'square');
       const road = vehicle.line;
       stroke(Array.from({ length: 70 }, (_, i) => road.slice(i * 4, i * 4 + 3)), .065, 'stripe');
       for (const start of [39, 78, 124, 172, 203, 234, 255]) {
@@ -144,10 +142,7 @@ function paintMask(island, extent, plan) {
         }
       }
     }
-    for (const { lines, width } of walks) {
-      stroke(lines, width + .32, 'edging');
-      stroke(lines, width, 'path');
-    }
+    for (const { lines, width } of walks) paving(lines, width);
     // Flare the actual branch into the ring instead of stamping a disk
     // over each fork. The cut follows the incoming street bearing.
     for (const [x,z] of landings) {
@@ -156,7 +151,7 @@ function paintMask(island, extent, plan) {
         const p=Math.hypot(a[0]-x,a[1]-z)<.01?b:Math.hypot(b[0]-x,b[1]-z)<.01?a:null;
         if(!p)continue;
         const reach=Math.min(1.16,Math.hypot(p[0]-x,p[1]-z));
-        for(const [layer,margin] of [['edging',.16],['path',0]]) plots.get(layer).push(()=>{
+        for(const [layer,margin] of [['edging',.16],['path',0],['inset',-.115]]) plots.get(layer).push(()=>{
           ctx.save();
           ctx.translate(x,z);
           ctx.rotate(Math.atan2(p[1]-z,p[0]-x));
@@ -175,8 +170,7 @@ function paintMask(island, extent, plan) {
     if(head) {
       const z=head.z-island.z;
       const link=[[[head.end-.05,z],[head.walk,z]]];
-      stroke(link,1.89,'edging');
-      stroke(link,1.74,'path');
+      paving(link, 1.74, .075);
     }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');
@@ -186,32 +180,31 @@ function paintMask(island, extent, plan) {
     }
   }
 
-  function paint(target, channels, first = 0) {
+  function paint(target, channels, first = 0, region = null) {
     for (const [index, layer] of channels.entries()) {
       if (!plots.get(layer).length) continue;
       ctx.resetTransform();
       ctx.clearRect(0, 0, side, side);
-      const scale = side / (extent * 2);
+      const scale = side / (region?.z ?? extent * 2);
       ctx.setTransform(scale, 0, 0, scale, side / 2, side / 2);
+      if (region) ctx.translate(-region.x, -region.y);
       ctx.lineJoin = ctx.lineCap = 'round';
       for (const draw of plots.get(layer)) draw();
       const pixels = ctx.getImageData(0, 0, side, side).data;
       for (let i = 0; i < target.length; i += 4) target[i + index + first] = pixels[i + 3];
     }
     const mask = new THREE.DataTexture(target, side, side);
-    mask.magFilter = mask.minFilter = THREE.LinearFilter;
+    mask.generateMipmaps = true;
+    mask.magFilter = THREE.LinearFilter;
+    mask.minFilter = THREE.LinearMipmapLinearFilter;
+    mask.anisotropy = 4;
     mask.needsUpdate = true;
     return mask;
   }
-  const ground = paint(coverage, ['square', 'path', 'edging'], 1);
+  const ground = paint(coverage, ['inset', 'path', 'edging'], 1);
   const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks', 'shoulder']) : null;
-  const recreation = plots.get('court').length ? paint(new Uint8Array(coverage.length), ['court', 'court-mark', 'court-key']) : null;
-  if (recreation) {
-    recreation.generateMipmaps = true;
-    recreation.minFilter = THREE.LinearMipmapLinearFilter;
-    recreation.anisotropy = 4;
-  }
-  return { ground, traffic, recreation };
+  const recreation = courtRegion ? paint(new Uint8Array(coverage.length), ['court', 'court-mark', 'court-key'], 0, courtRegion) : null;
+  return { ground, traffic, recreation, courtRegion };
 }
 
 // A single low-resolution contact map per district, shared by the whole
@@ -243,19 +236,37 @@ function contactMap(island, extent, blocks) {
     ctx.globalAlpha=alpha;
     ctx.stroke();
   }
+  // Build one union per pass, so adjacent slats and shelf supports
+  // cannot accumulate dozens of overlaid shadows.
+  ctx.beginPath();
+  groundContacts(island, (x, z, w, d, angle, round) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(-angle);
+    ctx.roundRect(-w/2, -d/2, w, d, round ? Math.min(w,d)/2 : .038);
+    ctx.restore();
+  });
+  ctx.globalAlpha = .19;
+  ctx.fill();
+  for (const [width, alpha] of [[.62,.075],[.34,.13],[.14,.23]]) {
+    ctx.lineWidth = width;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY=false;
   return texture;
 }
 
 const fragment = `
-  varying vec2 groundXZ;
+  varying vec2 groundXZ, grade;
   uniform sampler2D streetMask, streetContact, mineral;
   #ifdef VEHICLE_LANES
     uniform sampler2D vehicleMask;
   #endif
   #ifdef RECREATION_COURT
     uniform sampler2D recreationMask;
+    uniform vec3 courtRegion;
   #endif
   uniform float streetExtent;
   uniform vec3 groundColor, squareColor, pathColor;
@@ -292,12 +303,17 @@ export function applyStreetSurface(island, ground, invalidate) {
     shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
     if (mask.traffic) shader.uniforms.vehicleMask = { value: mask.traffic };
-    if (mask.recreation) shader.uniforms.recreationMask = { value: mask.recreation };
+    if (mask.recreation) {
+      shader.uniforms.recreationMask = { value: mask.recreation };
+      shader.uniforms.courtRegion = { value: mask.courtRegion };
+    }
     shader.uniforms.pavementDetails = pavementDetails;
     shader.uniforms.streetExtent = { value: extent };
     shader.uniforms.groundColor = { value: new THREE.Color(groundTone) };
     shader.uniforms.squareColor = { value: new THREE.Color(squareTone) };
-    shader.uniforms.pathColor = { value: new THREE.Color(pathTone) };
+    const path = new THREE.Color(pathTone);
+    if (island.biome !== 'village') path.lerp(new THREE.Color('#d8c9b1'), .23);
+    shader.uniforms.pathColor = { value: path };
     shader.uniforms.pavingPattern = { value: field };
     shader.uniforms.walkFinish = { value: walk };
     shader.uniforms.inlay = { value: new THREE.Color(accent) };
@@ -306,9 +322,10 @@ export function applyStreetSurface(island, ground, invalidate) {
       shader.uniforms[name + 'Color'] = { value: textures.get(name + 'color') };
       shader.uniforms[name + 'Normal'] = { value: textures.get(name + 'normal') };
     }
-    shader.vertexShader = 'varying vec2 groundXZ;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader = 'varying vec2 groundXZ, grade;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       groundXZ = position.xz;
+      grade = vec2(position.y - 1.65, 1. - normal.y);
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + fragment);
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
@@ -317,6 +334,8 @@ export function applyStreetSurface(island, ground, invalidate) {
       vec4 coverage = texture2D(streetMask, maskUV);
       vec2 uv = vec2(groundXZ.x, -groundXZ.y);
       vec3 neutralNormal = vec3(.5,.5,1.);
+      vec3 mineralGrain = texture2D(mineral,uv*.115).rgb - .5;
+      float planted = 0.;
       vec2 bevel = vec2(0.);
       groundNormal = neutralNormal;
       streetRoughness = .93;
@@ -336,9 +355,16 @@ export function applyStreetSurface(island, ground, invalidate) {
         vec2 slateUV = uv / 3.4;
         vec3 tile = bricks ? texture2D(brickColor, uv / 2.35).rgb :
           rock ? texture2D(stoneColor, slateUV).rgb : texture2D(concreteColor, slateUV).rgb;
-        vec3 walls = mix(groundColor, squareColor, coverage.g);
+        // Let whole stones and planks take the second colour. No facility
+        // footprint is stamped onto the continuous island-local paving.
+        vec3 fieldTone = mix(groundColor, squareColor, .067 + mineralGrain.r*.065);
+        if (walkFinish != 11) {
+          fieldTone = mix(fieldTone, vec3(.29,.245,.19), .112);
+          fieldTone *= 1. + mineralGrain.r*.12;
+        }
         #ifdef RECREATION_COURT
-          vec3 court = texture2D(recreationMask, maskUV).rgb;
+          vec2 courtUV = (groundXZ - courtRegion.xy) / courtRegion.z + .5;
+          vec3 court = texture2D(recreationMask, courtUV).rgb;
           vec3 courtPaint = mix(vec3(.032,.251,.244), vec3(.69,.19,.078), court.b);
           vec3 playingSurface = mix(courtPaint, vec3(.96,.90,.68), court.g);
         #endif
@@ -348,11 +374,16 @@ export function applyStreetSurface(island, ground, invalidate) {
         streetRoughness = mix(polished,.79,coverage.b) + .16*grit;
         float px = footprint*length(pavingAxis);
         vec2 fieldSlope, walkSlope;
-        vec3 field = finishTile(p, pavingPattern, walls, px, grit, fieldSlope);
-        vec3 walk = finishTile(uv.yx, walkFinish, pathColor, footprint, grit, walkSlope);
-        float rim = coverage.a * (1. - coverage.g*.82);
-        vec3 trim = mix(groundColor*.44, pathColor*.75, .48);
-        trim *= 1. + .32*grit;
+        vec3 field = finishTile(p, pavingPattern, fieldTone, mix(fieldTone, squareColor, .084), px, grit, fieldSlope);
+        vec3 walk = finishTile(uv.yx, walkFinish, pathColor, mix(pathColor, inlay, .12), footprint, grit, walkSlope);
+        float rim = coverage.a;
+        vec3 trim = mix(groundColor*.48, pathColor*.53, .33) * (1. + .24*grit);
+        // The flush border follows both sides, including the bridge landings.
+        float course = max(0., coverage.b - coverage.g);
+        if (walkFinish != 11) {
+          vec3 band = mix(pathColor, mix(fieldTone, inlay, .25), .5);
+          walk = mix(walk, band * (1. + .21*grit), course);
+        }
         if (walkFinish == 11) {
           float sandDrift = sin(uv.x*1.13 + sin(uv.y*2.1)) * cos(uv.y*1.65);
           field = mix(field,vec3(.38,.44,.17),smoothstep(.1,1.,sandDrift + grit)*.55);
@@ -360,8 +391,18 @@ export function applyStreetSurface(island, ground, invalidate) {
         }
         groundPaint = mix(field,trim,rim);
         groundPaint = mix(groundPaint,walk,coverage.b);
-        float planted = coverage.r * (1. - max(coverage.b,max(coverage.g, coverage.a)));
-        groundPaint = mix(groundPaint, diffuseColor.rgb * (1. + grit*.48), planted);
+        // Grass takes over gradually at the foot of each hill. Perturb the
+        // transition only within the planting area, never the walk or its trim.
+        float cover = coverage.r;
+        float margin = 4. * cover * (1.-cover);
+        float irregular = mineralGrain.r*.63 + mineralGrain.g*.45 + mineralGrain.b*.18;
+        planted = clamp(cover + irregular * margin, 0., 1.) * (1.-max(coverage.b, rim));
+        float crest = smoothstep(.04, .67, grade.x + irregular*.23);
+        float bank = smoothstep(.095,.32,grade.y + irregular*.29);
+        vec3 meadow = diffuseColor.rgb * mix(vec3(.36,.59,.54),vec3(.75,.89,.59),crest);
+        meadow = mix(meadow, vec3(.26,.23,.157), bank*.68);
+        meadow *= 1. + mineralGrain.r*.48 + mineralGrain.g*.42 + mineralGrain.b*.27;
+        groundPaint = mix(groundPaint, meadow, planted);
         vec2 axis = normalize(pavingAxis);
         fieldSlope = mat2(axis.x,axis.y,-axis.y,axis.x)*fieldSlope;
         bevel = mix(fieldSlope*(1.-rim)*(1.-planted),walkSlope.yx,coverage.b);
@@ -369,16 +410,19 @@ export function applyStreetSurface(island, ground, invalidate) {
           vec3 n = bricks ? texture2D(brickNormal, uv / 2.35).xyz :
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
           groundNormal = mix(neutralNormal, n, pavementDetails*(.75-.39*coverage.b)*(1.-smoothstep(.07,.2,footprint)));
+          groundNormal = mix(groundNormal, neutralNormal + vec3(mineralGrain.gb*.32,0.), planted);
         }
         #ifdef RECREATION_COURT
           groundPaint = mix(groundPaint,playingSurface*(1.+.08*grit),court.r);
           groundNormal = mix(groundNormal,neutralNormal,court.r);
           bevel *= 1.-court.r;
+          planted *= 1.-court.r;
         #endif
         #ifdef VEHICLE_LANES
           vec4 lanes = texture2D(vehicleMask, maskUV);
           if (lanes.r > .003) {
             bevel *= 1.-lanes.r;
+            planted *= 1.-lanes.r;
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
             vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
             asphalt *= .68 + .32*lanes.a;
@@ -388,9 +432,8 @@ export function applyStreetSurface(island, ground, invalidate) {
           }
         #endif
       }
-      vec3 grit = texture2D(mineral,uv*.115).rgb - .5;
-      groundPaint *= 1. + grit.r*.14 + grit.g*.095 + grit.b*.10;
-      groundNormal.xy += grit.gb*.065;
+      groundPaint *= 1. + mineralGrain.r*.14 + mineralGrain.g*.095 + mineralGrain.b*.10;
+      groundNormal.xy += mineralGrain.gb*.065;
       float contact = texture2D(streetContact, maskUV).a;
       float puddle = 0.;
       if (rainFilm > .001 && pavingPattern != 11) {
@@ -398,10 +441,10 @@ export function applyStreetSurface(island, ground, invalidate) {
         vec2 poolUV = uv + groundNormal.xy * .12;
         float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1)) * cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
         basin += .22 * sin(dot(poolUV, vec2(5.8, 7.4)));
-        puddle = smoothstep(.62, .80, basin) * pavementDetails * (1. - contact);
+        puddle = smoothstep(.62, .80, basin) * pavementDetails * (1. - contact) * (1. - planted);
         groundPaint *= 1. - rainFilm*(.18 + .21*puddle);
         groundNormal = mix(groundNormal, neutralNormal, rainFilm*(.28 + .68*puddle));
-        streetRoughness = mix(streetRoughness,.49 - .32*puddle,rainFilm);
+        streetRoughness = mix(streetRoughness,.49 - .32*puddle,rainFilm*(1.-planted));
       }
       diffuseColor.rgb = groundPaint * (1. - contact * .97 * contactStrength);
     `);
@@ -411,7 +454,7 @@ export function applyStreetSurface(island, ground, invalidate) {
       if (rainFilm > .001 && pavingPattern != 11) {
         float grazing = 1. - clamp(abs(normal.z), 0., 1.);
         float sheen = .05 + .5*grazing*grazing;
-        outgoingLight = mix(outgoingLight, rainSky, rainFilm*(sheen + .32*puddle) * (1. - contact));
+        outgoingLight = mix(outgoingLight, rainSky, rainFilm*(sheen + .32*puddle) * (1. - contact) * (1. - planted));
       }
       #include <opaque_fragment>
     `);

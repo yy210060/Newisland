@@ -16,7 +16,7 @@ export const pavingShader = `
     v += dot(v, v.yzx + 33.33);
     return fract((v.x + v.y) * v.z);
   }
-  vec3 finishTile(vec2 p, int kind, vec3 paint, float px, float grit, out vec2 slope) {
+  vec3 finishTile(vec2 p, int kind, vec3 paint, vec3 accent, float px, float grit, out vec2 slope) {
     slope = vec2(0.);
     bool turned = false;
     float fine = 1. - smoothstep(.025,.092,px);
@@ -50,7 +50,7 @@ export const pavingShader = `
     float edge = min(d.x,d.y);
     float seed = tileSeed(id + vec2(2.3,5.7));
     float aa = max(.004,px*.51);
-    float gap = kind == 8 ? .031 : .014;
+    float gap = kind == 8 ? .022 : kind == 9 ? .009 : .012;
     float seam = 1.-smoothstep(gap-aa,gap+aa,edge);
     float lip = 1.-smoothstep(.018,.046+aa,edge);
 
@@ -61,7 +61,11 @@ export const pavingShader = `
     slope *= visible * (1.-.77*seam) * (kind==1 || kind==5 ? .22 : .72);
     if (turned) slope = slope.yx;
     if (kind==10) slope = mat2(.7071,.7071,-.7071,.7071)*slope;
-    vec3 tone = paint * (1. + .29*(seed-.5)*visible + grit*.31);
+    // Select complete units of masonry rather than colouring areas under
+    // objects. Filter out the tile-by-tile variation at overview scale.
+    float tint = smoothstep(.48,.98,tileSeed(id + vec2(13.,31.)));
+    vec3 tone = mix(paint,accent,.22 + (tint-.22)*visible);
+    tone *= 1. + .21*(seed-.5)*visible + grit*.38;
     if (kind == 1) {
       vec2 chip = p*7.;
       float fleck = tileSeed(floor(chip));
@@ -69,19 +73,25 @@ export const pavingShader = `
       float piece = 1.-smoothstep(.08,.32+px*2.,shape);
       tone = mix(tone, fleck>.56 ? inlay : paint*.36, fine*piece*.39*step(.48,fleck));
     } else if (kind == 5) {
-      float dots = 1.-smoothstep(.27-aa,.27+aa,length(q));
-      tone = mix(tone,seed>.48 ? inlay : vec3(.99,.84,.45),dots*.65*visible*step(.35,seed));
+      // Fine, irregular rubber granules in the play space.
+      vec2 crumb = p*9.;
+      float fleck = tileSeed(floor(crumb));
+      float dotSize = length(fract(crumb) - vec2(.3+.4*fleck,.5));
+      float flecks = 1. - smoothstep(.095,.25+aa,dotSize);
+      tone = mix(tone, fleck > .6 ? inlay : paint*.47, flecks*fine*.46);
     } else if (kind == 4 || kind == 10) {
       float insert = 1.-smoothstep(.105-aa,.105+aa,d.x+d.y);
       tone = mix(tone,inlay,insert*visible*.69);
     } else if (kind == 9) {
-      float fibre = sin(92.*p.y + sin(4.*p.x + seed*10.)*1.5);
-      tone *= 1.+fibre*.081*(1.-smoothstep(.018,.048,px));
+      float bend = sin(p.x*3.5 + seed*9.) + sin(p.x*6.2 + seed)*.36;
+      float fibre = sin(92.*p.y + bend*1.5);
+      float growth = sin(37.*p.y + bend + seed*15.);
+      tone *= 1.+(fibre*.065 + growth*.054)*(1.-smoothstep(.018,.063,px));
     } else if (kind == 8) {
       float slot = 1.-smoothstep(.047-aa,.047+aa,length(q*size));
-      tone = mix(tone,vec3(.035,.103,.036),slot*visible);
+      tone = mix(tone,vec3(.035,.103,.036),slot*.63*visible);
     }
-    tone = mix(tone,inlay,step(.89,seed)*.105*visible);
-    return tone*(1. + visible*(.13*lip*(1.-seam) - seam*.63));
+    float joint = kind == 9 ? .52 : kind == 5 || kind == 1 ? .28 : .43;
+    return tone*(1. + visible*(.105*lip*(1.-seam) - seam*joint));
   }
 `;

@@ -14,6 +14,7 @@ import { walkwayOpen } from './routes.js';
 import { airportSeatPlot, harborLots, plazaScreenPlot, roofPad } from './streetscape-plan.js';
 import { overlapsCorridor, streetLayout } from './street-layout.js';
 import { usesNaturalSurface } from './city-surfaces.js';
+import { plantRidges } from './ridge-planting.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { elevation, random, shore } from './terrain.js';
@@ -599,6 +600,7 @@ function harborSculptureCourt(k) {
 }
 
 function landscape(k, island, facilities) {
+  plantRidges(k, island, facilities);
   const rng = random(island.seed + 1209);
   const mountain = island.biome === 'mountain';
   const palette = island.biome === 'gender'
