@@ -103,3 +103,11 @@ node scripts/check-journeys.mjs
 執行 `node scripts/audit-models.mjs` 產生 `artifacts/model-review/models.json` 和 `day-night.png`。可用 `CHROMIUM_EXECUTABLE` 指定 Chromium 路徑。只需 GLB 清單時可加 `--inventory-only`。三角面與材質統計涵蓋檔案內的原始網格，實際渲染量會受服裝組合、模型重用與相機距離影響。
 
 日夜圖採用相同姿勢及光源角度，便於比較不同版本。角色使用遊戲骨架，載具單獨載入，未加入反射、局部照明與場景陰影。優先檢查夜間髮色與臉部輪廓、輪椅手腳接觸點、貓狗腳掌落地和車窗材質。貨輪可先檢查遠距離看不見的網格細節與重複材質。更新後再以遊戲實景檢查行走、縮放、車輪轉向、場景反射及低階裝置效能。
+
+## 場景人物的班表與動線
+
+靠近島嶼或展開議題島模型時，可看見 23 座島嶼的學生、漁民、護理人員等場景人物。這些人物不開啟資料卡、不加入認領或生活帳本，也不會進入室內與轉型正義島。啟用「減少動態效果」時，人物留在各自的起點。
+
+- `src/scene-main-routes.js` 和 `src/scene-outer-routes.js` 設定每個角色的島內座標、途中轉角與工作朝向。相鄰站點間採直線，沿原路返回。短碼頭可只放兩個端點。
+- `src/scene-routine.js` 沿用全島時鐘的一日 480 秒。每個職業有固定的速度、停留比例與出發間隔，同島人物錯開出發。例如漁民每 16 秒巡視一次，學生每 20 秒往返，老師每 32 秒走一輪。實際首次出發秒數與週期可查看匯出的 `extras` 中各人的 `departure` 和 `period`。
+- `src/scene-figures.js` 繪製獨立造型和手持物。新增職業需同時設定服裝和道具。以 `node --test tests/scene-people.test.js tests/scene-routine.test.js` 檢查完整班表、通道淨空、角色間距、鏡頭切換與點擊範圍。

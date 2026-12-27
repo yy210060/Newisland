@@ -17,7 +17,6 @@ import { makeWindFlags } from './wind-flags.js';
 import { makeStreetLights } from './street-lights.js';
 import { atmosphere, applySunlight } from './atmosphere.js';
 import { skyState } from './sky-clock.js';
-import { makeStaff } from './scenery-staff.js';
 import { activeTrip } from './travel-schedule.js';
 import { residents, originalResidents } from './citizens.js';
 import * as THREE from 'three';
@@ -252,13 +251,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   marine.update(0, reduced);
   scenery.add(transit.group, offshore.group, marine.group);
   const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
-  const staff = makeStaff(invalidate);
-  const extras = makeScenePeople(invalidate);
+  const extras = makeScenePeople();
+  let dutySeconds;
   const commuters = makeCommuters(invalidate);
-  scenery.add(extras.group, commuters.group);
+  scenery.add(commuters.group);
   const flags = makeWindFlags();
-  scenery.add(staff.group, flags.group);
-  scene.add(walkers.group);
+  scenery.add(flags.group);
+  scene.add(walkers.group, extras.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
   const daylight = createWeatherLight();
@@ -916,7 +915,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function hitsAt(x, y, rect) {
     pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const roots = [islandGroup, terrain, scenery, walkers.group, satellites, interior].filter(object => object?.visible);
+    const roots = [islandGroup, terrain, scenery, walkers.group, extras.group, satellites, interior].filter(object => object?.visible);
     const hits = [];
     for (const entry of raycaster.intersectObjects(roots, true)) {
       let hidden = false, data;
@@ -1100,9 +1099,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     camera.updateMatrixWorld();
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
-    if (scenery.visible && staff.showDetails(peopleView)) primeLife = true;
     const localRoles = !model && !interior && camera.zoom / focusScale >= (extras.group.visible ? 1.55 : 1.72);
-    if (scenery.visible && extras.showDetails(peopleView, controls.target, localRoles)) primeLife = true;
+    const showCast = !memorial && !interior && (localRoles || Boolean(model));
+    if (extras.showDetails(peopleView, controls.target, showCast, model)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1137,9 +1136,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
           interior.userData.lit = lit;
         }
       }
+      if (running || dutySeconds === undefined) dutySeconds = railSeconds;
+      extras.update(dutySeconds, isReduced);
       if (scenery.visible) {
-        staff.update(activitySeconds);
-        extras.update(activitySeconds, isReduced);
         commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
