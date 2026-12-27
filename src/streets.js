@@ -25,9 +25,9 @@ const rainFilm = { value: 0 };
 const rainSky = { value: new THREE.Color() };
 const contactStrength = { value: 1 };
 let lastRain = -Infinity;
-export function showPavementDetails(amount, cutaway, air, now = Date.now()) {
-  if (air?.wet) lastRain = now;
-  rainFilm.value = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(now - lastRain, 0, 120000);
+export function showPavementDetails(amount, cutaway, air, now = Date.now(), preview=false) {
+  if (!preview && air?.wet) lastRain = now;
+  rainFilm.value = cutaway ? 0 : preview ? Number(air.wet) : 1 - THREE.MathUtils.smoothstep(now - lastRain, 0, 120000);
   if (air) rainSky.value.copy(air.horizon).lerp(air.zenith, .48);
   contactStrength.value = cutaway ? 0 : 1;
   pavementDetails.value = amount;

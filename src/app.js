@@ -1,3 +1,4 @@
+import { setupPhotoMode } from './photo-controls.js';
 import { qualityName } from './render-quality.js';
 import { lessonEditor, lessonTopics } from './lesson-route.js';
 import { preloadStreets } from './street-cache.js';
@@ -137,6 +138,7 @@ function setNight(on) {
 
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
+const endPhoto = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
 const qualityPicker = $('#map-quality');
@@ -217,6 +219,7 @@ function selectMapStyle(style, remember = false) {
   const oldSurface = ink ? $('#viewport') : inkView;
   const restoreFocus = oldSurface.contains(document.activeElement);
   if (ink) {
+    endPhoto(false);
     world?.reset();
     if (modelId) currentHash('#' + modelId);
     modelId = null;

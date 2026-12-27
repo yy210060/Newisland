@@ -1,3 +1,5 @@
+import { photoLens } from './photo-lens.js';
+import { exposure } from './photo-light.js';
 import { makeScenePeople } from './scene-people.js';
 import { makeCommuters } from './commuters.js';
 import { trainCabin } from './train-cabin.js';
@@ -130,6 +132,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = reduced, isReduced = reduced;
   let labelLayoutDue = false, labelLayoutTimer, controllingCamera = false;
   let nightActive = null, shadowDirty = true;
+  let photo = null;
   let weatherNow, followsClock = true, clockMinute = NaN;
   let lifeStates = new Map();
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
@@ -410,17 +413,37 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     marine.night(on);
     if (waterfall) waterfall.night.value = Number(on);
     if (loveMaterial) loveMaterial.emissiveIntensity = on ? .48 : 0;
-    onDaylight?.(on);
+    if (!photo) onDaylight?.(on);
     shadowDirty = true;
     invalidate();
   }
 
+  function refreshExposure() {
+    followsClock = photo.time !== 'auto' || photo.synced;
+    if (!followsClock) applyNight(photo.night);
+    configureWeather(exposure(Date.now(), photo.forecast, photo.time, photo.sky).data);
+  }
+
+  function configureWeather(data) {
+    weatherNow = data;
+    weather.configure(data);
+    walkers.setRain(wetWeather(data));
+    weather.update(isReduced ? 0 : activitySeconds);
+    ocean.weather(data, wetWeather(data));
+    marine.weather(data);
+    flags.weather(data);
+    flags.update(activitySeconds, isReduced);
+    primeLife = true;
+    updateSky(Date.now());
+  }
+
   function updateSky(now) {
+    if (photo) now = exposure(now, photo.forecast, photo.time, photo.sky).timestamp;
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
     seasons.update(now, next.night);
     air = atmosphere(next, weatherNow);
-    daylight.sky(now, next, air, weatherNow);
+    daylight.sky(now, next, air, weatherNow, Boolean(photo));
     sky.update(next, weatherNow, air);
     ocean.sky(next, sky.direction, sky.horizon, air);
     scene.fog.color.copy(air.horizon);
@@ -454,6 +477,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function measureOverview() {
     const rect = root.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    // The HUD has zero client rects in photo mode. Only the camera tray
+    // occupies the frame, including after a phone rotates or text grows.
+    if (photo) {
+      const tray = map.querySelector('#photo-tray');
+      overviewViewport = {width:rect.width, height:rect.height, top:12, right:0,
+        bottom:tray && !tray.hidden ? Math.max(12,rect.bottom-tray.getBoundingClientRect().top+8) : 12};
+      invalidateView();
+      return;
+    }
     const footer = map.querySelector('.map-footer').getBoundingClientRect();
     const contextBar = map.querySelector('.map-context-bar');
     const contextBottom = contextBar.hidden ? rect.top : contextBar.getBoundingClientRect().bottom;
@@ -529,7 +561,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     measureOverview();
     scheduleLabelLayout();
   });
-  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index')) hudObserver.observe(item);
+  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index, #photo-tray')) hudObserver.observe(item);
   observer.observe(root);
 
   function move(nextTarget, zoom, smooth = true, direction = camera.position.clone().sub(controls.target)) {
@@ -846,7 +878,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   function beginManualZoom() {
-    if (!interior && !model && !memorial) return;
+    if (photo || (!interior && !model && !memorial)) return;
     // A gesture is an explicit interruption of the room's camera animation.
     animation = null;
     outwardZoom ??= camera.zoom;
@@ -975,7 +1007,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     touchPoints.delete(event.pointerId);
     const tap = pressed;
     pressed = null;
-    if (tap?.id !== event.pointerId || contacts.size || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
+    if (photo || tap?.id !== event.pointerId || contacts.size || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
     const x = event.clientX, y = event.clientY;
     const rect = canvas.getBoundingClientRect();
     const hitList = hitsAt(x, y, rect);
@@ -1009,7 +1041,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Home' || ['+', '=', '-'].includes(event.key)) {
       event.preventDefault();
-      if (event.key === 'Home') onReset?.();
+      if (event.key === 'Home') {
+        if (photo) move(photo.center, photo.zoom, false, photo.direction);
+        else onReset?.();
+      }
       else zoomBy(event.key === '-' ? 1 / 1.24 : 1.24);
       return;
     }
@@ -1173,7 +1208,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (scenery.visible) trade.update(clockNow,activitySeconds,still,camera,controls.target,camera.zoom/focusScale);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, controls.target,
       camera.zoom / focusScale, nightActive, air.wet);
-    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow);
+    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo));
     streetLights.wetness(wetness);
     for (const { edges, island } of streetEdges) {
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
@@ -1201,7 +1236,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     scene.fog.near = camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
     ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior, scene.fog);
-    renderer.render(scene, camera);
+    if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
+    else renderer.render(scene, camera);
+    if (photo?.save) {
+      const done = photo.save;
+      photo.save = null;
+      canvas.toBlob(done, 'image/png');
+    }
     screen.project(camera, overviewViewport, !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
       return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
@@ -1341,16 +1382,55 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     },
     setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
     setCompanions(records) { walkers.setCompanions(records); primeLife = true; invalidate(); },
+    beginPhoto() {
+      if (memorial || photo) return false;
+      photo = {forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
+        center:controls.target.clone(), zoom:camera.zoom, direction:camera.position.clone().sub(controls.target),
+        followed, rotating:controls.autoRotate};
+      followed = animation = null;
+      controls.autoRotate = false;
+      invalidateView();
+      return true;
+    },
+    composePhoto(time, sky, depth) {
+      if (!photo) return;
+      measureOverview();
+      Object.assign(photo, {time, sky, depth});
+      if (depth > 0) photo.lens ??= photoLens(renderer);
+      refreshExposure();
+    },
+    takePhoto() {
+      return new Promise(resolve => {
+        if (!photo || photo.save) return resolve(null);
+        photo.save = resolve;
+        invalidate();
+      });
+    },
+    endPhoto() {
+      if (!photo) return;
+      const previous = photo;
+      photo = null;
+      measureOverview();
+      previous.save?.(null);
+      previous.lens?.dispose();
+      followed = previous.followed;
+      controls.autoRotate = previous.rotating && !isReduced;
+      followsClock = previous.synced;
+      if (!followsClock) applyNight(previous.night);
+      configureWeather(previous.forecast);
+      onDaylight?.(nightActive);
+      move(previous.center, previous.zoom, false, previous.direction);
+      invalidateView();
+    },
     setWeather(data, synced = true) {
-      weatherNow = data; followsClock = synced;
-      weather.configure(data);
-      walkers.setRain(wetWeather(data));
-      weather.update(isReduced ? 0 : activitySeconds);
-      ocean.weather(data, wetWeather(data));
-      marine.weather(data);
-      flags.weather(data);
-      flags.update(activitySeconds, isReduced);
-      updateSky(Date.now());
+      if (photo) {
+        photo.forecast = data;
+        photo.synced = synced;
+        refreshExposure();
+      } else {
+        followsClock = synced;
+        configureWeather(data);
+      }
     },
     follow(id) {
       exitModel(false);

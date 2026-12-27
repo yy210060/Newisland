@@ -75,6 +75,7 @@
                   <option value="eco">省電</option><option value="standard" selected>標準</option>
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
+                <button class="map-button" type="button" data-map-3d id="take-photo" aria-controls="photo-tray">拍照模式</button>
                 <button class="map-button" data-map-3d data-action="pause">暫停活動</button>
                 <button class="map-button" data-map-ink data-action="ink-pause">暫停畫中行人</button>
                 <button class="map-button" data-map-3d data-action="orbit" aria-pressed="false">環繞</button>
@@ -151,6 +152,20 @@
         <section id="issue-detail" class="issue-detail" aria-labelledby="issue-title" hidden></section>
       </aside>
         <div id="viewport" class="viewport"></div>
+        <div id="photo-tray" role="group" aria-label="取景與拍照" hidden>
+          <label>光線<select id="photo-time">
+            <option value="auto">目前</option><option value="dawn">晨曦</option>
+            <option value="noon">正午</option><option value="dusk">夕照</option><option value="night">夜景</option>
+          </select></label>
+          <label>天氣<select id="photo-weather">
+            <option value="auto">目前</option><option value="clear">晴朗</option><option value="cloud">多雲</option>
+            <option value="rain">雨天</option><option value="fog">薄霧</option>
+          </select></label>
+          <label>景深<input id="photo-focus" type="range" min="0" max="6" step="1" value="0" aria-valuetext="全景清晰"></label>
+          <button type="button" class="map-button" id="photo-save">儲存照片</button>
+          <button type="button" class="map-button" id="photo-exit">結束取景</button>
+          <span id="photo-status" class="visually-hidden" role="status"></span>
+        </div>
         <div id="ink-view" class="ink-view" role="region" aria-label="山水長卷" aria-describedby="ink-keyboard-help" tabindex="0" hidden></div>
         <p id="ink-keyboard-help" class="visually-hidden">拖曳、左右滑動或按方向鍵展卷。按 Tab 選擇篇章或離開長卷，按 Home 返回學程。</p>
       </section>

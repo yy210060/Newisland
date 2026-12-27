@@ -1,0 +1,42 @@
+#map.taking-photo > :not(#viewport, #map-keyboard-help, #photo-tray),
+#map.taking-photo #viewport > :not(canvas) { display:none!important }
+#map.taking-photo #viewport { display:block; visibility:visible }
+#photo-tray:not([hidden]) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  position:absolute;
+  z-index:20;
+  inset:auto auto max(12px, env(safe-area-inset-bottom)) 50%;
+  transform:translateX(-50%);
+  gap:6px 12px;
+  background:var(--surface);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:9px 12px;
+  width:max-content;
+  max-width:calc(100% - 24px);
+  max-height:43%;
+  overflow:auto;
+  box-shadow:0 3px 18px #102e3540;
+  font-size:calc(14px * var(--reading-scale));
+}
+#photo-tray label {display:flex; align-items:center; gap:6px; font-weight:600}
+#photo-tray select, #photo-tray .map-button {
+  border:1px solid var(--muted);
+  border-radius:9px;
+  color:inherit;
+  background:var(--surface);
+  padding:5px 8px;
+  font:inherit;
+  min-height:40px;
+}
+#photo-tray input {width:88px; min-height:32px; accent-color:var(--teal-deep)}
+:root:not(.high-contrast) #photo-tray #photo-save { background:#154b49; color:#fff }
+@media (max-width:550px){
+  #photo-tray:not([hidden]){gap:3px 8px;padding:6px;}
+  #photo-tray .map-button {padding:4px 7px;}
+  #photo-tray input {width:72px}
+}

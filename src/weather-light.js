@@ -112,12 +112,12 @@ export function createWeatherLight(chance = Math.random) {
   group.add(drops.mesh);
   const drift = cloudDrift.value;
   const wind = new THREE.Vector2();
-  let wet = false, clearAt = -Infinity, bow;
+  let wet = false, raining = false, clearAt = -Infinity, bow;
   return {
     group,
     // Called by updateSky, not for each rendered frame. The same air object
     // subsequently sets the fog, the light rig, the sky and the sea.
-    sky(now,state,air,weather) {
+    sky(now,state,air,weather,preview=false) {
       const cover = THREE.MathUtils.clamp((weather?.cloud ?? 25) / 100,0,1);
       const azimuth = ((weather?.windDirection ?? 253) + 180)*Math.PI/180;
       wind.set(Math.sin(azimuth),-Math.cos(azimuth)).multiplyScalar(.49+.025*(weather?.wind ?? 6));
@@ -129,6 +129,11 @@ export function createWeatherLight(chance = Math.random) {
       air.horizon.lerp(new THREE.Color('#ffd6af'),.24*sunrise);
       air.zenith.lerp(new THREE.Color('#814a96'),.33*sunset);
       air.ambient.lerp(new THREE.Color('#ffbf9b'),.19*sunset);
+      raining = air.wet;
+      if (preview) {
+        if (bow) bow.visible=false;
+        return;
+      }
       if (air.wet || state.night || cover >= .82) clearAt = -Infinity;
       else if (wet && chance() < .46) {
         clearAt = now;
@@ -149,7 +154,7 @@ export function createWeatherLight(chance = Math.random) {
         drift.x = seconds*wind.x;
         drift.y = seconds*wind.y;
       }
-      if (wet && !still && close) drops.update(seconds,target);
+      if (raining && !still && close) drops.update(seconds,target);
       else drops.mesh.visible = false;
     }
   };
