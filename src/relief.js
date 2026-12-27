@@ -22,17 +22,36 @@ const ridges={
 };
 export const hasRelief=id=>!!ridges[id];
 export const ridgesFor = id => ridges[id] ?? [];
+// Compute the two staggered summits once. Most samples in the ground
+// texture lie outside every bank, so reject those before projecting.
+const profiles = Object.fromEntries(Object.entries(ridges).map(([id,rows]) => [id,
+  rows.map(([a,b,u,v,r,h]) => {
+    const dx=u-a, dz=v-b, length=Math.hypot(dx,dz);
+    const hand=Math.sin(2*a+b)>0 ? 1 : -1;
+    const summit = (along,across) => [a+(dx*along-dz*across)/length, b+(dz*along+dx*across)/length];
+    return {a,b,dx,dz,h,rr:r*r,span:dx*dx+dz*dz,
+      x0:Math.min(a,u)-r,x1:Math.max(a,u)+r,z0:Math.min(b,v)-r,z1:Math.max(b,v)+r,
+      peak:summit(length*.17-r*.08,r*.14*hand),
+      spur:summit(length*.81+r*.16,-r*.23*hand)};
+  })
+]));
+
 export function relief(id,x,z){
-  const ranges=ridges[id];
+  const ranges=profiles[id];
   if(!ranges)return 0;
   let height=0;
-  for(const [a,b,u,v,r,h] of ranges){
-    const dx=u-a,dz=v-b;
-    const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
-    const d=((x-a-t*dx)**2+(z-b-t*dz)**2)/(r*r);
+  for(const row of ranges){
+    if(x<row.x0 || x>row.x1 || z<row.z0 || z>row.z1)continue;
+    const {a,b,dx,dz,rr,h,span}=row;
+    const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/span));
+    const d=((x-a-t*dx)**2+(z-b-t*dz)**2)/rr;
     if(d>=1)continue;
     const crown=h*(1-d)**2*(1-.27*t+.08*Math.sin(x*1.8+z));
-    height=Math.hypot(height,crown);
+    // Compact support keeps the old skirt and street heights intact.
+    const peak=((x-row.peak[0])**2+(z-row.peak[1])**2)/(rr*.56);
+    const spur=((x-row.spur[0])**2+(z-row.spur[1])**2)/(rr*.38);
+    const profile=.38*Math.max(0,1-peak)**2+.29*Math.max(0,1-spur)**2;
+    height=Math.hypot(height,crown*(1+profile));
   }
   if(id==='civic-services-island'){
     // Cut the south face back at the public stair and ramp.

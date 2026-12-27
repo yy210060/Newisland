@@ -3,7 +3,7 @@ import { walkwayPoint, walkwayStart, walkwayEnd, westExit } from './scooter-brid
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
-import { bridgePath, bridgeLobbies } from './bridges.js';
+import { bridgePath, bridgeLobbies, lobbyApproach } from './bridges.js';
 import { villageRoom } from './village-layout.js';
 import { places, placesById, buildingAccess, streetAccess } from './places.js';
 import { dwell, lap, stations } from './rail-data.js';
@@ -111,7 +111,7 @@ for (const [from, to] of [...links, ...dailyLinks]) {
     const base = path[index];
     const site = bridgeLobbies.get(id);
     if (site && site.base.equals(base)) {
-      const approach = base.clone().addScaledVector(site.axis,-1.54);
+      const approach = base.clone().addScaledVector(site.axis,-lobbyApproach);
       const lobby = point(nodes[index]+'-lobby',approach);
       connectInside(island, nearest(id,approach), lobby);
       connectInside(island, lobby, nodes[index]);

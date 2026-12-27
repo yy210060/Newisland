@@ -10,6 +10,7 @@ import { pavingParameters, pavingShader } from './paving.js';
 import { districtPlots } from './district-layout.js';
 import { forecourts } from './streetscape-plan.js';
 import { streetLayout } from './street-layout.js';
+import { paintFootways } from './path-junctions.js';
 import { promenade, kerbBlocks, buildKerbs } from './promenade.js';
 import { outdoorFootprints } from './outdoor-paths.js';
 import { buildStreetEdges } from './street-edges.js';
@@ -49,7 +50,7 @@ function paintMask(island, extent, plan) {
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const coverage = new Uint8Array(side * side * 4);
-  const plots = new Map(['inset', 'path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark', 'court-key'].map(layer => [layer, []]));
+  const plots = new Map(['path', 'edging', 'asphalt', 'stripe', 'tracks', 'shoulder', 'court', 'court-mark', 'court-key'].map(layer => [layer, []]));
   const natural = island.biome !== 'village' && naturalCoverage(island);
   if (natural) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
     const x = ((col + .5) / side * 2 - 1) * extent;
@@ -72,20 +73,17 @@ function paintMask(island, extent, plan) {
       ctx.stroke();
     });
   }
-  // Inset, walk and outer course share a centreline. Union the paths in
-  // each channel so there are no crossbars or filled corners at junctions.
-  function paving(lines, width, margin = .16) {
-    stroke(lines, width + 2 * margin, 'edging');
-    stroke(lines, width, 'path');
-    stroke(lines, width - .23, 'inset');
-  }
-  if (island.biome === 'village') {
-    for (const { lines, width } of streetLayout(island).walks) {
-      paving(lines, width, .19);
+  if (island.biome !== 'beach') {
+    const walks = plan.walks.slice();
+    const head = bridgeHeads.find(h => h.island.id === island.id);
+    if (head) {
+      const z = head.z - island.z;
+      walks.push({lines: [[[head.end - .05,z],[head.walk,z]]], width: 1.74});
     }
-  } else if (island.biome !== 'beach') {
+    paintFootways(coverage, side, extent, walks, island.biome === 'village' ? .19 : .16);
+  }
+  if (island.biome !== 'beach' && island.biome !== 'village') {
     const { vehicle } = streetLayout(island);
-    const { walks, landings } = plan;
     for (const place of places) {
       if (place.island !== island.id) continue;
       const [px, pz] = place.local, [width, depth] = place.size;
@@ -142,36 +140,6 @@ function paintMask(island, extent, plan) {
         }
       }
     }
-    for (const { lines, width } of walks) paving(lines, width);
-    // Flare the actual branch into the ring instead of stamping a disk
-    // over each fork. The cut follows the incoming street bearing.
-    for (const [x,z] of landings) {
-      for (const line of walks[1].lines) {
-        const [a,b]=line;
-        const p=Math.hypot(a[0]-x,a[1]-z)<.01?b:Math.hypot(b[0]-x,b[1]-z)<.01?a:null;
-        if(!p)continue;
-        const reach=Math.min(1.16,Math.hypot(p[0]-x,p[1]-z));
-        for(const [layer,margin] of [['edging',.16],['path',0],['inset',-.115]]) plots.get(layer).push(()=>{
-          ctx.save();
-          ctx.translate(x,z);
-          ctx.rotate(Math.atan2(p[1]-z,p[0]-x));
-          const half=walks[1].width/2+margin;
-          ctx.beginPath();
-          ctx.moveTo(0,-half-.39);
-          ctx.quadraticCurveTo(reach*.6,-half,reach,-half);
-          ctx.lineTo(reach,half);
-          ctx.quadraticCurveTo(reach*.6,half,0,half+.39);
-          ctx.fill();
-          ctx.restore();
-        });
-      }
-    }
-    const head=bridgeHeads.find(h=>h.island.id===island.id);
-    if(head) {
-      const z=head.z-island.z;
-      const link=[[[head.end-.05,z],[head.walk,z]]];
-      paving(link, 1.74, .075);
-    }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');
       stroke([vehicle.line], vehicle.width, 'asphalt');
@@ -191,7 +159,10 @@ function paintMask(island, extent, plan) {
       ctx.lineJoin = ctx.lineCap = 'round';
       for (const draw of plots.get(layer)) draw();
       const pixels = ctx.getImageData(0, 0, side, side).data;
-      for (let i = 0; i < target.length; i += 4) target[i + index + first] = pixels[i + 3];
+      for (let i = 0; i < target.length; i += 4) {
+        const channel = i + index + first;
+        target[channel] = Math.max(target[channel], pixels[i + 3]);
+      }
     }
     const mask = new THREE.DataTexture(target, side, side);
     mask.generateMipmaps = true;
@@ -201,7 +172,7 @@ function paintMask(island, extent, plan) {
     mask.needsUpdate = true;
     return mask;
   }
-  const ground = paint(coverage, ['inset', 'path', 'edging'], 1);
+  const ground = paint(coverage, ['path', 'edging'], 2);
   const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks', 'shoulder']) : null;
   const recreation = courtRegion ? paint(new Uint8Array(coverage.length), ['court', 'court-mark', 'court-key'], 0, courtRegion) : null;
   return { ground, traffic, recreation, courtRegion };
@@ -209,7 +180,7 @@ function paintMask(island, extent, plan) {
 
 // A single low-resolution contact map per district, shared by the whole
 // surface. No transparent planes intersect the pavement or the interior cut.
-function contactMap(island, extent, blocks) {
+function contactMap(island, extent, blocks, plantShade) {
   const side = 192, scale = side/(2*extent);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
@@ -253,6 +224,18 @@ function contactMap(island, extent, blocks) {
     ctx.globalAlpha = alpha;
     ctx.stroke();
   }
+  // Soft contact under stems, rocks and shrubs, baked once. The same
+  // texture follows the slope, fades indoors and needs no transparent disk.
+  ctx.globalAlpha = 1;
+  for (const [x,z,r] of plantShade) {
+    const falloff = ctx.createRadialGradient(x,z,0,x,z,r);
+    falloff.addColorStop(0,'rgba(0,0,0,.58)');
+    falloff.addColorStop(.29,'rgba(0,0,0,.34)');
+    falloff.addColorStop(.69,'rgba(0,0,0,.10)');
+    falloff.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle = falloff;
+    ctx.fillRect(x-r,z-r,2*r,2*r);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY=false;
   return texture;
@@ -280,7 +263,7 @@ const fragment = `
   ${pavingShader}
 `;
 
-export function applyStreetSurface(island, ground, invalidate) {
+export function applyStreetSurface(island, ground, invalidate, plantShade = []) {
   const design = island.biome === 'village'
     ? [island.name, '#c09d70', '#e3ca94', '#fff0c7', ['earth', 'sand', '#f7dec0', 1, 0]] : districtDesigns[island.id];
   if (!design) return;
@@ -288,7 +271,7 @@ export function applyStreetSurface(island, ground, invalidate) {
   const extent = 1.34 * island.radius * Math.max(1, island.along);
   const plan = promenade(island);
   const blocks = kerbBlocks(island,plan);
-  const contact = contactMap(island,extent,blocks);
+  const contact = contactMap(island,extent,blocks,plantShade);
   const mask = paintMask(island, extent, plan);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, side: THREE.DoubleSide });
   if (mask.traffic) material.defines = { ...material.defines, VEHICLE_LANES: 1 };
@@ -406,6 +389,15 @@ export function applyStreetSurface(island, ground, invalidate) {
         vec2 axis = normalize(pavingAxis);
         fieldSlope = mat2(axis.x,axis.y,-axis.y,axis.x)*fieldSlope;
         bevel = mix(fieldSlope*(1.-rim)*(1.-planted),walkSlope.yx,coverage.b);
+        // A shallow recessed bed along both edges of the flush stone course.
+        // Derive its normal in ground coordinates, independent of camera yaw.
+        if (walkFinish != 11) {
+          float lip = .014*coverage.b - .009*rim + .005*coverage.g;
+          vec2 dx = dFdx(uv), dy = dFdy(uv);
+          float det = dx.x*dy.y - dx.y*dy.x;
+          vec2 gradient = (dy.yx*dFdx(lip) - dx.yx*dFdy(lip)) * vec2(1.,-1.);
+          bevel -= gradient * sign(det) / max(abs(det),.000001) * (1.-smoothstep(.05,.22,footprint));
+        }
         if (pavementDetails > 0.) {
           vec3 n = bricks ? texture2D(brickNormal, uv / 2.35).xyz :
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
@@ -479,13 +471,18 @@ export function applyStreetSurface(island, ground, invalidate) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
         vec2 joints = retainingUV / vec2(.185, .213);
+        float jointWidth = length(fwidth(joints));
         joints.x += mod(floor(joints.y), 2.) * .5;
         vec2 edge = min(fract(joints), 1. - fract(joints));
-        float line = 1. - smoothstep(.025, .025 + min(.22, length(fwidth(joints))), min(edge.x, edge.y));
+        float line = 1. - smoothstep(.025, .025 + min(.22, jointWidth), min(edge.x, edge.y));
         float block = fract(sin(dot(floor(joints), vec2(17.25, 5.26))) * 1563.6);
-        float relief = 1. - smoothstep(.16,.82,length(fwidth(joints)));
+        float relief = 1. - smoothstep(.16,.82,jointWidth);
         vec3 speck = texture2D(mineral,retainingUV*vec2(1.4,.89)).rgb - .5;
         float tide = smoothstep(.06,.79,quayY + speck.r*.55 + speck.g*.13);
+        // Bevel the top and bottom of each wall course. The projecting
+        // cap has its own physical bevel and does not need a second one.
+        float bevel = 1. - smoothstep(.018, .115 + jointWidth, edge.y);
+        if (joints.y < 8.) diffuseColor.rgb *= 1. + .17 * relief * bevel * (2.*fract(joints.y)-1.);
         diffuseColor.rgb *= mix(vec3(.55,.79,.69),vec3(1.),tide);
         diffuseColor.rgb *= .96 + speck.r*.25 + speck.g*.17 + relief*((block-.5)*.26 - line*.36);
       `);

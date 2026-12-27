@@ -102,15 +102,24 @@ export function buildKerbs(island, blocks, pathTone) {
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
+  // Each run meets the paving with a dropped end stone. Use the shared
+  // inner vertices, including the wrap at the start of the closed ring.
+  const key = ([x,z]) => Math.round(x*1000) + ',' + Math.round(z*1000);
+  const starts = new Set(blocks.map(p => key(p[0])));
+  const ends = new Set(blocks.map(p => key(p[1])));
   for (const [i,poly] of blocks.entries()) {
+    const openStart = !ends.has(key(poly[0]));
+    const openEnd = !starts.has(key(poly[1]));
     const tone=.75+.12*Math.sin(i*74.31+island.seed);
-    function row(y,inset,end) {
+    function row(y,inset,end,low = y) {
       return poly.map((p,k)=>{
         const [x,z]=mix(mix(p,poly[k^1],end),mix(poly[k^3],poly[k^2],end),inset);
-        return [x,y,z];
+        const dropped = k===0 || k===3 ? openStart : openEnd;
+        return [x,dropped ? low : y,z];
       });
     }
-    const bottom=row(1.617,0,.006), shoulder=row(1.759,0,.006), top=row(1.814,.16,.043);
+    const bottom=row(1.617,0,.006);
+    const shoulder=row(1.759,0,.006,1.655), top=row(1.814,.16,.043,1.671);
     face(top,tone*1.13);
     for (let k=0;k<4;k++) {
       const n=(k+1)%4;

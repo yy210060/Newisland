@@ -6,6 +6,7 @@ import { waterCourt } from './district-designs.js';
 import * as THREE from 'three';
 import { beachHeight, beachShore } from './beach.js';
 import { mountainHeight } from './mountains.js';
+import { buildQuay } from './quay.js';
 
 const uplands=new Map(Object.values(terraces).map(t=>[t.island,t]));
 
@@ -144,28 +145,8 @@ export function makeTerrain(island) {
   group.position.set(island.x, 0, island.z);
   const palette = (groundColors[island.biome] ?? groundColors.campus).map(code => new THREE.Color(code));
   const outline = topRing(island);
-  const shoreRings = [
-    [makeRing(island, 1.08, -.65), '#527f6e'],
-    [makeRing(island, 1.01, .08), '#667a76'],
-    [makeRing(island, .963, .52), '#7b817a'],
-    [outline, '#a8a99c']
-  ];
-  if (island.biome === 'beach' || island.biome === 'mountain') {
-    ['#527f6e', '#bda575', '#a49a76', '#aca38a'].forEach((color, i) => { shoreRings[i][1] = color; });
-  }
-  // Projecting coping, recessed shadow course and toe inside the shore
-  // envelope. Keep the walking rim, bridge deck and natural shores unchanged.
-  const quay = !['beach','mountain','village','okinawa'].includes(island.biome);
-  if (quay) {
-    const lip = (scale, drop) => outline.map(([x,y,z])=>[x*scale,y-drop,z*scale]);
-    shoreRings.splice(2,1,
-      [makeRing(island,.974,.38),'#777b70'],
-      [lip(1.012,.44),'#827e74'],
-      [lip(1.009,.30),'#564f43'],
-      [lip(1.026,.24),'#a4967e'],
-      [lip(1.026,.074),'#c5b699'],
-      [lip(1.020,.022),'#ded1b2']);
-  }
+  const fine = hasRelief(island.id) || island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
+  const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
   const positions = [], colors = [], normals = [], coords = [], indices = [];
   const tint = new THREE.Color();
   const normal = new THREE.Vector3();
@@ -177,20 +158,29 @@ export function makeTerrain(island) {
     coords.push(u, v);
     return index;
   }
-  for (const [ring, code] of shoreRings) {
-    for (const [i, [x, y, z]] of ring.entries()) {
-      tint.set(code).multiplyScalar(1 + .08 * Math.sin(x * .44 + z * .25));
-      const up = quay && (ring === outline || code === '#ded1b2') ? island.radius*2.7 : 5;
-      normal.set(x, up, z / island.along).normalize();
-      vertex(x, y, z, tint, normal, i * Math.PI * 2 / ringCount * island.radius / 8, y / 2);
+  const foot = makeRing(island, 1.08, -.65), tide = makeRing(island, 1.01, .08);
+  if (!['beach', 'mountain', 'village', 'okinawa'].includes(island.biome)) {
+    buildQuay({ outline, foot, tide, cell, biome: island.biome,
+      height: (x, z) => elevation(x, z, island) }, vertex, indices);
+  } else {
+    const shoreRings = [foot, tide, makeRing(island, .963, .52), outline];
+    const tones = island.biome === 'beach' || island.biome === 'mountain'
+      ? ['#527f6e', '#bda575', '#a49a76', '#aca38a']
+      : ['#527f6e', '#667a76', '#7b817a', '#a8a99c'];
+    for (const [row, ring] of shoreRings.entries()) {
+      for (const [i, [x, y, z]] of ring.entries()) {
+        tint.set(tones[row]).multiplyScalar(1 + .08 * Math.sin(x * .44 + z * .25));
+        normal.set(x, 5, z / island.along).normalize();
+        vertex(x, y, z, tint, normal, i * Math.PI * 2 / ringCount * island.radius / 8, y / 2);
+      }
     }
-  }
-  for (let row = 0; row < shoreRings.length - 1; row++) {
-    for (let i = 0; i < ringCount; i++) {
-      const j = (i + 1) % ringCount;
-      const a = row * ringCount + i, b = row * ringCount + j;
-      const c = a + ringCount, d = b + ringCount;
-      indices.push(a, c, b, b, c, d);
+    for (let row = 0; row < shoreRings.length - 1; row++) {
+      for (let i = 0; i < ringCount; i++) {
+        const j = (i + 1) % ringCount;
+        const a = row * ringCount + i, b = row * ringCount + j;
+        const c = a + ringCount, d = b + ringCount;
+        indices.push(a, c, b, b, c, d);
+      }
     }
   }
   const shoreCount = indices.length;
@@ -226,8 +216,6 @@ export function makeTerrain(island) {
     return index;
   }
   const coast = outline.map(([x, , z]) => new THREE.Vector2(x, z));
-  const fine = hasRelief(island.id) || island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
-  const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
   for (const face of THREE.ShapeUtils.triangulateShape(coast, [])) {
     const tri = face.map(i => [coast[i].x, coast[i].y]);
     const xs = tri.map(p => p[0]), zs = tri.map(p => p[1]);

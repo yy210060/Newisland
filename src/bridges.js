@@ -20,6 +20,7 @@ const cylinder = new THREE.CylinderGeometry(.24, .39, 1, 6);
 const elevation = 4.60;
 const platformDepth = 1.48;
 const liftWidth = 2.05;
+export const lobbyApproach = 1.54;
 const isPlazaChannel = (from, to) => from === 'migration' && to === 'gender';
 const districtDestinations = new Set(districtLinks.map(([, to]) => to));
 const spans = [...links, ...dailyLinks];
@@ -94,9 +95,17 @@ export function bridgeStreetEnds(island) {
     if (to === island.id) path.reverse();
     const lifted = districtDestinations.has(to);
     const first = path[0];
+    if (lifted) {
+      // Follow the same axis as pedestrians. Reach full width at the
+      // platform threshold, without leaving a round patch at the door.
+      const { axis } = bridgeLobbies.get(island.id);
+      const at = d => [first.x - island.x + axis.x*d, first.z - island.z + axis.z*d];
+      return {line:[at(-lobbyApproach), at(platformDepth/2)], width: liftWidth,
+        taper: lobbyApproach - platformDepth/2};
+    }
     const line = [first];
-    let remaining = lifted ? platformDepth / 2 : 3.6;
-    for (const b of (lifted ? [path.at(-1)] : path.slice(1))) {
+    let remaining = 3.6;
+    for (const b of path.slice(1)) {
       const a = line.at(-1);
       const distance = Math.hypot(b.x - a.x, b.z - a.z);
       if (distance <= 0) continue;

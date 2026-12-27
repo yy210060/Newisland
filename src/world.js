@@ -141,10 +141,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const terrain = new THREE.Group();
   terrain.name = 'archipelago-terrain-and-roads';
   const streetEdges = [];
+  // Use actual plant locations when baking the island contact maps.
+  const plantShade = new Map();
+  const posts = [];
+  const breeze = createBreeze();
+  const landmarks = makeLandmarks(invalidate, posts, breeze.material, breeze.fabric, plantShade);
   const grounds = new Map();
   function addPaving(island, ground) {
     grounds.set(island.id, ground);
-    const edges = applyStreetSurface(island, ground, invalidate);
+    const edges = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id));
     if (edges) streetEdges.push({ edges, island });
   }
   scene.add(terrain, scenery);
@@ -233,9 +238,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(walkers.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
-  const posts = [];
-  const breeze = createBreeze();
-  const landmarks = makeLandmarks(invalidate, posts, breeze.material, breeze.fabric);
   const trade = cityLife();
   scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);

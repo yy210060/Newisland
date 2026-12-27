@@ -1,3 +1,4 @@
+import { schoolShell } from './entrances.js';
 import {terraces,levelFor} from './terraces.js';
 import {terraceArt} from './terrace-art.js';
 import { scooterClearings } from './scooter-bridge.js';
@@ -14,7 +15,7 @@ import { walkwayOpen } from './routes.js';
 import { airportSeatPlot, harborLots, plazaScreenPlot, roofPad } from './streetscape-plan.js';
 import { overlapsCorridor, streetLayout } from './street-layout.js';
 import { usesNaturalSurface } from './city-surfaces.js';
-import { plantRidges } from './ridge-planting.js';
+import { plantRidges, addRidgeStones, ridgeStone } from './ridge-planting.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { elevation, random, shore } from './terrain.js';
@@ -38,6 +39,7 @@ const roofProfile = new THREE.Shape().moveTo(-.49, -.47).lineTo(.49, -.47)
 const roof = new THREE.ExtrudeGeometry(roofProfile, { depth: .968, bevelEnabled: true, bevelThickness: .016,
   bevelSize: .012, bevelSegments: 1, steps: 1 }).translate(0, 0, -.484);
 const geometry = {
+  ridgeStone,
   vault: vaultedRoof(), basketNet: basketballNet(),
   box: new THREE.BoxGeometry(1, 1, 1),
   cushion: new RoundedBoxGeometry(1, 1, 1, 2, .19),
@@ -352,12 +354,14 @@ function facilityModel(k, place) {
     case 'campus':
     case 'plaza':
     case 'wheel': return;
-    case 'school':
-      building(k, x, 1.63, z - .65, w, d * .62, 3, '#bb8a70', '#a38870', { flat: true, district: place.id, doorOffset, glass: '#65838a' });
+    case 'school': {
+      const [, cz, , depth] = schoolShell(place);
+      building(k, x, 1.63, cz, w, depth, 3, '#bb8a70', '#a38870', { flat: true, district: place.id, doorOffset, glass: '#65838a' });
       for (let i = -3; i <= 3; i++) if (Math.abs(i * .92 - doorOffset) > .68) k.part('box', x + i * .92, 2.73, z + .88, .20, 2.15, .31, '#ac765d');
       k.part('box', x, 3.85, z + .96, w + .35, .24, 1.26, '#bf9c61');
       for (const s of [-1, 1]) k.part('column', x + s * w * .42, 2.55, z + 1.35, .25, 1.94, .25, '#b99859');
       break;
+    }
     case 'hospital':
       building(k, x, 1.63, z, w, d * .75, 3, '#d9ddc0', '#9baf94', { flat: true, glass: '#659284', helipad: true, doorOffset: -w * .30 });
       for (const f of [0, 1]) {
@@ -599,8 +603,12 @@ function harborSculptureCourt(k) {
   k.part('hoop', x, y + .721, z, 1.13, 1.13, .08, '#807395', 0, Math.PI / 2, 'metal');
 }
 
-function landscape(k, island, facilities) {
-  plantRidges(k, island, facilities);
+function landscape(k, island, facilities, shade) {
+  const planting = plantRidges(k, island, facilities);
+  if (planting) {
+    addRidgeStones(k, island, planting);
+    for (const {x,z,scale} of planting.sites) shade?.push([x,z,scale*.96]);
+  }
   const rng = random(island.seed + 1209);
   const mountain = island.biome === 'mountain';
   const palette = island.biome === 'gender'
@@ -627,6 +635,7 @@ function landscape(k, island, facilities) {
     }
     const size = mountain ? .88 + rng() * 1.38 : 1.22 + rng() * 1.36;
     const color = palette[Math.floor(rng() * palette.length)];
+    shade?.push([x,z,size*.60]);
     tree(k, x, y - (mountain ? .10 : .06), z, size, color, rng, rng() > (mountain ? .35 : .54));
   }
   if (island.biome !== 'mountain') return;
@@ -640,7 +649,7 @@ function landscape(k, island, facilities) {
   }
 }
 
-export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, fabric = null) {
+export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, fabric = null, plantShade = null) {
   const scene = new THREE.Group();
   const interactive = new THREE.Group();
   scene.add(interactive);
@@ -693,7 +702,11 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     const posts = mountain ? [] : streetPosts(island, clearings);
     streetPostsOut.push(...posts);
     if (island.biome === 'village') buildVillageScenery(k, island, [...details, ...posts]);
-    else landscape(k, island, [...clearings, ...posts]);
+    else {
+      const shade = plantShade && !mountain ? [] : null;
+      landscape(k, island, [...clearings, ...posts], shade);
+      if (shade?.length) plantShade.set(island.id, shade);
+    }
     const group = k.build();
     group.position.set(island.x, 0, island.z);
     group.userData.area = island.id ?? 'range';

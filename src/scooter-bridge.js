@@ -90,6 +90,7 @@ export const westExit = {
 };
 
 const throat=1.5, halfStreet=1.14;
+const kerbStone=new THREE.MeshStandardMaterial({color:'#d5cbb3',roughness:.82});
 const pitch=.59;
 export function parkingBay(home,index) {
   const {island,z,sign}=bridgeHeads[home?1:0];
@@ -101,24 +102,42 @@ function addJunction(group,material,head,beam,box) {
   const {island,z,sign,start,end}=head;
   const cx=deckPoint(z).x-island.x;
   const at=(x,d,h=0)=>new THREE.Vector3(island.x+x,streetY+h,z+sign*d);
-  const edge=[];
-  const line=(x,d)=>edge.push(new THREE.Vector2(x,d));
-  // Fillet only the two inside kerb returns. The throat vertices match
-  // the last pair on the bridge deck exactly.
+  const edge=[], runs=[[]], bevel=.01;
+  // Sample asphalt and stone from one outline. The outward normal keeps
+  // the bevel outside the riding line, including on the curved returns.
+  function line(x,d,nx,nd) {
+    edge.push(new THREE.Vector2(x,d));
+    const offset=t=>new THREE.Vector2(x+t*nx,-sign*(d+t*nd));
+    runs.at(-1).push([offset(-.004),offset(.056)]);
+  }
   function corner(side) {
-    const r=throat-halfStreet;
+    const w=.55,h=throat-halfStreet;
+    for(let i=0;i<=12;i++) {
+      const angle=(side===1?i:12-i)*Math.PI/24;
+      const c=Math.cos(angle), s=Math.sin(angle), len=Math.hypot(h*c,w*s);
+      line(cx+side*(.99+w*(1-c)),throat-h*s,side*h*c/len,w*s/len);
+    }
+  }
+  function outer(side,face) {
+    const x=side>0?end:start, r=side>0?halfStreet-.87-bevel:.25;
     for(let i=0;i<=8;i++) {
-      const angle=(side===1?i:8-i)*Math.PI/16;
-      line(cx+side*(.99+r*(1-Math.cos(angle))),throat-r*Math.sin(angle));
+      const angle=(side===face?i:8-i)*Math.PI/16;
+      const nx=side*Math.sin(angle),nd=face*Math.cos(angle);
+      line(x+r*(nx-side),face*(halfStreet-r)+r*nd,nx,nd);
     }
   }
   corner(1);
-  line(end,halfStreet);
-  line(end,-halfStreet);
-  line(start+.16,-halfStreet);
-  line(start,-halfStreet+.16);
-  line(start,halfStreet-.16);
-  line(start+.16,halfStreet);
+  outer(1,1);
+  runs.push([]); // East pedestrian threshold.
+  outer(1,-1);
+  outer(-1,-1);
+  if(island===homes){
+    line(start,-westExit.width/2-bevel,-1,0);
+    runs.push([]);
+    line(start,westExit.width/2+bevel,-1,0);
+    box(at(start+.09,0,.005),.18,.009,westExit.width,'#c8bfa9');
+  }
+  outer(-1,1);
   corner(-1);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(edge.flatMap(p=>at(p.x,p.y).toArray()),3));
@@ -129,19 +148,15 @@ function addJunction(group,material,head,beam,box) {
   surface.name=island.id+'-bridge-junction';
   surface.receiveShadow=true;
   group.add(surface);
-  // The east end is flush with the footway. Leave the opening free of kerbs.
-  for(let i=1;i<edge.length;i++) {
-    if(edge[i-1].x===end && edge[i].x===end)continue;
-    const a=edge[i-1], b=edge[i];
-    if(island===homes && a.x===start && b.x===start){
-      for(const p of [a,b]){
-        beam(at(start,p.y,.028),at(start,Math.sign(p.y)*westExit.width/2,.028),.082,.062,'#d5cbb3');
-      }
-      box(at(start+.09,0,.005),.18,.009,westExit.width,'#c8bfa9');
-      continue;
-    }
-    beam(at(a.x,a.y,.028),at(b.x,b.y,.028),.082,.062,'#d5cbb3');
-  }
+  // Continuous stone strips avoid gaps and overlapping box faces at bends.
+  const shapes=runs.map(run=>new THREE.Shape([...run.map(p=>p[0]),...run.map(p=>p[1]).reverse()]));
+  const stone=new THREE.ExtrudeGeometry(shapes,{depth:.047,bevelSize:bevel,bevelThickness:.012,bevelSegments:1});
+  const kerb=new THREE.Mesh(stone,kerbStone);
+  kerb.name=island.id+'-junction-kerb';
+  kerb.rotation.x=-Math.PI/2;
+  kerb.position.set(island.x,streetY,z);
+  kerb.receiveShadow=kerb.castShadow=true;
+  group.add(kerb);
   // Recessed scooter bays, a stop line at the incoming lane and a pair
   // of slotted drains at the low edge of the crossing.
   // Two short rows face a common aisle, clear of the bridge throat.
@@ -221,13 +236,24 @@ export function makeScooterBridge() {
     beam(deckPoint(z+side*.31,side*lane,.016),tip,.068,.011,ivory);
     for(const wing of [-1,1]) beam(deckPoint(z-side*.08,side*lane+wing*.155,.016),tip,.065,.011,ivory);
   }
+  // Match the local tangent of each 1.44-wide island promenade. A single
+  // beam per stripe avoids coplanar joins and leaves both crossings level.
+  for(const [z,slope] of [[.85,-.51],[33.70,.18]]){
+    const half=.72*Math.hypot(1,slope);
+    for(let i=-3;i<=3;i++){
+      const x=i*.243, centre=z+slope*x;
+      beam(deckPoint(centre-half,x,.007),deckPoint(centre+half,x,.007),.127,.012,ivory);
+    }
+  }
+  for(const z of [2.5,32]) for(const side of [-1,1]){
+    box(deckPoint(z,side*.99,.21),.113,.42,.107,steel);
+    box(deckPoint(z,side*.99,.424),.115,.025,.109,'#ffbd62');
+  }
   for(let z=north+throat;z<south-throat;z+=.5) {
     const strip = (x,y,w,h,color)=>beam(deckPoint(z-.012,x,y),deckPoint(z+.512,x,y),w,h,color);
     if(z>=2 && z<32) strip(0,-.18,1.98,.34,steel);
-    const crossing = (z >= -.25 && z < 2) || (z >= 32.5 && z < 34.5);
-    if(crossing) {
-      for(let i=-3;i<=3;i++) strip(i*.243,.007,.127,.012,ivory);
-    } else if(Number.isInteger(z) && z!==32 && z!==35 && z!==-7) strip(0,.008,.054,.012,'#ffca56');
+    const crossing = (z >= 0 && z < 2) || (z >= 32.5 && z < 34.5);
+    if(!crossing && Number.isInteger(z) && z!==32 && z!==35 && z!==-7) strip(0,.008,.054,.012,'#ffca56');
     for(const side of [-1,1]) {
       if(z>=north+2.5 && z<south-2.5) strip(side*.865,.008,.047,.013,ivory);
       if(z<2.5 || z>=32) continue;

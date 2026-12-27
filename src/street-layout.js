@@ -1,6 +1,7 @@
 import { scooterReserve } from './scooter-reserve.js';
 import { westExit } from './scooter-bridge.js';
-import { campusEntrance } from './entrances.js';
+import { placesById, streetAccess } from './places.js';
+import { campusEntrance, schoolShell } from './entrances.js';
 import { civicIslandId } from './islands.js';
 import { roadPosition } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
@@ -14,6 +15,18 @@ export const harborStreetWidth = 2.06;
 export const serviceStreetWidth = 1.79;
 
 const segments = line => line.slice(1).map((end, index) => [line[index], end]);
+// Each half of the smooth taper reserves its widest cross section. Using
+// the platform width all the way inland needlessly relocates street art.
+function protectWalk({lines, width, entryWidth, taper}) {
+  return lines.flatMap(segments).flatMap(line => {
+    if (!taper) return [{line,width}];
+    const [[x,z],[u,v]] = line;
+    const t = taper / (2*Math.hypot(u-x,v-z));
+    const mid = [x+t*(u-x),z+t*(v-z)];
+    return [{line:[line[0],mid], width:(width+entryWidth)/2}, {line:[mid,line[1]], width}];
+  });
+}
+
 const mapHarbor = Array.from({ length: 281 }, (_, i) => {
   const { x, z } = roadPosition(i / 280);
   return [x, z];
@@ -31,10 +44,38 @@ export function streetLayout(island) {
     const { door, approach, width } = campusEntrance;
     walks.push({ lines: [[[door[0], door[2]], [approach[0], approach[2]]]], width });
   }
-  for (const { line, width } of bridgeStreetEnds(island)) {
-    walks.push({ lines: [line], width });
+  const school = placesById.get('school');
+  if (island.id === school.island) {
+    const { door: [x,,z] } = streetAccess(school);
+    const [,cz,,depth] = schoolShell(school);
+    walks.push({ lines: [[[x,z], [x,cz+depth/2]]], width: footwayWidth });
   }
-  const protectedWalks = walks.flatMap(({ lines, width }) => lines.flatMap(segments).map(line => ({ line, width })));
+  for (const { line, width, taper } of bridgeStreetEnds(island)) {
+    if (coastal) {
+      // The hand-drawn port streets do not include the walk from the
+      // coastal ring to the village bridge. Use the actual arrival path.
+      const [x,z] = line[0];
+      const paths = islandFootways(island.id);
+      for (const [a,b] of paths) {
+        if (Math.hypot(b.x-island.x-x,b.z-island.z-z) > .001) continue;
+        const start = local([a.x,a.z]);
+        // Continue along the incoming ring until it meets the asphalt,
+        // leaving the rest of the hillside and the road markings intact.
+        const approach = paths.find(([,end]) => end.equals(a));
+        if (approach) {
+          const from = local([approach[0].x,approach[0].z]);
+          const road = mapHarbor.reduce((best,p) =>
+            distanceSquared(p,from,start) < distanceSquared(best,from,start) ? p : best);
+          if (distanceSquared(road,from,start) < (harborStreetWidth/2)**2)
+            walks.push({ lines: [[road,start]], width: footwayWidth });
+        }
+        walks.push({ lines: [[start,line[0]]], width, entryWidth: footwayWidth,
+          taper: Math.hypot(start[0]-x,start[1]-z) });
+      }
+    }
+    walks.push(taper ? { lines: [line], width, entryWidth: footwayWidth, taper } : { lines: [line], width });
+  }
+  const protectedWalks = walks.flatMap(protectWalk);
   if (island.id === 'soochow' || island.id === 'plaza') {
     const { shore, board } = duckStops[island.id === 'soochow' ? 'campus' : 'plaza'];
     protectedWalks.push({ line: [local(shore), local(board)], width: 1.15 });
