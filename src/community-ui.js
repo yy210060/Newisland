@@ -6,6 +6,8 @@ import { residentPortrait } from './resident-portraits.js';
 import { directoryFigurePhoto, figurePortrait } from './figure-photos.js';
 import { contentNotice, facilityLearning } from './editorial.js';
 import { transportLabels } from './facility-questions.js';
+import { weeklyTopic } from './weekly-topic.js';
+import './weekly-topic.css';
 import { memorialId } from './memorial.js';
 import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
@@ -590,13 +592,19 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function plaza(moderating = false) {
     const chapters = isInkMap();
+    const weekly = moderating ? null : weeklyTopic();
     const choices = islands.map(island => option(island.id, topicName(island, chapters))).join('');
     present(moderating ? '想法廣場留言管理' : '想法廣場', `${moderating
       ? `<p>可依議題篩選留言，展開留言即可查看和刪除回覆。刪除主留言時會一併刪除該串回覆。</p>
         <div class="action-row">${button('返回想法廣場', 'open-plaza')}
         <button class="button secondary" type="button" data-promo="logout" data-value="plaza">登出</button>
         <button class="button primary" type="button" data-action="plaza-manage" id="plaza-sign-in" hidden>重新登入</button></div>`
-      : `<p>留下走訪後的提問或想法，也可以閱讀其他人寫下的觀察。</p>${facilityLearning('plaza', false, chapters)}
+      : `<section class="facility-learning plaza-weekly" aria-labelledby="weekly-title">
+        <h3 id="weekly-title">本週議題 · ${esc(weekly.place)}</h3>
+        <p>${esc(weekly.question)}</p>
+        <div class="action-row">${button('參與本週討論', 'weekly-topic', weekly.topic)}
+          <span class="detail-meta">${esc(topicLabel(weekly.topic))}</span></div>
+      </section>
       <form id="plaza-form" class="stack-form">
         <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
         <label>議題 <select name="island">${choices}</select></label></div>
@@ -608,6 +616,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p id="plaza-status" class="form-status" role="status"></p><div id="plaza-feed" class="plaza-feed"></div>
       <button class="button secondary" type="button" id="plaza-more" data-community="more" hidden>載入更多</button>
       ${moderating ? '' : `<div class="plaza-footer">
+        <details><summary>如何尊重不同的聲音？</summary>${facilityLearning('plaza', false, chapters)}</details>
         <button class="button secondary" type="button" data-action="plaza-manage">登入／管理留言</button>
         <p>想法廣場的留言與回覆，以及島上跑馬燈顯示的發言，均為發言者個人意見，不代表東吳大學人權學程立場。</p></div>`}`,
       moderating ? 'plaza-management' : 'plaza');
@@ -956,6 +965,18 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         break;
       case 'duck-dock': root.close(); goToMap(); with3D(scene => scene.focusDuckDock()); break;
       case 'open-plaza': plaza(); break;
+      case 'weekly-topic': {
+        const form = $('#plaza-form'), filter = $('#plaza-filter');
+        form.elements.island.value = id;
+        if (filter.value !== id) {
+          filter.value = plazaTopic = id;
+          void readPlaza();
+        }
+        const { nickname, message } = form.elements;
+        (nickname.value.trim() ? message : nickname).focus();
+        announce(`已選擇${topicLabel(id)}，可以自行撰寫或閱讀相關留言。`);
+        break;
+      }
       case 'more': void readPlaza(true); break;
       case 'plaza-map':
         root.close();

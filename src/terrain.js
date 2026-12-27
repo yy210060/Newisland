@@ -180,7 +180,8 @@ export function makeTerrain(island) {
   const vertices = new Map();
   function topVertex([x, z]) {
     const key = Math.round(x * 1e5) + ':' + Math.round(z * 1e5);
-    if (vertices.has(key)) return vertices.get(key);
+    const cached = vertices.get(key);
+    if (cached !== undefined) return cached;
     const wave = .5 + .5 * Math.sin(x * .21 + island.seed) * Math.cos(z * .31);
     tint.copy(palette[0]).lerp(palette[1], wave * .60).lerp(palette[2], (1 - wave) * .55);
     const y = elevation(x, z, island), r = .04;
@@ -215,11 +216,25 @@ export function makeTerrain(island) {
   for (const face of THREE.ShapeUtils.triangulateShape(coast, holes)) {
     const tri = face.map(i => [boundary[i].x, boundary[i].y]);
     const xs = tri.map(p => p[0]), zs = tri.map(p => p[1]);
-    for (let x = Math.floor(Math.min(...xs) / cell) * cell; x < Math.max(...xs); x += cell) {
+    const maxX = Math.max(...xs), maxZ = Math.max(...zs);
+    // Keep the original grid origin and increments, including .84 mountain
+    // cells. A thin diagonal triangle spans only a few rows in each column.
+    const rows = [];
+    for (let z = Math.floor(Math.min(...zs) / cell) * cell; z < maxZ; z += cell) rows.push(z);
+    for (let x = Math.floor(Math.min(...xs) / cell) * cell; x < maxX; x += cell) {
       const span = clipAxis(clipAxis(tri, 0, x, 1), 0, x + cell, -1);
       if (span.length < 3) continue;
-      for (let z = Math.floor(Math.min(...zs) / cell) * cell; z < Math.max(...zs); z += cell) {
-        const slice = clipAxis(clipAxis(span, 1, z, 1), 1, z + cell, -1);
+      let low = Infinity, high = -Infinity;
+      for (const p of span) {
+        low = Math.min(low, p[1]);
+        high = Math.max(high, p[1]);
+      }
+      const start = Math.max(0, Math.floor((low - rows[0]) / cell) - 1);
+      for (let row = start; row < rows.length && rows[row] < high; row++) {
+        const z = rows[row];
+        if (z + cell <= low) continue;
+        const lower = z <= low ? span : clipAxis(span, 1, z, 1);
+        const slice = z + cell >= high ? lower : clipAxis(lower, 1, z + cell, -1);
         for (let i = 1; i < slice.length - 1; i++) {
           const [a, b, c] = [slice[0], slice[i], slice[i + 1]];
           const cross = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);

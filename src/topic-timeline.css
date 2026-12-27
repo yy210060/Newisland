@@ -1,0 +1,68 @@
+/* Preserve the ordered list and native disclosure controls, including when
+   custom colours are disabled. Printed timelines use the plain archive. */
+.archive-timeline.topic-timeline {
+  padding-inline-start: 1.3rem;
+  color: var(--ink);
+  font-size: calc(.9rem * var(--reading-scale));
+}
+.topic-timeline li {
+  padding: 0 0 .4em .18em;
+}
+.topic-timeline li::marker {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--teal-deep);
+}
+.topic-timeline details {
+  border-inline-start: 2px solid var(--line);
+}
+.topic-timeline details[open] {
+  border-color: var(--teal);
+}
+.topic-timeline summary {
+  cursor: pointer;
+  color: var(--teal-deep);
+  background: var(--paper);
+  font-weight: 650;
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+  padding: .55em .6em;
+  min-height: 44px;
+  scroll-margin-block: 7px;
+}
+.topic-timeline summary strong {
+  margin-right: .15em;
+}
+.topic-timeline summary span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  text-wrap: balance;
+}
+.topic-timeline summary:hover, .paired-reading button:hover {
+  text-decoration: underline;
+  text-underline-offset: .17em;
+}
+.reading-note .topic-timeline p {
+  padding: .45em .65em .4em;
+  margin: 0;
+}
+.paired-reading {
+  display: grid;
+  margin-block: .5em 1em;
+  gap: .5em;
+}
+.paired-reading button {
+  min-height: 44px;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--teal-deep);
+  border: 1px solid currentColor;
+  border-radius: .55em;
+  padding: .55em .75em;
+  line-height: 1.5;
+  font-size: calc(.875rem * var(--reading-scale));
+  text-align: start;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

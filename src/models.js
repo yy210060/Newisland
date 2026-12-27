@@ -59,7 +59,9 @@ const geometry = {
   hoop: new THREE.TorusGeometry(.5,.08,6,12)
 };
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
-const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
+// Mesh.raycast still reads the triangles when only the material is hidden.
+// Keep the objects visible for ancestry checks in hitsAt, skip GPU draws.
+const hitMat = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 
 function kit(shadows = false, contact = null, foliage = null, fabric = null) {
   const items = new Map();

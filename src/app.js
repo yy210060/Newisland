@@ -1,9 +1,10 @@
+import { lessonEditor, lessonTopics } from './lesson-route.js';
+import { preloadStreets } from './street-cache.js';
 import { souvenirs } from './travel-schedule.js';
 import { historicalNews, newsArticle } from './historical-news.js';
 import { archiveDetails, eventArchive } from './history.js';
 import '@fontsource-variable/dm-sans';
-import '@fontsource-variable/noto-sans-tc';
-import '@fontsource-variable/noto-serif-tc';
+import './topic-timeline.css';
 import { islands, islandById, links, regularIslands, topicName } from './islands.js';
 import { chapterIntroduction, content, officialProgram, tour } from './content.js';
 import { placesById } from './places.js';
@@ -38,6 +39,7 @@ const visited = new Set((Array.isArray(stored?.visited) ? stored.visited : []).f
 const saved = new Set((Array.isArray(stored?.saved) ? stored.saved : []).filter(eligibleForProgress));
 
 let world, selected = null, filter = 'all', night = Boolean(stored.night);
+let activeTour = tour;
 let undoVisits, tourIndex = -1, modelId, nodeIndex, dialogFocus, sceneWeather = null, memorialReading = false;
 let skySynced = readLocal('scu-atlas-weather-sync', true);
 const community = communityApp({ dialog: showDialog, world: () => world, openPlace, openIsland, goToMap, showMapContext, resetMap,
@@ -70,7 +72,7 @@ async function loadWorld() {
   status.textContent = '正在繪製群島…';
   status.hidden = false;
   try {
-    const { createWorld } = await import('./world.js');
+    const [{ createWorld }] = await Promise.all([import('./world.js'), preloadStreets()]);
     if (mapStyle !== '3d' || $('#main').hidden) return null;
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
@@ -472,7 +474,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
 
 function detailNode(node) {
   return `<div class="reading-note">${node[4] ? `<p class="detail-meta">${escapeHtml(node[4])}</p>` : ''}<p>${escapeHtml(node[2])}</p>
-    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3])}${nodeNotes(node[5], false, mapStyle === 'ink')}</div>`;
+    ${archiveDetails(node[0] === '事件檔案' ? eventArchive[selected] : null, node[3], { topic: selected })}${nodeNotes(node[5], false, mapStyle === 'ink')}</div>`;
 }
 
 function readingFrame() {
@@ -496,7 +498,7 @@ function renderDetail() {
   const guided = tourIndex >= 0;
   const memorial = island.id === memorialId;
   const introOnly = memorial && !memorialReading;
-  const tourProgress = tourIndex === 0 ? (chapters ? '學程導讀' : '出發點') : `第 ${tourIndex} / ${tour.length - 1} ${chapters ? '篇' : '站'}`;
+  const tourProgress = tourIndex === 0 ? (chapters ? '學程導讀' : '出發點') : `第 ${tourIndex} / ${activeTour.length - 1} ${chapters ? '篇' : '站'}`;
   const next = chapters ? '前往下一篇' : '前往下一站';
   const saveLabel = chapters ? '收藏篇章' : '收藏島嶼';
   const description = [guided ? 'tour-progress' : '', memorial ? 'notice-' + memorialId : ''].filter(Boolean).join(' ');
@@ -509,7 +511,7 @@ function renderDetail() {
       ? (chapters ? '回到篇章' : '回到島嶼') : (chapters ? '篇章索引' : '議題索引')}</button>
     <button class="icon-button" data-action="close-detail" aria-label="關閉議題">${icon('close', 18)}</button></div>
     <div class="detail-scroll">
-      ${guided ? `<p id="tour-progress" class="detail-meta">${chapters ? '十一篇導覽' : '十一島導覽'}　${tourProgress}</p>` : ''}
+      ${guided ? `<p id="tour-progress" class="detail-meta">${activeTour !== tour ? '課堂路線' : chapters ? '十一篇導覽' : '十一島導覽'}　${tourProgress}</p>` : ''}
       <span class="island-swatch detail-swatch" style="--swatch:${island.color}" aria-hidden="true">${island.symbol}</span>
       <p class="detail-meta">${escapeHtml(chapters && island.id === 'soochow' ? '學程導讀' : island.category)}</p>
       <h2 id="issue-title" tabindex="-1"${description ? ` aria-describedby="${description}"` : ''}>${escapeHtml(activeNode?.[1] ?? topicName(island, chapters))}</h2>
@@ -526,10 +528,10 @@ function renderDetail() {
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
         ${newsArticle(island.id)}
-        <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
+        <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}${node[0] === '事件檔案' ? ' · 時間線' : ''}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
         <div class="related">${island.id === 'soochow' ? externalLink(officialProgram, 'source-link') : relatedLinks(island.id)}</div>`}
     </div>
-    ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>${chapters ? '上一篇' : '上一站'}</button><button class="button primary" data-action="tour-next">${tourIndex === tour.length - 1 ? '結束導覽' : introOnly ? '略過本展，' + next : next} ${icon('arrow', 16)}</button></div>` : ''}
+    ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>${chapters ? '上一篇' : '上一站'}</button><button class="button primary" data-action="tour-next">${tourIndex === activeTour.length - 1 ? '結束導覽' : introOnly ? '略過本展，' + next : next} ${icon('arrow', 16)}</button></div>` : ''}
   `;
 }
 
@@ -631,16 +633,28 @@ function renderModelBar() {
   $('#model-picker').addEventListener('change', event => openModel(event.target.value, false));
 }
 
+function startTour(stops) {
+  if ($('#dialog').open) $('#dialog').close();
+  goToMap();
+  activeTour = stops;
+  tourIndex = -1;
+  moveTour(1);
+}
+
+function editLesson(shared) {
+  lessonEditor({ dialog: showDialog, ink: mapStyle === 'ink', copy, start: startTour, shared });
+}
+
 function moveTour(direction) {
   const index = tourIndex + direction;
-  if (index >= tour.length) {
+  if (index >= activeTour.length) {
     resetMap();
     const tourEntry = map.classList.contains('is-full-map') ? map : $('.intro');
     $('[data-action="tour"]', tourEntry).focus({ preventScroll: true });
     return;
   }
   tourIndex = Math.max(0, index);
-  openIsland(tour[tourIndex], { guided: true });
+  openIsland(activeTour[tourIndex], { guided: true });
 }
 
 export function showDialog(title, body) {
@@ -847,6 +861,10 @@ export function handleLocation() {
     const id = hash.startsWith('model-') ? hash.slice(6) : hash;
     showText(islandById.has(id) ? id : null);
   }
+  else if (hash.startsWith('lesson=')) {
+    const topics = lessonTopics(hash.slice(7, 260).split(','));
+    if (topics.length) editLesson(topics);
+  }
   else if (hash.startsWith('model-')) openModel(hash.slice(6), false);
   else if (islandById.has(hash)) openIsland(hash, { focus: false });
 }
@@ -990,6 +1008,7 @@ document.addEventListener('click', event => {
       renderDetail();
       focusDetail();
       break;
+    case 'timeline-profile': community.person(figuresById.get(button.dataset.figure)); break;
     case 'memorial-profile': community.person(figuresById.get('figure-27')); break;
     case 'replay': world?.replay(); announce('已重新展開議題節點。'); break;
     case 'save': {
@@ -1002,7 +1021,8 @@ document.addEventListener('click', event => {
       break;
     }
     case 'share': void copy(location.href, '分享網址已複製'); break;
-    case 'tour': goToMap(); moveTour(1); break;
+    case 'lesson': editLesson(); break;
+    case 'tour': startTour(tour); break;
     case 'tour-prev': moveTour(-1); break;
     case 'tour-next': moveTour(1); break;
     case 'text': showText(); break;

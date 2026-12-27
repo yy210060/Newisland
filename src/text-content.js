@@ -24,9 +24,9 @@ export function textArticle() {
     <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
     ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
     ${newsArticle(island.id, false)}
-    ${content[island.id].nodes.map(([type, title, body, source, date, notes]) => `<div class="text-node"><h3 ${textBlock}>${esc(type)}｜${esc(title)}</h3>
+    ${content[island.id].nodes.map(([type, title, body, source, date, notes]) => `<div class="text-node"><h3${type === '生活情境' ? ` id="text-${island.id}-scenario"` : ''} ${textBlock}>${esc(type)}｜${esc(title)}</h3>
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>
-      ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { selectable: true, subheading: 'h4' })}${nodeNotes(notes, true)}</div>`).join('')}
+      ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { topic: island.id, selectable: true, subheading: 'h4' })}${nodeNotes(notes, true)}</div>`).join('')}
   </section>`).join('');
   return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li><li><a href="#text-transport">島上交通</a></li></ul></nav>
     ${sections}

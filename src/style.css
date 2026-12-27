@@ -9,8 +9,8 @@
   --line: #dedfd2;
   --accent: #d6a456;
   --reading-scale: 1;
-  --sans: "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
-  --serif: "Noto Serif TC Variable", "Noto Serif TC", "Songti TC", Georgia, serif;
+  --sans: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", system-ui, sans-serif;
+  --serif: "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", "PMingLiU", Georgia, serif;
   --latin: "DM Sans Variable", var(--sans);
   font-family: var(--sans);
   color: var(--ink);
@@ -981,3 +981,11 @@ body.full-map-open { overflow: hidden; }
 .home-goods small { display:block; font-size:.9em; }
 .goods-swatch { width:2.5rem; height:2.5rem; border:1px solid #526462; border-radius:.7rem; }
 .goods-tabs [aria-pressed=true] { outline:2px solid currentColor; text-decoration:underline; text-underline-offset:.25em; }
+
+.lesson-link { margin-inline-start: auto; font-size: calc(.8rem * var(--reading-scale)); }
+.lesson-stops { padding-inline-start: 1.6em; margin: 0; }
+.lesson-stops:empty { display: none; }
+.lesson-stops li { border-bottom: 1px solid var(--line); }
+.lesson-stops li > div { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.lesson-stops strong { margin-inline-end: auto; }
+.lesson-stops .plain { min-height: 44px; padding-inline: .35rem; }

@@ -135,12 +135,13 @@ export function materialFor(name = 'paint') {
     }
     if (repeat) {
       material.onBeforeCompile = shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
+        shader.uniforms.instanceTiling = { value: new THREE.Vector2(...repeat) };
+        shader.vertexShader = 'uniform vec2 instanceTiling;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
           #include <uv_vertex>
           #ifdef USE_INSTANCING
             vec3 dimensions = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
             vec3 axis = abs(normal);
-            vec2 stretch = max(vec2(.4), vec2(axis.x > .5 ? dimensions.z : dimensions.x, axis.y > .5 ? dimensions.z : dimensions.y) * vec2(${repeat[0]}, ${repeat[1]}));
+            vec2 stretch = max(vec2(.4), vec2(axis.x > .5 ? dimensions.z : dimensions.x, axis.y > .5 ? dimensions.z : dimensions.y) * instanceTiling);
             vMapUv *= stretch;
             #ifdef USE_NORMALMAP
               vNormalMapUv *= stretch;
@@ -148,7 +149,7 @@ export function materialFor(name = 'paint') {
           #endif
         `);
       };
-      material.customProgramCacheKey = () => name;
+      material.customProgramCacheKey = () => 'instance-tiling';
     }
   }
   materials.set(name, material);

@@ -1,0 +1,8 @@
+.plaza-weekly { border-inline-start-color: var(--teal); }
+.plaza-weekly h3 { margin: 0 0 .35em; font: 780 1.08em/1.45 var(--serif); }
+.plaza-weekly .action-row { gap: .85em; }
+.plaza-weekly .detail-meta { margin: 0; }
+
+/* Keep the full destination readable when enlarged type leaves too
+   little room for two columns in the plaza dialog. */
+#plaza-form .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr)); }

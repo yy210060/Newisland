@@ -132,6 +132,12 @@ export function createWalkers(transit, invalidate, signals) {
   const kayaks = makeBatch(group, shape, count, null);
   const books = makeBatch(group, box, count, null);
   const paddles = makeBatch(group, footShape, count, null);
+  // Only a failed wardrobe load needs these body parts. Start every slot
+  // hidden so one failed resident never reveals an identity matrix at (0,0,0).
+  const fallbackBatches = [heads, bodies, hats, legs, calves, forearms, hands, shoes, arms];
+  for (const mesh of fallbackBatches) {
+    for (let i=0; i<mesh.count; i++) mesh.setMatrixAt(i,hiddenInstance);
+  }
   const riderBatches = [
     [1, [heads, bodies, hats, kayaks, books, paddles]],
     [2, [legs, calves, forearms, hands, shoes, wheels, spokes, arms]],
@@ -199,7 +205,7 @@ export function createWalkers(transit, invalidate, signals) {
     signals?.sense(seconds,reduced,peopleAt,modes);
     localEpoch ??= now;
     railRiders = [];
-    let playing = false;
+    let playing = false, showFallback = false;
     for (const [i,person] of residents.entries()) {
       const state=states.get(person.id);
       if (state && now>=state.endsAt) states.set(person.id,{...residentPhase(person,i,epoch,now,travelEpoch),garage:state.garage});
@@ -394,10 +400,7 @@ export function createWalkers(transit, invalidate, signals) {
       const bedOffset = gait.inBed ? .54 : 0;
       const detailedChair = chairSeated && peopleArt.hasWheelchair(index);
       const local = (part, i, paint, w, h, d, x, y, z, spin = angle, lie = 0) => {
-        const detailPart = !simpleBody && (part === bodies || part === heads || part === legs || part === calves ||
-          part === shoes || part === arms || part === forearms || part === hands || part === hats);
-        const renderSize = detailPart ? .0001 : bodySize;
-        setPart(part, i, temp, color, paint, point, w * renderSize, h * renderSize, d * renderSize,
+        setPart(part, i, temp, color, paint, point, w * bodySize, h * bodySize, d * bodySize,
           (Math.cos(angle) * x + Math.sin(angle) * (z + bedOffset)) * bodySize, y * bodySize,
           (-Math.sin(angle) * x + Math.cos(angle) * (z + bedOffset)) * bodySize, spin, lie);
       };
@@ -449,10 +452,16 @@ export function createWalkers(transit, invalidate, signals) {
           ball.position.y += Math.sin(aim * Math.PI) * .94;
         }
       }
-      local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
-      local(heads, index, skin, .31 * scale, .32, .32, 0, resting ? .17 : .87 - low, resting ? .33 : .02, angle + gesture.yaw, gesture.pitch);
-      targets[index].point.copy(temp.position);
-      local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), angle + gesture.yaw, gesture.pitch);
+      const headY = resting ? .17 : .87 - low, headZ = resting ? .33 : .02;
+      // Picking uses the same head anchor before, during and after GLB loading.
+      const depth = (headZ + bedOffset) * bodySize;
+      targets[index].point.set(point.x + Math.sin(angle) * depth, point.y + headY * bodySize, point.z + Math.cos(angle) * depth);
+      if (simpleBody) {
+        showFallback = true;
+        local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
+        local(heads, index, skin, .31 * scale, .32, .32, 0, headY, headZ, angle + gesture.yaw, gesture.pitch);
+        local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), angle + gesture.yaw, gesture.pitch);
+      }
       const bikePart = index * 3;
       if (cycle) {
         segment(bicycleFrame, bikePart, '#477b76', .034, .034, 0, .16, -.21, .32, -.08);
@@ -490,9 +499,18 @@ export function createWalkers(transit, invalidate, signals) {
           plant.offset = footX - footBase;
           if(stairs) stairFoot(stairs,side,point,bodySize,plant,step);
         } else plant.planted = false;
+        // Detailed feet still need planted targets. Only solve the extra
+        // primitive limbs for a fallback body or an unmounted umbrella grip.
+        if (!simpleBody && (detailed || !umbrella || side !== 1)) continue;
         const joints = gait.skeleton[side === 1 ? 1 : 0];
         poseMapSide(joints, mode, gait, motion, plant, step, reading);
         const { leg: lower, arm } = joints;
+        if (!simpleBody) {
+          const {x,y,z}=arm.end;
+          hand.set(point.x + (Math.cos(angle)*x + Math.sin(angle)*z)*bodySize, point.y + y*bodySize,
+            point.z + (-Math.sin(angle)*x + Math.cos(angle)*z)*bodySize);
+          continue;
+        }
         const bone = (batch, paint, width, a, b) =>
           segment(batch, leg, paint, width, width, a.x, a.y, a.z, b.y, b.z, b.x);
         bone(legs, '#596263', .123, lower.root, lower.joint);
@@ -605,7 +623,8 @@ export function createWalkers(transit, invalidate, signals) {
           headZ - offset*Math.sin(gesture.yaw) + reach*Math.cos(gesture.yaw), gesture.pitch + ear*gesture.ear, gesture.yaw);
       }
     }
-    for (const part of group.children) if (part.isInstancedMesh) {
+    for (const mesh of fallbackBatches) mesh.visible=showFallback;
+    for (const part of group.children) if (part.isInstancedMesh && part.visible) {
       part.instanceMatrix.needsUpdate = true;
       part.instanceColor.needsUpdate = true;
     }

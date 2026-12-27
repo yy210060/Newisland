@@ -1,3 +1,4 @@
+import { topicTimeline, pairedReading } from './topic-timeline.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes } from './text-selection.js';
 import { memorialId, memorialSources } from './memorial.js';
@@ -123,16 +124,18 @@ biographyArchive['figure-27'] = [
   '從刊物、軍事判決與後續公告，可以查閱當時出版與結社的制度限制，以及民主化後如何平復司法不法。'
 ];
 
-export function archiveDetails(record, source, { person = false, selectable = false, subheading = 'h3' } = {}) {
+export function archiveDetails(record, source, { person = false, selectable = false, subheading = 'h3', topic } = {}) {
   if (!record) return source ? externalLink(source, 'source-link') : '';
   const [background, timeline, rights, sections] = record;
   const attributes = selectable ? ' ' + textBlockAttributes : '';
   const heading = label => `<${subheading} class="archive-label"${attributes}>${label}</${subheading}>`;
-  const timeList = rows => `<ol class="archive-timeline">${rows.map(([date, note, evidence]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span>${evidence ? ' ' + externalLink(evidence, 'source-link') : ''}</li>`).join('')}</ol>`;
+  const timeList = rows => topic && !person ? topicTimeline(topic, rows, selectable) :
+    `<ol class="archive-timeline">${rows.map(([date, note, evidence]) => `<li${attributes}><strong>${esc(date)}</strong> <span>${esc(note)}</span>${evidence ? ' ' + externalLink(evidence, 'source-link') : ''}</li>`).join('')}</ol>`;
   return `<div class="archive-detail">
     ${heading(person ? '生平背景' : '事件背景')}<p${attributes}>${esc(background)}</p>
     ${sections ? sections.map(([label, rows]) => heading(esc(label)) + timeList(rows)).join('') : heading('時間線') + timeList(timeline)}
     ${heading(person ? '貢獻與權利' : '結果與權利影響')}<p${attributes}>${esc(rights)}</p>
     ${source ? externalLink(source, 'source-link') : ''}
+    ${topic && !person ? heading('對照閱讀') + pairedReading(topic, selectable) : ''}
   </div>`;
 }
