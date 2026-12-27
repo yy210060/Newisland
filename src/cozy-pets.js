@@ -1,6 +1,5 @@
 import { AnimationClip, AnimationMixer, Box3, CanvasTexture, Color, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { endOfLimb, makeLimb } from './character-rig.js';
 import { loadCloseModel } from './close-models.js';
 import { petAppearance } from './pet-appearance.js';
 import { quadrupedStep } from './walking-animation.js';
@@ -98,17 +97,38 @@ export function petFace(model, cat, rest) {
   }
   const head=joint(cat?'Head':'head'),tail=joint(cat?'Tail_1':'tail');
   const left=joint(cat?'Ear_L':'ear_L'),right=joint(cat?'Ear_R':'ear_R');
-  const moving=[head,tail,left,right].filter(Boolean);
+  const body=joint(cat?'Hips':'body');
+  const moving=[head,tail,left,right,body].filter(Boolean);
+  // Borrow the authored closed-eye and smiling mouth positions from the idle
+  // clip. Restore animated tracks before sampling to avoid cumulative drift.
+  const eyelids=[];
+  if(!cat) for(const name of ['eye_L','eye_R','shut_L','shut_R','mouth_smile','mouth_open']) {
+    const bone=model.getObjectByName(name);
+    const track=faceOnly?.find(t=>t.name===name+'.position');
+    if(!bone || !track)continue;
+    let frame=0;
+    const sign=name.startsWith('shut') ? 1 : -1;
+    for(let i=0;i<track.values.length;i+=3)
+      if(sign*track.values[i+2]>sign*track.values[frame+2])frame=i;
+    eyelids.push({bone,base:bone.position.clone(),closed:new Vector3().fromArray(track.values,frame)});
+  }
   return (time,p)=>{
     // A mixer skips properties that have the same value as the last frame.
     // Restore the last unmodified sample before asking it for another frame.
     for(const part of moving) part.restore();
+    for(const e of eyelids)e.bone.position.copy(e.base);
     mixer.setTime(time);
     if(!p) p=neutral;
-    head?.pose(p.pitch,p.yaw,-p.yaw*.19);
+    const sleep=p.sleep ?? 0, calm=1-(p.focus??0);
+    for(const e of eyelids){
+      e.base.copy(e.bone.position);
+      e.bone.position.lerp(e.closed,sleep);
+    }
+    body?.pose(p.lean,0,0);
+    head?.pose(p.pitch*calm+(p.nod??0),p.yaw*calm+(p.turn??0),-p.yaw*.19+sleep*.23);
     left?.pose(p.ear,0,p.ear*.61);
     right?.pose(-p.ear,0,-p.ear*.61);
-    tail?.pose(0,p.tail,p.tail*.34);
+    tail?.pose((p.bow??0)*.31-sleep*.25,p.tail*(1-sleep)+(p.wag??0),p.tail*.34*calm);
   };
 }
 
@@ -133,9 +153,17 @@ function buildPet(template, pet, index) {
     const upper = bone(cat ? limb + 'UpperLeg_' + suffix : 'leg_' + limb + suffix);
     const lower = bone(cat ? limb + 'LowerLeg_' + suffix : 'paw_' + limb + suffix);
     if (!upper || !lower) return null;
-    const tip = endOfLimb(model, lower, new Vector3(0, cat ? -.044 : -.031, cat ? .012 : .009));
-    const chain = makeLimb(model, upper, lower, tip, new Vector3(0, 0, front ? -1 : 1));
-    legs.push({ chain, lower, probes: pawProbes(model, upper, lower) });
+    // Each animal has a single upper segment and a paw. There is no
+    // third foot joint. Keep the authored segment length and paw angles.
+    const orientation = model.getWorldQuaternion(new Quaternion()).invert();
+    const ankle = model.worldToLocal(lower.getWorldPosition(new Vector3()));
+    const shoulder = model.worldToLocal(upper.getWorldPosition(new Vector3()));
+    const length = ankle.distanceTo(shoulder);
+    const angle = Math.asin((ankle.z-shoulder.z)/length);
+    const upperRest = orientation.clone().multiply(upper.getWorldQuaternion(new Quaternion()));
+    const pawRest = orientation.multiply(lower.getWorldQuaternion(new Quaternion()));
+    legs.push({upper,lower,upperRest,pawRest,angle,length,ankle,start:upper.position.clone(),
+      probes:pawProbes(model,upper,lower)});
   }
   const hips = bone(cat ? 'Hips' : 'body');
   const hipsRest = hips.position.clone();
@@ -161,6 +189,26 @@ export function makeCozyPets(group, animals, invalidate) {
   const rigs = new Map();
   const sample = new Vector3();
   let active = new Set();
+  const facing=new Quaternion(), turn=new Quaternion(), parent=new Quaternion();
+  const lateral=new Vector3(1,0,0), shoulder=new Vector3(), slide=new Vector3();
+
+  function plant(model, joint, roll, pitch, raise) {
+    const {upper,lower,upperRest,pawRest,length,angle,ankle,start,probes}=joint;
+    upper.position.copy(start);
+    model.worldToLocal(upper.getWorldPosition(shoulder));
+    upper.parent.getWorldQuaternion(parent).invert().multiply(facing);
+    const movement=angle+roll;
+    // The shoulder blade glides slightly as the animal transfers weight.
+    // Keep that motion bounded, even while reaching a paw towards the nose.
+    const dy=ankle.y+raise-shoulder.y+length*Math.cos(movement);
+    slide.set(0,1,0).applyQuaternion(parent);
+    upper.position.addScaledVector(slide,Math.max(-.034,Math.min(.042,dy)));
+    upper.quaternion.copy(parent).multiply(turn.setFromAxisAngle(lateral,-roll)).multiply(upperRest);
+    lower.parent.getWorldQuaternion(parent).invert().multiply(facing);
+    lower.quaternion.copy(parent).multiply(turn.setFromAxisAngle(lateral,pitch)).multiply(pawRest);
+    lower.updateWorldMatrix(false,true);
+    return groundOf(model,probes);
+  }
 
   function groundOf(model, probes) {
     let lowest = Infinity;
@@ -212,7 +260,8 @@ export function makeCozyPets(group, animals, invalidate) {
       const rig = rigs.get(pet.id);
       if (!rig || !active.has(pet.id)) return false;
       const { model, fit, hips, hipsRest, moveDown, cat } = rig;
-      const down = gait.motion * ((cat ? .013 : .017) - Math.sin(gait.phase * 2) * .0025);
+      const pose=gait.gesture;
+      const down = (pose?.lower??0) + gait.motion * ((cat ? .013 : .017) - Math.sin(gait.phase * 2) * .0025);
       model.rotation.y = gait.angle;
       // Shared silhouettes stay at the established scale and height in the map.
       const width = cat ? [1, 1.12, .95, 1, .90, 1.10][rig.id % 6] : [1, .94, 1.07, 1.04, .93, 1.1][rig.id % 6];
@@ -224,24 +273,19 @@ export function makeCozyPets(group, animals, invalidate) {
       rig.face(seconds * .85 + rig.id * .31, gait.gesture);
       model.updateMatrixWorld(true);
       let floor = Infinity;
-      for (const [index, { chain, lower, probes }] of rig.legs.entries()) {
+      model.getWorldQuaternion(facing);
+      for (const [index, joint] of rig.legs.entries()) {
         const { lift, swing } = quadrupedStep(gait.phase, index, pet.kind, gait.motion);
-        const height = lift / fit * .84;
-        const { x, y, z } = chain.foot;
-        const reach = z + swing / fit * (cat ? .56 : .45);
-        const pitch = cat ? null : 0;
-        chain.solve(x, y + height, reach, pitch);
-        lower.updateWorldMatrix(true, true);
-        let kneelift = 0;
-        let lowest = groundOf(model, probes);
-        for (let pass = 0; pass < 2; pass++) {
-          const correction = rig.ground + height + .004 - lowest;
-          if (!Number.isFinite(correction) || Math.abs(correction) < .004) break;
-          kneelift += Math.max(-.018, Math.min(correction, .043));
-          chain.solve(x, y + height + kneelift, reach, pitch);
-          lower.updateWorldMatrix(true, true);
-          lowest = groundOf(model, probes);
-        }
+        const grooming=index===0 ? pose?.groom??0 : 0;
+        const tuck=pose?.tuck??0, bow=pose?.bow??0, sleep=pose?.sleep??0;
+        const pivot=Math.max(0,(pose?.pivot??0)*(index===0 || index===3 ? 1 : -1));
+        const raise=lift*.75/fit + grooming*.086 + tuck*.022 + pivot*.019;
+        const step = swing * (cat ? 6.6 : 4.1);
+        const front=index<2;
+        const roll=step + (front ? (pose?.reach??0)*(cat ? 18.8 : 9.8) + grooming*1.86 + tuck*.71
+          : -sleep*.97 - bow*(cat ? .68 : .03) - tuck*.76);
+        const pitch=-grooming*.48-lift*3;
+        const lowest=plant(model,joint,roll,pitch,raise);
         floor = Math.min(floor, lowest);
       }
       if (floor < rig.ground) model.position.y += Math.min(.055, (rig.ground - floor) * model.scale.y);

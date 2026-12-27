@@ -1,3 +1,4 @@
+import { benchVisit } from './pet-activities.js';
 import { Vector3 } from 'three';
 import { groundById } from './islands.js';
 import { joinedFootRoute, pathDistance, walkLoop, walkPosition } from './routes.js';
@@ -19,8 +20,13 @@ export function createPetMovement(pet, index) {
   const loop = walkLoop(pet.island);
   const length = pathDistance(loop);
   const speed = pet.kind === 'cat' ? .71 : 1.02;
-  const point = walkPosition(loop, (index * .095) % 1);
-  let previous = 0, velocity = 0, travel = (index * .095 % 1) * length;
+  const visit = pet.island==='children' && pet.kind==='cat' && benchVisit(loop);
+  const actions = pet.kind==='cat' ? [['stretch',2.6],['groom',3.5],['look',1.7]]
+    : [['sniff',2.6],['play',2.5],['nap',5.8],['look',1.6]];
+  let sequence=index>>1;
+  const initial = visit ? Math.max(0,visit.distance-2.8)/length : (index*.095)%1;
+  const point = walkPosition(loop, initial);
+  let previous = 0, velocity = 0, travel = initial * length;
   let stopIn = 4 + index % 5, rest = 0, route = null, routeLength = 0;
   let readyAt = 0, destination, following = false;
 
@@ -31,11 +37,21 @@ export function createPetMovement(pet, index) {
     return walked;
   }
 
-  return function update(seconds, owner, wait, result) {
+  function update(seconds, owner, wait, result, sheltered=false) {
     const dt = Math.max(0, Math.min(.08, seconds - previous));
     previous = seconds;
     if (!dt) return result.copy(point);
+    if (update.activity?.name==='bench') {
+      const action=update.activity;
+      // Always finish the descent when the weather or companion changes.
+      action.elapsed=Math.min(action.duration,action.elapsed+dt);
+      visit.sample(action,point);
+      if(action.elapsed>=action.duration) update.activity=null;
+      return result.copy(point);
+    }
     if (owner || following) {
+      rest=0;
+      update.activity=null;
       if (owner) owner = petDestination(owner);
       if (owner && !wait && seconds >= readyAt && (route?.returning || !destination || owner.distanceToSquared(destination) > 1.1)) {
         readyAt = seconds + .72;
@@ -86,17 +102,31 @@ export function createPetMovement(pet, index) {
 
     if (rest > 0) {
       rest -= dt;
-      if (rest <= 0) stopIn = 5 + (index * 3 + Math.floor(seconds)) % 5;
+      update.activity.elapsed+=dt;
+      if (rest <= 0) {
+        stopIn = 5 + (index * 3 + Math.floor(seconds)) % 5;
+        update.activity=null;
+      }
     } else if (length > 0) {
-      const walked = along(loop, stopIn, dt, false);
+      const approach=visit && !sheltered && travel<visit.distance ? visit.distance-travel : Infinity;
+      const walked = along(loop, Math.min(stopIn,approach), dt, false);
       stopIn -= walked;
       travel = (travel + walked) % length;
       walkPosition(loop, travel / length, point);
-      if (stopIn < .012) {
+      if (approach-walked < .001) {
         velocity = 0;
-        rest = 1.15 + index % 4 * .30;
+        travel=visit.distance;
+        stopIn=5;
+        update.activity={name:'bench',elapsed:0,duration:visit.duration};
+        visit.sample(update.activity,point);
+      } else if (stopIn < .012) {
+        velocity = 0;
+        const [name,duration]=actions[sequence++%actions.length];
+        rest = sheltered ? 1.2 : duration;
+        update.activity={name:sheltered?'look':name,elapsed:0,duration:rest};
       }
     }
     return result.copy(point);
-  };
+  }
+  return update;
 }

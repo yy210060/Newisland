@@ -11,6 +11,7 @@ import { bikeProgress, bikeTopSpeed } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
 import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
+import { petPosture } from './pet-activities.js';
 import { createPetMovement } from './pet-motion.js';
 import { makeCozyPets } from './cozy-pets.js';
 import { makeCozyPeople } from './cozy-people.js';
@@ -540,7 +541,7 @@ export function createWalkers(transit, invalidate, signals) {
       const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
         modes.get(companion) === 'motorcycle' || modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
-      petMovement[index](seconds, owner, waiting, petNext);
+      petMovement[index](seconds, owner, waiting, petNext, rain || reduced);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
       const outing = walk?.point && !walk.location && (walk.shore || !rain);
@@ -582,11 +583,15 @@ export function createWalkers(transit, invalidate, signals) {
       const gait = animalGait[index];
       const cat = pet.kind === 'cat';
       const size = petScale[pet.kind] ?? 1;
-      advanceGait(gait, point, petNext, petStride[pet.kind] * size);
+      const action=indoors || outing ? null : petMovement[index].activity;
+      const turning=action?.turn!=null;
+      advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
       point.copy(petNext);
+      if (turning) gait.angle=action.turn;
+      if (sleeping) gait.angle = Math.PI;
       const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
-      if (indoors && cutaway.activity?.action === 'sleep') gait.angle = Math.PI;
       const gesture = petGesture(gait,seconds,index,cat,rain && !indoors,waiting,owner,point);
+      petPosture(gesture, action, cat);
       if (hidden || sleeping) petArt.hide(pet.id);
       const visibleSize = hidden || sleeping || petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
       const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0, yaw = 0) =>
@@ -594,21 +599,25 @@ export function createWalkers(transit, invalidate, signals) {
           (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle + yaw, pitch);
       const hop = Math.sin(gait.phase * 2) * (cat ? .012 : .023) * gait.motion;
       const { coat, pale, extremities } = coats[index];
-      const bodyY = cat ? .24 : .27, legWidth = cat ? .06 : .078;
-      placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0);
-      const headX=.095*Math.sin(gesture.yaw), headY=bodyY+.09+hop-.095*Math.sin(gesture.pitch);
-      const headZ=.145+.095*Math.cos(gesture.yaw)*Math.cos(gesture.pitch);
+      const bodyY = (cat ? .24 : .27)-gesture.lower, legWidth = cat ? .06 : .078;
+      placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0, gesture.lean);
+      const yaw=gesture.yaw*(1-gesture.focus)+gesture.turn;
+      const pitch=gesture.pitch*(1-gesture.focus)+gesture.lean+gesture.nod;
+      const headX=.095*Math.sin(yaw), headY=bodyY+.09+hop-.095*Math.sin(pitch)-.145*Math.sin(gesture.lean);
+      const headZ=.145+.095*Math.cos(yaw)*Math.cos(pitch);
       placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32,
-        headX, headY, headZ, gesture.pitch, gesture.yaw);
+        headX, headY, headZ, pitch, yaw);
       targets[people.length + index].point.copy(temp.position);
-      placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail),
-        bodyY + .12 + hop, -.26, -.54, gesture.tail);
+      placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail+gesture.wag),
+        bodyY + .12 + hop, -.26, -.54, gesture.tail+gesture.wag);
       for (let leg = 0; leg < 4; leg++) {
         const x = (leg % 2 ? 1 : -1) * (cat ? .101 : .121);
         const z = leg < 2 ? .163 : -.169;
-        const { lift, swing } = quadrupedStep(gait.phase, leg, pet.kind, gait.motion);
-        const paw = .031 + lift;
-        const hip = bodyY + hop - .012;
+        let { lift, swing } = quadrupedStep(gait.phase, leg, pet.kind, gait.motion);
+        swing+=leg<2 ? gesture.reach : -.098*gesture.sleep;
+        const pivot=Math.max(0,gesture.pivot*(leg===1 || leg===2 ? 1 : -1));
+        const paw = .031 + lift + pivot*.019 + (leg===1 ? gesture.groom*.091 : 0) + gesture.tuck*.03;
+        const hip = bodyY + hop - .012 - z*Math.sin(gesture.lean);
         placePet(petLeg, index * 4 + leg, coat, legWidth,
           Math.hypot(hip - paw, swing), legWidth, x, (hip + paw) / 2, z + swing / 2,
           -Math.atan2(swing, hip - paw));
@@ -616,11 +625,11 @@ export function createWalkers(transit, invalidate, signals) {
       }
       for (const ear of [-1, 1]) {
         const offset=ear*(cat ? .079 : .116), height=cat ? .118 : .036;
-        const reach=height*Math.sin(gesture.pitch)-.025*Math.cos(gesture.pitch);
+        const reach=height*Math.sin(pitch)-.025*Math.cos(pitch);
         placePet(petEar, index * 2 + (ear > 0 ? 1 : 0), extremities ?? coat, cat ? .095 : .079, cat ? .15 : .175,
-          .097, headX + offset*Math.cos(gesture.yaw) + reach*Math.sin(gesture.yaw),
-          headY + height*Math.cos(gesture.pitch) + .025*Math.sin(gesture.pitch),
-          headZ - offset*Math.sin(gesture.yaw) + reach*Math.cos(gesture.yaw), gesture.pitch + ear*gesture.ear, gesture.yaw);
+          .097, headX + offset*Math.cos(yaw) + reach*Math.sin(yaw),
+          headY + height*Math.cos(pitch) + .025*Math.sin(pitch),
+          headZ - offset*Math.sin(yaw) + reach*Math.cos(yaw), pitch + ear*gesture.ear, yaw);
       }
     }
     for (const mesh of fallbackBatches) mesh.visible=showFallback;

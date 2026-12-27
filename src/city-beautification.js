@@ -45,6 +45,14 @@ function locatePlots(island, specs) {
 
 export const urbanPlots = Object.fromEntries(Object.entries(designs).map(([id, entries]) => [id, locatePlots(islandById.get(id), entries)]));
 
+// Keep the seat surface and the cat's landing point in the same coordinates.
+const seatHeight = .338, seatDepth = .68;
+export function childrenBench() {
+  const island = islandById.get('children');
+  const { local:[x,z], size:[width,depth] } = urbanPlots.children.find(p=>p.kind==='adults-bench');
+  return { x:island.x+x+.11*width, y:elevation(x,z,island)-.055+seatHeight, z:island.z+z, depth:seatDepth*depth };
+}
+
 const iron = '#475d5c', wood = '#9c7250', shrub = '#69945c', leaf = '#7da167';
 const rainbow = ['#d96b70','#e8a364','#e3c364','#77ac82','#6b9bb2','#ab88b8'];
 
@@ -248,7 +256,18 @@ function buildPlot(kit, island, plot, labels) {
     case 'wayfinding': sign(0,.1,.69,.29,['法庭導覽','→']); flowers(-.34,-.12,.24,.37,'#a9a67b',true); break;
     case 'harbor-waypost': sign(0,.11,.76,.35,['轉乘 Transfer','Chuyển tuyến']); spot(-.39,.31); break;
     case 'rest-ledge': bench(-.19,.02,.44,'#7e9aa1'); box(.22,.079,.14,.37,.04,.49,'#e3c178','stone'); break;
-    case 'adults-bench': bench(0,.12,.68); tree(-.35,-.28,1.19); break;
+    case 'adults-bench':
+      // Six boards and two runners fit inside the existing public plot.
+      for (let i=0;i<6;i++) box(.065,seatHeight-.034,(i-2.5)*seatDepth/6,.72,.068,seatDepth/6-.008,
+        i%2 ? '#ac7c51' : wood,'timber');
+      for (const u of [-.21,.34]) {
+        box(u,.154,0,.032,.31,.58,iron,'metal');
+        box(u,.26,-.34,.031,.059,.165,iron,'metal');
+        box(u,.375,-.417,.029,.66,.036,iron,'metal');
+      }
+      box(.065,.617,-.417,.72,.18,.055,wood,'timber');
+      tree(-.366,-.28,1.19);
+      break;
     case 'notice-niche': sign(0,-.074,.75,.58,['街區公告','公開發言'],'#68557d'); spot(.31,.30); break;
     case 'repair-stop': slabTable(0,0,.66); box(.02,.70,.013,.41,.081,.20,'#9d7457','metal'); spot(-.31,.31); break;
     case 'landscape-panel': sign(.07,.10,.66,.37,['地景與記憶'],'#665744'); flowers(-.30,-.16,.23,.45,'#ae956f',true); break;
