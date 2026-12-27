@@ -34,6 +34,7 @@ import { createTransit } from './transport.js';
 import { createWalkers } from './walkers.js';
 import { createWeather } from './weather-effects.js';
 import { createWeatherLight } from './weather-light.js';
+import { createSeasonalEvents } from './seasonal-events.js';
 import { wetWeather } from './weather.js';
 import { bridgePath, makeBridges } from './bridges.js';
 import { bridgeDesigns } from './bridge-references.js';
@@ -248,6 +249,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(weather.group);
   const daylight = createWeatherLight();
   scenery.add(daylight.group);
+  const seasons = createSeasonalEvents();
+  scenery.add(seasons.group);
   const trade = cityLife();
   scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);
@@ -403,6 +406,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function updateSky(now) {
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
+    seasons.update(now, next.night);
     air = atmosphere(next, weatherNow);
     daylight.sky(now, next, air, weatherNow);
     sky.update(next, weatherNow, air);
