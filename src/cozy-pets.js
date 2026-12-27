@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, Box3, CanvasTexture, Color, Vector3 } from 'three';
+import { AnimationClip, AnimationMixer, Box3, CanvasTexture, Color, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { endOfLimb, makeLimb } from './character-rig.js';
 import { loadCloseModel } from './close-models.js';
@@ -71,6 +71,47 @@ function pawProbes(model, upper, lower) {
   return [candidates[0], sole[0], sole[Math.floor(sole.length / 3)], sole[Math.floor(sole.length * 2 / 3)], sole.at(-1)];
 }
 
+// Authoring axes differ between the two GLBs. Convert the model axes into
+// each parent joint once, so the same look direction works with both rigs.
+export function petFace(model, cat, rest) {
+  const faceOnly = rest?.tracks.filter(track =>
+    /^(?:Lids|Jaw|Head|Ear_|Tail_|head|ear_|eye_|happy_|shut_|mouth_|tail)/.test(track.name));
+  const mixer = new AnimationMixer(model);
+  if (faceOnly?.length) mixer.clipAction(new AnimationClip('face-and-tail', rest.duration, faceOnly)).play();
+  const delta=new Quaternion(), neutral={ pitch:0, yaw:0, ear:0, tail:0 };
+  function joint(name) {
+    const bone=model.getObjectByName(name);
+    if(!bone) return null;
+    const origin=bone.parent.worldToLocal(model.localToWorld(new Vector3()));
+    const axis=v=>bone.parent.worldToLocal(model.localToWorld(v)).sub(origin).normalize();
+    const x=axis(new Vector3(1,0,0)), y=axis(new Vector3(0,1,0)), z=axis(new Vector3(0,0,1));
+    const base=bone.quaternion.clone();
+    return {
+      restore(){ bone.quaternion.copy(base); },
+      pose(pitch,yaw,roll) {
+        base.copy(bone.quaternion);
+        if(pitch) bone.quaternion.premultiply(delta.setFromAxisAngle(x,pitch));
+        if(yaw) bone.quaternion.premultiply(delta.setFromAxisAngle(y,yaw));
+        if(roll) bone.quaternion.premultiply(delta.setFromAxisAngle(z,roll));
+      }
+    };
+  }
+  const head=joint(cat?'Head':'head'),tail=joint(cat?'Tail_1':'tail');
+  const left=joint(cat?'Ear_L':'ear_L'),right=joint(cat?'Ear_R':'ear_R');
+  const moving=[head,tail,left,right].filter(Boolean);
+  return (time,p)=>{
+    // A mixer skips properties that have the same value as the last frame.
+    // Restore the last unmodified sample before asking it for another frame.
+    for(const part of moving) part.restore();
+    mixer.setTime(time);
+    if(!p) p=neutral;
+    head?.pose(p.pitch,p.yaw,-p.yaw*.19);
+    left?.pose(p.ear,0,p.ear*.61);
+    right?.pose(-p.ear,0,-p.ear*.61);
+    tail?.pose(0,p.tail,p.tail*.34);
+  };
+}
+
 function buildPet(template, pet, index) {
   const model = clone(template);
   model.name = 'detailed-' + pet.id;
@@ -103,10 +144,6 @@ function buildPet(template, pet, index) {
   const bounds = new Box3().setFromObject(model, true);
   const height = bounds.max.y - bounds.min.y;
   const rest = template.animations.find(clip => clip.name === 'idle');
-  const faceOnly = rest?.tracks.filter(track =>
-    /^(?:Lids|Jaw|Head|Ear_|Tail_|head|ear_|eye_|happy_|shut_|mouth_|tail)/.test(track.name));
-  const mixer = new AnimationMixer(model);
-  if (faceOnly?.length) mixer.clipAction(new AnimationClip('face-and-tail', rest.duration, faceOnly)).play();
   const ears = cat ? ['Ear_L', 'Ear_R'] : ['ear_L', 'ear_R'];
   for (const name of ears) {
     const ear = bone(name);
@@ -114,7 +151,7 @@ function buildPet(template, pet, index) {
   }
   const head = bone(cat ? 'Head' : 'head');
   if (head) head.scale.set(cat ? [1, 1.075, 1, .96, .925, 1.08][id % 6] : 1 + (id % 3 - 1) * .055, 1, 1);
-  return { model, legs, hips, hipsRest, moveDown, mixer, id, ground: bounds.min.y,
+  return { model, legs, hips, hipsRest, moveDown, face:petFace(model, cat, rest), id, ground: bounds.min.y,
     fit: (cat ? .505 : .570) / height, cat };
 }
 
@@ -184,7 +221,7 @@ export function makeCozyPets(group, animals, invalidate) {
       model.position.copy(point);
       model.position.y -= rig.ground * model.scale.y;
       hips.position.copy(hipsRest).addScaledVector(moveDown, down);
-      rig.mixer.setTime(seconds * .85 + rig.id * .31);
+      rig.face(seconds * .85 + rig.id * .31, gait.gesture);
       model.updateMatrixWorld(true);
       let floor = Infinity;
       for (const [index, { chain, lower, probes }] of rig.legs.entries()) {

@@ -1,3 +1,4 @@
+import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { makeLimb } from './character-rig.js';
@@ -119,7 +120,7 @@ export function buildGuestResident(template, person) {
       pelvis(0, hipTurn);
       hips.position.copy(hipStart).addScaledVector(hipLift, drop);
       torso(bike ? .20 : 0, shoulderTurn - hipTurn);
-      gaze(bike ? -.10 : 0, -shoulderTurn * .75);
+      gaze(bike ? -.10 : gait.gesture?.pitch ?? 0, -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0));
       for (const [i, { leg, arm, shoulder, armLength }] of limbs.entries()) {
         const sign = i ? -1 : 1;
         const step = humanStep(gait.phase, sign, gait.motion, .78 / bodySize);
@@ -141,7 +142,11 @@ export function buildGuestResident(template, person) {
         const handHeight = shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop;
         const handReach = bike ? .24 : seated ? .12 : .025 + step.swing * .94;
         if (hold) arm.solve(.27 / scale, shoulder.y - .035, .18 / scale, null, umbrellaElbow);
-        else if (mode === 'seat') arm.solve(shoulder.x, shoulder.y - armLength * .7 + drop, shoulder.z + .15 * settle / scale);
+        else if (i === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
+          const target = gestureHand(gait.gesture, armSide, handHeight,
+            shoulder.z + handReach - shoulder.x * shoulderTurn, shoulder.y, scale);
+          arm.solve(target.x, target.y, target.z);
+        } else if (mode === 'seat') arm.solve(shoulder.x, shoulder.y - armLength * .7 + drop, shoulder.z + .15 * settle / scale);
         else arm.solve(armSide, handHeight, shoulder.z + handReach - shoulder.x * shoulderTurn);
       }
       enabled.value = outfit ? .88 : 0;

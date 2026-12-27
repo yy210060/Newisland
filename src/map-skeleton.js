@@ -1,3 +1,4 @@
+import { gestureHand } from './life-gestures.js';
 import { Vector3, MathUtils } from 'three';
 
 // Reusable joint positions for the instanced crowd. Each chain is solved in
@@ -49,8 +50,10 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     const hold = mode === 'umbrella' && side === 1;
     const y = .047 + Math.abs(step.pitch) * .072 + step.lift + (plant.height??0);
     leg.solve(hip, .389 + motion.rise, -hip * motion.hipTurn, hip + plant.offset, y, plant.reach);
-    if (gait.wave != null && side===1) {
-      arm.solve(shoulder,.675,0,.421+gait.wave*.062,.848,.056);
+    if (!hold && side === 1 && (gait.gesture?.lift || gait.gesture?.reach)) {
+      const target = gestureHand(gait.gesture, shoulder, .381 + motion.rise + Math.abs(step.swing) * .18,
+        .038 + step.swing, .675);
+      arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, target.x, target.y, target.z);
     } else if (gait.home?.playing) {
       const reach = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
       arm.solve(shoulder,.675,0,side*.13,.492+reach*.06,.231+reach*.073);

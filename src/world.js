@@ -1,3 +1,4 @@
+import { entranceSensors } from './sliding-doors.js';
 import { levelFor } from './terraces.js';
 import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
@@ -264,6 +265,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     model.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
   });
   landmarks.updateMatrixWorld(true);
+  const updateDoors = entranceSensors(landmarks);
   const climber = landmarks.getObjectByName('tower-climber');
   const magician = landmarks.getObjectByName('dark-magician-mount');
   const magicianAt = magician?.getWorldPosition(new THREE.Vector3());
@@ -1032,6 +1034,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       transit.update(activitySeconds, residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds,
         trip ? (now - trip.start) / 1000 : null, isReduced);
       walkers.update(activitySeconds, now);
+      updateDoors(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
         updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);

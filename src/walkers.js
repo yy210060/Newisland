@@ -27,12 +27,15 @@ import { dailyPosition, seatOf, seatProgress } from './daily-activity.js';
 import { surfaceMode } from './trips.js';
 import { bridgeLiftAt } from './bridges.js';
 
-import { residentPhase } from './life-data.js';
+import { residentPhase, shopState } from './life-data.js';
+import { residentGesture, petGesture } from './life-gestures.js';
 import { serviceState } from './service-clock.js';
 import { firefighterPosition, officerPosition } from './service-routes.js';
 
 const movingRepresentatives = representatives.filter(person => !person.staticExhibit);
 const people = [...movingRepresentatives, ...residents, ...servicePeople];
+const neighbours = new Map(residents.map(person => [person.id, residents.filter(other =>
+  other !== person && (other.home === person.home || other.job.at === person.job.at))]));
 const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .86 });
 const shape = new THREE.IcosahedronGeometry(.5, 1);
 const face = new THREE.SphereGeometry(.5, 10, 7);
@@ -164,6 +167,7 @@ export function createWalkers(transit, invalidate) {
   let cutaway = null;
   let encounters = new Map();
   const greetings = new Map();
+  const pedestrians = new Set();
   const passBall = ball.clone();
   group.add(passBall);
   let railRiders = [];
@@ -287,12 +291,7 @@ export function createWalkers(transit, invalidate) {
       }
       if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
-      const entrance = travel && !atSuite && !motor && !aboard && entranceAt(next);
-      const greeting = greetings.get(person.id);
-      if (!entrance && !continuing && !trip?.plan && !trip?.bridge && greeting && now-greeting.start < 2100 && !cutaway && !riding && !motor && !rain &&
-          greeting.phase === state?.startsAt && next.distanceToSquared(greeting.stop)<6.25) {
-        next.lerp(greeting.stop,1-THREE.MathUtils.smoothstep(now-greeting.start,600,2100));
-      }
+      const entrance = (travel || meeting?.shore) && !atSuite && !motor && !aboard && entranceAt(next);
       const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
       const rise = next.y - point.y;
       advanceGait(gait, point, next, .78);
@@ -303,6 +302,7 @@ export function createWalkers(transit, invalidate) {
       peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);
       if (onboard || otherFloor || motor) {
+        pedestrians.delete(person.id);
         modes.set(person.id, motor?'motorcycle':onboard);
         if (motor && !otherFloor) {
           const bike=mount(person,trip.item);
@@ -330,22 +330,19 @@ export function createWalkers(transit, invalidate) {
       const onFoot = person.kind === 'resident' && state && travel && !entrance && !onboard && !riding && !cutaway && !rain && !person.usesWheelchair &&
         !continuing && !trip?.plan && !trip?.bridge && trip?.mode !== 'bike' && !atSuite && point.y>=1.5 && point.y<1.95 &&
         state.endsAt-now>9000 && now-state.startsAt>7500;
-      const wave = greetings.get(person.id);
-      if (onFoot && (!wave || now-wave.start>24000)) {
-        const friend = residents.find(p=>{
-          if (p===person || p.usesWheelchair || p.home!==person.home && p.job.at!==person.job.at) return false;
+      if (onFoot) pedestrians.add(person.id);
+      else pedestrians.delete(person.id);
+      if (onFoot && now-(greetings.get(person.id)?.start ?? -Infinity)>24000) {
+        const friend = neighbours.get(person.id).find(p=>{
+          if (!pedestrians.has(p.id) || now-(greetings.get(p.id)?.start ?? -Infinity)<=24000) return false;
           const d=point.distanceToSquared(peopleAt.get(p.id));
-          return d>.89 && d<3.61 && !entranceAt(peopleAt.get(p.id)) && states.get(p.id)?.phase.startsWith('commute') &&
-            modes.get(p.id)==='ground' && now-(greetings.get(p.id)?.start ?? -Infinity)>24000;
+          return d>.89 && d<3.61;
         });
         if (friend) {
-          for (const p of [person,friend]) greetings.set(p.id,{
-            start:now,phase:states.get(p.id).startsAt,stop:peopleAt.get(p.id).clone()
-          });
+          greetings.set(person.id,{ start:now, partner:friend.id });
+          greetings.set(friend.id,{ start:now, partner:person.id });
         }
       }
-      const age=now-(greetings.get(person.id)?.start ?? -Infinity);
-      gait.wave=onFoot && age<1450 ? Math.sin(age/1450*Math.PI*4) : null;
       gait.inBed = activity ? activity.action === 'sleep' : state?.phase === 'sleep';
       if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
@@ -403,6 +400,14 @@ export function createWalkers(transit, invalidate) {
       const swing = walking ? gait.motion : 0;
       const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
         seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
+      const greeting = onFoot && greetings.get(person.id);
+      const age = greeting ? (now-greeting.start)/1000 : Infinity;
+      const partner = age<1.65 ? peopleAt.get(greeting.partner) : meeting?.point ? encounters.get(meeting.partner.id)?.point : null;
+      const bearing = partner ? THREE.MathUtils.clamp(((partner.x-point.x)*Math.cos(angle) -
+        (partner.z-point.z)*Math.sin(angle))*1.25,-1,1) :
+        meeting?.action==='meal' && atSuite ? (meeting.guest?1:-1)*roomDirection(cutaway.occupant) : 0;
+      const shopping = mode==='walk' && state?.phase==='shop' ? shopState(state, now) : null;
+      const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),bearing);
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       const low = (seated ? .10 * gait.sit : cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
@@ -439,9 +444,9 @@ export function createWalkers(transit, invalidate) {
         }
       }
       local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
-      local(heads, index, skin, .31 * scale, .32, .32, 0, resting ? .17 : .87 - low, resting ? .33 : .02);
+      local(heads, index, skin, .31 * scale, .32, .32, 0, resting ? .17 : .87 - low, resting ? .33 : .02, angle + gesture.yaw, gesture.pitch);
       targets[index].point.copy(temp.position);
-      local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02);
+      local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), angle + gesture.yaw, gesture.pitch);
       const bikePart = index * 3;
       if (cycle) {
         segment(bicycleFrame, bikePart, '#477b76', .034, .034, 0, .16, -.21, .32, -.08);
@@ -556,19 +561,23 @@ export function createWalkers(transit, invalidate) {
       point.copy(petNext);
       const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
       if (indoors && cutaway.activity?.action === 'sleep') gait.angle = Math.PI;
+      const gesture = petGesture(gait,seconds,index,cat,rain && !indoors,waiting,owner,point);
       if (hidden || sleeping) petArt.hide(pet.id);
       const visibleSize = hidden || sleeping || petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
-      const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0) =>
+      const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0, yaw = 0) =>
         setPart(part, i, temp, color, paint, point, w * visibleSize, h * visibleSize, d * visibleSize,
-          (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle, pitch);
+          (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle + yaw, pitch);
       const hop = Math.sin(gait.phase * 2) * (cat ? .012 : .023) * gait.motion;
       const { coat, pale, extremities } = coats[index];
       const bodyY = cat ? .24 : .27, legWidth = cat ? .06 : .078;
       placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0);
-      placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32, 0, bodyY + .09 + hop, .24);
+      const headX=.095*Math.sin(gesture.yaw), headY=bodyY+.09+hop-.095*Math.sin(gesture.pitch);
+      const headZ=.145+.095*Math.cos(gesture.yaw)*Math.cos(gesture.pitch);
+      placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32,
+        headX, headY, headZ, gesture.pitch, gesture.yaw);
       targets[people.length + index].point.copy(temp.position);
-      placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, .025 * Math.sin(seconds * 3.2 + index),
-        bodyY + .12 + hop, -.26, -.54);
+      placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail),
+        bodyY + .12 + hop, -.26, -.54, gesture.tail);
       for (let leg = 0; leg < 4; leg++) {
         const x = (leg % 2 ? 1 : -1) * (cat ? .101 : .121);
         const z = leg < 2 ? .163 : -.169;
@@ -581,8 +590,12 @@ export function createWalkers(transit, invalidate) {
         placePet(petPaw, index * 4 + leg, pale ?? extremities ?? coat, legWidth + .021, .061, .108, x, paw, z + swing + .019);
       }
       for (const ear of [-1, 1]) {
+        const offset=ear*(cat ? .079 : .116), height=cat ? .118 : .036;
+        const reach=height*Math.sin(gesture.pitch)-.025*Math.cos(gesture.pitch);
         placePet(petEar, index * 2 + (ear > 0 ? 1 : 0), extremities ?? coat, cat ? .095 : .079, cat ? .15 : .175,
-          .097, ear * (cat ? .079 : .116), bodyY + (cat ? .208 : .126) + hop, .215);
+          .097, headX + offset*Math.cos(gesture.yaw) + reach*Math.sin(gesture.yaw),
+          headY + height*Math.cos(gesture.pitch) + .025*Math.sin(gesture.pitch),
+          headZ - offset*Math.sin(gesture.yaw) + reach*Math.cos(gesture.yaw), gesture.pitch + ear*gesture.ear, gesture.yaw);
       }
     }
     for (const part of group.children) if (part.isInstancedMesh) {

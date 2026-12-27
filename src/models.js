@@ -70,14 +70,14 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
     lamp(x, y, z, w, h, d, paint, angle = 0, unit) {
       glow.push({ x, y, z, w, h, d, paint, angle, unit });
     },
-    part(shape, x, y, z, w, h, d, paint, angle = 0, tilt = 0, surface = 'paint') {
+    part(shape, x, y, z, w, h, d, paint, angle = 0, tilt = 0, surface = 'paint', slide = 0) {
       if (contact && h > .045) {
         const bottom = y - h/2 - contact.floor;
         if (bottom >= -.001 && bottom < .70) contact.fixtures.push([x,z,w,d,Math.max(0,bottom)]);
       }
       const key = shape + ':' + surface;
       const parts = items.get(key) ?? [];
-      parts.push({ x, y, z, w, h, d, paint, angle, tilt });
+      parts.push({ x, y, z, w, h, d, paint, angle, tilt, slide });
       items.set(key, parts);
     },
     build() {
@@ -87,6 +87,7 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
         const finish = surface === 'foliage' ? foliage ?? materialFor('paint')
           : surface === 'fabric' ? fabric ?? materialFor('linen') : materialFor(surface);
         const batch = new THREE.InstancedMesh(geometry[shape], finish, parts.length);
+        if (this.doorSensor) group.userData.doorSensor=this.doorSensor;
         batch.castShadow = shadows;
         batch.receiveShadow = true;
         for (const [index, part] of parts.entries()) {
@@ -95,6 +96,7 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
           transform.rotation.set(tilt, angle, 0);
           transform.scale.set(w, h, d);
           transform.updateMatrix();
+          if (part.slide) (batch.userData.sliding ??= []).push({index,x,slide:part.slide});
           batch.setMatrixAt(index, transform.matrix);
           batch.setColorAt(index, color.set(paint));
         }
@@ -225,7 +227,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
     const front = z + d / 2;
     for (const s of [-1,1]) {
       k.part('box', x + s * (w/2 - .11), shellY, front + .05, .155, height, .14, opts.trim ?? '#d5bc9e', 0, 0, 'stone');
-      k.part('box', doorX + s*.056, y+.62, front+.128, .027,.24,.064,'#e3b764',0,0,'metal');
+      if(opts.doorOffset===undefined) k.part('box', doorX + s*.056, y+.62, front+.128, .027,.24,.064,'#e3b764',0,0,'metal');
     }
     if (opts.doorOffset !== undefined && !opts.helipad && opts.district !== 'airport') {
       k.part('box',doorX,y+1.56,front+.29,1.48,.10,.73,'#426560',0,0,'metal');
@@ -233,7 +235,19 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
       k.lamp(doorX,y+1.498,front+.49,1.22,.022,.054,'#ffdba0');
     }
   }
-  if (!opts.openEntry && !opts.centerEntrance) {
+  if (!opts.openEntry && !opts.centerEntrance && opts.doorOffset !== undefined) {
+    const front=z+d/2;
+    k.doorSensor=[doorX,y,front];
+    k.part('box',doorX,y+.63,front+.035,1.02,1.26,.068,'#223132');
+    k.part('box',doorX,y+1.29,front+.105,1.17,.10,.20,'#a69d89',0,0,'metal');
+    for(const side of [-1,1]){
+      const dx=side*.506, px=doorX+side*.255;
+      k.part('box',px,y+.63,front+.126,.509,1.25,.066,'#426065',0,0,'metal',dx);
+      k.part('box',px,y+.737,front+.171,.434,.92,.028,'#739fa5',0,0,'glass',dx);
+      k.part('box',px,y+.756,front+.19,.431,.052,.021,'#e7dca4',0,0,'metal',dx);
+      k.part('box',doorX+side*.072,y+.607,front+.208,.032,.245,.048,'#e3b764',0,0,'metal',dx);
+    }
+  } else if (!opts.openEntry && !opts.centerEntrance) {
     k.part('box', doorX, y + .65, z + d / 2 + .04, .79, 1.16, .08, '#5d6461', 0, 0, 'timber');
     for (const side of [-1, 1]) {
       k.part('box', doorX + side * .47, y + .68, z + d / 2 + .094, .105, 1.18, .14, '#a39d8e', 0, 0, 'stone');

@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
 import { residents } from './citizens.js';
-import { footPath, pathDistance, walkPosition, residencePosition } from './routes.js';
+import { groundById } from './islands.js';
+import { boardwalk, deckApproaches, deckLevel } from './waterfront.js';
+import { walkLoop, footPath, pathDistance, walkPosition, residencePosition } from './routes.js';
 import { roomDirection } from './resident-home.js';
 
 const clamp = t=>Math.max(0,Math.min(1,t));
@@ -18,6 +20,26 @@ function lane(host) {
   return routes.get(host.home);
 }
 
+// The housing quay is reached from the existing eastern promenade.
+// Use the guest's nearer seat first on the way home, keeping the aisle open.
+const waterfrontTrips = new Map();
+function readingTrip(guest) {
+  if (waterfrontTrips.has(guest)) return waterfrontTrips.get(guest);
+  const g=groundById.get('housing-services-island');
+  const deck=boardwalk(g);
+  const [entry,shore]=deckApproaches(g,walkLoop(g.id).map(p=>[p.x-g.x,p.z-g.z]))[1];
+  const path=footPath('villa-east',g.id+':2').slice(0,-1);
+  const world=([x,z],y=deckLevel)=>new Vector3(g.x+x,y,g.z+z);
+  path.push(world(entry,1.7),world(shore),world(deck.at(.58,1.10)));
+  const seat=guest ? .106 : -.106;
+  for(let i=1;i<=6;i++)path.push(world(deck.at(.58+(seat-.58)*i/6,1.10)));
+  path.push(world(deck.at(seat,.28)));
+  const [u,v]=deck.at(seat);
+  const trip={path,length:pathDistance(path),angle:Math.atan2(u,v)};
+  waterfrontTrips.set(guest,trip);
+  return trip;
+}
+
 // Only share time that both neighbours already have off. The return to their
 // own suites meets the next ordinary activity at the central aisle.
 export function meetings(states,now,rain) {
@@ -29,13 +51,28 @@ export function meetings(states,now,rain) {
     const overlap=(Math.min(a.endsAt,b.endsAt)-a.startsAt)/1000;
     if (overlap<39 || time<0 || time>=overlap) continue;
     const village=!!host.shop;
-    const end=village ? 46.64 : 24;
+    const shore=host.home==='villa-east' && overlap>=78 && !host.usesWheelchair && !friend.usesWheelchair;
+    const end=shore ? 76 : village ? 46.64 : 24;
     if (time>=end || overlap<end+2) continue;
     const outside=village && time>=24;
     const game=(Math.floor(a.startsAt/480000)+Number(host.id.slice(-2)))%3===0;
     for (const person of [host,friend]) {
       const guest=person===friend;
       const partner=guest?host:friend;
+      if (shore && time>=24) {
+        const elapsed=time-24, trip=readingTrip(guest);
+        const t=Math.max(0,Math.min(elapsed,end-time)-(guest?1.26:0));
+        const point=new Vector3(), indoors=t<5.3;
+        const progress=(t-5.3)*.94/trip.length;
+        if (indoors) residencePosition(person,1-t/5.3,point);
+        else walkPosition(trip.path,progress,point);
+        const seated=progress>=1;
+        active.set(person.id,{host,partner,guest,point,shore:true,elapsed,
+          location:indoors?person.id:null,action:seated?'read':'walk',sit:1,
+          label:seated?'在海邊長椅看書':'和鄰居沿海堤散步',angle:seated?trip.angle:undefined,
+          x:0,z:.21+2.59*clamp(t/5.3)});
+        continue;
+      }
       if (!outside) {
         if (guest && time<7.19) continue;
         // The visitor slides into the far chair before the host takes the near seat.

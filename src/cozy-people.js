@@ -1,3 +1,4 @@
+import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { loadCloseModel } from './close-models.js';
 import { makeLimb } from './character-rig.js';
@@ -211,7 +212,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
       const twist = shoulderTurn - hipTurn;
       hips.rotation.y = hipTurn;
       spine.rotation.y = twist * .45;
-      neck.rotation.y = -shoulderTurn * .75;
+      neck.rotation.y = -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0);
       if (useChair) {
         poseCozyWheelchair(rig, scale, gait, umbrella);
         model.updateMatrixWorld(true);
@@ -219,8 +220,9 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
       }
       hips.position.copy(start);
       chest.rotation.set(mode === 'bike' ? .26 : mode === 'chair' ? .06 : 0,
-        twist * .55, 0);
+        twist * .55, gait.gesture?.lean ?? 0);
       head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
+      head.rotation.x += gait.gesture?.pitch ?? 0;
       const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
       const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
       if (sit) hips.position.y -= .095 * settle;
@@ -258,8 +260,10 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
         const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
         if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
-        else if (gait.wave != null && side === 0) {
-          arm.solve((.25+gait.wave*.068)/rig.scale,rig.ground+.647/rig.scale,.084/rig.scale);
+        else if (side === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
+          const target = gestureHand(gait.gesture, shoulder.x + .028, shoulder.y - down + up,
+            bend, shoulder.y, rig.scale);
+          arm.solve(target.x, target.y, target.z);
         } else if (gait.home?.playing) {
           const catchBall = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
           arm.solve(right*.098/rig.scale,rig.ground+(.45+.06*catchBall)/rig.scale,(.195+.068*catchBall)/rig.scale);
