@@ -360,6 +360,10 @@ export function buildDistrictFeature(kit, island) {
       light(.36, 1.26, -.08, .11);
       break;
     case 'transitional-justice':
+      // Still water, with a low stone rim and no effects or play elements.
+      box(0, .076, .213, .465, .105, .402, '#707b73','stone');
+      box(0, .132, .213, .412, .022, .326, '#4b7276','glass');
+      for (const dx of [-.216,.216]) box(dx,.151,.213,.019,.050,.405,'#b2b29f','stone');
       box(0, .11, -.27, .82, .20, .32, '#9b9f92', 'stone');
       box(0, .56, -.30, .69, 1.03, .22, '#b5b8ac', 'stone');
       box(0, .88, -.16, .62, .19, .018, '#425851', 'metal');

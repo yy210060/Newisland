@@ -1,3 +1,4 @@
+import { courtyardArt } from './courtyard-art.js';
 import { islandById } from './islands.js';
 import { districtPlots, layoutConstraints, publicPlotFits } from './district-layout.js';
 import { elevation, random } from './terrain.js';
@@ -102,6 +103,7 @@ function buildPlot(kit, island, plot, labels) {
     part('cylinder',u,.084,v,r*.77,.019,r*.77 * width / depth,'#b59f86','stone');
   };
 
+  courtyardArt(kind,{part,box,column,width,depth});
   switch(kind) {
     case 'campus-court':
       for(let i=0;i<8;i++) for(const v of [-.39,.39]) box((i-3.5)*.110,.065,v,.094,.021,.13,i%2?'#e5ce9d':'#dbc19b','brick',Math.PI / 4);
