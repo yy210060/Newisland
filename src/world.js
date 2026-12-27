@@ -47,6 +47,8 @@ import { clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, ov
 import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
+// Keep the lower edge of each name above the new roofs, tree crowns and hoops.
+const recreationPins = { garden: 5.35, park: 5.65, court: 4.86 };
 
 export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
@@ -176,7 +178,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.textContent = place.name;
     button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
-    const height = levelFor(place.id) + ({ tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1);
+    const pinHeight = recreationPins[place.id];
+    if (pinHeight) label.center.y = 1;
+    const height = levelFor(place.id) + (pinHeight ?? { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1);
     if (place.interior && place.id !== 'tower') {
       label.userData.normalHeight = island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height;
       label.userData.roofHeight = island.id === okinawa.id ? label.userData.normalHeight + 2.1 :
@@ -753,11 +757,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       center.z -= .68;
       move(readingTarget(center, zoom, overviewViewport, angle), zoom, true, angle);
     } else {
-      if (place.interior && !landmark) {
+      const recreation = recreationPins[id] !== undefined;
+      if ((place.interior || recreation) && !landmark) {
         measureOverview();
         controls.maxZoom = 9 * focusScale;
-        center.y += 2.3;
-        const zoom = overviewViewport ? Math.max(1.6 * focusScale, Math.min(6.7 * focusScale,
+        center.y += recreation ? 1.95 : 2.3;
+        const limit = (recreation ? 8.8 : 6.7) * focusScale;
+        const zoom = overviewViewport ? Math.max(1.6 * focusScale, Math.min(limit,
           interiorZoom([place.size[0] + 2, place.size[1] + 6], framing, overviewViewport, baseSize))) : 4.6 * focusScale;
         move(readingTarget(center, zoom, overviewViewport, framing), zoom, true, framing);
       } else move(center, 3.4 * focusScale, true, framing);
