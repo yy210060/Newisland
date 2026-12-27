@@ -22,7 +22,7 @@ export function buildCozyPerson(template, person, look, appearance) {
   const model = new Group();
   const bonesRoot = skeletonRoot.clone(true);
   model.add(bonesRoot);
-  if (person.kind !== 'staff') model.userData.person = person;
+  if (person.kind !== 'staff' && person.kind !== 'scenery') model.userData.person = person;
   const selected = ['body_' + look.body, 'head_' + look.face, 'hair_' + look.hair,
     'top_' + look.top, 'bottom_' + look.bottom, 'shoes_' + look.shoes, look.accessory];
   const shirts = [];

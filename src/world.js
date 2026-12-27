@@ -1,3 +1,6 @@
+import { makeScenePeople } from './scene-people.js';
+import { makeCommuters } from './commuters.js';
+import { trainCabin } from './train-cabin.js';
 import { civicLiftControls } from './skywalk.js';
 import { entranceSensors } from './sliding-doors.js';
 import { levelFor } from './terraces.js';
@@ -247,6 +250,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scenery.add(transit.group, offshore.group, marine.group);
   const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
   const staff = makeStaff(invalidate);
+  const extras = makeScenePeople(invalidate);
+  const commuters = makeCommuters(invalidate);
+  scenery.add(extras.group, commuters.group);
   const flags = makeWindFlags();
   scenery.add(staff.group, flags.group);
   scene.add(walkers.group);
@@ -725,6 +731,27 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
   }
 
+  function enterCabin() {
+    followed = null;
+    exitModel(false);
+    clearInterior();
+    setMemorial(false);
+    interior = trainCabin();
+    const layers = [islandGroup, terrain, sky.group, ocean.mesh, streetLights.group, weather.group, walkers.group];
+    interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
+    for (const layer of layers) layer.visible = false;
+    scene.add(interior);
+    scenery.visible = false;
+    controls.maxZoom = 26 * focusScale;
+    primeLife = shadowDirty = true;
+    measureOverview();
+    const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
+    const framing = new THREE.Vector3(26, 86, 123);
+    const zoom = THREE.MathUtils.clamp(interiorZoom(interior.userData.size, framing, view, baseSize),
+      1.6 * focusScale, controls.maxZoom * .84);
+    move(readingTarget(new THREE.Vector3(0,.9,0), zoom, view, framing), zoom, false, framing);
+  }
+
   function focusPlace(id, floor = null, room = null) {
     followed = null;
     const place = placesById.get(id);
@@ -1039,6 +1066,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
     if (scenery.visible && staff.showDetails(peopleView)) primeLife = true;
+    const localRoles = !model && !interior && camera.zoom / focusScale >= (extras.group.visible ? 1.55 : 1.72);
+    if (scenery.visible && extras.showDetails(peopleView, controls.target, localRoles)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1050,8 +1079,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       lastActivityUpdate = activitySeconds;
       const now = residentClock ? Date.now() + residentClock.skew : Date.now();
       const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
-      transit.update(activitySeconds, residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds,
-        trip ? (now - trip.start) / 1000 : null, isReduced);
+      const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
+      const tripSeconds = trip ? (now - trip.start) / 1000 : null;
+      transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
       walkers.update(activitySeconds, now, isReduced);
       updateDoors(walkers.positions, frame, isReduced || !nearArt);
       syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
@@ -1074,6 +1104,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       if (scenery.visible) {
         staff.update(activitySeconds);
+        extras.update(activitySeconds, isReduced);
+        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
@@ -1202,7 +1234,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
   renderer.setAnimationLoop(renderFrame);
   return {
-    focus, reset, focusPlace, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
+    focus, reset, focusPlace, enterCabin, clearInterior, enterModel, exitModel, replay, setMemorial, ready,
     setQuality(value) {
       const name = qualityName(value);
       if (name === quality) return;

@@ -15,3 +15,11 @@ export const stations = railOrder.map((id, i) => {
   return station;
 });
 export const lap = arrival;
+
+export function routeSummary(from,to) {
+  const count = (stations.indexOf(to)-stations.indexOf(from)+stations.length)%stations.length;
+  if(!count)return '起點和終點相同，請選擇另一站。';
+  const seconds = Math.round((to.arrival-from.arrival+lap)%lap - dwell);
+  const path=Array.from({length:count},(_,i)=>stations[(stations.indexOf(from)+i+1)%stations.length].name);
+  return '從'+from.name+'發車後約 '+seconds+' 秒，搭乘 '+count+' 站。沿途停靠'+path.join('、')+'。';
+}

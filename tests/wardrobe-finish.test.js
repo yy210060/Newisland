@@ -71,3 +71,12 @@ test('all wardrobe styles keep their bind-pose height and reuse swatches without
   disposeCozyPerson(first);
   assert.deepEqual(types, new Set(['wardrobe-face','wardrobe-locks','wardrobe-jersey','wardrobe-knit','wardrobe-linen']));
 });
+
+test('detailed local roles never attach a resident pick target to their loaded GLB', async()=>{
+  const {extras}=await import('../src/scene-people.js');
+  for(const actor of extras){
+    const rig=buildCozyPerson(scene,actor,cozyLook(actor,1),{skin:'#e7bd84',hair:'#312215',shirt:'#446d8c'});
+    rig.model.traverse(obj=>assert(!obj.userData.person && !obj.userData.walker));
+    disposeCozyPerson(rig);
+  }
+});

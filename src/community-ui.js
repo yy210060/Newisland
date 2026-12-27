@@ -1,3 +1,4 @@
+import { routeSummary } from './rail-data.js';
 import { motorcycles, motorcycle, eligible, currentMotor } from './garage.js';
 import { shops, slots, goods, good, favorite } from './home-goods.js';
 import { homeItem, homeStyle, homeLabels, homeActivity } from './resident-home.js';
@@ -784,6 +785,19 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     finally { trigger.disabled = false; }
   }
 
+  function travelGuide(origin) {
+    const start = Math.max(0, stations.findIndex(item => item.name === origin));
+    const options = selected => stations.map((station,i) =>
+      `<option value="${i}" ${selected === i ? 'selected' : ''}>${station.name}</option>`).join('');
+    return `<details><summary>查詢車程與轉乘</summary>
+      <div class="action-row"><label>上車站 <select id="rail-start">${options(start)}</select></label>
+      <label>下車站 <select id="rail-end">${options((start+2)%stations.length)}</select></label></div>
+      <p role="status" id="rail-route"></p>
+      <p>前往潮港可在港灣站下車，沿棧橋步行到遷徙共融候機室。抵達潮港航空站後，可轉接駁車到海陶工坊。</p>
+      <p>前往想法廣場，請到東吳人權學程後方的碼頭轉乘小鴨船。</p>
+    </details>`;
+  }
+
   function showTransport(id = 'rail', railFacility) {
     if (id === 'rail') {
       const ink = isInkMap();
@@ -791,11 +805,19 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail', false, ink)}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
-        <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
+        <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary') + button('查看車廂', 'rail-car')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
+        ${travelGuide(facilityName)}
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;
           return `<li>${esc(item.name)}　${externalLink(item.reference, 'source-link')}${key === railFacility ? '' : facilityLearning(key, false, ink)}</li>`;
         }).join('')}</ol></details>`, 'rail');
+      const start = $('#rail-start'), end = $('#rail-end');
+      const updateRoute = () => {
+        $('#rail-route').textContent = routeSummary(stations[start.value], stations[end.value]);
+      };
+      start.addEventListener('change', updateRoute);
+      end.addEventListener('change', updateRoute);
+      updateRoute();
       updateRail();
     } else {
       const details = {
@@ -951,6 +973,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'follow':
         if (id === 'rail' && isInkMap()) break;
         root.close(); goToMap(); with3D(scene => scene.follow(id));
+        break;
+      case 'rail-car':
+        root.close();
+        goToMap();
+        showMapContext?.('人權海岸線', '車廂剖面 · 深紫色優先席與藍色輪椅停放區');
+        with3D(scene => scene.enterCabin());
         break;
       case 'tunnel': root.close(); goToMap(); with3D(scene => scene.tunnel()); break;
       case 'overview': root.close(); goToMap(); with3D(() => resetMap()); break;

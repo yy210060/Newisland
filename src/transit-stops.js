@@ -1,3 +1,4 @@
+import {boardingDoor} from './passengers.js';
 import * as THREE from 'three';
 import { dwell, lap, stations } from './rail-data.js';
 import { busStops, shuttleStep } from './okinawa.js';
@@ -45,7 +46,7 @@ export function createPlatformDisplays(infrastructure) {
     // The lead car has two door pairs, offset along the track. On bends,
     // the platform's centre does not coincide with the car's midpoint.
     const localZ = carCenter.clone().applyMatrix4(stop.matrix.clone().invert()).z;
-    const door = localZ + (localZ < 0 ? .68 : -.68);
+    const door = boardingDoor(localZ);
     displays.push({ station, transform: stop.matrix.clone(), door });
     if (!ctx) return;
     const face = new THREE.PlaneGeometry(1.6, .32);
@@ -99,11 +100,11 @@ export function addBusStops(parent, box) {
     shelter.position.copy(shuttleStep(turn, false, distance, -1.72));
     const dir = shuttleStep(turn, false, distance + 1, -1.72).sub(shelter.position);
     shelter.rotation.y = Math.atan2(-dir.z, dir.x) + Math.PI;
-    for (const x of [-.57, .57]) box(shelter, .06, 1.19, .06, x, .525, -.23, '#22565a');
-    box(shelter, 1.46, .07, .77, 0, 1.13, .018, '#237a7c');
-    box(shelter, 1.16, .28, .045, 0, .93, .31, '#135057');
+    for (const x of [-.57, .57]) box(shelter, .06, 1.69, .06, x, .775, -.23, '#22565a');
+    box(shelter, 1.46, .07, .77, 0, 1.63, .018, '#237a7c');
+    box(shelter, 1.16, .28, .045, 0, 1.43, .31, '#135057');
     box(shelter, 1.17, .085, .29, 0, .265, -.105, '#d39260');
-    addDistrictSigns(shelter, [{ x: 0, y: .93, z: .34, width: 1.15, height: .28,
+    addDistrictSigns(shelter, [{ x: 0, y: 1.43, z: .34, width: 1.15, height: .28,
       text: [title], color: '#135057' }]);
     parent.add(shelter);
   }
