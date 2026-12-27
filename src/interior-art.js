@@ -1,6 +1,6 @@
 import { good } from './home-goods.js';
 import { homeItem, bedX, homeStyle } from './resident-home.js';
-import { seatsFor } from './seat-layout.js';
+import { schoolSeating, seatsFor } from './seat-layout.js';
 import { villageHomeOpening, villageRoom, villageShopPlan } from './village-layout.js';
 import { terraces } from './terraces.js';
 import { buildingAccess } from './places.js';
@@ -342,6 +342,7 @@ function campusOrSchool(p, place, w, d) {
   plant(p,school?w*.36:w*.09,teacherZ,.724,1);
   for(let i=0;i<3;i++) p.box(-w*.052,1.192-i*.069,-d*.46+.033,w*(.10-i*.016),.021,.012,'#f3e4bd');
   if (school) {
+    for (const [x,z,facing] of schoolSeating(w).observers) chair(p,x,z,'#507e85',facing,.49,.17);
     for (const [x, seatZ, facing] of seatsFor('school', w, d)) {
       const z = seatZ - .38;
       table(p, x, z, w * .15, .33, .54);

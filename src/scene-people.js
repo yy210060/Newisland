@@ -1,3 +1,4 @@
+import {activity,prepareActivity,additions} from './scene-activities.js';
 import {pierHeight} from './fishing-pier.js';
 import {Box3,CircleGeometry,DynamicDrawUsage,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,MeshBasicMaterial,Sphere,Vector3} from 'three';
@@ -23,14 +24,14 @@ function routeProfile(actor,ground) {
 
 // The sun shadow map is cached while the camera is still. Use a soft
 // contact under each pair of feet, without shadow-map redraws or hit targets.
-function makeContacts() {
+function makeContacts(count) {
   const disk=new CircleGeometry(1,18).rotateX(-Math.PI/2);
   const colors=new Float32Array(disk.attributes.position.count*4).fill(1);
   for(let i=7;i<colors.length;i+=4)colors[i]=0;
   disk.setAttribute('color',new Float32BufferAttribute(colors,4));
   const shade=new InstancedMesh(disk,new MeshBasicMaterial({
     color:0x211c33,vertexColors:true,transparent:true,opacity:.39,depthWrite:false
-  }),extras.length);
+  }),count);
   shade.name='local-foot-shadows';
   shade.count=0;
   shade.frustumCulled=false;
@@ -44,14 +45,17 @@ export function makeScenePeople() {
   group.name='local-scene-people';
   group.userData.sceneryStaff=true;
   group.visible=false;
-  const figures=makeSceneFigures(group,extras);
-  const shade=makeContacts(),matrix=new Matrix4();
+  const cast=extras.concat(additions);
+  const figures=makeSceneFigures(group,cast);
+  const shade=makeContacts(cast.length),matrix=new Matrix4();
   group.add(shade);
   const point=new Vector3();
-  const states=extras.map(actor=>{
-    const ground=groundById.get(actor.island);
+  const positions=[];
+  const states=cast.map(actor=>{
+    const job=prepareActivity(actor);
+    const ground=actor.ground??groundById.get(actor.island);
     const bounds=new Box3();
-    for(const [x,z] of actor.points) {
+    for(const [x,z] of job?.path??actor.points) {
       bounds.expandByPoint(point.set(ground.x+x,elevation(x,z,ground)+.64,ground.z+z));
     }
     if(actor.role==='fisher'){
@@ -61,13 +65,18 @@ export function makeScenePeople() {
     }
     const sphere=bounds.getBoundingSphere(new Sphere());
     sphere.radius+=1.05;
-    return {ground,sphere,active:false,profile:null};
+    if(actor.island==='learning-island'){
+      sphere.center.set(ground.x-1,2.25,ground.z);sphere.radius=10;
+    }
+    return {ground,sphere,job,position:new Vector3(),active:false,profile:null};
   });
 
-  function showDetails(view,focus,near,onlyIsland=null) {
+  let interior=null;
+  function showDetails(view,focus,near,onlyIsland=null,room=null) {
+    if(interior!==room){interior=room;group.visible=!near;}
     let changed=group.visible!==near;
     group.visible=near;
-    if(!near)return changed;
+    if(!near){positions.length=0;return changed;}
     for(const state of states) {
       const active=(onlyIsland ? state.ground.id===onlyIsland :
         state.sphere.center.distanceToSquared(focus)<(34+state.sphere.radius)**2)
@@ -82,11 +91,29 @@ export function makeScenePeople() {
   function update(seconds,still) {
     if(!group.visible)return;
     figures.begin();
+    positions.length=0;
     shade.count=0;
     for(let i=0;i<states.length;i++){
       const state=states[i];
       if(!state.active)continue;
-      const actor=extras[i],ground=state.ground;
+      const actor=cast[i],ground=state.ground;
+      const staged=activity(actor,state.job,seconds,still);
+      if(staged){
+        if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
+        if(staged.station){
+          const at=staged.station;
+          state.sample??=actor.sample??terrainSampler(ground);
+          state.surface??=state.job.y??state.sample(at.x,at.z);
+          figures.fixture(actor,staged,ground,state.surface+.009);
+        }
+        if(staged.hidden)continue;
+        const y=staged.y??state.job?.y??state.sample(staged.x,staged.z);
+        point.set(ground.x+staged.x,y+.009,ground.z+staged.z);
+        figures.pose(i,point,staged.angle,staged.phase,staged.motion,staged.work??1,
+          still?0:seconds+i,null,staged);
+        if(staged.motion>0)positions.push(state.position.copy(point));
+      }else{
+      if(interior)continue;
       state.profile??=routeProfile(actor,ground);
       dutyPose(actor,seconds,still,pose);
       const line=state.profile[pose.segment],u=pose.progress*(line.length-1);
@@ -94,10 +121,11 @@ export function makeScenePeople() {
       const height=line[j]+(line[j+1]-line[j])*(u-j);
       point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
       figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
+      }
       const radius=.34*actor.scale;
       matrix.makeScale(radius,1,.84*radius).setPosition(point);
       if(ground.biome==='beach'||ground.biome==='okinawa') {
-        const {x,z}=pose;
+        const {x,z}=staged??pose;
         matrix.elements[1]=(elevation(x+.1,z,ground)-elevation(x-.1,z,ground))*5*radius;
         matrix.elements[9]=(elevation(x,z+.1,ground)-elevation(x,z-.1,ground))*5*.84*radius;
       }
@@ -106,5 +134,5 @@ export function makeScenePeople() {
     figures.end();
     if(shade.count)shade.instanceMatrix.needsUpdate=true;
   }
-  return {group,showDetails,update};
+  return {group,showDetails,update,positions};
 }

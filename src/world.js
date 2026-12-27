@@ -731,6 +731,29 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     invalidate();
   }
 
+  // Keep a single reusable open classroom at close map zoom. The explicit
+  // indoor view owns its own cutaway and always takes precedence.
+  let lessonRoom;
+  const school=placesById.get('school'),schoolGround=groundById.get(school.island);
+  function schoolView(near){
+    const show=near && camera.zoom/focusScale>(lessonRoom?.visible?3.45:3.85) &&
+      Math.hypot(controls.target.x-schoolGround.x,controls.target.z-schoolGround.z)<15;
+    if(show===Boolean(lessonRoom?.visible))return;
+    if(!lessonRoom){
+      lessonRoom=makeInterior(school,schoolGround,0);
+      lessonRoom.userData.place='school';
+      for(const {group,z} of lessonRoom.userData.cutWalls)group.visible=z!==1;
+      lessonRoom.traverse(o=>{if(o.isLight)o.visible=false;});
+      scene.add(lessonRoom);
+    }
+    lessonRoom.visible=show;
+    landmarks.traverse(o=>{
+      if(o.userData.exterior==='school' && !o.isMesh)
+        o.visible=!show && interior?.userData.cutaway!=='school';
+    });
+    shadowDirty=true; invalidate();
+  }
+
   function clearInterior() {
     controls.maxZoom = 4.8 * focusScale;
     if (!interior) return;
@@ -1110,8 +1133,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
     const localRoles = !model && !interior && camera.zoom / focusScale >= (extras.group.visible ? 1.55 : 1.72);
-    const showCast = !memorial && !interior && (localRoles || Boolean(model));
-    if (extras.showDetails(peopleView, controls.target, showCast, model)) primeLife = true;
+    const cutaway=interior?.userData.cutaway;
+    const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
+      placesById.get(cutaway)?.island;
+    const showCast = Boolean(!memorial && (roomCast || localRoles || model));
+    schoolView(!interior && !model && nearArt);
+    if (extras.showDetails(peopleView, controls.target, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1127,7 +1154,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const tripSeconds = trip ? (now - trip.start) / 1000 : null;
       transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
       walkers.update(activitySeconds, now, isReduced);
-      updateDoors(walkers.positions, frame, isReduced || !nearArt);
+      if (running || dutySeconds === undefined) dutySeconds = railSeconds;
+      extras.update(dutySeconds, isReduced);
+      updateDoors(extras.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, frame, isReduced || !nearArt);
       syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
@@ -1146,8 +1175,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
           interior.userData.lit = lit;
         }
       }
-      if (running || dutySeconds === undefined) dutySeconds = railSeconds;
-      extras.update(dutySeconds, isReduced);
       if (scenery.visible) {
         commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced);
         offshore.update(activitySeconds, isReduced);

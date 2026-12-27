@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { humanStep, humanLeg, bodyStep } from './human-gait.js';
+import {activityArt} from './activity-art.js';
 import {makeTackle} from './fishing-tackle.js';
 import {groundById} from './islands.js';
 import {seaLevel} from './ocean.js';
@@ -72,7 +73,7 @@ export function makeSceneFigures(group, actors) {
     return mesh;
   }
   const ball=batch('porcelain',new SphereGeometry(.5,14,10),46);
-  const box=batch('tailoring',new RoundedBoxGeometry(1,1,1,1,.16),28);
+  const box=batch('tailoring',new RoundedBoxGeometry(1,1,1,1,.16),38);
   const drum=batch('trim',new CylinderGeometry(.5,.5,1,16),23);
   const ring=batch('loops',new TorusGeometry(.43,.07,6,19),7);
   const transform=new Object3D(), base=new Matrix4(), frame=new Matrix4(), model=new Matrix4();
@@ -265,6 +266,13 @@ export function makeSceneFigures(group, actors) {
     joint(0,0,0);
     return tackle(f,(seaLevel-point.y)/scale);
   }
+  const art=activityArt({put,ball,box,drum,ring,joint});
+  function fixture(actor,p,ground,height){
+    const s=actor.scale,at=p.station;
+    base.copy(local(ground.x+at.x,height,ground.z+at.z,s,s,s,0,at.angle,0));
+    joint(0,0,0);
+    art.fixture(p);
+  }
   function fishingArm(side,skin,shirt,step,f,targets,rise,hipZ) {
     const right=side>0,shoulder=side*.151;
     const grab=right?f.hold:f.reach;
@@ -275,8 +283,12 @@ export function makeSceneFigures(group, actors) {
     const hx=x+(hand.x-x)*grab+(.202-x)*check;
     const hy=restY+(hand.y-restY)*grab+(.21+.229*f.lift-restY)*check;
     const hz=restZ+(hand.z-restZ)*grab+(.08+.081*f.lift-restZ)*check;
-    const sy=.552+rise,sz=hipZ+.025*f.sit;
-    const ex=side*.194,ey=(sy+hy)*.5-.068*f.sit-.021,ez=(sz+hz)*.5-.042;
+    reachArm(side,skin,shirt,rise,hipZ,hx,hy,hz,f.sit);
+  }
+  function reachArm(side,skin,shirt,rise,hipZ,hx,hy,hz,sit){
+    const shoulder=side*.151;
+    const sy=.552+rise,sz=hipZ+.025*sit;
+    const ex=side*.194,ey=(sy+hy)*.5-.068*sit-.021,ez=(sz+hz)*.5-.042;
     function arm(ax,ay,az,bx,by,bz,r){
       const dx=bx-ax,dy=by-ay,dz=bz-az;
       put(drum,shirt,(ax+bx)*.5,(ay+by)*.5,(az+bz)*.5,r,Math.hypot(dx,dy,dz),r,
@@ -288,26 +300,30 @@ export function makeSceneFigures(group, actors) {
     arm(ex,ey,ez,hx,hy,hz,.082);
     put(ball,skin,hx,hy,hz,.087,.087,.087);
   }
-  function pose(index,point,angle,phase,motion,work,time,fishing) {
+  function pose(index,point,angle,phase,motion,work,time,fishing,activity) {
     const {role,scale}=actors[index];
     const [shirt,pants,trim,hat,tool]=costumes[role];
     const skin=skins[index%skins.length], boot=boots.has(role);
     const targets=fishing && gear(actors[index],point,fishing);
-    const sit=fishing?.sit??0;
+    const sit=fishing?.sit??activity?.sit??0;
     const hipZ=-.164*sit;
     const {rise:stepRise,shoulderTurn}=bodyStep(phase,motion);
-    const rise=stepRise-.146*sit;
+    const rise=stepRise+((activity?.seatHeight??.17)-.316)*sit-(activity?.bend??0);
     const bob=Math.sin(time*2.3+index)*work, use=work*.76+bob*.23;
     const both=handheld.has(tool);
     const optical=tool==='binoculars'||tool==='camera';
     const heldY=optical ? .383+.35*use : .389+.065*use;
     const heldZ=optical ? .197+.036*use : tool==='vase' ? .219 : .194;
     base.copy(local(point.x,point.y,point.z,scale,scale,scale,0,angle,0));
+    joint(0,0,0);
+    const hands=activity && art.pose(activity,actors[index]);
     joint(0,rise,hipZ,0,shoulderTurn);
-    jacket(role,shirt,pants,trim,tool,index);
+    jacket(role,shirt,pants,trim,sit>.2 && (tool==='satchel'||tool==='pack')?'':tool,index);
     const gaze=!optical && both ? .2*use : 0;
     const glance=optical ? 0 : Math.sin(time*.93+index)*.14*work;
-    if(fishing) {
+    if(hands){
+      joint(0,.763+rise,hipZ+.018+.03*sit,hands.tilt+.022*bob,hands.look,.016*bob);
+    }else if(fishing) {
       const tilt=.28*sit+.38*fishing.check-.16*fishing.tug+.037*bob;
       joint(0,.763+rise,hipZ+.008+.042*sit,tilt,.32*fishing.check-.076*sit+.04*glance,.018*bob);
     } else joint(0,.763+rise,.008,gaze+.03*bob,glance,.025*bob);
@@ -326,6 +342,15 @@ export function makeSceneFigures(group, actors) {
       put(box,shoe,0,.001,.024,.118,.086,.176);
       put(box,boot?trim:ink,0,-.031,.025,.119,.029,.178);
 
+      if(hands){
+        const [x,y,z]=side<0?hands.L:hands.R;
+        const amount=activity.work??1;
+        joint(0,0,0);
+        const restZ=.028-reach*.63;
+        reachArm(side,skin,shirt,rise,hipZ,side*.17+(x-side*.17)*amount,
+          .31+rise+(y-.31-rise)*amount,restZ+(z-restZ)*amount,sit);
+        continue;
+      }
       if(fishing){
         joint(0,0,0);
         fishingArm(side,skin,shirt,reach,fishing,targets,rise,hipZ);
@@ -375,5 +400,5 @@ export function makeSceneFigures(group, actors) {
       }
     }
   }
-  return {begin,pose,end};
+  return {begin,pose,end,fixture};
 }

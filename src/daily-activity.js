@@ -1,6 +1,6 @@
 import { civicVisit } from './civic-access.js';
 import {levelFor} from './terraces.js';
-import { seatsFor } from './seat-layout.js';
+import { schoolSeating, seatsFor } from './seat-layout.js';
 import { walkingRate } from './walking-animation.js';
 import * as THREE from 'three';
 import { groundById } from './islands.js';
@@ -85,8 +85,11 @@ function indoorAisle(place, door, lobby, person, phase) {
   const [x,z] = place.local, y = lobby[1];
   const slot = workstations.get(phase + ':' + person.id);
   if (place.id === 'school') {
-    const lane = x + (person.usesWheelchair || slot % 2 === 0 ? -.14 : .14) * place.size[0];
-    return [door, ...insideTurn(place,door,lobby,lane), [lane, y, z + (person.usesWheelchair ? -.19 : -1.01)]];
+    // Observers stand in separate bays, with the accessible bay nearest the door.
+    const bays = [[-.14,-.19],[.14,-.33],[-.427,-.30],[.427,-.30],[-.14,-.97],[.14,-1.07]];
+    const [column,depth] = bays[person.usesWheelchair ? 0 : slot % bays.length];
+    const lane = x + column * place.size[0];
+    return [door, ...insideTurn(place,door,lobby,lane), [lane, y, z + depth]];
   }
   if (place.id === 'hospital') {
     return [door, ...insideTurn(place,door,lobby,x-.48), [x - .48, y, z + (phase === 'work' ? -.91 : .38)]];
@@ -95,7 +98,7 @@ function indoorAisle(place, door, lobby, person, phase) {
 }
 
 for (const place of placesById.values()) {
-  const available = seatsFor(place.id, ...place.size);
+  const available = place.id === 'school' ? schoolSeating(place.size[0]).residents : seatsFor(place.id, ...place.size);
   if (!available.length && place.id !== 'campus') continue;
   const island = groundById.get(place.island);
   const { door, lobby } = buildingAccess(place);
@@ -117,7 +120,9 @@ for (const place of placesById.values()) {
       const desk = ['school', 'market', 'office'].includes(place.id);
       const seatApproach = { school:.025, hospital:.43 };
       const entryZ = z + sz + facing * (seatApproach[place.id] ?? (desk ? .11 : .30));
-      if (desk) {
+      if (place.id === 'school' && facing === 1) {
+        points.push(...insideTurn(place,door,lobby,x+sx));
+      } else if (desk) {
         const aisle = place.id === 'school' ? (sx > 0 ? .14 : -.14) * place.size[0]
           : place.id === 'market' ? Math.sign(sx) * (Math.abs(sx) > place.size[0] * .34 ? .46 : .21) * place.size[0]
           : Math.sign(sx) * .47;

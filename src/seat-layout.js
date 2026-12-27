@@ -13,3 +13,12 @@ export function seatsFor(id, w, d) {
     default: return [];
   }
 }
+
+// The class keeps five shared desks. The middle seat by the door is reserved
+// for visitors, with two observer chairs beyond the left and right desks.
+export function schoolSeating(width) {
+  const desks=seatsFor('school',width);
+  const observers=[-1,1].map(side=>[width*.427*side,-1.13,1]);
+  const [visitor]=desks.splice(1,1);
+  return {pupils:desks,observers,residents:[visitor,...observers]};
+}
