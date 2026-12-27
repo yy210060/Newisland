@@ -1,4 +1,4 @@
-import { Color, MathUtils } from 'three';
+import { Color, MathUtils, Vector4 } from 'three';
 import { wetWeather } from './weather.js';
 
 const blend = (from, to, amount) => new Color(from).lerp(new Color(to), amount);
@@ -21,13 +21,29 @@ export function atmosphere(state, weather) {
     .lerp(new Color(morning ? '#9a9dd3' : '#835794'), warmth);
   return {
     wet, dark, warmth, mist, morning, horizon, zenith,
-    direct: blend('#ffe6c0', '#adcbff', dark).lerp(new Color(morning ? '#ffb878' : '#ff914f'), warmth),
-    ambient: blend('#fff7e9', '#adcaff', dark).lerp(new Color('#ffbaca'), warmth * .56),
-    intensity: (2.95 - dark * 2.18) * (1 - cloud * .52),
-    fill: 1.55 - dark * .32 + cloud * .35,
+    direct: blend('#fff1d7', '#adcaff', dark).lerp(new Color(morning ? '#ffbf80' : '#ff782e'), warmth),
+    ambient: blend('#e4f3ff', '#98baff', dark).lerp(new Color('#b5a4dc'), warmth * .72),
+    intensity: (3.05 - dark * 2.35 + warmth * .55) * (1 - cloud * .52),
+    fill: 1.34 - dark * .18 + cloud * .52,
     // The visible sky uses a compressed orbit. Use a steeper sun for map shadows.
     slope: .43 + state.altitude * 1.12,
     fogNear: 42 - mist * 53,
     fogRange: 465 - mist * 263
   };
+}
+
+// The real shadow camera and the low-cost district projection use the same
+// bearing. Keep lighting updates on the sky clock, not in the animation loop.
+export const streetSun = { value: new Vector4() };
+export const windowSun = { value: new Vector4(0, 0, 0, 0) };
+
+export function applySunlight(air, direction, hemisphere, sun) {
+  const reach = Math.min(1.55, 1 / air.slope);
+  const clarity = air.wet ? .24 : MathUtils.clamp(air.intensity / 2.35, .24, 1);
+  streetSun.value.set(direction.x * reach, direction.z * reach, clarity * (1 - air.dark * .72), air.dark);
+  windowSun.value.set(direction.x, direction.z, air.warmth, clarity * (1 - air.dark));
+  hemisphere.groundColor.set('#9f9384').lerp(new Color('#6b718c'), air.dark)
+    .lerp(new Color('#dc966e'), air.warmth * .7);
+  sun.shadow.radius = 1.45 + (1 - clarity) * 2.1;
+  sun.shadow.intensity = .87 - .2 * air.dark;
 }

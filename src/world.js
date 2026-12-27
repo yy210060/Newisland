@@ -9,7 +9,7 @@ import { makeMarineScenery } from './marine-scenery.js';
 import { focusArtLight, setArtLight } from './art-light.js';
 import { makeWindFlags } from './wind-flags.js';
 import { makeStreetLights } from './street-lights.js';
-import { atmosphere } from './atmosphere.js';
+import { atmosphere, applySunlight } from './atmosphere.js';
 import { skyState } from './sky-clock.js';
 import { makeStaff } from './scenery-staff.js';
 import { activeTrip } from './travel-schedule.js';
@@ -420,6 +420,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     sun.intensity = air.intensity;
     hemisphere.color.copy(air.ambient);
     hemisphere.intensity = air.fill;
+    applySunlight(air, sky.direction, hemisphere, sun);
     lastHomeLight = -1;
     daylightDirection.copy(sky.direction);
     daylightDirection.y = air.slope;

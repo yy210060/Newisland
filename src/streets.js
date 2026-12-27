@@ -1,3 +1,4 @@
+import { streetSun } from './atmosphere.js';
 import { streetCoverage, coverageSize, coverageExtent } from './street-coverage.js';
 import { takeCoverage } from './street-cache.js';
 import { groundContacts } from './ground-contact.js';
@@ -166,7 +167,7 @@ function contactMap(island, extent, blocks, plantShade) {
   const side = 192, scale = side/(2*extent);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.setTransform(scale,0,0,scale,side/2,side/2);
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -218,8 +219,31 @@ function contactMap(island, extent, blocks, plantShade) {
     ctx.fillStyle = falloff;
     ctx.fillRect(x-r,z-r,2*r,2*r);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.flipY=false;
+  // R is the original contact field. G is a separate roof/canopy field,
+  // so the projected shade does not follow the outlines of road kerbs.
+  const occlusion = ctx.getImageData(0, 0, side, side).data;
+  ctx.clearRect(-extent,-extent,extent*2,extent*2);
+  for (const b of outdoorFootprints(island)) {
+    ctx.beginPath();
+    ctx.roundRect(b.minX-island.x+.41, b.minZ-island.z+.41, b.maxX-b.minX-.82, b.maxZ-b.minZ-.82, .22);
+    ctx.fill();
+  }
+  ctx.globalAlpha = .65;
+  for (const [x,z,r] of plantShade) {
+    ctx.beginPath();
+    ctx.arc(x,z,r*.72,0,Math.PI*2);
+    ctx.fill();
+  }
+  const canopy = ctx.getImageData(0, 0, side, side).data;
+  const data = new Uint8Array(side*side*2);
+  for (let i=0; i<side*side; i++) {
+    data[2*i] = occlusion[4*i+3];
+    data[2*i+1] = canopy[4*i+3];
+  }
+  const texture = new THREE.DataTexture(data, side, side, THREE.RGFormat);
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = texture.needsUpdate = true;
   return texture;
 }
 
@@ -234,7 +258,7 @@ const fragment = `
   uniform int pavingPattern;
   uniform float pavementDetails, contactStrength, rainFilm;
   uniform vec3 rainSky;
-  uniform vec4 cloudDrift;
+  uniform vec4 cloudDrift, streetSun;
   uniform vec2 districtOrigin;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
@@ -263,6 +287,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
     shader.uniforms.cloudDrift = cloudDrift;
     shader.uniforms.districtOrigin = {value:new THREE.Vector2(island.x,island.z)};
     shader.uniforms.contactStrength = contactStrength;
+    shader.uniforms.streetSun = streetSun;
     shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
     // Share the pavement program across all plots. A uniform branch keeps
@@ -406,7 +431,16 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
       groundPaint *= 1. + mineralGrain.r*.14 + mineralGrain.g*.095 + mineralGrain.b*.10;
       ${cloudShade}
       groundNormal.xy += mineralGrain.gb*.065;
-      float contact = texture2D(streetContact, maskUV).a;
+      float contact = texture2D(streetContact, maskUV).r;
+      float broad = textureLod(streetContact, maskUV, 2.3).r;
+      float projection = 0.;
+      #ifndef USE_SHADOWMAP
+        vec2 sunRay = streetSun.xy / (2. * streetExtent);
+        projection = streetSun.z * (
+          .115 * textureLod(streetContact, maskUV+sunRay*.57, .7).g +
+          .098 * textureLod(streetContact, maskUV+sunRay*1.24, 1.4).g +
+          .081 * textureLod(streetContact, maskUV+sunRay*2.12, 2.).g);
+      #endif
       float puddle = 0.;
       if (rainFilm > .001 && pavingPattern != 11) {
         // Stable depressions in island coordinates, softened when zooming out.
@@ -418,7 +452,8 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
         groundNormal = mix(groundNormal, neutralNormal, rainFilm*(.28 + .68*puddle));
         streetRoughness = mix(streetRoughness,.49 - .32*puddle,rainFilm*(1.-planted));
       }
-      diffuseColor.rgb = groundPaint * (1. - contact * .97 * contactStrength);
+      float shade = clamp(contact*.86 + broad*.38 + projection, 0., .80) * contactStrength;
+      diffuseColor.rgb = groundPaint * (1. - shade * vec3(1.,.94,.83));
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53 - rainFilm*.37, 1.);');

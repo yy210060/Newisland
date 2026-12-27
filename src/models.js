@@ -58,7 +58,6 @@ const geometry = {
   sphere: new THREE.SphereGeometry(.5, 12, 8),
   hoop: new THREE.TorusGeometry(.5,.08,6,12)
 };
-const shadowMat = new THREE.MeshBasicMaterial({ color: '#34514b', transparent: true, opacity: .18, depthWrite: false });
 // Mesh.raycast still reads the triangles when only the material is hidden.
 // Keep the objects visible for ancestry checks in hitsAt, skip GPU draws.
 const hitMat = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
@@ -818,14 +817,6 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       group.add(building);
     }
     if (villageKit) group.add(villageKit.build());
-    if (island.id && island.id !== 'plaza' && !villageKit) for (const place of localPlaces) {
-      if (place.id === 'wheel' || place.id === 'beach') continue;
-      const ground = new THREE.Mesh(geometry.cylinder, shadowMat);
-      ground.position.set(island.x + place.local[0] + .4, 1.63, island.z + place.local[1] + .35);
-      ground.scale.set(place.size[0] * 1.2, .035, place.size[1] * 1.3);
-      ground.userData.area = island.id;
-      scene.add(ground);
-    }
     for (const place of localPlaces) {
       const hit = new THREE.Mesh(geometry.box, hitMat);
       const h = place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;

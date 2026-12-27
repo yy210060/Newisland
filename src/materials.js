@@ -1,3 +1,4 @@
+import { windowSun } from './atmosphere.js';
 import * as THREE from 'three';
 import { reflectMaterial } from './art-light.js';
 
@@ -92,7 +93,8 @@ export function materialFor(name = 'paint') {
     // A broad sky break moves across the pane with the eye, including in the
     // map's orthographic projection. Fade it before the pane becomes subpixel.
     material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      shader.uniforms.windowSun = windowSun;
+      shader.fragmentShader = 'uniform vec4 windowSun;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
         #if defined(USE_MAP) && defined(USE_ENVMAP)
           vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
           vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
@@ -100,7 +102,10 @@ export function materialFor(name = 'paint') {
           float span = vMapUv.y + .31 * (vMapUv.x - .5) + ray.x * .16;
           float gleam = 1. - smoothstep(.0, .13, abs(span - .72));
           float visible = 1. - smoothstep(.055, .22, length(fwidth(vMapUv)));
-          outgoingLight += vec3(.68, .89, 1.) * visible * envMapIntensity * envMapIntensity
+          float glint = pow(max(0., dot(normalize(vec3(windowSun.x, .33, windowSun.y)), ray)), 14.);
+          vec3 skyColor = mix(vec3(.68, .89, 1.), vec3(1., .52, .24), windowSun.z);
+          outgoingLight += skyColor * (.04 + glint*.71) * windowSun.w * visible;
+          outgoingLight += skyColor * visible * envMapIntensity * envMapIntensity
             * (.036 * gleam + .21 * grazing * grazing);
         #endif
         #include <opaque_fragment>
