@@ -1,3 +1,4 @@
+import { wardrobePart, shadeWardrobe } from './wardrobe-finish.js';
 import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { loadCloseModel } from './close-models.js';
@@ -33,22 +34,27 @@ export function buildCozyPerson(template, person, look, appearance) {
     group.traverse(source => {
       if (!source.isSkinnedMesh) return;
       const role = source.material.userData.palette;
+      if (role === 'fix_blush') return; // Painted on the skin, replacing the raised cheek discs.
+      const part = wardrobePart(source, id, role);
       const isTop = id.startsWith('top_') && role === 'primary';
       const uniformHat = id.startsWith('hat_') && role === 'primary';
       const tint = role === 'skin' ? appearance.skin : role === 'hair' || uniformHat ? appearance.hair :
-        role === 'eyes' ? '#45372f' : isTop ? appearance.shirt : null;
+        role === 'eyes' ? ['#623c29','#3f4943','#513333','#61442e'][appearance.index%4] :
+        isTop ? appearance.shirt : id==='shoes_sneakers' && role==='primary' ?
+          ['#ab604b','#588485','#9a7555','#625478','#5a7592'][appearance.index%5] : null;
       let material = source.material;
       if (tint) {
-        const key = isTop ? 'shirt' : role;
+        const key = isTop ? 'shirt' : uniformHat ? 'hat' : part.kind ?? role;
         if (!palette.has(key)) {
           const colored = material.clone();
           colored.color.set(tint);
+          shadeWardrobe(colored, part, role);
           palette.set(key, colored);
           if (isTop) shirts.push(colored);
         }
         material = palette.get(key);
       }
-      const mesh = new SkinnedMesh(source.geometry, material);
+      const mesh = new SkinnedMesh(part.geometry, material);
       mesh.position.copy(source.position);
       mesh.quaternion.copy(source.quaternion);
       mesh.scale.copy(source.scale);
@@ -209,6 +215,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
       const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walk ? gait.motion : 0);
       // Rotations accumulate along hips -> spine -> chest -> neck -> head.
       // Split counter-rotation between spine and chest and stabilize the gaze.
+      const reading = gait.home?.action === 'read';
       const twist = shoulderTurn - hipTurn;
       hips.rotation.y = hipTurn;
       spine.rotation.y = twist * .45;
@@ -219,10 +226,10 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         return true;
       }
       hips.position.copy(start);
-      chest.rotation.set(mode === 'bike' ? .26 : mode === 'chair' ? .06 : 0,
+      chest.rotation.set(mode === 'bike' ? .21 : mode === 'chair' ? .06 : reading ? .085 : 0,
         twist * .55, gait.gesture?.lean ?? 0);
       head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
-      head.rotation.x += gait.gesture?.pitch ?? 0;
+      head.rotation.x += (gait.gesture?.pitch ?? 0) + (reading ? .23 : 0);
       const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
       const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
       if (sit) hips.position.y -= .095 * settle;
@@ -256,12 +263,12 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         const extent = rig.armLengths[side];
         const right = side === 0 ? 1 : -1;
         const hold = mode === 'umbrella' && side === 0;
-        const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .035 + step.swing * .87);
+        const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .045 + step.swing * .82);
         const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
         const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
         if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
         else if (side === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
-          const target = gestureHand(gait.gesture, shoulder.x + .028, shoulder.y - down + up,
+          const target = gestureHand(gait.gesture, shoulder.x + .054, shoulder.y - down + up,
             bend, shoulder.y, rig.scale);
           arm.solve(target.x, target.y, target.z);
         } else if (gait.home?.playing) {
@@ -278,7 +285,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         else if (mode === 'seat') arm.solve(right * .128 / rig.scale,
           (shoulder.y - extent * .92) * (1 - settle) + (rig.ground + .279 / rig.scale) * settle,
           .035 + (.144 / rig.scale - .035) * settle);
-        else arm.solve(shoulder.x + right * .028, shoulder.y - down + up, bend);
+        else arm.solve(shoulder.x + right * .054, shoulder.y - down + up, bend);
       }
       model.updateMatrixWorld(true);
       return true;
