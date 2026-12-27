@@ -1,3 +1,4 @@
+import {publicScenes} from './shared-work.js';
 import {serviceScenes,serviceStaff} from './service-life.js';
 import {stationPose,prepareStation} from './activity-clock.js';
 import {campus} from './campus-life.js';
@@ -5,6 +6,7 @@ import {courtDrill} from './court-drill.js';
 import {classroom} from './classroom.js';
 
 export const scenes={
+  ...publicScenes,
   soochow:campus,
   ...serviceScenes,
 };

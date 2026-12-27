@@ -55,3 +55,28 @@ test('boarding uses the flight clock, including the terminal cutaway and absence
     assert.equal(activity(actor,prepareActivity(actor),100,true,150).sit,1);
   }
 });
+
+test('each shared workstation respects paths and the two partners meet at their own desk',async()=>{
+  const {groundById}=await import('../src/islands.js');
+  const {walkwayOpen}=await import('../src/routes.js');
+  const {terrainSampler}=await import('../src/terrain.js');
+  for(const [id,records] of Object.entries(scenes)){
+    if(records[0]?.action!=='partner')continue;
+    const [a,b]=extras.filter(actor=>actor.island===id);
+    const ground=groundById.get(id),height=terrainSampler(ground);
+    for(const mark of records){
+      const [[x,z],[bx,bz]]=mark.path;
+      for(let i=0;i<=30;i++){
+        const u=x+(bx-x)*i/30,v=z+(bz-z)*i/30;
+        assert(walkwayOpen(ground,u,v,.30),id);
+        assert(Math.abs(height(u,v)-height(x,z))<.04,id);
+      }
+    }
+    for(const time of [14,19,27,56,100]){
+      const [s,t]=[a,b].map(actor=>activity(actor,prepareActivity(actor),time,false));
+      assert.equal(s.work*t.work,1,id);
+      assert(Math.abs(Math.hypot(s.x-t.x,s.z-t.z)-.86)<1e-4,id);
+      assert(Math.cos(s.angle-t.angle)<-.999,id);
+    }
+  }
+});
