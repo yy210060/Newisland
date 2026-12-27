@@ -267,7 +267,7 @@ const fragment = `
   ${pavingShader}
 `;
 
-export function applyStreetSurface(island, ground, invalidate, plantShade = []) {
+export function applyStreetSurface(island, ground, invalidate, plantShade = [], deferEdges = false) {
   const design = island.biome === 'village'
     ? [island.name, '#c09d70', '#e3ca94', '#fff0c7', ['earth', 'sand', '#f7dec0', 1, 0]] : districtDesigns[island.id];
   if (!design) return;
@@ -504,11 +504,12 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
       `);
     };
   }
-  const edges = buildStreetEdges(island, ground);
+
   const kerbs = buildKerbs(island,blocks,pathTone,liftGuidance);
   if (kerbs) {
     ground.add(kerbs);
     kerbs.userData.area = island.id;
   }
-  return edges;
+  if (deferEdges) return () => buildStreetEdges(island, ground);
+  return buildStreetEdges(island, ground);
 }

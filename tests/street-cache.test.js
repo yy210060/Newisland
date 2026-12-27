@@ -31,3 +31,16 @@ test('a missing or truncated response cannot be applied to the road shader', asy
     await assert.rejects(readCoverage(response, spec));
   }
 });
+
+test('planar build pack preserves every byte for both sizes of urban paving', async()=>{
+  const {streetPack}=await import('../scripts/street-pack.mjs');
+  const {interleave}=await import('../src/street-cache.js');
+  const {asset,manifest}=streetPack();
+  assert.equal(manifest.planar,true);
+  const actual=await readCoverage(new Response(asset.source),manifest);
+  const islands=[...mainMapIslands,...dailyIslands,...overseasIslands];
+  for(const [id,bytes] of actual) {
+    const island=islands.find(i=>i.id===id);
+    assert.deepEqual(interleave(bytes),streetCoverage(island,promenade(island)));
+  }
+});

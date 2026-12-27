@@ -133,9 +133,24 @@ function clipAxis(polygon, axis, bound, sign) {
   return clipped;
 }
 
-export function makeTerrain(island) {
-  const group = new THREE.Group();
-  group.position.set(island.x, 0, island.z);
+// Samplers and rendered grounds use exactly the same triangles. A scene
+// still owns its transform, paving, materials and interior opening.
+const terrainCache = new WeakMap();
+function terrainData(island) {
+  const {id,biome,profile,seed,radius,along,peak,height} = island;
+  const shape = [id,biome,profile,seed,radius,along,peak,height].join('|');
+  const entry = terrainCache.get(island);
+  if (entry?.shape === shape) return entry;
+  const geometry = buildGeometry(island);
+  const data = { shape, geometry };
+  terrainCache.set(island,data);
+  geometry.addEventListener('dispose', () => {
+    if (terrainCache.get(island) === data) terrainCache.delete(island);
+  });
+  return data;
+}
+
+function buildGeometry(island) {
   const palette = (groundColors[island.biome] ?? groundColors.campus).map(code => new THREE.Color(code));
   const outline = topRing(island);
   const fine = hasRelief(island.id) || island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
@@ -256,12 +271,19 @@ export function makeTerrain(island) {
   geometry.setIndex(indices);
   geometry.addGroup(0, shoreCount, 0);
   geometry.addGroup(shoreCount, indices.length - shoreCount, 1);
+  return geometry;
+}
+
+export function makeTerrain(island) {
+  const group = new THREE.Group();
+  group.position.set(island.x, 0, island.z);
+  const { geometry } = terrainData(island);
   const surface = island.biome === 'mountain' ? mountainMaterial(island.profile) : surfaceMaterial;
   const terrain = new THREE.Mesh(geometry, [surface, surface]);
   terrain.receiveShadow = true;
   if (island.id) terrain.userData.island = island.id;
   group.add(terrain);
-  if (forum) group.add(forumTerrace());
+  if (island.id === 'plaza') group.add(forumTerrace());
   if(island.id==='civic-services-island')group.add(terraceArt({
     garden:true,lot:[1.25,-5.18,6.32,1.96],x:-.69,top:-3.34,bottom:-.72,width:1.62,
     rise:.48,steps:6,first:.62,last:3.59,runZ:-3.54,gap:1.24,
@@ -384,7 +406,10 @@ export function shorePoint(from, toward, scale = .84) {
 // Index the rendered surface in local XZ cells. Roads and props still sample
 // the very same triangles, without a scene-wide raycast for every placement.
 export function terrainSampler(island) {
-  const { index, attributes: { position } } = makeTerrain(island).children[0].geometry;
+  const data = terrainData(island);
+  const cached = data.sampler?.deref();
+  if (cached) return cached;
+  const { index, attributes: { position } } = data.geometry;
   const cells = new Map();
   const cell = value => Math.floor(value / 2);
   const key = (x,z) => x + 65536 * z;
@@ -406,7 +431,7 @@ export function terrainSampler(island) {
       }
     }
   }
-  return (x,z) => {
+  const sample = (x,z) => {
     ray.origin.set(x,50,z);
     let top = -Infinity;
     for (const i of cells.get(key(cell(x),cell(z))) ?? []) {
@@ -415,4 +440,8 @@ export function terrainSampler(island) {
     }
     return top === -Infinity ? elevation(x,z,island) : top;
   };
+  // Mountain height grids are temporary. Allow them to be reclaimed after
+  // scenery placement even while the island remains part of the scene.
+  if (typeof WeakRef === 'function') data.sampler = new WeakRef(sample);
+  return sample;
 }

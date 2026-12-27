@@ -20,6 +20,7 @@ export async function readCoverage(response, spec) {
   if (offset !== data.length) throw new Error('Incomplete street surface');
   const result = new Map();
   for (const [id, [start, length]] of Object.entries(spec.index)) {
+    if (start<0 || start+length>offset || length%4) throw new Error('Invalid street surface range');
     result.set(id, data.subarray(start, start + length));
   }
   return result;
@@ -40,8 +41,21 @@ export async function preloadStreets() {
 }
 
 // Each texture takes ownership of its four channels before the canvas overlays are painted.
+export function interleave(packed) {
+  const samples=packed.length / 4;
+  const pixels=new Uint8Array(packed.length);
+  for (let i=0; i<samples; ++i) {
+    pixels[i*4]=packed[i];
+    pixels[i*4+1]=packed[samples+i];
+    pixels[i*4+2]=packed[2*samples+i];
+    pixels[i*4+3]=packed[3*samples+i];
+  }
+  return pixels;
+}
+
 export function takeCoverage(id, side) {
   const data = masks.get(id);
   masks.delete(id);
-  return data?.length === side * side * 4 ? data : null;
+  if (data?.length !== side * side * 4) return null;
+  return manifest?.planar ? interleave(data) : data;
 }

@@ -163,8 +163,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const grounds = new Map();
   function addPaving(island, ground) {
     grounds.set(island.id, ground);
-    const edges = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id));
-    if (edges) streetEdges.push({ edges, island });
+    const create = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id), true);
+    if (create) streetEdges.push({ create, island });
   }
   scene.add(terrain, scenery);
   for (const range of ranges) {
@@ -1210,9 +1210,16 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       camera.zoom / focusScale, nightActive, air.wet);
     const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo));
     streetLights.wetness(wetness);
-    for (const { edges, island } of streetEdges) {
+    for (const item of streetEdges) {
+      const { island } = item;
       const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
-      edges.visible = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
+      const active = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
+      if (active && item.create) {
+        item.edges = item.create();
+        item.create = null;
+        shadowDirty = true;
+      }
+      if (item.edges) item.edges.visible = active;
     }
     focusArtLight(controls.target, close && !model && !interior);
     const compact = smallViewport.matches;
