@@ -33,6 +33,7 @@ import { materialFor } from './materials.js';
 import { streetArch, treeWell } from './street-frontages.js';
 import { addDistrictSigns, buildDistrictFeature } from './district-features.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
+import { alpineGrowth } from './alpine-landscape.js';
 import { buildMountainScenery } from './mountain-scenery.js';
 import { buildCityBeautification } from './city-beautification.js';
 import { makeTowerClimber } from './tower-climber.js';
@@ -638,42 +639,25 @@ function landscape(k, island, facilities, shade) {
     for (const {x,z,scale} of planting.sites) shade?.push([x,z,scale*.96]);
   }
   const rng = random(island.seed + 1209);
-  const mountain = island.biome === 'mountain';
   const palette = island.biome === 'gender'
     ? ['#9d7996', '#75965e', '#b58ca7', '#8caa70']
-    : island.biome === 'mountain' ? ['#456d52', '#5b8357', '#6f8b5e', '#3d6a56', '#477657']
-      : ['#6c9c67', '#507a58', '#87ab6c', '#a2ac65', '#719457'];
-  const count = island.biome === 'mountain' ? 87 : island.id === okinawa.id ? 62 : island.biome === 'campus' ? 25 : 14;
+    : ['#6c9c67', '#507a58', '#87ab6c', '#a2ac65', '#719457'];
+  const count = island.id === okinawa.id ? 62 : island.biome === 'campus' ? 25 : 14;
   for (let i = 0; i < count; i++) {
     const angle = rng() * Math.PI * 2;
-    const radius = shore(angle, island.radius, island.seed) * (island.biome === 'mountain' || island.id === okinawa.id ? .19 + rng() * .69 : .57 + rng() * .31);
+    const radius = shore(angle, island.radius, island.seed) * (island.id === okinawa.id ? .19 + rng() * .69 : .57 + rng() * .31);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius * island.along;
     if (island.biome === 'beach' && z > .45 || island.id === okinawa.id && z > 10 && Math.abs(x) < 17) continue;
     if (facilities.some(place => Math.abs(x - place.local[0]) < place.size[0] / 2 + .55 && Math.abs(z - place.local[1]) < place.size[1] / 2 + .55)) continue;
     if (!usesNaturalSurface(island, x, z) && rng() < .45) continue;
-    if (!mountain && !streetSpaceOpen(island, x, z, 1.16, 1.16)) continue;
+    if (!streetSpaceOpen(island, x, z, 1.16, 1.16)) continue;
     const y = island.id === okinawa.id ? groundHeight(x, z) : elevation(x, z, island);
-    if (island.profile === 'hehuan' && y > island.height + 1.9) continue;
     if (!usesNaturalSurface(island, x, z)) treeWell(k, island, x, y, z);
-    if (mountain) {
-      const crest = (y - island.height) / island.peak > .66;
-      const open = island.profile === 'hehuan' || island.profile === 'tashan';
-      if (crest && rng() < (open ? .88 : .58)) continue;
-    }
-    const size = mountain ? .88 + rng() * 1.38 : 1.22 + rng() * 1.36;
+    const size = 1.22 + rng() * 1.36;
     const color = palette[Math.floor(rng() * palette.length)];
     shade?.push([x,z,size*.60]);
-    tree(k, x, y - (mountain ? .10 : .06), z, size, color, rng, rng() > (mountain ? .35 : .54));
-  }
-  if (island.biome !== 'mountain') return;
-  for (let i = 0; i < 24; i++) {
-    const angle = rng() * 6.283;
-    const r = island.radius * (.21 + rng() * .64);
-    const x = Math.cos(angle) * r, z = Math.sin(angle) * r * island.along;
-    if (facilities.some(({ local, size }) => Math.abs(x - local[0]) < size[0] / 2 + .55 &&
-      Math.abs(z - local[1]) < size[1] / 2 + .55)) continue;
-    k.part('canopy', x, elevation(x, z, island) + .08, z, .35 + rng() * 1.4, .28 + rng() * .6, .53 + rng() * 1.45, i % 3 ? '#779080' : '#8d9a87', rng() * 6);
+    tree(k, x, y - .06, z, size, color, rng, rng() > .54);
   }
 }
 
@@ -731,8 +715,9 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     const posts = mountain ? [] : streetPosts(island, clearings);
     streetPostsOut.push(...posts);
     if (island.biome === 'village') buildVillageScenery(k, island, [...details, ...posts]);
+    else if (mountain) alpineGrowth(k, island, clearings, mountain.ground);
     else {
-      const shade = plantShade && !mountain ? [] : null;
+      const shade = plantShade ? [] : null;
       landscape(k, island, [...clearings, ...posts], shade);
       if (shade?.length) plantShade.set(island.id, shade);
     }

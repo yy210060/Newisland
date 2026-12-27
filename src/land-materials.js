@@ -61,12 +61,14 @@ export function mountainMaterial(profile) {
                    + texture2D(mineral,p.xz*.132).rgb*w.y
                    + texture2D(mineral,p.xy*.132).rgb*w.z - .5;
         float grove = texture2D(mineral,p.xz*.034).r - .5;
-        float cliff = smoothstep(.13,.42,1.-n.y + grain.r*.37 + grove*.13);
+        float cliff = smoothstep(.091,.36,1.-n.y + grain.r*.40 + grove*.19);
         float bed = dot(p,vec3(.27,4.3,.18)) + 2.2*grain.r + .45*grain.g;
         float seams = pow(.5+.5*cos(bed),5.)*(1.-smoothstep(.5,2.,fwidth(bed)));
-        vec3 grass = diffuseColor.rgb*(1.+grove*vec3(.77,.48,.25)+grain.r*.41);
-        vec3 rock = rockColor*(1.+grain.r*.65-seams*bedding);
-        diffuseColor.rgb = mix(grass,rock,cliff*.76)* (1.+grain.g*.26+grain.b*.15);
+        vec3 grass = diffuseColor.rgb*(1.+grove*vec3(.85,.59,.31)+grain.r*.43);
+        float breakage = smoothstep(.29,.50,abs(fract((p.x+p.z*.51)*.94 + grain.g*.12)-.5));
+        vec3 rock = rockColor*(1.+grain.r*.73-seams*bedding-breakage*seams*.23);
+        rock = mix(rock,grass*.72,smoothstep(.0,.35,grove+grain.g*.25)*.43);
+        diffuseColor.rgb = mix(grass,rock,cliff*.87)* (1.+grain.g*.26+grain.b*.15);
         diffuseColor.rgb *= mix(vec3(.61,.74,.71),vec3(1.),smoothstep(.02,.92,p.y+grain.r*.25));
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>

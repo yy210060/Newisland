@@ -1,9 +1,11 @@
+import { ridgeMist } from './alpine-landscape.js';
+import { mountainWater } from './mountain-water.js';
 import * as THREE from 'three';
 import { elevation, terrainSampler, random } from './terrain.js';
 import { materialFor } from './materials.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
 import { addDistrictSigns } from './district-features.js';
-import { alishanStation, jiufenTerraces, wulingTerrace, wulaiLevel, wulaiRiver } from './mountains.js';
+import { alishanStation, jiufenTerraces, wulingTerrace } from './mountains.js';
 import { forestRailCurve, forestRailPose } from './forest-rail.js';
 import { forestRailArt, loadModularTrack } from './rail-art.js';
 import { mountSceneModel } from './close-models.js';
@@ -241,49 +243,7 @@ function scenicCable(group, a, b, width, paint) {
 }
 
 function wulai(k, group, at, clear) {
-  const stream = samplePath(wulaiRiver, .30);
-  const river = ribbon(stream, 1.65, (x, z) => Math.max(at(x, z) + .048, wulaiLevel(z)), surface('#508e87', .65));
-  river.name = 'wulai-nanshi-river';
-  group.add(river);
-  for (const [i, [x, z]] of stream.entries()) if (i % 5 === 0) clear(x, z, 2.5, 2.5);
-
-  const fallPath = samplePath([[7.56, 4.02], [6.42, 4.49], [5.15, 4.76], [3.9, 4.86], [2.3, 5.12], [.42, 5.30], [-2.80, 5.4]], .21);
-  const water = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 }, night: { value: 0 } },
-    vertexShader: 'varying vec2 strip; void main(){ strip=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `
-      varying vec2 strip;
-      uniform float time, night;
-      void main(){
-        float braid=sin(strip.x*32.+strip.y*18.)+sin(strip.x*54.-strip.y*32.);
-        float foam=smoothstep(.02,.95,sin(strip.y*82.-time*5.2+braid)*.5+.5);
-        float edge=smoothstep(0.,.23,strip.x)*(1.-smoothstep(.72,1.,strip.x));
-        vec3 water=mix(vec3(.27,.51,.50),vec3(.88,.94,.86),.16+.48*edge+.33*foam);
-        gl_FragColor=vec4(water*mix(1.,.43,night),1.);
-        #include <colorspace_fragment>
-      }`
-  });
-  const falls = ribbon(fallPath, .76, (x, z) => at(x, z) + .139, water);
-  falls.name = 'wulai-waterfall';
-  group.add(falls);
-  group.userData.waterfall = water.uniforms;
-  for (const [i, [x, z]] of fallPath.entries()) if (i % 3 === 0) {
-    clear(x, z, 1.97, 2.05);
-    for (const sign of [-1, 1]) {
-      const zz = z + sign * .67;
-      k.part('canopy', x, at(x, zz) + .20, zz, .83, .72, .75, i % 2 ? '#737b72' : '#898777', i * .46, 0, 'stone');
-    }
-  }
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(.73, 22), surface('#74aaa0', .6));
-  pool.position.set(-2.67, wulaiLevel(5.4) + .07, 5.4);
-  pool.rotation.x = -Math.PI / 2;
-  pool.scale.set(1.05, 1.22, 1);
-  group.add(pool);
-  for (let i = 0; i < 10; i++) {
-    const angle = i * Math.PI / 5, x = -2.67 + Math.sin(angle) * .57, z = 5.4 + Math.cos(angle) * .73;
-    k.part('canopy', x, Math.max(wulaiLevel(z) + .076, at(x, z) + .045), z, .25, .05, .18, '#c4d9c9', angle);
-  }
+  mountainWater(k,group,at,clear);
 
   const walk = [[-3.15, -15.1], [-3.27, -10], [-3.03, -5.2], [-3.78, -.55], [-5.25, 3.32], [-6.4, 5.45], [-8.8, 9.22], [-10.05,12.3]];
   const walkway = samplePath(walk, .23);
@@ -691,11 +651,13 @@ export function buildMountainScenery(kit, island, house, invalidate) {
   const clearings = [];
   const height = (x, z) => elevation(x, z, island);
   const clear = (x, z, w, d) => clearings.push({ local: [x, z], size: [w, d] });
+  const ground = terrainSampler(island);
   switch (island.profile) {
-    case 'qixing': jiufen(kit, group, terrainSampler(island), clear, house); break;
-    case 'shamao': wulai(kit, group, terrainSampler(island), clear); break;
+    case 'qixing': jiufen(kit, group, ground, clear, house); break;
+    case 'shamao': wulai(kit, group, ground, clear); break;
     case 'hehuan': wuling(kit, group, height, clear, island); break;
     case 'tashan': alishan(kit, group, height, clear, house, island, invalidate); break;
   }
-  return { group, clearings };
+  group.add(ridgeMist(island));
+  return { group, clearings, ground };
 }
