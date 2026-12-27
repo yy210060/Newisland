@@ -86,7 +86,7 @@ function indoorAisle(place, door, lobby, person, phase) {
   const slot = workstations.get(phase + ':' + person.id);
   if (place.id === 'school') {
     // Observers stand in separate bays, with the accessible bay nearest the door.
-    const bays = [[-.14,-.19],[.14,-.33],[-.427,-.30],[.427,-.30],[-.14,-.97],[.14,-1.07]];
+    const bays = [[-.14,-.19],[.14,-.33],[-.427,-.30],[.427,-.30],[-.14,-.86],[.14,-1.07]];
     const [column,depth] = bays[person.usesWheelchair ? 0 : slot % bays.length];
     const lane = x + column * place.size[0];
     return [door, ...insideTurn(place,door,lobby,lane), [lane, y, z + depth]];

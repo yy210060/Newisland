@@ -13,7 +13,6 @@ const grade=lobby[1], crossZ=lobby[2]-.26;
 const lane=width*.14, turnTime=.43;
 const pi=Math.PI;
 
-
 // From the west landing go around the end of the reserved cycle lane.
 // A centre approach through the open long side avoids the basket supports.
 // Desk, time at school door, path after the common corner, final orientation.
@@ -29,7 +28,7 @@ function trip([desk,depart,points,face]) {
   const [sx,sz]=pupils[desk],x=cx+sx,z=cz+sz;
   const side=cx+(sx>0?lane:-lane);
   const nodes=[[x,grade,z-.025],[side,grade,z-.025],[side,grade,crossZ]];
-  if(side!==door[0])nodes.push([door[0],grade,crossZ]);
+  if(Math.abs(side-door[0])>.001)nodes.push([door[0],grade,crossZ]);
   const threshold=nodes.length;
   nodes.push(...entranceLine(terraces.school,false),[-6.19,terraceBase,-.72],
     [-6.99,terraceBase,.26],[-6.99,terraceBase,1.74],[-6.16,terraceBase,2.46],
@@ -98,7 +97,7 @@ function lesson(index,t,pose) {
   }
   if(index===3 && t>146 && t<151)return 'stretch';
   const activity=cycle(t+index*7,36);
-  if(activity<8)return 'listen';
+  if(activity<(index===0?18:8))return 'listen';
   if(index===1 || activity<21)return 'write';
   return 'read';
 }
@@ -113,7 +112,7 @@ function teacher(t) {
   // the tip meets the board and the torso remains outside the front desk.
   return {x:cx-lane,y:grade,z:cz-1.66+.17*chalk,
     angle:turn(.33+scan,pi-.78,chalk)+ask*turn(1.03,-.94,blend(t,113,115)),
-    phase:0,motion:0,sit:0,action:chalk>.93?'board':'teach',beat:t,inside:true};
+    phase:chalk*pi,motion:.41*Math.sin(chalk*pi),sit:0,action:chalk>.93?'board':'teach',beat:t,inside:true};
 }
 
 export function classroom(actor,seconds,still=false) {

@@ -88,7 +88,7 @@ export function makeScenePeople() {
   }
 
   const pose={};
-  function update(seconds,still) {
+  function update(seconds,still,trip=null) {
     if(!group.visible)return;
     figures.begin();
     positions.length=0;
@@ -97,7 +97,8 @@ export function makeScenePeople() {
       const state=states[i];
       if(!state.active)continue;
       const actor=cast[i],ground=state.ground;
-      const staged=activity(actor,state.job,seconds,still);
+      if(state.job?.room && state.job.room!==interior)continue;
+      const staged=activity(actor,state.job,seconds,still,trip);
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
         if(staged.station){

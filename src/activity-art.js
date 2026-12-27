@@ -56,7 +56,7 @@ export function activityArt({put,ball,box,drum,ring,joint}){
     const left=(...a)=>hands.L=a,right=(...a)=>hands.R=a;
     const point=(s=1)=>right(.18,.628+.039*wave,.31*s);
     const nod=()=>{hands.tilt=.12+.1*Math.sin(t*3.7);};
-    switch(p.action){
+    switch(p.job?.carry?p.job.action:p.action){
       case 'walk':break;
       case 'listen':
       case 'answer':
@@ -76,6 +76,11 @@ export function activityArt({put,ball,box,drum,ring,joint}){
           const page=pulse(cycle(t,9),0,2.9,1.45);
           right(.125-.236*page,y+.039+.092*Math.sin(page*Math.PI),z);
         }else if(writing){
+          if(actor.id==='scene-learning-island-3' && cycle(t,10)<2.8){
+            const x=.063+.061*Math.sin(t*10);right(x,y+.015,z);
+            B('#ef968b',x,h+.014,z,.065,.028,.048);
+            break;
+          }
           const x=.063+.044*Math.sin(t*4.5);
           right(x,y+.027,z+.018*wave);
           rod('#d55236',[x-.031,h,z+.043],[x+.031,y+.11,z-.034],.016);

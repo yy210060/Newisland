@@ -43,3 +43,15 @@ test('workstations use repeatable poses, leave their anchors behind and freeze f
     }
   }
 });
+
+test('boarding uses the flight clock, including the terminal cutaway and absence in flight',()=>{
+  for(const actor of [...extras,...additions].filter(a=>a.role==='traveller'&&a.island==='airport-island')){
+    const pose=t=>activity(actor,prepareActivity(actor),100,false,t);
+    assert.equal(pose(null).sit,1);
+    assert(pose(55).motion>0);
+    assert(pose(60).hidden && pose(424.8).hidden);
+    assert(!pose(425).hidden);
+    assert.equal(pose(440).sit,1);
+    assert.equal(activity(actor,prepareActivity(actor),100,true,150).sit,1);
+  }
+});

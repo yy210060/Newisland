@@ -1155,7 +1155,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
       walkers.update(activitySeconds, now, isReduced);
       if (running || dutySeconds === undefined) dutySeconds = railSeconds;
-      extras.update(dutySeconds, isReduced);
+      extras.update(dutySeconds, isReduced, tripSeconds);
       updateDoors(extras.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, frame, isReduced || !nearArt);
       syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
