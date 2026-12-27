@@ -30,6 +30,7 @@ import { airportRunway } from './flight.js';
 import { groundHeight, okinawaRoadClearings, okinawaRunway, roadFacing } from './okinawa.js';
 import { duckStops } from './plaza-ferry.js';
 import { materialFor } from './materials.js';
+import { streetArch, treeWell } from './street-frontages.js';
 import { addDistrictSigns, buildDistrictFeature } from './district-features.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
 import { buildMountainScenery } from './mountain-scenery.js';
@@ -42,7 +43,7 @@ const roofProfile = new THREE.Shape().moveTo(-.49, -.47).lineTo(.49, -.47)
 const roof = new THREE.ExtrudeGeometry(roofProfile, { depth: .968, bevelEnabled: true, bevelThickness: .016,
   bevelSize: .012, bevelSegments: 1, steps: 1 }).translate(0, 0, -.484);
 const geometry = {
-  ridgeStone,
+  ridgeStone, streetArch,
   vault: vaultedRoof(), basketNet: basketballNet(),
   box: new THREE.BoxGeometry(1, 1, 1),
   cushion: new RoundedBoxGeometry(1, 1, 1, 2, .19),
@@ -652,9 +653,9 @@ function landscape(k, island, facilities, shade) {
     if (facilities.some(place => Math.abs(x - place.local[0]) < place.size[0] / 2 + .55 && Math.abs(z - place.local[1]) < place.size[1] / 2 + .55)) continue;
     if (!usesNaturalSurface(island, x, z) && rng() < .45) continue;
     if (!mountain && !streetSpaceOpen(island, x, z, 1.16, 1.16)) continue;
-    if (!usesNaturalSurface(island, x, z)) k.part('cylinder', x, elevation(x, z, island) + .09, z, .88, .12, .88, '#848271', 0, 0, 'stone');
     const y = island.id === okinawa.id ? groundHeight(x, z) : elevation(x, z, island);
     if (island.profile === 'hehuan' && y > island.height + 1.9) continue;
+    if (!usesNaturalSurface(island, x, z)) treeWell(k, island, x, y, z);
     if (mountain) {
       const crest = (y - island.height) / island.peak > .66;
       const open = island.profile === 'hehuan' || island.profile === 'tashan';
@@ -783,6 +784,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       const mesh = kit(true, null, foliage, fabric);
       buildLandmark(mesh, island.id, building);
       const landmark = mesh.build();
+      if (mesh.streetSigns) addDistrictSigns(landmark, mesh.streetSigns);
       if(terrace) landmark.position.y=terrace.rise+.02;
       if (island.id === 'soochow') landmark.userData.exterior = 'campus';
       group.add(landmark);
@@ -799,6 +801,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       else if (island.id === okinawa.id) overseasBuilding(mesh, place);
       else facilityModel(mesh, place);
       const building = mesh.build();
+      if (mesh.streetSigns) addDistrictSigns(building, mesh.streetSigns);
       if (levelFor(place.id)) building.position.y = levelFor(place.id) + (place.id === 'garden' ? 0 : .02);
       building.userData.place = place.id;
       building.userData.exterior = place.id;

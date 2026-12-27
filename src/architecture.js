@@ -1,3 +1,4 @@
+import { cornerArcade, streetFrontage } from './street-frontages.js';
 import { roofscape } from './roofscape.js';
 import { towerCenter, towerElevation, towerStretch, towerTier } from './tower-layout.js';
 import { campusFootprint } from './entrances.js';
@@ -16,7 +17,7 @@ function arcade(k, x, z, w, count, base = 1.63, paint = stone) {
     const px = x + w * (i / count - .5);
     k.part('box', px, base + .84, z, .24, 1.68, .32, paint);
     if (i === count) continue;
-    k.part('hoop', px + w / count / 2, base + 1.61, z, w / count, .92, .4, paint);
+    k.part('streetArch', px + w / count / 2, base + 1.61, z, w / count, .92, .4, paint);
   }
   trim(k, x, base + 2.03, z, w + .65, .65, paint);
 }
@@ -75,7 +76,6 @@ export function buildLandmark(k, id, building) {
     case 'gender':
       b(x, z, w, d, 3, '#d4bdb0', '#ac958f', { glass: '#6e7e88' });
       b(x + 2.55, z - .23, 1.7, 3.5, 4, '#ded1be', '#a8958e');
-      trim(k, x - .5, 3.42, front + .3, 4.5, 1.15, '#bb94a1');
       for (let i = -2; i <= 2; i++) k.part('box', x + i * .75, 3.99, front + .11, .58, .36, .16, '#8d7e8c');
       break;
     case 'justice':
@@ -106,7 +106,6 @@ export function buildLandmark(k, id, building) {
         k.lamp(x + .25 + pane * .49, 3.80, front + .287, .40, 3.39, .026, '#ffd99f');
       }
       for (let i = 0; i < 4; i++) k.part('box', x - .44 + i * .49, 3.76, front + .30, .07, 3.76, .12, '#c1d0bd');
-      trim(k, x, 2.99, front + .72, w * .98, 1.45);
       break;
     case 'children':
       b(x, z, w, d, 2, '#d6c49e', '#cf9860');
@@ -115,7 +114,6 @@ export function buildLandmark(k, id, building) {
         k.part('box', px, 3.03, front + .19, .69, 1.81, .35, paint);
         k.part('box', px, 3.03, front + .38, .46, .66, .064, '#dae1c7');
       }
-      trim(k, x, 2.78, front + .70, w + .2, 1.29, '#d4ad75');
       break;
     case 'expression':
       b(x, z, w, d, 3, '#ae7465', '#8c6d60', { glass: '#4d6c72', trim: '#b18875' });
@@ -149,6 +147,7 @@ export function buildLandmark(k, id, building) {
       for (let i = -4; i <= 4; i++) k.part('box', x + i * .58, 2.06, front + 1.66, .11, .58, .14, '#967859');
       break;
   }
+  streetFrontage(k, id, x, front, w);
 }
 
 export function mall(k, x, z, w, d) {
@@ -198,6 +197,7 @@ export function mall(k, x, z, w, d) {
     rail(sign * (w / 2 + .025), 4.711, -d / 2, .108, .138, d + .18, '#658583');
     rail(0, 4.711, -d / 2 + sign * (d / 2 + .03), w, .137, .116, '#658583');
   }
+  cornerArcade(k, x, front, w);
   const upper = {
     part(shape, px, y, pz, width, height, depth, ...appearance) {
       k.part(shape, px, towerElevation(y), pz, width, height * towerStretch, depth, ...appearance);
