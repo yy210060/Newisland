@@ -1,4 +1,4 @@
-import { makeCivicSkywalk, civicSkywalkPlot } from './skywalk.js';
+import { makeCivicSkywalk, civicSkywalkPlot, makeCivicLift, civicLiftPlot } from './skywalk.js';
 import { forumPlot } from './forum-terrace.js';
 import { makeBoardwalk } from './waterfront.js';
 import { campusFootprint, schoolShell } from './entrances.js';
@@ -703,7 +703,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       clearings.push({ local: [dock.shore[0] - island.x, dock.shore[1] - island.z], size: [2.1, 3.1] });
     }
     if (island.id === civicIslandId) {
-      clearings.push(civicSkywalkPlot,{ local: [.20, 6.4], size: [8.9, 3.6] }, { local: [-5.25, 4.55], size: [3.5, 1.2] });
+      clearings.push(civicSkywalkPlot,civicLiftPlot,{ local: [.20, 6.4], size: [8.9, 3.6] }, { local: [-5.25, 4.55], size: [3.5, 1.2] });
     }
     for (const [from, to] of districtLinks) {
       if (island.id !== from && island.id !== to) continue;
@@ -725,7 +725,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     group.position.set(island.x, 0, island.z);
     group.userData.area = island.id ?? 'range';
     scene.add(group);
-    if (island.id === civicIslandId) group.add(makeCivicSkywalk());
+    if (island.id === civicIslandId) group.add(makeCivicSkywalk(),makeCivicLift());
     if (deck) group.add(deck);
     if(terrace) group.add(terraceArt(terrace));
     const publicSpace = streetscape.build();

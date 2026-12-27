@@ -1,3 +1,4 @@
+import { civicLiftControls } from './skywalk.js';
 import { entranceSensors } from './sliding-doors.js';
 import { levelFor } from './terraces.js';
 import { makeScooterBridge } from './scooter-bridge.js';
@@ -276,6 +277,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   });
   landmarks.updateMatrixWorld(true);
   const updateDoors = entranceSensors(landmarks);
+  const syncCivicLift = civicLiftControls(landmarks);
   const climber = landmarks.getObjectByName('tower-climber');
   const magician = landmarks.getObjectByName('dark-magician-mount');
   const magicianAt = magician?.getWorldPosition(new THREE.Vector3());
@@ -744,7 +746,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
         for (const layer of layers) layer.visible = false;
       }
-      walkers.setCutaway({ x: interior.position.x, z: interior.position.z,
+      walkers.setCutaway({ id, x: interior.position.x, z: interior.position.z,
         size: interior.userData.size, y: interior.userData.floorHeight, occupant });
       primeLife = true;
       interior.userData.cutaway = id;
@@ -1052,6 +1054,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         trip ? (now - trip.start) / 1000 : null, isReduced);
       walkers.update(activitySeconds, now, isReduced);
       updateDoors(walkers.positions, frame, isReduced || !nearArt);
+      syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
         updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);

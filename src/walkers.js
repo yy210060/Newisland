@@ -24,6 +24,7 @@ import { animals, outfits, representatives, residents, servicePeople } from './c
 import { footPath, usesPromenade, pathDistance, railItinerary, railPosition, residencePosition, residenceSleepPosition, walkLoop, walkPosition } from './routes.js';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
+import { onCivicLink } from './civic-access.js';
 import { dailyPosition, seatOf, seatProgress } from './daily-activity.js';
 import { surfaceMode } from './trips.js';
 import { bridgeLiftAt } from './bridges.js';
@@ -307,7 +308,8 @@ export function createWalkers(transit, invalidate, signals) {
       advanceGait(gait, point, next, .78);
       point.copy(next);
       const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
-      const otherFloor = cutaway?.occupant ? !atSuite : cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
+      const linkHidden = (cutaway?.id === 'fire' || cutaway?.id === 'police') && onCivicLink(point);
+      const otherFloor = cutaway?.occupant ? !atSuite : linkHidden || cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
         Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
       peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);

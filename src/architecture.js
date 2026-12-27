@@ -1,3 +1,4 @@
+import { axis, deck } from './civic-access.js';
 import { cornerArcade, streetFrontage } from './street-frontages.js';
 import { roofscape } from './roofscape.js';
 import { towerCenter, towerElevation, towerStretch, towerTier } from './tower-layout.js';
@@ -271,12 +272,22 @@ export function mall(k, x, z, w, d) {
 export function civicBuilding(k, x, z, w, d, fire) {
   const accent = fire ? '#a65348' : '#506d8c';
   const wall = fire ? '#b68c77' : '#d5cec0';
-  trim(k, x, 1.57, z, w, d, '#c5b294');
-  k.part('box', x, 3.75, z, w, 1.48, d, wall);
-  trim(k, x, 4.50, z, w + .19, d + .24, fire ? '#8b7770' : '#9a9d9d');
+  trim(k, x, 1.578, z, w, d, '#c5b294');
+  // Open the facing wall and land the passage flush with an actual
+  // second-floor recess. The roof clears the standing figure at either end.
+  const side = fire ? -1 : 1, pocket = 1.10;
+  const edge = x + side * (w - pocket)/2;
+  k.part('box', x, deck - .077, z, w, .154, d, wall);
+  k.part('box', x - side * pocket/2, deck + .86, z, w - pocket, 1.72, d, wall);
+  for (const [a,b] of [[z - d/2, axis - .554], [axis + .554, z + d/2]]) {
+    k.part('box', edge, deck + .86, (a+b)/2, pocket, 1.72, b-a, wall);
+  }
+  k.part('box', edge - side * .546, deck + .826, axis, .045, 1.65, 1.04, accent);
+  k.lamp(edge, deck + 1.69, axis, .75, .04, .24, '#ffe7b4');
+  trim(k, x, deck + 1.79, z, w + .19, d + .24, fire ? '#8b7770' : '#9a9d9d');
   k.part('box', x, 2.37, z - d / 2, w, 1.46, .12, wall);
   for (const side of [-1, 1]) k.part('box', x + side * w / 2, 2.36, z, .15, 1.44, d, wall);
-  roofscape(k, fire ? 'fire' : 'police', x, 4.58, z, w, d);
+  roofscape(k, fire ? 'fire' : 'police', x, deck + 1.87, z, w, d);
   const opening = x - w * .30;
   if (fire) {
     for (const offset of [-.48, -.09, .38]) k.part('box', x + w * offset, 2.37, z + d / 2, .25, 1.48, .26, accent);
@@ -288,14 +299,14 @@ export function civicBuilding(k, x, z, w, d, fire) {
   trim(k, x, 3.11, z + d / 2 + .15, w + .14, .44, accent);
   const face = (dx, y, dz, width, height, depth, paint, finish = 'metal') =>
     k.part('box', x + dx, y, z + d / 2 + dz, width, height, depth, paint, 0, 0, finish);
-  face(0, 4.29, .04, w + .05, .091, .14, accent);
+  face(0, 4.79, .04, w + .05, .091, .14, accent);
   face(0, 3.32, .085, w + .06, .079, .205, '#eadcc0', 'stone');
   for (let i = -2; i <= 2; i++) {
     const wx = i * w / 5.5;
-    face(wx, 3.786, .056, w * .152, .756, .129, '#364950');
-    face(wx, 3.787, .124, w * .13, .642, .034, glass, 'glass');
-    face(wx, 3.929, .165, w * .145, .042, .055, '#dfd1aa');
-    k.lamp(x + wx, 3.703, z + d / 2 + .148, w * .106, .37, .023, '#ffd99a');
+    face(wx, 4.046, .056, w * .152, 1.156, .129, '#364950');
+    face(wx, 4.047, .124, w * .13, 1.042, .034, glass, 'glass');
+    face(wx, 4.244, .165, w * .145, .042, .055, '#dfd1aa');
+    k.lamp(x + wx, 3.943, z + d / 2 + .148, w * .106, .62, .023, '#ffd99a');
   }
   // Keep the fire appliance bay and the police entrance open at street level.
   if (fire) {

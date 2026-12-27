@@ -1,3 +1,4 @@
+import { civicVisit } from './civic-access.js';
 import {levelFor} from './terraces.js';
 import { seatsFor } from './seat-layout.js';
 import { walkingRate } from './walking-animation.js';
@@ -159,6 +160,10 @@ function waterActivity(state, time, progress, place, island, result) {
 }
 
 export function dailyPosition(state, seconds, now, transit, index, result) {
+  if (state.destination === 'fire' && (state.phase === 'work' || state.phase === 'hobby')) {
+    const pose = civicVisit(state, now, result, walkPosition);
+    if (pose) return pose;
+  }
   const seat = seatOf(state);
   const standing = standingPaths.get(state.phase + ':' + state.id);
   if (seat || standing && standing.site === state.destination) {
