@@ -33,6 +33,7 @@ import { makeMapAudio } from './map-audio.js';
 import { createTransit } from './transport.js';
 import { createWalkers } from './walkers.js';
 import { createWeather } from './weather-effects.js';
+import { createWeatherLight } from './weather-light.js';
 import { wetWeather } from './weather.js';
 import { bridgePath, makeBridges } from './bridges.js';
 import { bridgeDesigns } from './bridge-references.js';
@@ -245,6 +246,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(walkers.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
+  const daylight = createWeatherLight();
+  scenery.add(daylight.group);
   const trade = cityLife();
   scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);
@@ -401,6 +404,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
     air = atmosphere(next, weatherNow);
+    daylight.sky(now, next, air, weatherNow);
     sky.update(next, weatherNow, air);
     ocean.sky(next, sky.direction, sky.horizon, air);
     scene.fog.color.copy(air.horizon);
@@ -1113,6 +1117,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     const close = camera.zoom / focusScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
+    daylight.frame(activitySeconds, still, close, controls.target);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
     if (scenery.visible) trade.update(clockNow,activitySeconds,still,camera,controls.target,camera.zoom/focusScale);

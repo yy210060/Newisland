@@ -1,6 +1,7 @@
 import { bridgeHeads } from './scooter-bridge.js';
 import { groundContacts } from './ground-contact.js';
 import { mineral } from './land-materials.js';
+import { cloudDrift, cloudShade } from './weather-light.js';
 import * as THREE from 'three';
 import { naturalCoverage } from './city-surfaces.js';
 import { places } from './places.js';
@@ -254,6 +255,8 @@ const fragment = `
   uniform int pavingPattern;
   uniform float pavementDetails, contactStrength, rainFilm;
   uniform vec3 rainSky;
+  uniform vec4 cloudDrift;
+  uniform vec2 districtOrigin;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
   float streetRoughness;
@@ -280,6 +283,8 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
     shader.uniforms.rainFilm = rainFilm;
     shader.uniforms.mineral = mineral;
     shader.uniforms.rainSky = rainSky;
+    shader.uniforms.cloudDrift = cloudDrift;
+    shader.uniforms.districtOrigin = {value:new THREE.Vector2(island.x,island.z)};
     shader.uniforms.contactStrength = contactStrength;
     shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
@@ -423,6 +428,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
         #endif
       }
       groundPaint *= 1. + mineralGrain.r*.14 + mineralGrain.g*.095 + mineralGrain.b*.10;
+      ${cloudShade}
       groundNormal.xy += mineralGrain.gb*.065;
       float contact = texture2D(streetContact, maskUV).a;
       float puddle = 0.;
@@ -443,8 +449,9 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = []) 
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (rainFilm > .001 && pavingPattern != 11) {
         float grazing = 1. - clamp(abs(normal.z), 0., 1.);
-        float sheen = .05 + .5*grazing*grazing;
-        outgoingLight = mix(outgoingLight, rainSky, rainFilm*(sheen + .32*puddle) * (1. - contact) * (1. - planted));
+        float sheen = .067 + .49*grazing*grazing;
+        vec3 reflectedSky = rainSky * (.86 + .30 * smoothstep(-.24,.24,mineralGrain.r));
+        outgoingLight = mix(outgoingLight, reflectedSky, rainFilm*(sheen + .38*puddle) * (1. - contact) * (1. - planted));
       }
       #include <opaque_fragment>
     `);

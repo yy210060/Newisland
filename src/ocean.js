@@ -1,4 +1,5 @@
 import { atmosphere } from './atmosphere.js';
+import { swash } from './weather-light.js';
 import * as THREE from 'three';
 import { mountSceneModel } from './close-models.js';
 import { beachEntry, beachHeight, waterEntry } from './beach.js';
@@ -127,11 +128,7 @@ const oceanFragment = `
     float foam = (1. - smoothstep(.071, .245, surf)) * inBeach * smoothstep(-.58, .59, swell);
     color = mix(color, mix(vec3(.58,.78,.74), vec3(.14,.24,.31), dark), foam * .72);
     #ifdef COAST
-      // Thin, broken swash at the foot of the rocky shore.
-      float tide = dot(p, vec2(1.19,.71)) + time*.82;
-      float rim = abs(bedProfile.x - .33 - .046*sin(tide) - .024*sin(p.y*3.2 - time));
-      float wash = (1.-smoothstep(.006,.05,rim)) * smoothstep(.04,.86,sin(tide + 2.*waves.z));
-      color = mix(color,vec3(.62,.84,.79),.30 * wash * closeWater * (1.-.87*dark));
+      ${swash}
     #endif
     if (rain > 0. && closeWater > .01) {
       vec2 cell = floor(p*.77);
