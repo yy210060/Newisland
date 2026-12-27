@@ -139,7 +139,7 @@ function setNight(on) {
 
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
-watchWeeklyIssues(document);
+const weeklyNews = watchWeeklyIssues(document);
 const endPhoto = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
@@ -548,6 +548,7 @@ function renderDetail() {
     </div>
     ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>${chapters ? '上一篇' : '上一站'}</button><button class="button primary" data-action="tour-next">${tourIndex === activeTour.length - 1 ? '結束導覽' : introOnly ? '略過本展，' + next : next} ${icon('arrow', 16)}</button></div>` : ''}
   `;
+  if (!activeNode && !memorial) void weeklyNews.refresh();
 }
 
 function relatedLinks(id) {
@@ -736,9 +737,10 @@ function showText(id = null) {
     view.innerHTML = `
       <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
       <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html">靜態文字版</a></div>
-      <article id="text-content">${textArticle(id => weeklyIssueArticle(id, { selectable: true }))}</article>`;
+      <article id="text-content">${textArticle()}</article>`;
     addTextSelection($('#text-content'));
   }
+  void weeklyNews.refresh();
   $('#skip-main').href = '#text-title';
   $('#skip-index').hidden = true;
   syncMapVisibility();

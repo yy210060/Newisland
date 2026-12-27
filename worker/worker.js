@@ -1,3 +1,4 @@
+import { weeklyNewsResponse } from './weekly-news.js';
 import { decorate, withHomes } from './home-store.js';
 import { residentPhase } from '../src/life-data.js';
 import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
@@ -268,6 +269,7 @@ export default {
       request.headers.get('content-type')?.startsWith('multipart/form-data');
     const videoPart = request.method === 'PUT' && /^\/api\/promo\/manage\/uploads\/[0-9a-f-]{36}\/parts\/\d{1,5}$/.test(url.pathname);
     if (mutating && !videoPart && Number(request.headers.get('content-length')) > (imageUpload ? promoImageRequestLimit : 10_000)) return reject('資料超出長度限制。', 413);
+    if (url.pathname === '/api/weekly-news' && !mutating) return weeklyNewsResponse();
     if (url.pathname === '/api/weather' && !mutating) return weather();
     try {
       if (url.pathname === '/api/life' && !mutating) return await life(env, url);

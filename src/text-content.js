@@ -1,3 +1,4 @@
+import { weeklyIssueArticle } from './weekly-issue.js';
 import { newsArticle } from './historical-news.js';
 import { figurePortrait } from './figure-photos.js';
 import { archiveDetails, biographyArchive, eventArchive } from './history.js';
@@ -15,7 +16,7 @@ import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeN
 import { villageHomes } from './village-layout.js';
 import { memorialId } from './memorial.js';
 
-export function textArticle(weekly = id => `<div data-weekly-slot="${id}"></div>`) {
+export function textArticle() {
   const islands = tour.map(id => islandById.get(id));
   const topics = islands.map(island => `<li><a href="#text-${island.id}">${island.name}</a></li>`).join('');
   const sections = islands.map(island => `<section id="text-${island.id}" tabindex="-1">
@@ -23,7 +24,7 @@ export function textArticle(weekly = id => `<div data-weekly-slot="${id}"></div>
     ${island.id === memorialId ? contentNotice(memorialId, '<a class="source-link" href="#text-expression">略過本展，前往言論自由島</a>', true) : ''}
     <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
     ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
-    ${island.id === memorialId ? '' : weekly(island.id)}
+    ${island.id === memorialId ? '' : weeklyIssueArticle(island.id, { selectable:true })}
     ${newsArticle(island.id, false)}
     ${content[island.id].nodes.map(([type, title, body, source, date, notes]) => `<div class="text-node"><h3${type === '生活情境' ? ` id="text-${island.id}-scenario"` : ''} ${textBlock}>${esc(type)}｜${esc(title)}</h3>
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>

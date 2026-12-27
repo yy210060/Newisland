@@ -1,130 +1,109 @@
-import assert from 'node:assert/strict';
 import test from 'node:test';
-import { content } from '../src/content.js';
+import assert from 'node:assert/strict';
+import edition from '../content/weekly-news.json' with {type:'json'};
 import { regularIslands } from '../src/islands.js';
 import { memorialId } from '../src/memorial.js';
-import { nextIssueTime, weeklyIssue, weeklyIssueArticle, watchWeeklyIssues } from '../src/weekly-issue.js';
+import { textArticle } from '../src/text-content.js';
+import { topicIds, newsForWeek, nextIssueTime, weekStart, isStory } from '../src/news-format.js';
+import { weeklyIssueArticle, weeklyIssue } from '../src/weekly-issue.js';
+import { weeklyNewsResponse } from '../worker/weekly-news.js';
 
-const week = 7 * 86400000;
 const monday = Date.parse('2026-12-28T00:00:00+08:00');
+const earlier = {title:'學代組成與保障名額',summary:'學生團體提出修法建議。',published:'2026-11-30',
+  publisher:'公視新聞網',url:'https://news.pts.org.tw/article/837919'};
+const second = {title:'校園空品',summary:'環團呼籲強化監測。',published:'2026-12-19',
+  publisher:'公視新聞網',url:'https://news.pts.org.tw/article/840761'};
+const feed = {editions:[
+  {week:'2026-12-21',items:{gender:earlier}},
+  {week:'2026-12-28',items:{environment:second}}
+]};
 
-test('Taipei schedule rolls over at Monday midnight, including year boundaries and leap years', () => {
-  for (const [date, start, end] of [
-    ['2026-12-27T15:59:59.999Z', '2026-12-21', '2026-12-27'],
-    ['2026-12-27T16:00:00.000Z', '2026-12-28', '2027-01-03'],
-    ['2027-01-01T05:00:00.000Z', '2026-12-28', '2027-01-03'],
-    ['2028-02-29T23:59:59+08:00', '2028-02-28', '2028-03-05'],
-    ['2024-12-31T20:00:00+08:00', '2024-12-30', '2025-01-05']
-  ]) {
-    const now = new Date(date);
-    const entry = weeklyIssue('soochow', now);
-    assert.equal(entry.start, start);
-    assert.equal(entry.end, end);
-    assert.equal(nextIssueTime(now), Date.parse(start + 'T00:00:00+08:00') + week);
-    assert.deepEqual(weeklyIssue('soochow', nextIssueTime(now) - 1), entry);
-    assert.notEqual(weeklyIssue('soochow', nextIssueTime(now)).title, entry.title);
-  }
+test('weekly selections start on Taipei Mondays, never ahead of the release',()=>{
+  assert.equal(nextIssueTime(monday-1),monday);
+  assert.equal(weekStart(monday-1),'2026-12-21');
+  assert.equal(weekStart(monday),'2026-12-28');
+  assert.equal(weekStart(Date.parse('2027-01-01T13:00:00+08:00')),'2026-12-28');
+  assert.equal(weekStart(Date.parse('2028-02-29T14:00:00+08:00')),'2028-02-28');
+  assert.deepEqual(Object.keys(newsForWeek(feed,monday-1)),['gender']);
+  const active=newsForWeek(feed,monday);
+  assert.equal(active.environment.week,'2026-12-28');
+  assert.equal(active.gender.week,'2026-12-21');
+  assert.equal(active.gender.published,earlier.published);
+  assert.deepEqual(newsForWeek(feed,monday+365*86400000),active);
 });
 
-test('each of eleven eligible chapters gets 54 distinct cases, questions and actions with existing sources', () => {
-  assert.equal(regularIslands.length, 11);
-  for (const { id } of regularIslands) {
-    const cases = Array.from({ length: 54 }, (_, i) => weeklyIssue(id, monday + i * week));
-    for (const field of ['title', 'scenario', 'question', 'action']) {
-      assert.equal(new Set(cases.map(item => item[field])).size, 54, id + ' ' + field);
-    }
-    for (const { title, scenario, question, action, source } of cases) {
-      assert.ok(title && scenario.includes(title), id);
-      assert.match(question, /？$/u);
-      assert.match(action, /。$/u);
-      assert.doesNotMatch(scenario + question + action, /[○△]|undefined|轉型正義|即時新聞/u);
-      assert.ok(content[id].nodes.some(node => node[3] === source && source?.[1]?.startsWith('https://')));
-    }
-    assert.equal(weeklyIssue(id, monday + 54 * week).title, cases[0].title);
-  }
-});
-
-test('weekly exercises never enter memorial material, place pages or unrecognized keys', () => {
-  for (const id of [memorialId, 'plaza', 'airport', '__proto__', 'constructor', 'toString', null, undefined]) {
-    assert.equal(weeklyIssue(id, monday), null);
-    assert.equal(weeklyIssueArticle(id), '');
-  }
-});
-
-test('both views include the same exercise, with keyboard-selectable blocks in the text edition', () => {
-  for (const { id } of regularIslands) {
-    const item = weeklyIssue(id, monday);
-    const standard = weeklyIssueArticle(id, { now: monday });
-    const text = weeklyIssueArticle(id, { now: monday, selectable: true, heading: 'h4' });
-    for (const html of [standard, text]) {
-      for (const field of ['title', 'scenario', 'question', 'action', 'start', 'end']) {
-        assert.ok(html.includes(item[field]), id + ' ' + field);
+test('the real selection is linked and dated across the 11 non-memorial chapters',()=>{
+  assert.deepEqual(topicIds.slice().sort(),regularIslands.map(i=>i.id).sort());
+  const today=Date.now();
+  const data=newsForWeek(edition,today);
+  const urls=new Set();
+  for(const id of topicIds) {
+    const entry=weeklyIssue(id,today);
+    assert.deepEqual(entry,data[id]);
+    assert(isStory(entry));
+    for (const story of [entry,entry.related].filter(Boolean)) {
+      assert(isStory(story));
+      assert(!urls.has(story.url));
+      urls.add(story.url);
+      for (const selectable of [true,false]) {
+        const html=weeklyIssueArticle(id,{selectable,now:today});
+        assert(html.includes(story.url));
+        assert(html.includes(story.publisher));
+        assert(html.includes('datetime="'+story.published+'"'));
+        assert.equal(html.includes('data-text-block'),selectable);
+        assert.doesNotMatch(html,/模擬情境|動手做|想一想|undefined/);
       }
-      assert.match(html, /模擬情境/u);
-      assert.match(html, /class="source-link" href="https:\/\//u);
-      assert.ok(html.includes('data-weekly-issue="' + id + '"'));
     }
-    assert.doesNotMatch(standard, /tabindex/u);
-    assert.match(standard, /<h3>/u);
-    assert.match(text, /<h4 tabindex="0" data-text-block>/u);
-    assert.equal((text.match(/tabindex="0" data-text-block/gu) ?? []).length, 5);
+  }
+  assert.equal(weeklyIssueArticle(memorialId),'');
+  assert.equal(weeklyIssue('__proto__'),null);
+  const html=textArticle();
+  assert.equal((html.match(/data-weekly-issue=/g)??[]).length,11);
+  const memorial=html.split('id="text-'+memorialId+'"')[1].split('</section>')[0];
+  assert.doesNotMatch(memorial,/weekly-issue|新聞選讀/);
+  assert.match(memorial,/重大歷史新聞/);
+});
+
+test('bad URLs, spoofed publishers, invalid dates and reports outside the edition cannot replace a source',()=>{
+  for(const fields of [
+    {url:'javascript:alert(1)'},{url:'https://news.pts.org.tw.example.org/article/123'},
+    {url:'https://news.pts.org.tw/article/123?ref=unsafe'},{url:'https://news.pts.org.tw/'},
+    {title:'<img src=x>'},{summary:''},{publisher:'中央通訊社'},{published:'2026-02-29'},
+    {published:'2027-12-01'},{url:'https://www.cna.com.tw/news/ahel/202612240048.aspx',publisher:'中央通訊社'}
+  ])assert(!isStory({...earlier,...fields},'2026-12-28'));
+  const latest={week:'2026-12-28',items:{gender:{...earlier,published:'2026-12-29'},[memorialId]:earlier}};
+  const result=newsForWeek({editions:[latest,...feed.editions]},monday);
+  assert.equal(result.gender.week,'2026-12-21');
+  assert(!result[memorialId]);
+});
+
+test('public endpoint exposes only active news, expires at midnight and needs no user or database access',async()=>{
+  const load=async(url,options)=>{
+    assert.equal(new URL(url).hostname,'raw.githubusercontent.com');
+    assert(!options.headers.Authorization);
+    return Response.json(feed);
+  };
+  const result=await weeklyNewsResponse(monday-1000,load);
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('cache-control'),/max-age=1,/);
+  assert.deepEqual(await result.json(),{editions:feed.editions.slice(0,1)});
+  const next=await weeklyNewsResponse(monday,load);
+  assert.deepEqual(newsForWeek(await next.json(),monday),newsForWeek(feed,monday));
+  for (const bad of [()=>Response.json({}),()=>new Response('404',{status:404}),()=>new Response('bad'),()=>{throw Error()}]){
+    const response=await weeklyNewsResponse(monday,bad);
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get('cache-control'),'no-store');
   }
 });
 
-test('the watcher fills text slots, updates existing fields in place, resumes and disconnects', t => {
-  t.mock.method(Date, 'now', () => now);
-  let now = monday - 1;
-  const doc = new EventTarget();
-  const pending = new Map();
-  const view = doc.defaultView = new EventTarget();
-  view.setTimeout = (fn, ms) => { pending.set(fn, ms); return fn; };
-  view.clearTimeout = fn => pending.delete(fn);
-  const slots = ['soochow', memorialId].map(weeklySlot => ({
-    dataset: { weeklySlot }, innerHTML: '', querySelector() { return this.innerHTML; }
-  }));
-  const fields = ['start', 'end', 'title', 'scenario', 'question', 'action'].map(weeklyField => ({
-    dataset: { weeklyField }, localName: ['start','end'].includes(weeklyField) ? 'time' : 'span'
-  }));
-  const article = { dataset: { weeklyIssue: 'gender' }, querySelectorAll: () => fields };
-  doc.querySelectorAll = selector => selector === '[data-weekly-slot]' ? slots : [article];
-  let updated = 0;
-  doc.addEventListener('weekly-issues-updated', () => updated++);
-  const stop = watchWeeklyIssues(doc);
-  assert.match(slots[0].innerHTML, /data-text-block/u);
-  assert.equal(slots[1].innerHTML, '');
-  assert.equal(fields[0].dateTime, '2026-12-21');
-  assert.deepEqual([...pending.values()], [1]);
-  now = monday;
-  pending.keys().next().value();
-  assert.equal(fields[0].dateTime, '2026-12-28');
-  for (const field of fields) {
-    assert.equal(field.textContent, weeklyIssue('gender', now)[field.dataset.weeklyField]);
-  }
-  assert.deepEqual([...pending.values()], [week]);
-  now += week * 2;
-  doc.hidden = true;
-  doc.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(updated, 2);
-  doc.hidden = false;
-  doc.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(fields[0].dateTime, '2027-01-11');
-  view.dispatchEvent(new Event('pageshow'));
-  assert.equal(updated, 3);
-  assert.equal(pending.size, 1);
-  stop();
-  now += week;
-  view.dispatchEvent(new Event('pageshow'));
-  assert.equal(pending.size, 0);
-  assert.equal(updated, 3);
-});
-
-test('the static text document reserves weekly slots without freezing dates or replacing the archives', async () => {
-  const { textArticle } = await import('../src/text-content.js');
-  const html = textArticle();
-  const reserved = [...html.matchAll(/data-weekly-slot="([^"]+)"/gu)].map(m => m[1]);
-  assert.deepEqual(reserved.sort(), regularIslands.map(({ id }) => id).sort());
-  assert.doesNotMatch(html, /data-weekly-issue|data-week-start/u);
-  const memorial = html.split('id="text-' + memorialId + '"')[1].split('</section>')[0];
-  assert.doesNotMatch(memorial, /data-weekly-slot/u);
-  assert.match(memorial, /重大歷史新聞/u);
+test('Sunday preparation keeps the real source dates, rejects duplicates and does not retire unrefreshed news',async()=>{
+  const {prepareEdition}=await import('../scripts/prepare-weekly-news.mjs');
+  const old={editions:[{week:'2026-12-21',items:{environment:earlier}}]};
+  assert.throws(()=>prepareEdition(old,{environment:earlier},monday-1));
+  assert.throws(()=>prepareEdition(old,{[memorialId]:second},monday-1));
+  const updated=prepareEdition(old,{environment:second},monday-1);
+  assert.equal(newsForWeek(updated,monday-1).environment.url,earlier.url);
+  assert.equal(newsForWeek(updated,monday).environment.url,second.url);
+  assert.equal(newsForWeek(updated,monday).environment.related.url,earlier.url);
+  assert.throws(()=>prepareEdition(updated,{environment:second},monday-1));
 });

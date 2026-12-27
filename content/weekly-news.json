@@ -1,0 +1,163 @@
+{
+  "editions": [
+    {
+      "week": "2026-12-21",
+      "items": {
+        "soochow": {
+          "title": "回顧人權教育30年發展 東吳扮演重要角色 跨世代研討會凝聚多元觀點",
+          "publisher": "東吳校訊",
+          "published": "2026-03-12",
+          "url": "https://web-ch.scu.edu.tw/epaper/news/6928/30330",
+          "summary": "東吳人權學程與國教署人權教育資源中心於2025年12月合辦研討會，邀大學與民間團體分享如何將人權帶進課堂。",
+          "related": {
+            "title": "東吳大學攜手紅十字會 培育國際人道專業人才 三年學分費全免",
+            "publisher": "東吳大學",
+            "published": "2025-04-22",
+            "url": "https://news.scu.edu.tw/news/59990",
+            "summary": "東吳大學與紅十字會合作開設國際人道法課程。參與計畫的法學院碩士在職專班學生可獲三年全額學分費補助。"
+          }
+        },
+        "gender": {
+          "title": "逾6成學代為男性 學團促修法納性別保障名額",
+          "publisher": "公視新聞網",
+          "published": "2026-11-30",
+          "url": "https://news.pts.org.tw/article/837919",
+          "summary": "學生團體引述教育部統計，一般公私立大學學生會代表人約六成四為男性，呼籲修法鼓勵學生會自訂性別保障名額。",
+          "related": {
+            "title": "立院三讀拍板產假增為14週 育兒留停期限放寬至子女滿9歲",
+            "publisher": "公視新聞網",
+            "published": "2026-11-13",
+            "url": "https://news.pts.org.tw/article/835623",
+            "summary": "立法院三讀通過《性別平等工作法》修正案，將產假從八週延長至十四週，育兒留職停薪可在子女滿九歲前申請。"
+          }
+        },
+        "justice": {
+          "title": "增修保全羈押制度防逃？ 法務部、司法院意見分歧",
+          "publisher": "公視新聞網",
+          "published": "2026-12-17",
+          "url": "https://news.pts.org.tw/article/840417",
+          "summary": "為防被告潛逃，法務部主張判處一定刑度時應當庭羈押。司法院強調羈押須符合比例原則，雙方對修法仍有歧見。",
+          "related": {
+            "title": "前北科大教授王隆昌捲弊案 時隔14年重啟審理改判無罪",
+            "publisher": "公視新聞網",
+            "published": "2026-10-01",
+            "url": "https://news.pts.org.tw/article/829437",
+            "summary": "前北科大教授王隆昌因工程案在2012年被判有罪確定。高檢署為他聲請再審，台灣高等法院重審後改判無罪。"
+          }
+        },
+        "migration": {
+          "title": "家事移工納勞基法？洪申翰：現階段有困難",
+          "publisher": "中央通訊社",
+          "published": "2026-12-24",
+          "url": "https://www.cna.com.tw/news/ahel/202612240048.aspx",
+          "summary": "台灣照顧勞動產業工會要求家事移工適用勞基法，明定工時與休息。勞動部長洪申翰說，現行聘僱模式下有困難，應先補足替代照顧人力。",
+          "related": {
+            "title": "民團籲政府落實新住民基本法　長照使用資格應平等",
+            "publisher": "中央通訊社",
+            "published": "2026-12-09",
+            "url": "https://www.cna.com.tw/news/aipl/202612090174.aspx",
+            "summary": "南洋台灣姐妹會在立法院公聽會質疑，新住民能當居服員，自己需要長照卻受身分限制。衛福部表示，擴大對象須考量財源。"
+          }
+        },
+        "disability": {
+          "title": "南投啟用大型復康巴士新車　無障礙交通再升級",
+          "publisher": "中央通訊社",
+          "published": "2026-12-21",
+          "url": "https://www.cna.com.tw/news/aloc/202612210201.aspx",
+          "summary": "南投縣啟用一輛大型復康巴士，設有26個座位和5席輪椅位。立案身障團體等單位辦理活動，可提前至少一個月申請接送。",
+          "related": {
+            "title": "身權法近20年未大修　立院衛環委員會完成協商送院會",
+            "publisher": "中央通訊社",
+            "published": "2026-12-18",
+            "url": "https://www.cna.com.tw/news/aipl/202612180334.aspx",
+            "summary": "立法院衛環委員會完成身心障礙者權益保障法修法協商，送交院會。草案擬將未依個別需求提供合理調整列為歧視。"
+          }
+        },
+        "children": {
+          "title": "台灣兒少平均11.3歲開始用社群 民團籲中央強化數位治理",
+          "publisher": "公視新聞網",
+          "published": "2026-12-24",
+          "url": "https://news.pts.org.tw/article/841407",
+          "summary": "兒盟調查發現，台灣兒少平均從11.3歲開始使用社群媒體。兒少代表和民團呼籲政府邀請孩子共同制定網路安全政策。",
+          "related": {
+            "title": "《兒少權法》修法卡關半年 民團籲衛福部盡速送審草案",
+            "publisher": "公視新聞網",
+            "published": "2026-12-17",
+            "url": "https://news.pts.org.tw/article/840419",
+            "summary": "《兒少權法》修正草案完成分區公聽會已逾半年。兒少代表和立委呼籲衛福部盡快送審，並說明如何防範不適任教師及教練。"
+          }
+        },
+        "expression": {
+          "title": "世界人權日民團赴政院抗議 籲政府勿讓台灣人權繼續倒退",
+          "publisher": "公視新聞網",
+          "published": "2026-12-10",
+          "url": "https://news.pts.org.tw/article/839416",
+          "summary": "世界人權日，多個民間團體在行政院前發聲。移工團體指出，不實訊息加深對移工的偏見，呼籲大眾共同抵制仇恨言論。",
+          "related": {
+            "title": "移民業務廣告事前審查遭判違憲 憲法法庭認定干預言論自由",
+            "publisher": "公視新聞網",
+            "published": "2026-10-08",
+            "url": "https://news.pts.org.tw/article/830546",
+            "summary": "業者刊登移民廣告前未送審而遭罰，提告後由承審法官聲請釋憲。憲法法庭認為事前審查嚴重干預言論自由，判決違憲。"
+          }
+        },
+        "labor": {
+          "title": "勞動部：危險作業須先評估通報　116年元旦上路",
+          "publisher": "中央通訊社",
+          "published": "2026-12-22",
+          "url": "https://www.cna.com.tw/news/ahel/202612220195.aspx",
+          "summary": "勞動部公告，2027年元旦起，雇主安排法定危險作業前，須先評估風險、採取防護措施，並依規定向勞檢機構通報。",
+          "related": {
+            "title": "勞動部發布指引　企業用AI若業務未變不得直接資遣",
+            "publisher": "中央通訊社",
+            "published": "2026-12-15",
+            "url": "https://www.cna.com.tw/news/ahel/202612150243.aspx",
+            "summary": "勞動部公布雇主使用人工智慧的指引，說明若業務內容沒有明顯改變，企業不能只因引進人工智慧就解僱員工。"
+          }
+        },
+        "indigenous": {
+          "title": "洪災過後—重見馬太鞍Fata'an水文化【我們的島】",
+          "publisher": "公視新聞網",
+          "published": "2026-12-11",
+          "url": "https://news.pts.org.tw/article/838861",
+          "summary": "馬太鞍洪災後，阿美族部落耆老帶著青年重學以竹堰引導水流的傳統工法。青年也把訪談記錄做成溪流模型，傳承治水知識。",
+          "related": {
+            "title": "都市原住民落腳河岸數十年，部落居住權益難題怎解？【獨立特派員】",
+            "publisher": "公視新聞網",
+            "published": "2026-08-21",
+            "url": "https://news.pts.org.tw/article/823443",
+            "summary": "桃園崁津部落位在大漢溪行水區，政府規劃文化園區，希望就地安置。入住資格、居住費用和族人如何參與決策仍待協商。"
+          }
+        },
+        "housing": {
+          "title": "第3季中央社宅1500戶抽籤出爐　準承租戶最快明年3/1入住",
+          "publisher": "中央通訊社",
+          "published": "2026-12-16",
+          "url": "https://www.cna.com.tw/news/ahel/202612160322.aspx",
+          "summary": "國家住都中心公布第3季中央社宅抽籤結果。新北、南投、台南和高雄共6案提供1500戶，合計收到6006件申請。",
+          "related": {
+            "title": "高雄116年中央擴大租金補貼　新戶元旦開放申請",
+            "publisher": "中央通訊社",
+            "published": "2026-12-13",
+            "url": "https://www.cna.com.tw/news/aloc/202612130071.aspx",
+            "summary": "高雄市都發局說明，2027年租金補貼新戶自元旦開放申請。符合條件的舊戶可沿用原申請資料，仍須經地方政府審查。"
+          }
+        },
+        "environment": {
+          "title": "民團倡議建置校園空品防護網 監測空氣品質減低對兒少影響",
+          "publisher": "公視新聞網",
+          "published": "2026-12-19",
+          "url": "https://news.pts.org.tw/article/840761",
+          "summary": "環境部已建置校園空品防護網。地球公民基金會關注工業區周邊學校的空污，呼籲增設監測站、發布年報並建立警示機制。",
+          "related": {
+            "title": "台南烏山頭水庫水質水量保護區旁遭埋不明廢棄物｜再揭廢棄物管理難題【我們的島】",
+            "publisher": "公視新聞網",
+            "published": "2026-11-19",
+            "url": "https://news.pts.org.tw/article/837070",
+            "summary": "台南東山居民通報水庫保護區旁遭埋廢棄物，市府環保局到場採樣。環團要求公開檢測結果，並讓檢舉人和民團參與開挖查驗。"
+          }
+        }
+      }
+    }
+  ]
+}

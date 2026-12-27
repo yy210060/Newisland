@@ -1,6 +1,21 @@
 # 東吳人權島｜台灣人權探索圖冊
 
-原創 Three.js 互動圖冊。以東吳校園為主島，透過自然海岸、步橋和海岸鐵路探索十個人權議題。依 TempEDU 的製作順序逐階段驗收。 [製作流程](https://tempedu.io/policy-island-threejs-ai/) · [原站功能參考](https://human-rights-island.pages.dev/)
+原創 Three.js 互動圖冊。以東吳校園為主島，透過自然海岸、步橋和海岸鐵路探索十一個人權議題。依 TempEDU 的製作順序逐階段驗收。 [製作流程](https://tempedu.io/policy-island-threejs-ai/) · [原站功能參考](https://human-rights-island.pages.dev/)
+
+## 每週新聞選讀
+
+東吳人權學程和十座議題島各選一則真實新聞，轉型正義島不參與。每週日依主題搜尋報導，逐篇核對全文、原標題、原始刊登日和直接網址。優先選最近一週的台灣事件。可用來源為中央通訊社、公視新聞網、東吳校訊及東吳大學。摘要需自行撰寫，分清倡議、政策、指控及裁判，保護當事人隱私。
+
+將核對後的新稿放在專案外的 JSON 檔。以 `src/news-format.js` 內的主題代碼為鍵，每篇僅填 `title`、`summary`、`publisher`、`published`（YYYY-MM-DD）、`url`。缺稿的主題略過，保留上次選刊週次與原始日期。
+
+```sh
+node scripts/prepare-weekly-news.mjs /tmp/verified-news.json
+node scripts/check-weekly-news.mjs --links
+node --test tests/weekly-issue.test.js
+git diff -- content/weekly-news.json
+```
+
+排程會準備下一個台灣時間週一的選讀。連線成功仍須核對內文，403 或逾時需複查。確認後只提交 `content/weekly-news.json` 到 main。正式站的 `/api/weekly-news` 從公開資料檔選出已到刊期的報導，週一零時切換，不需重新部署或寫入 D1。連線失敗時保留最近一次成功讀取的版本。停用 JavaScript 時，靜態文字版顯示上次建置的選讀。
 
 ## 本機完整預覽
 
