@@ -1,3 +1,4 @@
+import { transitPace } from './transit-pace.js';
 import * as THREE from 'three';
 import { duckLap, duckLeg, duckWait } from './duck-schedule.js';
 import { inset } from './islands.js';
@@ -21,7 +22,7 @@ export function duckPosition(seconds, point, heading) {
   const returning = t >= duckLap / 2;
   const clock = t % (duckLap / 2);
   const leg = Math.max(0, (clock - duckWait) / duckLeg);
-  const progress = returning ? 1 - leg : leg;
+  const progress = returning ? 1 - transitPace(leg) : transitPace(leg);
   spline.getPointAt(progress, point);
   spline.getTangentAt(progress, heading);
   const angle = Math.atan2(heading.x, heading.z) + (returning ? Math.PI : 0);

@@ -8,7 +8,8 @@ import { shopStop, shuttleRoadPoint } from './okinawa.js';
 import { makeDriftCar } from './drift-car.js';
 import { mountSceneModel } from './close-models.js';
 import { coastalAlignment, coastalRailArt, loadModularTrack } from './rail-art.js';
-import { addDistrictSigns } from './district-features.js';
+import { createPlatformDisplays, addBusStops } from './transit-stops.js';
+import { transitPace } from './transit-pace.js';
 import { duckPosition, duckSeats } from './plaza-ferry.js';
 import { nightBatch, setNightLights } from './night-lighting.js';
 import { serviceState } from './service-clock.js';
@@ -41,7 +42,7 @@ function beam(parent, a, b, width, paint) {
   return p;
 }
 
-function track(parent, invalidate) {
+function track(parent, invalidate, displays) {
   const group = new THREE.Group();
   parent.add(group);
   const ballast = [];
@@ -90,7 +91,7 @@ function track(parent, invalidate) {
   }
   const ready = [loadModularTrack(group, fallback, coastalAlignment(), coastalRailArt, invalidate)];
   for (const station of stations) {
-    const { platform, forward, shore, landing } = stationAccess(station);
+    const { platform, forward, shore, landing, position } = stationAccess(station);
     const inland = shore.clone().sub(platform).setY(0).normalize();
     const right = new THREE.Vector3(forward.z, 0, -forward.x);
     const angle = Math.atan2(forward.x, forward.z) + (right.dot(inland) < 0 ? Math.PI : 0);
@@ -115,8 +116,8 @@ function track(parent, invalidate) {
     const sign = new THREE.Group();
     sign.position.set(-.76, 1.57, -.12);
     sign.rotation.y = -Math.PI / 2;
-    box(sign, 1.34, .31, .038, 0, 0, 0, '#24444a');
-    addDistrictSigns(sign, [{ x: 0, y: 0, z: .025, width: 1.32, height: .30, text: [station.name], color: '#24444a' }]);
+    box(sign, 1.63, .34, .038, 0, 0, 0, '#24444a');
+    displays.attach(station, stop, sign, position);
     stop.add(sign);
     stop.add(nightBatch([
       { x: .13, y: 1.573, z: 0, w: .085, h: .030, d: .61, paint: '#ffe6b3' },
@@ -431,7 +432,9 @@ function civicVehicles(parent, infrastructure, invalidate) {
 export function createTransit(invalidate) {
   const group = new THREE.Group();
   const infrastructure = new THREE.Group();
-  const railwayReady = track(infrastructure, invalidate);
+  const displays = createPlatformDisplays(infrastructure);
+  const railwayReady = track(infrastructure, invalidate, displays);
+  addBusStops(infrastructure, box);
   makeTunnel(infrastructure);
   const services = civicVehicles(group, infrastructure, invalidate);
   const trainCars = Array.from({ length: 3 }, (_, i) => trainCar(i, invalidate));
@@ -494,6 +497,7 @@ export function createTransit(invalidate) {
     services.update(railSeconds * 1000);
     seconds = time;
     current = trainState(railSeconds);
+    displays.update(railSeconds, reduced);
     for (const [i, car] of trains.entries()) {
       const turn = coastalCarTurn(current.turn, i);
       const { position, forward } = railFrame(turn);
@@ -518,7 +522,7 @@ export function createTransit(invalidate) {
     const outbound = THREE.MathUtils.clamp((tripSeconds - board) / (shop - board), 0, 1);
     const inbound = THREE.MathUtils.clamp((tripSeconds - leaveShop) / (airport - leaveShop), 0, 1);
     const busTurn = THREE.MathUtils.smoothstep(tripSeconds, 242, 246) * (1 - THREE.MathUtils.smoothstep(tripSeconds, 328, 332));
-    drive(shuttle, shopStop * (outbound - inbound), Math.PI * busTurn);
+    drive(shuttle, shopStop * (transitPace(outbound) - transitPace(inbound)), Math.PI * busTurn);
     drift.update(reduced ? 0 : time, shuttle.position, reduced);
     const docked = duckPosition(railSeconds, duck.position, duckHeading);
     duck.rotation.y = Math.atan2(duckHeading.x, duckHeading.z);

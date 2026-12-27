@@ -8,7 +8,7 @@ const rubber = '#202635', chrome = '#cbd3d0', graphite = '#384557', gold = '#df9
 const up = new THREE.Vector3(0,1,0);
 const v = (x,y,z)=>new THREE.Vector3(x,y,z);
 function assembly() {
-  const parts = [];
+  const parts = [], indicators = [];
   function add(geometry,point,color) {
     geometry.translate(...point);
     const tint = new THREE.Color(color);
@@ -24,12 +24,34 @@ function assembly() {
     shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));
     add(shape,a.clone().lerp(b,.5),c);
   }
+  function indicator(side,x,y,z) {
+    const start = parts.reduce((n,g)=>n+g.attributes.position.count,0);
+    const lens = new THREE.SphereGeometry(1,8,5).scale(.031,.021,.026);
+    add(lens,[x,y,z],'#9e5623');
+    indicators.push({side,start,count:lens.attributes.position.count});
+  }
   function build() {
     const mesh = new THREE.Mesh(mergeGeometries(parts),material);
     mesh.castShadow = mesh.receiveShadow = true;
+    if (indicators.length) {
+      const color = mesh.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
+      const off = new THREE.Color('#9e5623'), lit = new THREE.Color(4.2,1.45,.08);
+      let active = 0;
+      mesh.userData.signal = direction => {
+        if (active===direction) return;
+        active = direction;
+        color.clearUpdateRanges();
+        for (const {side,start,count} of indicators) {
+          const rgb = side===direction ? lit : off;
+          for (let i=start; i<start+count; i++) color.setXYZ(i,rgb.r,rgb.g,rgb.b);
+          color.addUpdateRange(start*3,count*3);
+        }
+        color.needsUpdate = true;
+      };
+    }
     return mesh;
   }
-  return {add,oval,tube,build};
+  return {add,oval,tube,indicator,build};
 }
 
 function wheel(sport,rear) {
@@ -53,6 +75,7 @@ function vehicle(name,body,tires,radius) {
   const group = new THREE.Group();
   group.name = name;
   group.add(body,...tires);
+  if (body.userData.signal) group.userData.signal = body.userData.signal;
   group.userData.roll = distance=>{
     for(const tire of tires) tire.rotation.x += distance/radius;
   };
@@ -60,7 +83,7 @@ function vehicle(name,body,tires,radius) {
 }
 
 function scooter(paint,jacket='#fbebca',parked) {
-  const {oval,tube,build} = assembly();
+  const {oval,tube,indicator,build} = assembly();
   const tires = [wheel(false,true),wheel(false,false)];
   for (const side of [-1,1]) {
     const tire = tires[side===1?1:0];
@@ -68,6 +91,8 @@ function scooter(paint,jacket='#fbebca',parked) {
     tire.scale.setScalar(.75);
     tube(v(side*.055,.12,.263),v(side*.055,.49,.183),.015,chrome);
     if(!parked) {
+      indicator(side,side*.097,.486,.238);
+      indicator(side,side*.099,.268,-.33);
       tube(v(side*.068,.397,-.065),v(side*.082,.37,.091),.048,graphite);
       tube(v(side*.082,.37,.091),v(side*.082,.202,.073),.037,graphite);
       oval(side*.082,.195,.104,.038,.031,.079,rubber);
@@ -101,7 +126,7 @@ export function makeMotorcycle(style,paint,outfit,parked=false) {
   if (style==='scooter') return scooter(paint,outfit,parked);
   const sport = style==='sport';
 
-  const {oval,tube,build} = assembly();
+  const {oval,tube,indicator,build} = assembly();
   const axle = sport?.343:.365;
   const tires = [wheel(sport,true),wheel(sport,false)];
   const jacket = outfit ?? (sport?'#213248':'#a65731');
@@ -119,6 +144,10 @@ export function makeMotorcycle(style,paint,outfit,parked=false) {
     tube(v(x,.247,-.06),v(x,.46,.21),.018,paint);
     tube(v(x,.247,-.06),v(x,.406,-.225),.018,paint);
     if(!parked) {
+      tube(v(side*.056,.402,-.351),v(side*.11,.398,-.366),.009,graphite);
+      tube(v(side*.055,.443,.283),v(side*.115,.443,.309),.009,graphite);
+      indicator(side,side*.115,.443,.31);
+      indicator(side,side*.111,.398,-.366);
       // Bent legs straddle the tank, with boots resting on the foot pegs.
       const hip=v(side*.071,.455,-.122), knee=v(side*.137,.358,.056);
       tube(hip,knee,.047,'#36425b');

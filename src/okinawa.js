@@ -35,11 +35,15 @@ export function roadPoint(t, target, world = false) {
 }
 
 export const shopStop = .8603;
+export const busStops = [[0, 2.25, '潮港航空站'], [shopStop, 2.55, '海陶工坊']];
 export function okinawaRoadClearings() {
   return Array.from({ length: 52 }, (_, i) => {
     const { x, z } = roadPosition(i / 52);
     return { local: [x, z], size: [2.7, 2.7] };
-  });
+  }).concat(busStops.map(([turn, forward]) => {
+    const p = shuttleStep(turn, false, forward, -1.72);
+    return { local: [p.x - okinawa.x, p.z - okinawa.z], size: [1.65, 1.02] };
+  }));
 }
 
 const sampledRoad = Array.from({ length: 181 }, (_, i) => roadPoint(i / 180, new THREE.Vector3(), true));

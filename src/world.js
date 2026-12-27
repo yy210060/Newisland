@@ -239,7 +239,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const marine = makeMarineScenery(undefined, invalidate);
   marine.update(0, reduced);
   scenery.add(transit.group, offshore.group, marine.group);
-  const walkers = createWalkers(transit, invalidate);
+  const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
   const staff = makeStaff(invalidate);
   const flags = makeWindFlags();
   scenery.add(staff.group, flags.group);
@@ -1037,7 +1037,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
       transit.update(activitySeconds, residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds,
         trip ? (now - trip.start) / 1000 : null, isReduced);
-      walkers.update(activitySeconds, now);
+      walkers.update(activitySeconds, now, isReduced);
       updateDoors(walkers.positions, frame, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);

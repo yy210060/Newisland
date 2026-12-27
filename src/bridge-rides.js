@@ -76,3 +76,32 @@ export function ridePosition(plan,t,point,ahead) {
   walkPosition(plan.riding,f+.12/plan.length,ahead);
   return true;
 }
+
+const before=new THREE.Vector3(),after=new THREE.Vector3(),aim=new THREE.Vector3();
+
+// Aim down the local tangent, rather than rotating through 90° in one
+// frame at a bay. Banking follows signed curvature and real ground speed.
+export function steerBike(bike,trip,seconds,dt,travel,reduced) {
+  const plan=trip.plan;
+  const distance=(trip.lastTime-trip.delay-plan.board)*plan.length/(plan.park-plan.board);
+  walkPosition(plan.riding,(distance-.39)/plan.length,before);
+  walkPosition(plan.riding,(distance+.39)/plan.length,after);
+  const point=bike.position;
+  bike.lookAt(aim.subVectors(after,before).add(point));
+  const dx=point.x-before.x,dz=point.z-before.z;
+  const u=after.x-point.x,v=after.z-point.z;
+  const bend=Math.atan2(dz*u-dx*v,dx*u+dz*v);
+  const speed=dt>0 && dt<.35 ? Math.min(4,travel/dt) : 0;
+  const target=Math.max(-.165,Math.min(.165,bend*speed*speed*.043));
+  trip.lean=reduced||!speed?0:(trip.lean??0)+(target-(trip.lean??0))*(1-Math.exp(-dt*10));
+  bike.rotateZ(-trip.lean);
+  // Both aisles turn left onto the span, right off it. Keep indicators
+  // off across the rolling curves, which have no junctions.
+  const side=distance<.7 || distance>plan.length-.7 || point.z>=-6 && point.z<=34 ? 0 :
+    (point.z-14)*(plan.riding.at(-1).z-plan.riding[0].z)<0 ? 1 : -1;
+  if(trip.side!==side) {
+    trip.side=side;
+    trip.startSignal=seconds;
+  }
+  bike.userData.signal(reduced || (seconds-trip.startSignal)%.82<.49 ? side:0);
+}

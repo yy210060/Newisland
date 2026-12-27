@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+import { dwell, lap, stations } from './rail-data.js';
+import { busStops, shuttleStep } from './okinawa.js';
+import { addDistrictSigns } from './district-features.js';
+
+// Same clock as the boarding and alighting paths, including overnight wrap.
+export function platformStatus(seconds, station, reduced = false) {
+  const time = THREE.MathUtils.euclideanModulo(seconds - station.arrival, lap);
+  const remaining = dwell - time;
+  const stopped = remaining > 0;
+  const aperture = reduced ? Number(stopped) : THREE.MathUtils.smoothstep(Math.min(time, remaining), .04, .30);
+  return { aperture, message: stopped ? remaining < .45 ? '即將發車' : '列車到站' : Math.ceil(lap - time) + ' 秒' };
+}
+
+// Each station uses one existing sign. A single texture upload covers all nine clocks.
+export function createPlatformDisplays(infrastructure) {
+  const canvas = typeof document !== 'undefined' && document.createElement('canvas');
+  const ctx = canvas && canvas.getContext('2d');
+  const rows = stations.length, h = 64;
+  let texture;
+  if (ctx) {
+    canvas.width = 320;
+    canvas.height = h * rows;
+    texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+  }
+  const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: .42 }), rows * 2 * 4);
+  panels.name = 'platform-gates';
+  panels.raycast = () => {}; // Underlying station retains its own click action.
+  panels.frustumCulled = false;
+  infrastructure.add(panels);
+  const part = new THREE.Object3D();
+  const specs = [
+    [.03, .38, .54, -.995, .23, 0, '#68939e'],
+    [.055, .052, .54, -.995, .438, 0, '#ffcf62'],
+    [.053, .065, .54, -.995, .06, 0, '#284454'],
+    [.057, .41, .035, -.995, .24, -.249, '#284454']
+  ];
+  const displays = [];
+  function attach(station, stop, sign, carCenter) {
+    const i = displays.length;
+    stop.updateMatrix();
+    // The lead car has two door pairs, offset along the track. On bends,
+    // the platform's centre does not coincide with the car's midpoint.
+    const localZ = carCenter.clone().applyMatrix4(stop.matrix.clone().invert()).z;
+    const door = localZ + (localZ < 0 ? .68 : -.68);
+    displays.push({ station, transform: stop.matrix.clone(), door });
+    if (!ctx) return;
+    const face = new THREE.PlaneGeometry(1.6, .32);
+    const uv = face.attributes.uv;
+    for (let j = 0; j < uv.count; j++) uv.setY(j, (rows - i - 1 + uv.getY(j)) / rows);
+    const board = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+    board.position.z = .025;
+    sign.add(board);
+  }
+  function update(seconds, reduced) {
+    displays.forEach((display, i) => {
+      const { station, transform } = display;
+      const { aperture, message } = platformStatus(seconds, station, reduced);
+      if (display.aperture !== aperture) {
+        let index = i * 8;
+        for (const side of [-1, 1]) for (const [w, height, d, x, y, z, color] of specs) {
+          part.position.set(x, y, display.door + side * (.272 + .57 * aperture + z));
+          part.scale.set(w, height, d);
+          part.updateMatrix();
+          panels.setMatrixAt(index, part.matrix.premultiply(transform));
+          if (display.aperture === undefined) panels.setColorAt(index, new THREE.Color(color));
+          index++;
+        }
+        panels.instanceMatrix.needsUpdate = true;
+        display.aperture = aperture;
+      }
+      if (!ctx || display.message === message) return;
+      display.message = message;
+      ctx.fillStyle = '#102c36';
+      ctx.fillRect(0, i * h, 320, h);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fffbea';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(station.name, 10, i * h + 32, 162);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffda69';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText(message, 310, i * h + 32, 126);
+      texture.needsUpdate = true;
+    });
+  }
+  return { attach, update };
+}
+
+export function addBusStops(parent, box) {
+  for (const [turn, distance, title] of busStops) {
+    const shelter = new THREE.Group();
+    shelter.name = 'shuttle-stop-' + title;
+    shelter.userData.transport = 'shuttle';
+    shelter.position.copy(shuttleStep(turn, false, distance, -1.72));
+    const dir = shuttleStep(turn, false, distance + 1, -1.72).sub(shelter.position);
+    shelter.rotation.y = Math.atan2(-dir.z, dir.x) + Math.PI;
+    for (const x of [-.57, .57]) box(shelter, .06, 1.19, .06, x, .525, -.23, '#22565a');
+    box(shelter, 1.46, .07, .77, 0, 1.13, .018, '#237a7c');
+    box(shelter, 1.16, .28, .045, 0, .93, .31, '#135057');
+    box(shelter, 1.17, .085, .29, 0, .265, -.105, '#d39260');
+    addDistrictSigns(shelter, [{ x: 0, y: .93, z: .34, width: 1.15, height: .28,
+      text: [title], color: '#135057' }]);
+    parent.add(shelter);
+  }
+}

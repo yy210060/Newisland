@@ -11,7 +11,7 @@ const slots=new Map(residents.filter(eligible).map((p,i)=>[p.id,i]));
 
 // A round trip is anchored to the resident's work departure. A life refresh
 // during a shift can reconstruct the parked vehicle without replaying frames.
-export function createParking(group) {
+export function createParking(group,signals) {
   const records=new Map();
   function visit(person,state,epoch,travelEpoch,wet) {
     const slot=slots.get(person.id);
@@ -75,10 +75,12 @@ export function createParking(group) {
     return record;
   }
   function position(record,moving,arrived) {
-    if(!record?.bike)return;
+    if(!record)return;
     const {bike,slot,away}=record;
-    bike.visible=!moving;
     const home=arrived?away:!away;
+    signals?.park(slot, bike && !moving ? home : null);
+    if(!bike)return;
+    bike.visible=!moving;
     if(moving || bike.userData.home===home)return;
     const {point,heading}=parkingBay(home,slot);
     bike.userData.home=home;

@@ -116,9 +116,10 @@ export function makeBoardwalk(g,k) {
   }
   for (const [off,h] of [[.08,.30],[.23,.30],[.38,.30],[.015,.48],[.015,.60]])
     beam(at(-.21,off),at(.21,off),y+h,.082,.134,'#885031');
+  const reading = g.id==='housing-services-island';
   for(const t of [-.19,.19]) {
     const [x,z]=at(t,.03);
-    k.part('box',x,y+.39,z,.08,.49,.08,rail,0,0,'metal');
+    k.part('box',x, y+(reading?1.18:.39), z,.08, reading?2.08:.49,.08,rail,0,0,'metal');
   }
   // Give each lookout a different use. Keep fixtures on the seaward
   // edge, clear of the two access spurs and of the through aisle.
@@ -161,6 +162,23 @@ export function makeBoardwalk(g,k) {
   geom.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
   geom.computeVertexNormals();
   const mesh=new THREE.Mesh(geom,deckFinish);
+  if (reading) {
+    // The two existing backrest posts carry a clear roof. Leave the view,
+    // the aisle and both approaches open, even at full umbrella height.
+    const roofY=y+2.25;
+    const [x,z]=at(0,.41), angle=Math.atan2(b[1]-a[1],a[0]-b[0]);
+    const atRoof=(u,v)=>[x+u*Math.cos(angle)+v*Math.sin(angle),z-u*Math.sin(angle)+v*Math.cos(angle)];
+    for (const side of [-1,1]) {
+      beam(atRoof(-1.04,side*.62),atRoof(1.04,side*.62),roofY,.063,.052,rail);
+      beam(atRoof(side*.69,-.62),atRoof(side*.69,.62),roofY-.018,.075,.081,timber);
+    }
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(2.08,.034,1.23),
+      new THREE.MeshStandardMaterial({color:'#9cdcd7',transparent:true,opacity:.28,roughness:.21,depthWrite:false}));
+    roof.name='海堤閱讀雨棚';
+    roof.position.set(x,roofY,z);
+    roof.rotation.y=angle;
+    mesh.add(roof);
+  }
   mesh.name='waterfront-'+g.id;
   mesh.receiveShadow=true;
   return mesh;

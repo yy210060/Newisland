@@ -1,3 +1,4 @@
+import { transitPace } from './transit-pace.js';
 import * as THREE from 'three';
 import { islandById } from './islands.js';
 import { dwell, lap, stations } from './rail-data.js';
@@ -28,7 +29,7 @@ export function trainState(seconds) {
   const elapsed = current - a.arrival;
   const span = (b.turn - a.turn + 1) % 1;
   const progress = THREE.MathUtils.clamp((elapsed - dwell) / a.travel, 0, 1);
-  return { stopped: elapsed < dwell, station: a, next: b, turn: (a.turn + span * progress) % 1 };
+  return { stopped: elapsed < dwell, station: a, next: b, turn: (a.turn + span * transitPace(progress)) % 1 };
 }
 
 export function stationAccess(station) {

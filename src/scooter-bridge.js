@@ -1,3 +1,4 @@
+import { bayCount, bayNumber, bridgeSignals, crossings, laneMarks } from './road-life.js';
 import * as THREE from 'three';
 import { nightBatch } from './night-lighting.js';
 import { groundById } from './islands.js';
@@ -160,9 +161,10 @@ function addJunction(group,material,head,beam,box) {
   // Recessed scooter bays, a stop line at the incoming lane and a pair
   // of slotted drains at the low edge of the crossing.
   // Two short rows face a common aisle, clear of the bridge throat.
-  for(let i=0;i<13;i++){
+  for(let i=0;i<bayCount;i++){
     const {point,row}=parkingBay(island===homes,i);
     const x=point.x-island.x;
+    bayNumber(box,at,x,row,i,sign);
     for(const side of i%7===0?[-1,1]:[1]) {
       const u=x+side*pitch/2;
       beam(at(u,row*1.05,.006),at(u,row*.35,.006),.026,.009,ivory);
@@ -238,14 +240,16 @@ export function makeScooterBridge() {
   }
   // Match the local tangent of each 1.44-wide island promenade. A single
   // beam per stripe avoids coplanar joins and leaves both crossings level.
-  for(const [z,slope] of [[.85,-.51],[33.70,.18]]){
+  for(const {z,slope} of crossings){
     const half=.72*Math.hypot(1,slope);
     for(let i=-3;i<=3;i++){
       const x=i*.243, centre=z+slope*x;
       beam(deckPoint(centre-half,x,.007),deckPoint(centre+half,x,.007),.127,.012,ivory);
     }
   }
-  for(const z of [2.5,32]) for(const side of [-1,1]){
+  laneMarks(beam,deckPoint);
+  const signals=bridgeSignals(box,beam,deckPoint,parkingBay);
+  for(const {post:z} of crossings) for(const side of [-1,1]){
     box(deckPoint(z,side*.99,.21),.113,.42,.107,steel);
     box(deckPoint(z,side*.99,.424),.115,.025,.109,'#ffbd62');
   }
@@ -288,6 +292,6 @@ export function makeScooterBridge() {
     for(const z of [9,25]) box(deckPoint(z,side*1.1,-.07),.31,.4,.6,coral);
     for(let z=9;z<25;z++) beam(deckPoint(z,side*1.10,-.08),deckPoint(z+1,side*1.10,-.08),.19,.19,coral);
   }
-  group.add(build(),nightBatch(lamps));
-  return {group};
+  group.add(build(),nightBatch(lamps),signals.lamps);
+  return {group,signals};
 }

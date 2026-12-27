@@ -66,10 +66,10 @@ export function meetings(states,now,rain) {
         const progress=(t-5.3)*.94/trip.length;
         if (indoors) residencePosition(person,1-t/5.3,point);
         else walkPosition(trip.path,progress,point);
-        const seated=progress>=1;
-        active.set(person.id,{host,partner,guest,point,shore:true,elapsed,
+        const seated=progress>=1, shelter=(1-progress)*trip.length<=.62;
+        active.set(person.id,{host,partner,guest,point,shore:true,elapsed,shelter,progress,
           location:indoors?person.id:null,action:seated?'read':'walk',sit:1,
-          label:seated?'在海邊長椅看書':'和鄰居沿海堤散步',angle:seated?trip.angle:undefined,
+          label:seated ? (rain?'在海堤雨棚下閱讀':'在海邊長椅看書') : '和鄰居沿海堤散步',angle:seated?trip.angle:undefined,
           x:0,z:.21+2.59*clamp(t/5.3)});
         continue;
       }
@@ -107,6 +107,13 @@ export function meetings(states,now,rain) {
     }
   }
   return active;
+}
+
+// A companion stays in the aisle when its owner turns around to sit down.
+// Refer to the path, not the owner's facing, to avoid jumping behind the seat.
+export function shoreCompanion(meeting,point) {
+  const trip=readingTrip(meeting.guest);
+  return walkPosition(trip.path, Math.min(1,meeting.progress)-.70/trip.length,point);
 }
 
 export function visitPosition(meeting,view,point) {

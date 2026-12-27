@@ -1,0 +1,124 @@
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
+
+// Crossings follow the exact tangent of the footway at each end.
+export const crossings = [
+  {z:.85, slope:-.51, post:2.5}, {z:33.7, slope:.18, post:32}
+];
+
+const paint='#fff0c9';
+export const bayCount=13;
+const digits=[0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f];
+const segments=[[0,1], [1,.5], [1,-.5], [0,-1], [-1,-.5], [-1,.5], [0,0]];
+
+export function bayNumber(box,at,x,row,slot,sign) {
+  const label=String(slot+1).padStart(2,'0');
+  for(const side of [-1,1]) {
+    const mask=digits[label[side<0?0:1]];
+    for(const [bit,[u,v]] of segments.entries()) {
+      if(!(mask&(1<<bit))) continue;
+      box(at(x+side*.058+u*.033,row*.265-v*.058*sign,.006),
+        u ? .014 : .051,.009,u ? .052 : .014,paint);
+    }
+  }
+}
+
+// A swept two-wheeler symbol in each lane. Each stroke follows the camber.
+export function laneMarks(beam, deckPoint) {
+  for (const dir of [-1,1]) {
+    const z=dir>0?12:22;
+    const at=(x,d)=>deckPoint(z+d*dir,dir*(x-.46),.012);
+    const stroke=(x,d,u,v,w=.028)=>beam(at(x,d),at(u,v),w,.011,paint);
+    for(const x of [-.156,.156])for(let j=0;j<10;j++) {
+      const a=j*Math.PI/5,b=(j+1)*Math.PI/5;
+      stroke(x+.072*Math.cos(a),-.09+.072*Math.sin(a),x+.072*Math.cos(b),-.09+.072*Math.sin(b),.023);
+    }
+    stroke(-.156,-.09,-.042,-.06,.053);
+    stroke(-.042,-.06,.09,.056,.068);
+    stroke(-.125,.042,.013,.042,.055);
+    stroke(.156,-.09,.067,.16);
+    stroke(.067,.16,.005,.16);
+  }
+}
+
+// Four demand-activated crossing beacons and two sets of bay markers share
+// one unlit batch. Stationary traffic uses exactly the same batch as daytime.
+export function bridgeSignals(box,beam,deckPoint,parkingBay) {
+  const lamps=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial({toneMapped:false}),4+2*bayCount);
+  lamps.name='潮弧大橋・行人警示燈與停車格';
+  const amber=new Color('#ffb926'), dark=new Color('#463d36'), clear=new Color('#4eae9c');
+  const transform=new Matrix4();
+  function lamp(i,p,w,h,d,color) {
+    lamps.setMatrixAt(i,transform.makeScale(w,h,d).setPosition(p));
+    lamps.setColorAt(i,color);
+  }
+  const zones=crossings.map(({z,slope,post},i)=>{
+    for(const side of [-1,1]) {
+      const center=deckPoint(post,side*.99);
+      const at=(x,y,d)=>center.clone().set(center.x+x,center.y+y,post+d);
+      box(at(0,.649,0),.065,.416,.065,'#215967');
+      box(at(0,.944,0),.274,.314,.084,'#18576f');
+      box(at(0,1.137,0),.226,.091,.104,'#364150');
+      lamp(2*i+(side===1?1:0),at(0,1.137,0),.186,.058,.112,dark);
+      // Walk symbol on both faces is legible even with flashing disabled.
+      for(const face of [-1,1]) {
+        const p=(x,y)=>at(x*face,.94+y,.046*face);
+        const line=(x,y,u,v)=>beam(p(x,y),p(u,v),.025,.019,paint);
+        box(p(.018,.095),.046,.046,.015,paint);
+        line(.012,.061,-.019,-.017);
+        line(-.019,-.017,.064,-.098);
+        line(-.019,-.017,-.078,-.096);
+        line(-.074,.013,.006,.045);
+        line(.006,.045,.076,-.003);
+      }
+      const x=side*.46;
+      const end=u=>deckPoint(z+u*slope+side*1.19,u,.009);
+      beam(end(x-.346),end(x+.346),.079,.012,paint);
+    }
+    return {x:deckPoint(z).x,z,slope,busy:false,lit:false};
+  });
+  const occupied=new Array(bayCount).fill(null);
+  for(const home of [false,true]) for(let i=0;i<bayCount;i++) {
+    const {point}=parkingBay(home,i);
+    point.x-=.212;
+    point.y+=.012;
+    lamp(4+bayCount*Number(home)+i,point,.058,.02,.113,clear);
+  }
+  function park(slot,home) {
+    if(occupied[slot]===home)return;
+    occupied[slot]=home;
+    lamps.setColorAt(4+slot,home===false?amber:clear);
+    lamps.setColorAt(4+bayCount+slot,home===true?amber:clear);
+    lamps.instanceColor.needsUpdate=true;
+  }
+  function sense(seconds,reduced,people,modes) {
+    for(const [i,zone] of zones.entries()){
+      const wasBusy=zone.busy;
+      zone.busy=false;
+      for(const [id,p] of people) {
+        if(Math.abs(p.z-zone.z)>1.8 || p.y<1.4 || p.y>2.24)continue;
+        const dx=p.x-zone.x;
+        if(Math.abs(dx)>1.49 || Math.abs(p.z-zone.z-zone.slope*dx)>.91)continue;
+        if(modes.get(id)!=='ground' && modes.get(id)!=='bike')continue;
+        zone.busy=true;
+        break;
+      }
+      if(zone.busy && !wasBusy)zone.arrival=seconds;
+      const lit=zone.busy && (reduced || (seconds-zone.arrival)%.86<.52);
+      if(lit===zone.lit)continue;
+      zone.lit=lit;
+      for(let side=0;side<2;side++)lamps.setColorAt(2*i+side,lit?amber:dark);
+      lamps.instanceColor.needsUpdate=true;
+    }
+  }
+  function yieldToCrossing(point,forward) {
+    if(!forward || Math.abs(forward.z)<.55)return false;
+    for(const zone of zones) {
+      if(!zone.busy)continue;
+      const dx=point.x-zone.x;
+      const distance=(zone.z+zone.slope*dx-point.z)*Math.sign(forward.z);
+      if(Math.abs(dx)<1.45 && distance>.99 && distance<2.12)return true;
+    }
+    return false;
+  }
+  return {lamps,park,sense,yieldToCrossing};
+}
