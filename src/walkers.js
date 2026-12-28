@@ -34,7 +34,7 @@ import { residentPhase, shopState } from './life-data.js';
 import { streetGreetings } from './street-greetings.js';
 import { residentGesture, petGesture } from './life-gestures.js';
 import { serviceState } from './service-clock.js';
-import { firefighterPosition, officerPosition } from './service-routes.js';
+import { firefighterPosition, firefighterRiding, officerPosition, dutyFacing, dutyGesture, positionCase } from './service-routes.js';
 
 const movingRepresentatives = representatives.filter(person => !person.staticExhibit);
 const people = [...movingRepresentatives, ...residents, ...servicePeople];
@@ -175,6 +175,19 @@ export function createWalkers(transit, invalidate, signals) {
   let cutaway = null;
   let encounters = new Map();
   const greetings = streetGreetings();
+  const caseItem = new THREE.Group();
+  caseItem.name='police-found-bag';
+  const panels = [[.33,.247,.19,0,.13,0,'#b77a43'],[.34,.046,.19,0,.244,0,'#7d512f'],
+    [.028,.082,.033,-.068,.299,0,'#584235'],[.028,.082,.033,.068,.299,0,'#584235'],
+    [.165,.032,.039,0,.341,0,'#584235'],[.043,.06,.02,0,.215,.096,'#ddbe69']];
+  const bag = new THREE.InstancedMesh(box,material,panels.length);
+  for (const [i,[w,h,d,x,y,z,c]] of panels.entries()) {
+    temp.matrix.makeScale(w,h,d).setPosition(x,y,z);
+    bag.setMatrixAt(i,temp.matrix);
+    bag.setColorAt(i,color.set(c));
+  }
+  caseItem.add(bag);
+  group.add(caseItem);
   const passBall = ball.clone();
   group.add(passBall);
   let railRiders = [];
@@ -220,6 +233,7 @@ export function createWalkers(transit, invalidate, signals) {
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
+    caseItem.visible = false;
     for (const [index, person] of people.entries()) {
       const point = peopleAt.get(person.id);
       const snapshot = states.get(person.id);
@@ -274,7 +288,7 @@ export function createWalkers(transit, invalidate, signals) {
         if (person.facility === 'police') officerPosition(service, now, next);
         else {
           firefighterPosition(service, now, next, heading);
-          if (service.phase === 'outbound' || service.phase === 'return') localTransit = 'fire-truck';
+          if (firefighterRiding(service, now)) localTransit = 'fire-truck';
         }
       } else if (travel && trip?.plan && motorTime>=0 && motorTime<trip.plan.seconds) {
         const dt=motorTime-trip.lastTime;
@@ -364,6 +378,7 @@ export function createWalkers(transit, invalidate, signals) {
         gait.sit = activity.sit;
       }
       const stairs = !person.usesWheelchair && stairRhythm(entrance,point,gait);
+      if (service) gait.angle = dutyFacing(service,now,gait.angle);
       const angle = gait.angle;
       const scale = person.kind === 'representative' ? 1.11 : 1;
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
@@ -381,7 +396,8 @@ export function createWalkers(transit, invalidate, signals) {
       const quayWalk = meeting?.shore && !meeting.location && !meeting.shelter;
       const exposed = !sheltered && rain && (travel || quayWalk);
       // One coat and one umbrella keep the two neighbours' canopies apart.
-      const umbrella = exposed && (profile?.rain ?? (quayWalk && meeting.guest ? 'coat' : 'umbrella')) === 'umbrella';
+      const handsBusy = service && (service.id === 'fire' || service.phase === 'return');
+      const umbrella = exposed && !handsBusy && (profile?.rain ?? (quayWalk && meeting.guest ? 'coat' : 'umbrella')) === 'umbrella';
       if (exposed && !umbrella) outfit = '#d7ae62';
       if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
       const wheelchair = person.usesWheelchair;
@@ -420,7 +436,9 @@ export function createWalkers(transit, invalidate, signals) {
       const shopping = mode==='walk' && state?.phase==='shop' ? shopState(state, now) : null;
       const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
         greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk');
+      if(service) dutyGesture(service,now,gesture);
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
+      if (gesture.crouch) motion.rise-=.115*gesture.crouch;
       const low = (seated ? .10 * gait.sit : cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {
         let length = Math.hypot(endX - x, by - ay, bz - az);
@@ -521,14 +539,17 @@ export function createWalkers(transit, invalidate, signals) {
         bone(arms, outfit, .094, arm.root, arm.joint);
         bone(forearms, outfit, .080, arm.joint, arm.end);
         local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
-        if (umbrella && side === 1) hand.copy(temp.position);
+        if ((umbrella || service?.id==='police') && side === 1) hand.copy(temp.position);
         local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
           lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step?.pitch ?? 0);
       }
       if (detailed) {
         const guestOutfit = activity || outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
-        if (umbrella) peopleArt.grip(index, hand);
+        if (umbrella || service?.id==='police') peopleArt.grip(index, hand);
+      }
+      if (service?.id==='police' && (detailed || simpleBody || ['patrol','respond'].includes(service.phase))) {
+        positionCase(caseItem,service,now,hand,angle);
       }
       if (umbrella) {
         setUmbrella(index, hand, angle, bodySize);

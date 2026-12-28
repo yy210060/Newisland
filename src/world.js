@@ -17,6 +17,7 @@ import { focusArtLight, setArtLight } from './art-light.js';
 import { makeWindFlags } from './wind-flags.js';
 import { makeStreetLights } from './street-lights.js';
 import { atmosphere, applySunlight } from './atmosphere.js';
+import { ambulanceBay } from './ambulance.js';
 import { alignShadow, shadowDue } from './shadow-frame.js';
 import { skyState } from './sky-clock.js';
 import { activeTrip } from './travel-schedule.js';
@@ -256,6 +257,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   screen.group.userData.area = promoIsland.id;
   const plazaBoard = createPlazaBoard(invalidate);
   islandGroup.add(screen.group, plazaBoard.group);
+  const clinic = ambulanceBay();
+  scenery.add(clinic.group);
   const transit = createTransit(invalidate);
   terrain.add(transit.infrastructure);
   const offshore = makeOffshoreTraffic(undefined, invalidate);
@@ -1205,6 +1208,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if(plazaBoard.sequence!==noticeSequence){
         noticeSequence=plazaBoard.sequence;noticeAt=activitySeconds;
       }
+      activitySignals.now=clockNow;
+      activitySignals.positions=walkers.positions;
+      clinic.group.visible=localRoles && !interior;
+      if(clinic.group.visible)clinic.update(railSeconds,isReduced);
       activitySignals.night=nightActive;
       activitySignals.railTime=activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
@@ -1452,6 +1459,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     get zoomLevel() { return Math.round(camera.zoom * 100); },
     setPromotion(item, options) { screen.show(item, options); },
     setPlazaPosts(entries) { plazaBoard.show(entries); },
+    get simulationNow() { return sceneTime == null ? null : sceneTime + (residentClock?.skew ?? 0); },
     get westBus() {
       return { ...transit.bay.state, paused: paused || isReduced || memorial };
     },

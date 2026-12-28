@@ -1,3 +1,4 @@
+import {theaterStaff} from './theater-life.js';
 import {mountainStaff} from './mountain-duties.js';
 import {villageScenes,villageStaff} from './village-duties.js';
 import {coastScenes,coastStaff} from './seaside-duties.js';
@@ -19,14 +20,24 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;
 }
-export function activity(actor,job,time,still,trip=null){
+export function activity(actor,job,time,still,trip=null,signals=null){
   if(actor.island==='learning-island'){
-    return actor.role==='coach'?courtDrill(time,still):classroom(actor,time,still);
+    const hour=signals?.hour??12;
+    const coach=actor.role==='coach';
+    if(hour<7.5 || hour>=18 || (coach && hour>=16.5))return {hidden:true};
+    if(hour>=16.5){
+      // Quiet reading after lessons. Preserve the same seats and aisle as class.
+      const study=classroom(actor,51);
+      study.beat=still?0:time;
+      study.action=actor.role==='teacher'?'watch':'read';
+      return study;
+    }
+    return coach?courtDrill(time,still):classroom(actor,time,still);
   }
   if(!job)return null;
   const gate=actor.island==='airport-island' && actor.role==='traveller';
@@ -41,7 +52,7 @@ export function activity(actor,job,time,still,trip=null){
   }
   p.boarding=boarding;
   if(job.carry)p.work=1;
-  job.update?.(p,actor);
+  job.update?.(p,actor,signals);
   if(p.action==='partner'){
     p.eyeY=(.753+((p.seatHeight??.17)-.316)*p.sit-(p.bend??0))*actor.scale;
     p.recline=(.134*p.sit-.018)*actor.scale;

@@ -140,20 +140,33 @@ function jiufen(k, group, at, clear, house) {
   }
   const theater = jiufenTerraces[0], tx = theater.x, tz = theater.z - .85;
   const ty = plot(k, at, tx, tz, 2.85, 2.12, '#ada08d');
-  house(k, tx, ty, tz, 2.63, 1.88, 1, '#97877b', '#4f5554', { flat: true, surface: 'concrete', detail: true });
+  // Leave an actual recessed entrance, so viewers can walk into shadow
+  // underneath the marquee instead of disappearing on a solid facade.
+  k.part('box',tx,ty+.73,tz-.86,2.63,1.46,.16,'#453935',0,0,'stone');
+  k.part('box',tx,ty+1.55,tz,2.87,.24,2.15,'#4f5554',0,0,'roof');
+  k.part('box',tx,ty+1.71,tz-.16,1.6,.14,.86,'#d6d4b3');
+  for(const side of [-1,1]){
+    k.part('box',tx+side*1.23,ty+.73,tz,.17,1.46,1.85,'#97877b',0,0,'stone');
+    k.part('box',tx+side*.955,ty+.65,tz+.875,.72,1.3,.15,'#a28d78',0,0,'stone');
+    k.part('box',tx+side*.60,ty+.62,tz+.97,.058,1.24,.11,'#993736',0,0,'timber');
+  }
   const facade = tz + .98;
   for (const side of [-1, 1]) {
     k.part('box', tx + side * 1.21, ty + .62, facade + .125, .13, 1.24, .21, '#b2a08c', 0, 0, 'stone');
   }
   k.part('box', tx, ty + 1.71, facade + .18, 2.83, .115, .44, '#70665a', 0, 0, 'stone');
-  k.part('box', tx, ty + 1.18, facade, 2.71, .87, .30, '#988677', 0, 0, 'stone');
-  k.part('box', tx, ty + .65, facade + .175, 1.46, 1.03, .051, '#3c4340', 0, 0, 'timber');
+  k.part('box', tx, ty + 1.436, facade, 2.71, .48, .30, '#988677', 0, 0, 'stone');
+  k.lamp(tx, ty+1.18, facade+.121, 1.14, .028, .05, '#ffc972');
   for (const x of [tx - .98, tx + .98]) {
     k.part('box', x, ty + .71, facade + .183, .28, .46, .063, '#79473d', 0, 0, 'timber');
     k.lamp(x, ty + .76, facade + .223, .18, .25, .027, '#edd09a');
   }
   plaque('昇平戲院', tx, ty + 1.32, facade + .174, 1.43, .35, '#5e4943');
   const theaterCourt = plot(k, at, 3.78, -5.93, 1.91, 1.39, '#ad9a87');
+  for (const step of [1,2]) {
+    const rise=(ty-theaterCourt)*step/2;
+    k.part('box',3.64,theaterCourt+rise/2,-6.0875-step*.225,1.13,rise,.225,'#bbad99',0,0,'stone');
+  }
   k.part('box', 3.63, theaterCourt + .155, -5.47, 1.08, .28, .17, '#73665b', 0, 0, 'stone');
   clear(tx, tz, 3.12, 2.68);
   lots.push([tx, tz, 1.58, 1.26]);

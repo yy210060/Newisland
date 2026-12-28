@@ -107,19 +107,24 @@ export function makeScenePeople() {
     return changed;
   }
 
-  const pose={};
+  const pose={}, day={};
   function update(seconds,still,trip=null,signals=null) {
     if(!group.visible)return;
     const night=Boolean(signals?.night);
+    const hour=Number.isFinite(signals?.now)?(signals.now/3600000+8)%24:12;
+    const shift=Math.floor(hour*2);
+    day.positions=signals?.positions;
+    day.hour=hour;
     // Skip all rig math and GPU uploads for a frozen, unchanged view.
-    if(!dirty && still && staticFrame && night===afterDark)return;
+    if(!dirty && still && staticFrame && night===afterDark && shift===day.shift)return;
+    day.shift=shift;
     dirty=false;
     staticFrame=still;
     afterDark=night;
     figures.begin();
     positions.length=0;
     shade.count=0;
-    for(const i of activeIndices)states[i].staged=activity(cast[i],states[i].job,seconds,still,trip);
+    for(const i of activeIndices)states[i].staged=activity(cast[i],states[i].job,seconds,still,trip,day);
     for(const i of activeIndices){
       const state=states[i];
       const actor=cast[i],ground=state.ground;

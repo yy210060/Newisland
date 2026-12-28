@@ -14,7 +14,7 @@ import { transitPace } from './transit-pace.js';
 import { duckPosition, duckSeats } from './plaza-ferry.js';
 import { nightBatch, setNightLights } from './night-lighting.js';
 import { serviceState } from './service-clock.js';
-import { drillPoint, enginePosition, fireCourse, lostProperty } from './service-routes.js';
+import { drillPoint, enginePosition, engineMoving, fireCourse, fireDoor } from './service-routes.js';
 import { shuttleTimes } from './travel-schedule.js';
 import { lap, railChannel, railFrame, railPoint, stationAccess, trainState, tunnel } from './rail-geometry.js';
 export { railPoint, trainState } from './rail-geometry.js';
@@ -423,9 +423,27 @@ function civicVehicles(parent, infrastructure, invalidate) {
   lampCover.scale.set(.65, .10, .23);
   fallback.add(lampCover);
   parent.add(engine);
+  const door = new THREE.Group();
+  door.name='appliance-cab-door';
+  const cabin=new THREE.Group();
+  cabin.visible=typeof document==='undefined';
+  cabin.add(door);
+  engine.add(cabin);
+  const jamb=box(cabin,.02,.43,.35,.515,.713,.64,'#333939');
+  door.position.set(.532,.72,.82);
+  // Hinged outward from the front jamb, with a lowered folding step.
+  box(door,.027,.30,.36,0,-.093,-.18,'#b5463a');
+  box(door,.025,.17,.34,0,.119,-.18,'#5e787e');
+  box(door,.035,.035,.118,.012,-.035,-.282,'#e5dcb8');
+  const footboard=box(cabin,.198,.038,.39,.589,.175,.465,'#505856');
   const sirens = new Map();
   const ready = mountSceneModel('atlas-fire-truck', engine, fallback, invalidate, model => {
     model.position.y = .055;
+    door.position.set(.35,.461,.742);
+    jamb.position.set(.33,.45,.576);
+    jamb.scale.set(.029,.323,.327);
+    door.scale.set(1,.74,.92);
+    footboard.position.x=.387;
     model.traverse(part => {
       if (!part.isMesh) return;
       part.castShadow = true;
@@ -434,19 +452,13 @@ function civicVehicles(parent, infrastructure, invalidate) {
         if (material.name === 'truck_siren_cool') sirens.set(material, new THREE.Color('#7baaff'));
       }
     });
-  });
-
-  const caseItem = new THREE.Group();
-  caseItem.position.copy(world(lostProperty));
-  box(caseItem, .33, .27, .19, 0, .14, 0, '#ba8b56');
-  box(caseItem, .15, .10, .05, 0, .305, 0, '#6f614b');
-  parent.add(caseItem);
+  }).then(model=>{ cabin.visible=true; return model; });
 
   const markers = new THREE.Group();
   markers.position.copy(world(drillPoint));
   for (const dx of [-.51, .51]) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(.16, .31, 7), color('#bd8153'));
-    cone.position.set(dx, .20, .35);
+    cone.position.set(dx, .211, -.17);
     markers.add(cone);
   }
   box(markers, .56, .38, .26, 0, .22, -.05, '#b97f60');
@@ -456,20 +468,22 @@ function civicVehicles(parent, infrastructure, invalidate) {
   const heading = new THREE.Vector3();
   return {
     ready,
-    update(elapsed) {
+    update(elapsed,reduced) {
       const fire = serviceState('fire', 0, elapsed);
-      const police = serviceState('police', 0, elapsed);
       enginePosition(fire, elapsed, engine.position, heading);
       engine.rotation.y = Math.atan2(heading.x, heading.z);
-      const active = fire.phase === 'outbound' || fire.phase === 'return' && elapsed < fire.startsAt + 19_000;
+      const opening=fireDoor(fire, elapsed);
+      door.rotation.y=-opening*1.28;
+      footboard.scale.x=.19*opening+.006;
+      footboard.visible=opening>0;
+      const active=engineMoving(fire,elapsed);
       const pulse = Math.floor(elapsed / 270) % 2;
-      lampCover.visible = active && pulse === 0;
+      lampCover.visible = active && (reduced || pulse === 0);
       for (const [material, light] of sirens) {
         material.emissive.copy(light);
-        material.emissiveIntensity = active && pulse === Number(material.name.endsWith('cool')) ? 2.1 : .03;
+        material.emissiveIntensity = active && reduced ? .72 : active && pulse === Number(material.name.endsWith('cool')) ? 2.1 : .03;
       }
       markers.visible = fire.phase === 'drill';
-      caseItem.visible = police.phase === 'patrol' || police.phase === 'respond' || police.phase === 'assist' && elapsed < police.endsAt - 3500;
     }
   };
 }
@@ -533,7 +547,7 @@ export function createTransit(invalidate) {
   let seconds = 0;
   let current = trainState(0);
   function update(time, railSeconds = time, tripSeconds = null, reduced = false) {
-    services.update(railSeconds * 1000);
+    services.update(railSeconds * 1000,reduced);
     seconds = time;
     current = trainState(railSeconds);
     bay.update(railSeconds,reduced,afterDark);

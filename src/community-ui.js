@@ -249,7 +249,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function serviceSummary(id) {
     if (!lastLife) return t('正在連接島上活動…');
-    const now = Date.now() + lifeSkew;
+    const now = world()?.simulationNow ?? Date.now() + lifeSkew;
     if (id !== 'tower') return t(serviceState(id, lastLife.epoch, now)?.label ?? '');
     const group = new Map();
     for (const [index, resident] of residents.entries()) {

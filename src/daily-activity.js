@@ -55,12 +55,14 @@ function shoppingPath(place, product, lane) {
   const center = [x - w * .3, 1.66, z + .10];
   const display = [x + w * [-.23, .04, .30, .30][shelf], 1.66, z - d * .17];
   const aisle = [display[0], 1.66, z + .38];
+  // Approach from the open end of the counter, never across the cashiers.
+  const approach = [Math.min(display[0], x - w * .15), 1.66, z + 1.31];
   const queue = [x - w * .13 - lane * .67, 1.66, z + d * .40];
   const register = [x + .43 + lane * .84, 1.66, z + d * .40];
   const paths = {
     enter: [door, lobby, center],
     browse: [center, aisle, display],
-    queue: [display, aisle, queue, register],
+    queue: [display, approach, queue, register],
     checkout: [register],
     exit: [register, queue, lobby, door]
   };

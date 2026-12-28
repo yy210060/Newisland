@@ -1,3 +1,4 @@
+import {residentialBalconies,residentialWindow} from './residential-fronts.js';
 import { makeCivicSkywalk, civicSkywalkPlot, makeCivicLift, civicLiftPlot } from './skywalk.js';
 import { forumPlot } from './forum-terrace.js';
 import { makeBoardwalk } from './waterfront.js';
@@ -185,7 +186,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
   }
   for (let f = 0; f < stories; f++) {
     const wy = y + .71 + f * 1.15;
-    const count = Math.max(2, Math.floor(w / 1.13));
+    const count = housing ? 5 : Math.max(2, Math.floor(w / 1.13));
     for (let i = 0; i < count; i++) {
       const wx = x - w / 2 + w * (i + .5) / count;
       for (const side of [-1, 1]) {
@@ -200,10 +201,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
           k.part('box', wx, wy + .38, rim + .025, .67, .058, .19, opts.trim ?? '#eee2c8', 0, 0, 'stone');
           k.part('box', wx, wy + .15, wz + .037, .433, .026, .031, '#c4b38e', 0, 0, 'metal');
         }
-        if (housing) {
-          const color = ['#e3bf80','#9fcabb','#f2d8c2'][(i+f)%3];
-          for (const edge of [-1,1]) k.part('cushion',wx+edge*.155,wy+.012,wz+side*.07,.083,.461,.037,color,0,0,'fabric');
-        }
+        if (housing) residentialWindow(k,opts.district,f*5+i+1,wx,wy,wz,side);
         if (opts.detail) k.part('box', wx, wy + .014, wz - side * (opts.recessed ? .035 : .005), .561, .62, .05, '#4a4741');
         k.part('box', wx, wy + .02, wz, .45, .53, .035, opts.glass ?? '#466c74', 0, 0, 'glass');
         for (const edge of [-1, 1]) {
@@ -211,8 +209,8 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
           k.part('box', wx, wy + .02 + edge * .275, rim, .44, .065, opts.recessed ? .15 : .10, frame, 0, 0, 'stone');
         }
         k.part('box', wx, wy + .02, wz + side * .04, .025, .50, .04, frame, 0, 0, 'metal');
-        if (housing || (i + f * 2 + (side + 1)) % 5 !== 4) {
-          k.lamp(wx, wy + .02, wz + side * .051, .39, .43, .018, i % 3 ? '#ffd49a' : '#ffe9ba', 0, housing ? f * 5 + i + 1 : undefined);
+        if (!housing && (i + f * 2 + (side + 1)) % 5 !== 4) {
+          k.lamp(wx, wy + .02, wz + side * .051, .39, .43, .018, i % 3 ? '#ffd49a' : '#ffe9ba');
         }
         k.part('box', wx, wy - .31, rim + side * .038, .59, .066, .182, '#b7b39c', 0, 0, 'stone');
       }
@@ -222,7 +220,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
       for (let i = 0; i < Math.max(1, Math.floor(d / 1.2)); i++) {
         const wz = z - d / 2 + d * ((i + .5) / Math.max(1, Math.floor(d / 1.2)));
         k.part('box', x + side * (w / 2 + .022), wy, wz, .065, .46, .36, opts.glass ?? '#557b74', 0, 0, 'glass');
-        if (housing || (f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c', 0, housing ? f * 5 + (i ? 5 : side < 0 ? 1 : 4) : undefined);
+        if (housing || (f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c', 0, housing ? f * 5 + (side < 0 ? 1 : 5) : undefined);
       }
     }
   }
@@ -233,7 +231,7 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
       k.part('box', x + s * (w/2 - .11), shellY, front + .05, .155, height, .14, opts.trim ?? '#d5bc9e', 0, 0, 'stone');
       if(opts.doorOffset===undefined) k.part('box', doorX + s*.056, y+.62, front+.128, .027,.24,.064,'#e3b764',0,0,'metal');
     }
-    if (opts.doorOffset !== undefined && !opts.helipad && opts.district !== 'airport') {
+    if (!housing && opts.doorOffset !== undefined && !opts.helipad && opts.district !== 'airport') {
       k.part('box',doorX,y+1.56,front+.29,1.48,.10,.73,'#426560',0,0,'metal');
       k.part('box',doorX,y+1.60,front+.30,1.52,.048,.76,'#dcb172',0,0,'metal');
       k.lamp(doorX,y+1.498,front+.49,1.22,.022,.054,'#ffdba0');
@@ -474,29 +472,7 @@ function facilityModel(k, place) {
       break;
     case 'housing':
       building(k, x, 1.63, z, w, d, 3, place.color, '#8e8270', { flat: true, district: place.id, doorOffset });
-      for (let f = 0; f < 2; f++) for (const side of [-1, 1]) {
-        const px = x + side * .99 + (place.id === 'villa-east' && f % 2 ? .33 : 0);
-        slab(k, px, z + d / 2 + .21, 1.57, .56, '#d2bf9f', 3.02 + f * 1.15);
-        const rail = z + d / 2 + .46, deck = 3.02 + f * 1.15;
-        k.part('box', px, deck + .43, rail, 1.57, .049, .085, '#385554', 0, 0, 'metal');
-        for (let j=-3;j<=3;j++) k.part('box',px+j*.247,deck+.24,rail,.039,.38,.042,'#476363',0,0,'metal');
-        const line = px + (f ? .37 : -.37);
-        if (side === (f ? 1 : -1)) {
-          k.part('box',line,deck+.822,rail-.204,.752,.028,.037,'#91644d');
-          for (const end of [-1,1]) {
-            k.part('box',line+end*.346,deck+.438,rail-.204,.033,.784,.037,'#637f85',0,0,'metal');
-            const hook = line+end*.152;
-            k.part('cushion',hook,deck+.594,rail-.204,.25,.434,.045,end>0?'#f5e0b5':'#83b7bd',0,0,'fabric');
-            for (const clip of [-1,1]) k.part('box',hook+clip*.088,deck+.813,rail-.18,.032,.084,.037,'#dcac50');
-          }
-        }
-        const potX = px + (f ? -.36 : .36);
-        k.part('box',potX,deck+.195,rail-.16,.67,.185,.25,'#ae6949',0,0,'timber');
-        for(let j=-1;j<=1;j++) {
-          k.part('canopy',potX+j*.18,deck+.33,rail-.16,.25,.32,.26,j?'#508154':'#83a450');
-          k.part('sphere',potX+j*.18,deck+.49,rail-.134,.11,.11,.12,f?'#e27a60':'#ffca63');
-        }
-      }
+      residentialBalconies(k,place,1.63);
       break;
     case 'office':
       building(k, x, 1.64, z, w, d, 2, '#b58069', '#858c7b', { flat: true, district: place.id, doorOffset, glass: '#58767a' });

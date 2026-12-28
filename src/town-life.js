@@ -1,3 +1,4 @@
+import {groundById} from './islands.js';
 import {partners} from './shared-work.js';
 import {staff,roomStaff,ink,wood,blue,teal,red,white,brass,phone} from './workshop.js';
 import {blend,mix,pulse,cycle} from './activity-clock.js';
@@ -104,17 +105,32 @@ function display(g){
     g.B(white,s*.209,.518,.24,.083,.061,.012);
   }
 }
+// Match the three checkout marks in daily-activity.js. No extra shopper
+// stands in a resident's lane, and the till remains usable after staff leave.
+const mall=groundById.get('mall-island');
+function service(p,actor,day){
+  const hour=day?.hour??12;
+  p.hidden=hour<10||hour>=22;
+  p.customer=!p.still && day?.positions?.some(v=>Math.abs(v.z-mall.z+1.85)<.03 &&
+    Math.abs(v.x-mall.x-p.x)<.03 && Math.abs(v.y-1.66)<.14);
+}
 function shop(g,{hands,right,left,p,t,wave}){
-  const f=pulse(cycle(t,24),7,18,2);
-  const shopper=p.job.action==='pay';
-  const x=.069,y=.657;
-  right(.096,y,.14+.174*(shopper?f:1-f));
-  left(-.112,.633,.186);hands.tilt=.23+.088*wave;
-  if(!shopper){
-    const z=.175+.513*f;
-    g.B('#c2744d',x,.73,z,.19,.178,.123);g.R(wood,x,.824,z,.101,.126,.08);
-    g.B(ink,-.119,.68,.214,.074,.09,.112);
+  const scan=pulse(cycle(t,3.2),.3,2.9,.83);
+  hands.tilt=p.customer?.12:.39;
+  if(!p.customer){
+    left(-.115,.57,.172);
+    right(.085+.039*wave,.581,.213);
+    g.B(ink,0,.562,.193,.252,.018,.147,.23);
+    g.B(white,0,.581,.193,.218,.009,.122,.23);
+    g.rod(teal,hands.R,[.098+.039*wave,.663,.166]);
+    return;
   }
+  const z=.215+.184*scan;
+  right(.115,.714,z);
+  left(-.106,.696,z);
+  g.B('#c2744d',0,.739,z+.03,.19,.178,.123);
+  g.R(wood,0,.829,z+.03,.101,.126,.08);
+  g.B(white,0,.738,z+.097,.115,.055,.011);
 }
 function office(g,{p,left,right,wave,t,hands}){
   const work=p.job.action==='laptop',drink=pulse(cycle(t,21),14,19);
@@ -153,6 +169,6 @@ export const townStaff=[
   roomStaff('office','mall-island','engineer',6.80,3.20,Math.PI,1.63,{action:'presentation',perform:office}),
   roomStaff('office','mall-island','lawyer',7.53,3.36,-1.77,1.63,{action:'watch'}),
   roomStaff('office','mall-island','student',8.03,5.84,Math.PI,1.63,{action:'laptop',perform:office}),
-  roomStaff('tower','mall-island','vendor',1.814,-2.914,0,1.63,{action:'checkout',perform:shop}),
-  roomStaff('tower','mall-island','shopper',2,-1.974,Math.PI,1.63,{action:'pay',perform:shop})
+  ...[1.13,1.97,2.81].map(x=>roomStaff('tower','mall-island','vendor',x,-2.82,0,1.63,
+    {action:'checkout',perform:shop,update:service}))
 ];

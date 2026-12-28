@@ -229,14 +229,15 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         return true;
       }
       hips.position.copy(start);
-      chest.rotation.set(mode === 'bike' ? .21 : mode === 'chair' ? .06 : reading ? .085 : 0,
+      const crouch = gait.gesture?.crouch ?? 0;
+      chest.rotation.set(crouch ? .26*crouch : mode === 'bike' ? .21 : mode === 'chair' ? .06 : reading ? .085 : 0,
         twist * .55, gait.gesture?.lean ?? 0);
       head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
       head.rotation.x += (gait.gesture?.pitch ?? 0) + (reading ? .23 : 0);
       const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
       const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
       if (sit) hips.position.y -= .095 * settle;
-      else if (walk) hips.position.y += rise - .018 * gait.motion;
+      else if (walk) hips.position.y += rise - .018 * gait.motion - .07*crouch/rig.scale;
       else if (mode === 'rest') hips.position.y += .12;
       for (const [side, leg] of rig.legs.entries()) {
         const sign = side ? -1 : 1;
@@ -268,7 +269,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         const hold = mode === 'umbrella' && side === 0;
         const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .045 + step.swing * .82);
         const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
-        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion : 0;
+        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion - .07*crouch/rig.scale : 0;
         if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
         else if (side === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
           const target = gestureHand(gait.gesture, shoulder.x + .054, shoulder.y - down + up,

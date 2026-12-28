@@ -66,13 +66,17 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
   root.traverse(batch => {
     const panes = batch.userData.windowPanes;
     if (!panes?.length) return;
-    const lights = panes.map(i => {
+    // Small porch lamps share the apartment schedule without receiving
+    // a second window silhouette.
+    const windows = new Set(panes);
+    const porch = batch.userData.units?.flatMap((unit,i)=>unit && !windows.has(i) ? [i] : []) ?? [];
+    const lights = panes.concat(porch).map(i => {
       const original = new THREE.Color();
       batch.getColorAt(i, original);
       const seed = (Math.imul(groups.length + 13, 73856093) ^ Math.imul(i + 1, 19349663)) >>> 0;
       const unit = batch.userData.units?.[i];
       const resident = unit && addresses.get(batch.parent.userData.exterior + '/' + unit);
-      return { i, original, seed, resident, previous: -1 };
+      return { i, original, seed, resident, window:windows.has(i), previous: -1 };
     });
     groups.push({ batch, lights, awake: lights.some(p => p.resident) ? roomShadows(batch,clock) : null });
   });
@@ -90,7 +94,7 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
           : occupancy < .19 ? .028 : .53 + occupancy * .47;
         if (pane.previous === level) continue;
         pane.previous = level;
-        if (awake) awake.setX(pane.i, action && action !== 'sleep' ? 1 : 0);
+        if (awake && pane.window) awake.setX(pane.i, action && action !== 'sleep' ? 1 : 0);
         batch.setColorAt(pane.i, color.copy(pane.original).multiplyScalar(level));
         changed = true;
       }
