@@ -56,7 +56,7 @@ export function makeScenePeople() {
     const ground=actor.ground??groundById.get(actor.island);
     const bounds=new Box3();
     for(const [x,z] of job?.path??actor.points) {
-      bounds.expandByPoint(point.set(ground.x+x,elevation(x,z,ground)+.64,ground.z+z));
+      bounds.expandByPoint(point.set(ground.x+x,(job?.y??elevation(x,z,ground))+.64,ground.z+z));
     }
     if(actor.role==='fisher'){
       // The bobber can still be in frame when the person has left it.
@@ -102,12 +102,13 @@ export function makeScenePeople() {
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
         if(!still && signals){
+          if(staged.action==="flag")staged.railTime=signals.railTime;
           if(staged.action==='scroll')staged.notice=signals.notice;
           if(staged.action==='operator')staged.arrival=signals.wheel();
         }
         if(staged.station){
           const at=staged.station;
-          state.sample??=actor.sample??terrainSampler(ground);
+          if(state.job.y==null)state.sample??=actor.sample??terrainSampler(ground);
           state.surface??=state.job.y??state.sample(at.x,at.z);
           figures.fixture(actor,staged,ground,state.surface+.009);
         }

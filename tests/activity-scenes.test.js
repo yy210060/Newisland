@@ -107,3 +107,27 @@ test('lookout descends on the steps before reaching sand and returns to the same
     if(a.lift>0 && a.lift<.506*actor.scale)assert(a.motion>0);
   }
 });
+
+test('terrace figures keep above the hillside, while the signal follows the passing engine',async()=>{
+  const {mountainStaff,flagRaised}=await import('../src/mountain-duties.js');
+  const {forestLapSeconds,forestRailCurve,forestRailPose}=await import('../src/forest-rail.js');
+  assert.equal(mountainStaff.length,4);
+  const crowd=makeScenePeople();
+  for(const actor of mountainStaff){
+    crowd.showDetails({intersectsSphere:()=>true},new Vector3(),true,actor.island);
+    crowd.update(35,false);
+    const shade=crowd.group.getObjectByName('local-foot-shadows');
+    assert.equal(shade.count,1);
+    assert(Math.abs(shade.instanceMatrix.array[13]-actor.job.y-.009)<.001);
+  }
+  const {ground,x,z}=mountainStaff.find(a=>a.island==='tashan');
+  const curve=forestRailCurve(ground),point=new Vector3(),tangent=new Vector3();
+  for(let i=0;i<forestLapSeconds*10;i++){
+    const time=i/10;
+    forestRailPose(curve,time+55.55,0,point,tangent);
+    const distance=Math.hypot(x-point.x,z-point.z);
+    assert(distance>3);
+    if(distance<3.7)assert.equal(flagRaised(time),1);
+    if(distance>14)assert.equal(flagRaised(time),0);
+  }
+});

@@ -1,3 +1,5 @@
+import {mountainStaff} from './mountain-duties.js';
+import {villageScenes,villageStaff} from './village-duties.js';
 import {coastScenes,coastStaff} from './seaside-duties.js';
 import {townScenes,townStaff} from './town-life.js';
 import {issueScenes} from './issue-life.js';
@@ -9,6 +11,7 @@ import {courtDrill} from './court-drill.js';
 import {classroom} from './classroom.js';
 
 export const scenes={
+  ...villageScenes,
   ...coastScenes,
   ...townScenes,
   ...issueScenes,
@@ -16,7 +19,7 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...coastStaff,...townStaff,...serviceStaff];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;
