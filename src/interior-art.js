@@ -167,6 +167,45 @@ export function interiorFloor(k, place, y, floor) {
   if (place.id === 'fire') for (const x of [-w * .47, -w * .15]) p.box(x, .011, 0, .054, .020, d * .94, '#f0c253');
 }
 
+// A shallow layered view, attached to the removable wall. The horizon and
+// lit details share the existing facade batches, including the night switch.
+function windowScene(p, place, x, z, width, side) {
+  const harbor = ['airport','market','souvenir-shop'].includes(place.id);
+  const village = place.model === 'village-home' || place.model === 'village-store';
+  const garden = ['school','campus','hospital'].includes(place.id);
+  const sky = harbor ? '#add5e0' : garden ? '#c1d8d2' : '#b5cbdc';
+  const patch = (u, y, layer, w, h, color) =>
+    p.box(x + u * width, y, z + layer, w * width, h, .004, color);
+  patch(0,.894,.059,1,.294,sky);
+  p.lamp(x,.894,z+.063,width,.294,.003,'#293e61');
+  patch(0,.79,.067,1,.084,harbor ? '#4a97ad' : garden || village ? '#679380' : '#7a98a6');
+  if (harbor) {
+    for (let i = 0; i < 3; i++) {
+      patch(side * (i * .24 - .26), .762 + .023 * i, .071, .12, .007, '#bfe0dc');
+    }
+    const mast = -.22 * side;
+    patch(mast,.865,.073,.014,.126,walnut);
+    patch(mast,.816,.078,.20,.019,'#b8573a');
+    for (let i = 0; i < 4; i++) patch(mast + .012 * i, .842 + i * .019, .079, .119 - i * .024, .019, cream);
+    p.lamp(x + mast * width,.937,z+.079,.014,.014,.006,'#ffdaa0');
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const u = (i - 2.5) / 6;
+      const h = .058 + .026 * ((i * 3 + side + place.id.length) % (village ? 2 : 5));
+      const facade = village ? '#f2d5af' : i % 2 ? '#507080' : '#678894';
+      if (garden) {
+        p.leaf(x + u * width,.801 + h * .19,z + .074, width * .195, h + .043, .018,
+          ['#477668','#83a273','#668865'][i % 3],0,0);
+      } else {
+        patch(u,.79 + h / 2,.072,.152,h,facade);
+        if (village) patch(u,.798 + h,.077,.16,.021,'#b96549');
+        if (i % 3 !== 1) p.lamp(x + u * width,.79 + h * .67,z+.079,width * .052,.013,.005,'#ffda90');
+      }
+    }
+  }
+  for (const end of [-1, 1]) patch(end * .5,.895,.085,.018,.307,'#b89c73');
+}
+
 export function interiorWall(k, place, y, side) {
   const p = pieces(k, y);
   const [w,d] = place.size;
@@ -218,9 +257,10 @@ export function interiorWall(k, place, y, side) {
       }
       p.round(px+.47,.993,f+.089,.075,.055,'#ffe0a2');
     }
-    p.box(px, .895, f + .059, .034, .31, .024, cream);
+    if (!place.occupant) windowScene(p, place, px, f, w * .201, s);
+    p.box(px, .895, f + .087, .034, .31, .021, cream);
     p.box(px, .708, f + .064, w * .263, .055, .15, oak, 'timber');
-    p.box(px, .932, f + .061, w*.21,.022,.026,cream);
+    p.box(px, .932, f + .085, w*.21,.022,.014,cream);
     p.box(px,1.125,f+.095,w*.29,.045,.064,walnut,'timber');
     if (!home) {
       // Shallow timber valances fit behind the furniture on the cutaway wall.
@@ -341,6 +381,18 @@ function campusOrSchool(p, place, w, d) {
   workstation(p,school?w*.27:0,.724,teacherZ-d*.01);
   plant(p,school?w*.36:w*.09,teacherZ,.724,1);
   for(let i=0;i<3;i++) p.box(-w*.052,1.192-i*.069,-d*.46+.033,w*(.10-i*.016),.021,.012,'#f3e4bd');
+  // A pair of scales sketched in chalk beside the lesson notes.
+  const boardX = w * .067, face = -d * .46 + .034;
+  p.box(boardX,1.114,face,.018,.207,.011,cream);
+  p.box(boardX,1.02,face,.151,.019,.012,cream);
+  p.box(boardX,1.188,face,w * .072,.017,.012,'#f8cf89');
+  for (const sign of [-1,1]) {
+    const pan = boardX + sign * w * .03;
+    p.box(pan,1.142,face,.011,.083,.010,cream);
+    p.box(pan,1.097,face,w * .022,.021,.012,'#f8cf89');
+  }
+  p.box(0,.931,face+.031,w*.297,.035,.09,oak,'timber');
+  p.box(w*.086,.956,face+.056,.12,.016,.016,cream);
   if (school) {
     for (const [x,z,facing] of schoolSeating(w).observers) chair(p,x,z,'#507e85',facing,.49,.17);
     for (const [x, seatZ, facing] of seatsFor('school', w, d)) {

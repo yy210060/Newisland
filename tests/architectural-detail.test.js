@@ -66,3 +66,25 @@ test('roof detailing sits on the roof and keeps its materials and dimensions val
   }
   assert.equal(profiles.size,6);
 });
+
+test('the harbor, campus, village and downtown windows use distinct, wall-bound scenes', () => {
+  const samples = new Set();
+  for (const id of ['airport', 'school', 'red-tile-home-1', 'office']) {
+    const place = places.find(place => place.id === id);
+    const room = makeInterior(place, groundById.get(place.island), 0);
+    const rear = room.getObjectByName('cutaway-back');
+    const light = rear.children.find(item => item.userData.nightLight);
+    assert.ok(light.count >= 4, id);
+    const center = new Vector3();
+    const windowLights = [];
+    for (let i = 0; i < light.count; i++) {
+      center.fromArray(light.instanceMatrix.array, 16 * i + 12);
+      assert.ok(Math.abs(center.x) < room.userData.size[0] / 2, id);
+      assert.ok(center.z < -room.userData.size[1] / 2 + .25, id);
+      windowLights.push((center.y - room.userData.floorHeight).toFixed(3));
+    }
+    samples.add(windowLights.join(','));
+    room.getObjectByName('room-shade').removeFromParent();
+  }
+  assert.equal(samples.size, 4);
+});
