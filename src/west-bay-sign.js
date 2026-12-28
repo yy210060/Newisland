@@ -31,13 +31,13 @@ export function westBaySign(group) {
   ctx.fillText('B1',16,47);
   ctx.fillStyle = white;
   ctx.font = 'bold 62px sans-serif';
-  ctx.fillText(english ? 'West Bay Transit Center' : stops[1].name,139,47,610);
+  ctx.fillText(t(stops[1].name),139,47,610);
 
   // Changes only on the shared service clock's whole seconds, including
   // the exact departure when the next direction replaces the open call.
-  let last;
-  return function update(seconds) {
-    const second = Math.floor(seconds);
+  let last, second=0;
+  // Skip text layout and texture uploads if this sign is outside the view.
+  sign.onBeforeRender = () => {
     if (second===last) return;
     last = second;
     const {terminal,wait} = westDepartures(second).find(call=>call.stop===1);
@@ -55,4 +55,5 @@ export function westBaySign(group) {
     ctx.fillText(mm+':'+ss,586,137,166);
     map.needsUpdate = true;
   };
+  return seconds => { second = Math.floor(seconds); };
 }

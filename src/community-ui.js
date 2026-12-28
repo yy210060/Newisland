@@ -828,9 +828,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     </details>`;
   }
 
+  let westTimer;
   function updateWest(read = false) {
+    clearTimeout(westTimer);
     const panel = root.querySelector('#west-times');
     if (view !== 'west-bay' || !root.open || !panel) return;
+    westTimer = setTimeout(updateWest, 500);
     const data = westTimetable(isInkMap() ? null : world()?.westBus);
     const waiting = t('切換到 3D 地圖後可查詢即時班次。');
     panel.hidden = !data;
@@ -1119,9 +1122,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     }
   });
   root.addEventListener('close', () => { view = ''; });
-  const westTimer = setInterval(() => { if (root.open && view === 'west-bay') updateWest(); }, 500);
   const railTimer = setInterval(() => { updateRail(); updateServices(); }, 1500);
-  root.addEventListener('atlas-dispose', () => { clearInterval(westTimer); clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
+  root.addEventListener('atlas-dispose', () => { clearTimeout(westTimer); clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),

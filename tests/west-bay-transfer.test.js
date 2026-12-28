@@ -82,3 +82,19 @@ test('the B1 footbridge clears the full railway corridor below the crossing', ()
     assert.ok(beneath > 20);
   }
 });
+
+test('B1 follow mode clears the canopy and never overrides a requested station view', () => {
+  const roof = infrastructure.getObjectByName('west-bay-roof');
+  assert.ok(roof.visible);
+  assert.equal(bay.setFollowing(true), true);
+  assert.equal(roof.visible, false);
+  assert.equal(bay.setFollowing(true), false);
+  bay.setFollowing(false);
+  assert.ok(roof.visible);
+  bay.setOpen(true);
+  bay.setFollowing(true);
+  bay.setFollowing(false);
+  assert.equal(roof.visible, false);
+  bay.setOpen(false);
+  assert.ok(roof.visible);
+});

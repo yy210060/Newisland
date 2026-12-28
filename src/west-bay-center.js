@@ -13,10 +13,20 @@ export function westBayCenter(){
   const bus=westBayBus(),transfer=westTransfer();
   group.add(westBayDeck(),hall.group,bus.group,transfer.group);
   const sign=westBaySign(group);
-  let state;
+  let state, inside=false, tracking=false;
+  // Keep the bus visible below the canopy while following it. The station
+  // view is independent, so ending a ride cannot close a manual cutaway.
+  function syncRoof(){ hall.setOpen(inside || tracking); }
 
   return {
-    group, setOpen:hall.setOpen, vehicle:bus.vehicle,
+    group, vehicle:bus.vehicle,
+    setOpen(value){ inside=value; syncRoof(); },
+    setFollowing(value){
+      if(tracking===value)return false;
+      tracking=value;
+      syncRoof();
+      return !inside;
+    },
     get state(){return state;},
     update(seconds,reduced,night){
       state=westPosition(seconds);

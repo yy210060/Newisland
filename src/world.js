@@ -221,6 +221,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       label.position.x += place.size[0] * .39;
       label.center.x = 0;
     }
+    label.userData.westBay = place.id === 'west-bay';
     label.userData.villageName = place.id === village.id;
     label.userData.villageHouse = place.model === 'village-home';
     label.visible = false;
@@ -612,7 +613,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     islandLabelLayout.clear();
     if (step < 1) beginManualZoom();
     const zoom = THREE.MathUtils.clamp(camera.zoom * step, controls.minZoom, controls.maxZoom);
-    if (zoom === controls.minZoom && !model && !interior) {
+    if (zoom === controls.minZoom && !model && !interior && !westView) {
       followed = null;
       move(mapTarget.clone(), zoom, false);
     } else {
@@ -1262,6 +1263,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       scheduleLabelLayout();
     }
     reachedOverviewLimit = atOverviewLimit;
+    if (transit.bay.setFollowing(followed === 'west-bus')) shadowDirty = labelsDirty = sceneDirty = true;
     audio.update(controls.target, camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
       !memorial && !interior && !model, followed === 'rail');
     if (climber) {
@@ -1351,7 +1353,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         const local = label.userData.villageName ? camera.zoom >= 1.16 && distance < 64 :
           label.userData.villageHouse ? camera.zoom / focusScale >= (label.visible ? 4.6 : 4.8) && distance < 10 :
             camera.zoom >= (label.visible ? 1.4 : 1.5) && distance <= (label.visible ? 30 : 26);
-        label.visible = labelVisible && !interior && !westView && (label.userData.permanent || local);
+        label.visible = labelVisible && !interior && !westView &&
+          !(label.userData.westBay && followed === 'west-bus') && (label.userData.permanent || local);
       }
       labelRenderer.render(scene, camera);
       if (labelVisible && !model && !interior && !westView) islandLabelLayout.position(camera, labelGroup.children, camera.zoom, labelLayoutDue);
@@ -1560,7 +1563,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const animal = id.startsWith('pet-');
       const framing = animal ? animalFraming(position) : offset.clone();
       const character = Boolean(walkers.lookup(id));
-      const zoom = (animal ? 8.6 : character ? 7.7 : 3.8) * focusScale;
+      const zoom = (animal ? 8.6 : character ? 7.7 : id === 'west-bus' ? 4.8 : 3.8) * focusScale;
       if (character) controls.maxZoom = 8.6 * focusScale;
       move(position.clone(), zoom, true, framing);
     },
