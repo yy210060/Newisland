@@ -128,14 +128,19 @@ function transfer(trip){
   lift(trip,low,false,before,east,after);
   // The island ramp crosses the bend before it reaches the platform.
   // Yield on the straight, clear of both the bend and the lift exit.
-  const refuge=point(-43.8,33.6,low),bend=point(-43.8,35.2,low);
+  // Match the height where the feeder meets the sloping station walk.
+  const axis=railPost.origin.clone().sub(landing);
+  const bend=landing.clone().addScaledVector(axis,(-43.8-landing.x)/axis.x);
+  const seam=bend.clone();
+  seam.z-=.4*Math.hypot(1,axis.z/axis.x);
+  const refuge=point(-43.8,33.6,MathUtils.lerp(low,seam.y,(33.6-32.82)/(seam.z-32.82)));
   trip.walk([after,refuge],'platform');
-  const reach=trip.time+(refuge.distanceTo(bend)+bend.distanceTo(landing))/trip.speed;
+  const reach=trip.time+(refuge.distanceTo(seam)+seam.distanceTo(bend)+bend.distanceTo(landing))/trip.speed;
   const nearest=station.arrival+Math.round((reach-station.arrival)/lap)*lap;
   const gap=reach-nearest;
   const clear=gap>=-8.7 && gap< -2.5 ? -2.5 : gap>=-1.8 && gap<2.2 ? 2.2 : gap;
   if(clear>gap)trip.add('yield',refuge,refuge,trip.time+clear-gap,{face:bend});
-  trip.walk([refuge,bend,landing,wait],'platform');
+  trip.walk([refuge,seam,bend,landing,wait],'platform');
   // Take over slot zero instead of adding a third body at the rail door.
   const arrival=station.arrival+Math.ceil((trip.time-station.arrival-.42)/lap)*lap;
   trip.add('rail-wait',wait,wait,arrival+.42,{face:line});

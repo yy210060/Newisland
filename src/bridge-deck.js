@@ -108,7 +108,7 @@ function exteriorSpans(a, b, outlines) {
   });
 }
 
-export function bridgeRibbon(path, width, land = [], { offset = 0, rise = 0, thickness = .32 } = {}) {
+export function bridgeRibbon(path, width, land = [], { offset = 0, rise = 0, thickness = .32, underside = false } = {}) {
   const outlines = land.map(coast);
   const clips = outlines.flatMap(({ triangles }) => triangles);
   const rows = crossSections(path).map(({ p, miter, distance }) => [-1, 1].map((side, u) => {
@@ -135,6 +135,11 @@ export function bridgeRibbon(path, width, land = [], { offset = 0, rise = 0, thi
         const area = cross(first, second, third);
         if (Math.abs(area) < tolerance) continue;
         add(first); add(area < 0 ? second : third); add(area < 0 ? third : second);
+        if (underside) {
+          add(first, -thickness);
+          add(area < 0 ? third : second, -thickness);
+          add(area < 0 ? second : third, -thickness);
+        }
       }
     }
   }

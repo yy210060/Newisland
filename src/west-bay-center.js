@@ -1,3 +1,4 @@
+import {westTransfer} from './west-bay-transfer.js';
 import {westBayBus} from './west-bay-bus.js';
 import {westPosition} from './west-bay-position.js';
 import {Group} from 'three';
@@ -8,8 +9,8 @@ export function westBayCenter(){
   const group=new Group(), hall=westBayHall();
   group.name='west-bay';
   group.userData.transport='west-bay';
-  const bus=westBayBus();
-  group.add(westBayDeck(),hall.group,bus.group);
+  const bus=westBayBus(),transfer=westTransfer();
+  group.add(westBayDeck(),hall.group,bus.group,transfer.group);
   let state;
 
   return {
@@ -19,6 +20,7 @@ export function westBayCenter(){
       state=westPosition(seconds);
       hall.update(seconds,reduced,night);
       bus.update(state,reduced,night);
+      transfer.update(seconds);
     }
   };
 }
