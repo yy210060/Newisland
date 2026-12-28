@@ -1,3 +1,4 @@
+import {appendTidalShelves} from './tidal-shelves.js';
 import {makeFishingPier} from './fishing-pier.js';
 import { hasRelief, relief } from './relief.js';
 import { terraceArt } from './terrace-art.js';
@@ -192,6 +193,8 @@ function buildGeometry(island) {
       }
     }
   }
+  const tidalStart = indices.length;
+  appendTidalShelves(island.id,foot,tide,random(island.seed+1061),vertex,indices);
   const shoreCount = indices.length;
   const vertices = new Map();
   function topVertex([x, z]) {
@@ -270,6 +273,7 @@ function buildGeometry(island) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(coords, 2));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
+  geometry.userData.tidalStart = tidalStart;
   geometry.addGroup(0, shoreCount, 0);
   geometry.addGroup(shoreCount, indices.length - shoreCount, 1);
   return geometry;
@@ -423,6 +427,8 @@ export function terrainSampler(island) {
     c.fromBufferAttribute(position,index.getX(i+2));
   }
   for (let i=0; i<index.count; i+=3) {
+    // The intertidal details are decorative, outside the walking surface.
+    if(i===data.geometry.userData.tidalStart)i=data.geometry.groups[1].start;
     triangle(i);
     const right = cell(Math.max(a.x,b.x,c.x)), bottom = cell(Math.max(a.z,b.z,c.z));
     for (let x=cell(Math.min(a.x,b.x,c.x)); x<=right; x++) {

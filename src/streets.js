@@ -1,3 +1,4 @@
+import {streetCastings, castingShader} from './street-castings.js';
 import { streetSun } from './atmosphere.js';
 import { streetCoverage, coverageSize, coverageExtent } from './street-coverage.js';
 import { takeCoverage } from './street-cache.js';
@@ -265,6 +266,7 @@ const fragment = `
   float streetRoughness;
   float grain(vec3 tile) { return dot(tile, vec3(.24,.64,.12)); }
   ${pavingShader}
+  ${castingShader}
 `;
 
 export function applyStreetSurface(island, ground, invalidate, plantShade = [], deferEdges = false) {
@@ -297,6 +299,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
     shader.uniforms.recreationMask = { value: mask.recreation };
     shader.uniforms.courtRegion = { value: mask.courtRegion ?? new THREE.Vector3() };
     shader.uniforms.pavementDetails = pavementDetails;
+    shader.uniforms.streetLids = {value:streetCastings(island)};
     shader.uniforms.streetExtent = { value: extent };
     shader.uniforms.groundColor = { value: new THREE.Color(groundTone) };
     shader.uniforms.squareColor = { value: new THREE.Color(squareTone) };
@@ -403,6 +406,13 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
             rock ? texture2D(stoneNormal, slateUV).xyz : texture2D(concreteNormal, slateUV).xyz;
           groundNormal = mix(neutralNormal, n, pavementDetails*(.75-.39*coverage.b)*(1.-smoothstep(.07,.2,footprint)));
           groundNormal = mix(groundNormal, neutralNormal + vec3(mineralGrain.gb*.32,0.), planted);
+          if(walkFinish!=11 && coverage.b>.72){
+            // The frequently used centre is smoother and subtly less saturated.
+            float worn = coverage.g * (.55 + mineralGrain.r*.56 + mineralGrain.b*.24) * pavementDetails;
+            streetRoughness -= .135*worn;
+            groundPaint=mix(groundPaint,vec3(grain(groundPaint))*.86,.15*worn);
+            if(footprint<.094)inlaidIron(groundXZ,footprint,grit,bevel);
+          }
         }
         if (courtRegion.z > 0.) {
           vec2 courtUV = (groundXZ - courtRegion.xy) / courtRegion.z + .5;
@@ -422,6 +432,10 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
             vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
             asphalt *= .68 + .32*lanes.a;
+            // Scuff the wheel tracks and break up the painted centre line
+            // within its existing mask. Crossings retain their contrast.
+            streetRoughness = mix(streetRoughness, .87-.145*lanes.b, lanes.r);
+            lanes.g *= 1. - .25*pavementDetails*smoothstep(.47,.77,asphaltGrain+mineralGrain.g*.16);
             asphalt = mix(asphalt, vec3(.94,.72,.32), lanes.g * .94);
             groundPaint = mix(groundPaint, asphalt, lanes.r);
             groundNormal = mix(groundNormal, texture2D(asphaltNormal, uv / 2.55).xyz, lanes.r);

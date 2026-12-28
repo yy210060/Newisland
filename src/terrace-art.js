@@ -104,6 +104,7 @@ function facing({block,part},finish,x,z,length,height,side=0) {
   const rows=Math.max(1,Math.round(height/course));
   const cols=Math.max(1,Math.round(length/bay));
   const along=length/cols, rise=height/rows;
+  const relief=bond==='ashlar' ? .011 : (bond==='brick'||bond==='header') ? .007 : .003;
   for(let row=0;row<rows;row++) {
     const shift=row%2 && bond!=='cast' ? .5 : 0;
     const y=base+(row+.5)*rise;
@@ -111,7 +112,7 @@ function facing({block,part},finish,x,z,length,height,side=0) {
       const a=Math.max(0,col-shift), b=Math.min(cols,col+1-shift);
       const u=(a+b)*along/2, w=(b-a)*along-.012;
       const v=side ? z+u : x+u, offset=side ? x : z;
-      const depth=.015+.003*((col+row*2)%3);
+      const depth=.015+relief*((col+row*2)%3);
       const color=colors[(col+2*row)%colors.length];
       const face=offset+(side||1)*(depth/2-.002);
       if(side) block(face,y,v,depth,rise-.011,w,color);
@@ -154,6 +155,66 @@ function stepFinish(block,f,x,z,y,w,d,depth,stone,index) {
   }
 }
 
+// The flat switchback doubles as a small lookout. Set pavers into the
+// existing joint bed, so their top surfaces stay at the same wheelchair datum.
+function landing(block,finish,x,z,w,d,y,depth,stone) {
+  const {bond,colors,edge}=finish;
+  const tile=(u,v,a,b,color)=>block(x+u,y-depth/2,z+v,a-.009,depth,b-.009,color);
+  if(bond==='cast') {
+    // Mint terrazzo, with a cross laid in flush white stone.
+    const arm=.15, q=(w-arm)/2, span=(d-arm*3)/2;
+    for(const sign of [-1,1]){
+      tile(0,sign*(span+3*arm)/2,w,span,colors[0]);
+      tile(0,sign*arm,arm,arm,stone);
+      tile(sign*(w+3*arm)/4,0,(w-3*arm)/2,arm,edge);
+      for(const side of [-1,1]) tile(side*(q+arm)/2,sign*arm,q,arm,edge);
+    }
+    tile(0,0,arm*3,arm,stone);
+    return;
+  }
+  const [cols,rows]={
+    brick:[3,7],header:[2,8],crib:[1,11],ashlar:[3,4],garden:[4,8]
+  }[bond];
+  const stagger=bond==='brick'||bond==='header';
+  const dx=w/cols,dz=d/rows;
+  for(let j=0;j<rows;j++){
+    const shift=stagger && j%2 ? .5 : 0;
+    for(let i=0;i<cols+shift;i++){
+      const a=Math.max(0,i-shift), b=Math.min(cols,i+1-shift);
+      const paint=bond==='ashlar' ? (i===1?stone:colors[j%2]) :
+        bond==='garden' ? ((i+j)%2?stone:colors[2]) :
+        bond==='crib' ? ['#b47c50','#daa56d','#c99665'][j%3] :
+        (i+j)%3 ? stone : colors[(j+i*2)%colors.length];
+      tile(((a+b)-cols)*dx/2,(j-(rows-1)/2)*dz,(b-a)*dx,dz,paint);
+    }
+  }
+}
+
+// Exposed end screens stay beneath the lower grip and behind its inner
+// face. The turn remains open, even where the street borders the clinic.
+function endScreen(block,finish,x,y,runZ,gap,rear,front,rail){
+  const {bond,colors,edge}=finish;
+  const split=runZ+gap/2;
+  for(const [a,b] of [[runZ-rear,split],[split,runZ+gap+front]]){
+    const span=b-a-.034, z=(a+b)/2;
+    block(x,y+.06,z,.042,.036,span,edge);
+    if(bond==='cast'||bond==='crib'){
+      const n=bond==='cast'?2:3;
+      for(let i=0;i<n;i++)block(x,y+.082+(i+.5)*.22/n,z,.029,.22/n-.017,span,colors[i%2]);
+      continue;
+    }
+    const count=bond==='ashlar'?4:bond==='garden'?6:5;
+    for(let i=0;i<count;i++){
+      const pz=a+.017+span*(i+.5)/count;
+      const h=bond==='brick'?.127+.042*((i+1)%3):.23;
+      const paint=bond==='brick'?['#d57743','#63a190','#e5b246'][i%3]:
+        bond==='header'?rail:colors[i%colors.length];
+      block(x,y+.074+h/2,pz,.041,h,span/count*(bond==='garden' ? .74 : .39),paint);
+      if(bond==='ashlar'||bond==='header')block(x,y+.259,pz,.058,.043,span/count*.62,edge);
+    }
+  }
+}
+
 export function terraceArt(t) {
   const batch=assembly(), {block,part}=batch;
   const {x,top,bottom,width,rise,steps,first,last,runZ,gap,wall,cap,rail}=t;
@@ -187,6 +248,7 @@ export function terraceArt(t) {
     // Cut the joints into the cap, with solid bedding directly underneath.
     const depthOfJoint=Math.min(.008,Math.min(left,right)-base-.003);
     block(x,h-(.046+depthOfJoint)/2,z,w,.046-depthOfJoint,d,inlay,slope);
+    if (paved==='landing' && finish) return landing(block,finish,x,z,w,d,h,depthOfJoint,stone);
     if (tread>=0) return stepFinish(block,finish,x,z,h,w,d,depthOfJoint,stone,tread);
     const cols=Math.ceil(w/.84), rows=Math.ceil(d/.70);
     const cw=w/cols, depth=d/rows;
@@ -235,7 +297,7 @@ export function terraceArt(t) {
   }
   slab(left,first,back,top,high,high,cap,true);
   if(upperEnd>top) slab(stairR,first,top,upperEnd,high);
-  slab(last,last+1.06,runZ-rearHalf,run+half,mid,mid,cap,true);
+  slab(last,last+1.06,runZ-rearHalf,run+half,mid,mid,cap,'landing');
   slab(stairR,first,upperEnd,bottom,low,low,cap,true);
   slab(stairL,stairR,toe,bottom,low,low,cap,true);
   if(bottom>run+half) slab(first,first+.16,run+half,bottom,low);
@@ -289,7 +351,17 @@ export function terraceArt(t) {
       const start=lane && sign===1 ? first+.18 : first;
       const y0=a+(start-first)*slope;
       block((start+last)/2,(y0+b)/2+.018,pz,last-start,.048,.055,rail,slope);
-      block((first+last)/2,(a+b)/2+.001,pz-sign*.076,last-first,.006,.057,accent,slope);
+      if(lane && sign===1) {
+        // A grated drain follows the outer edge of the downhill run.
+        // Stop upstream of the street turn, leaving its warning bars intact.
+        const drain=pz-.084, length=last-first-.24, n=Math.ceil(length/.126);
+        block(first+.12,a+.12*slope+.001,drain,.24,.006,.057,accent,slope);
+        block(last-length/2,b-length*slope/2+.001,drain,length,.006,.074,'#374744',slope);
+        for(let i=0;i<n;i++){
+          const u=(i+.5)*length/n;
+          block(last-u,b-u*slope+.005,drain,length/n*.52,.005,.077,i%5?inlay:accent,slope);
+        }
+      } else block((first+last)/2,(a+b)/2+.001,pz-sign*.076,last-first,.006,.057,accent,slope);
       runs.push(Array.from({length:count+1},(_,i)=>
         [start+i*(last-start)/count,y0+i*(b-y0)/count,pz]));
     }
@@ -300,6 +372,7 @@ export function terraceArt(t) {
   }
   const far=last+1.02;
   const [rear,innerA,innerB,front]=runs;
+  if(finish)endScreen(block,finish,far,mid,runZ,gap,rearEdge,edge,rail);
   handrail(batch,stairRails[0],rail,accent);
   handrail(batch,[...rear,[far,mid,runZ-rearEdge],[far,mid,runZ+gap/2],
     [far,mid,run+edge],...front.reverse()],rail,accent);

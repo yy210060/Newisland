@@ -1,3 +1,4 @@
+import {ferryCurve, sailLoop} from './inshore-lanes.js';
 import { westBayCenter } from './west-bay-center.js';
 import * as THREE from 'three';
 import { makeInshoreBoat, makeInshoreWake, poseInshoreBoat } from './boat-art.js';
@@ -540,10 +541,6 @@ export function createTransit(invalidate) {
   const moving = new Map([['west-bus',bay.vehicle],['rail', trains[0]], ['plane', plane], ['ferry', ferry], ['sail', sail], ['wheel', wheelGroup], ['duck', duck], ['shuttle', shuttle]]);
   const flightDirection = new THREE.Vector3(), duckHeading = new THREE.Vector3();
   let airborne = false;
-  const ferryCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(22, -.11, -52), new THREE.Vector3(47, -.11, -37), new THREE.Vector3(49, -.11, -12),
-    new THREE.Vector3(45, -.11, 18), new THREE.Vector3(42, -.11, 40), new THREE.Vector3(32, -.11, 54)
-  ]);
   let seconds = 0;
   let current = trainState(0);
   function update(time, railSeconds = time, tripSeconds = null, reduced = false) {
@@ -584,15 +581,14 @@ export function createTransit(invalidate) {
     const distance = p < .12 ? p * ease(p / .12) :
       p > .88 ? 1 - (1 - p) * ease((1 - p) / .12) : p;
     const parameter = returning ? 1 - distance : distance;
-    ferry.position.copy(ferryCurve.getPoint(parameter));
-    const tangent = ferryCurve.getTangent(parameter);
+    ferryCurve.getPointAt(parameter, ferry.position);
+    const tangent = ferryCurve.getTangentAt(parameter);
     const rotate = Math.max(0, Math.min(1, (localTime + 5) % 85 / 10));
     const turn = returning ? 1 : 0;
     const heading = (localTime >= 80 ? turn : turn - 1) + ease(rotate);
     ferry.rotation.y = Math.atan2(tangent.x, tangent.z) + heading * Math.PI;
     const a = time / 27;
-    sail.position.set(-37 + 9 * Math.sin(a), -.14, 22 + 12 * Math.cos(a));
-    sail.rotation.y = Math.atan2(9 * Math.cos(a), -12 * Math.sin(a));
+    sail.rotation.y = sailLoop(a,sail.position);
     poseInshoreBoat(duck, wakes[0], time, !docked, reduced);
     poseInshoreBoat(ferry, wakes[1], time, p > .025 && p < .975, reduced);
     poseInshoreBoat(sail, wakes[2], time, true, reduced);

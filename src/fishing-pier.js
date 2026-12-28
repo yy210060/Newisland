@@ -52,17 +52,11 @@ export function makeFishingPier() {
   }
   for(const z of [4.01,4.82])part(block,'#654432',-.4,top-.269,z,2.45,.114,.12);
 
-  // Rope rail on the east side only. The front edge stays open for the rod.
+  // The eastern posts frame the stair to the pontoon. Keep its entrance open.
   for(const z of [3.48,4.82]) {
     part(pile,'#805334',.72,top+.158,z,.143,.372,.143);
     part(pile,'#25676c',.72,top+.34,z,.16,.064,.16);
     for(let j=0;j<3;j++)part(pile,rope,.72,top+.211+j*.027,z,.166,.023,.166);
-  }
-  const sag=t=>top+.24-.51*t*(1-t);
-  for(let i=0;i<10;i++) {
-    const a=sag(i/10),b=sag((i+1)/10);
-    part(pile,rope,.72,(a+b)/2,3.48+(i+.5)*.134,.029,Math.hypot(.134,b-a)+.004,.029,
-      Math.atan2(.134,b-a));
   }
   // Hanging rubber fenders below the working surface.
   for(const x of [-1.28,.45]) {

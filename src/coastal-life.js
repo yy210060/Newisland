@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { harborWharf } from './harbor-wharf.js';
 import { groundById } from './islands.js';
 import { flowerBeds } from './pocket-details.js';
 import { shore, elevation } from './terrain.js';
@@ -157,6 +158,7 @@ function gull({ at, part }, post, t) {
 
 export function createCoastalLife(posts) {
   const group = new THREE.Group();
+  const wharf = harborWharf();
   const perches = ['environment', 'plaza', 'learning-island', 'leisure-island', 'okinawa', 'housing-services-island']
     .map((id) => posts.filter((p) => p.island === id).sort((a, b) => b.z - a.z)[0])
     .filter(Boolean);
@@ -166,8 +168,9 @@ export function createCoastalLife(posts) {
   const p = new THREE.Vector3(),
     next = new THREE.Vector3();
   return {
-    group,
+    group, harbor: wharf.group,
     update(t, target, zoom, night, rain) {
+      wharf.update(t, target, zoom);
       const detail = smoothstep(zoom, 1.48, 2.65);
       group.visible = detail > 0 && !night;
       if (!group.visible) return;

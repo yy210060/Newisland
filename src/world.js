@@ -286,7 +286,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const trade = cityLife();
   scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);
-  scenery.add(coastalLife.group);
+  scenery.add(coastalLife.group,coastalLife.harbor);
   const streetLights = makeStreetLights(posts, bridges.railLights);
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
