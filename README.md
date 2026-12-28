@@ -41,6 +41,21 @@ node scripts/check-journeys.mjs
 
 瀏覽器腳本使用 Playwright 和 Chromium。可用 `CHROMIUM_EXECUTABLE` 指定瀏覽器，或用 `ATLAS_QA_URL` 指到預覽。跨訪客寫入測試 `scripts/check-shared.mjs` 會寫入測試留言，應指定獨立的 D1 測試環境，其預設位址是埠 4181。第一個到第五個階段的瀏覽器測試截圖、最後版全景和單島畫面存於 `artifacts/`。
 
+## 手機畫質與效能驗收
+
+手機地圖工具中的「畫面品質」預設為「自動調節」，既有的手動選擇會保留。自動模式從標準畫質開始，連續兩個觀測區間跟不上目標幀率時，先放慢陰影更新並減少遠景雨絲。持續過載才會把超過一倍的遠景繪圖倍率降低最多 8%，且不低於一倍。連續五個穩定區間後逐級恢復。近景、室內、跟隨、攝影與介面文字保留原解析度，電腦維持原畫質選項。
+
+```sh
+npm run build:pages
+ATLAS_QA_CLOSE=1 node scripts/check-mobile-performance.mjs mobile desktop
+node scripts/check-mobile-performance.mjs lifecycle
+node scripts/check-mobile-performance.mjs motion
+```
+
+驗收腳本在本機載入建置檔，以固定時刻、測試用 API 回應和 Chromium 軟體繪圖記錄畫面、繪製呼叫、三角形和記憶體。可用 `ATLAS_QA_DIST` 指定另一份建置檔，並用 `ATLAS_QA_ARTIFACTS` 指定輸出目錄，預設為 `artifacts/qa/perf`。設 `ATLAS_QA_FIRST=1` 只記錄首幀提交時間。比較時請依序跑新舊版，避免同時進行其他高負載工作。
+
+`lifecycle` 模擬頁面隱藏與恢復，`motion` 量測動態畫面的繪製間隔。實際幀率、發熱、耗電和系統背景回收仍需在實體手機檢查。
+
 ## Cloudflare
 
 正式網站發布到 Cloudflare Pages，使用專案的 `pages.dev` 網址。Pages 與定期維護服務共用 D1 資料庫 `newisland` 及 R2 素材桶 `newisland-promo`。部署設定分別在 `deploy/pages/wrangler.jsonc` 與根目錄 `wrangler.jsonc`。

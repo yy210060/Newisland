@@ -104,7 +104,9 @@ export function setArtLight(night) {
   for (const [material, intensity] of reflecting) reflectMaterial(material, intensity);
 }
 
-export function focusArtLight(target, close) {
+export function focusArtLight(target, close, mobile=false) {
+  // A small exit margin prevents repeated reflection swaps during touch jitter.
+  if (mobile && close && district && Math.hypot(target.x-district.x,target.z-district.z)<district.radius+5.5) return;
   const next = close ? districts.find(island => Math.hypot(target.x - island.x, target.z - island.z) < island.radius + 4) : undefined;
   if (district === next) return;
   district = next;

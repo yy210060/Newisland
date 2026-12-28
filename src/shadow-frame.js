@@ -14,6 +14,6 @@ export function alignShadow(center, target, direction, pixels, half=22) {
   }
   return center;
 }
-export function shadowDue(time,last,compact,active) {
-  return active && time-last >= (compact ? .18 : .10);
+export function shadowDue(time,last,compact,active,level=0) {
+  return active && time-last >= (level ? .18 + level*.05 : compact ? .18 : .10);
 }

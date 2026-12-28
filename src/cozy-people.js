@@ -1,3 +1,4 @@
+import { holdResident } from './pose-budget.js';
 import { wardrobePart, shadeWardrobe } from './wardrobe-finish.js';
 import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
@@ -195,19 +196,26 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
     fallback(index) { return typeof document === 'undefined' || fallback.has(index); },
     active(index) { return selected.has(index); },
     setVisible(index, visible) {
-      const model = rigs.get(index)?.model;
-      if (model) model.visible = visible && selected.has(index);
+      const rig = rigs.get(index);
+      if (rig) {
+        rig.model.visible = visible && selected.has(index);
+        if (!rig.model.visible) rig.lastPose=null;
+      }
     },
     hasWheelchair(index) { return Boolean(rigs.get(index)?.chair); },
-    pose(index, point, gait, bodySize, outfit, mode, feet, guestOutfit, umbrella) {
+    pose(index, point, gait, bodySize, outfit, mode, feet, guestOutfit, umbrella, distantTime) {
       const rig = rigs.get(index);
       if (!rig || !selected.has(index)) return false;
       rig.model.visible = true;
-      if (rig.pose) {
-        rig.pose(point, gait, bodySize, guestOutfit, mode, feet);
-        return true;
+      if (distantTime!=null) {
+        if (holdResident(rig,distantTime,index,point,gait,mode,outfit,guestOutfit)) return true;
+      } else rig.lastPose=null;
+      if (rig.pose) rig.pose(point, gait, bodySize, guestOutfit, mode, feet);
+      else poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, umbrella);
+      if (distantTime!=null) {
+        rig.lastPose.lift=rig.model.position.y-point.y;
+        rig.lastPose.turn=rig.model.rotation.y-gait.angle;
       }
-      poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, umbrella);
       return true;
     }
   };

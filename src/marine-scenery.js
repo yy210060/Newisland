@@ -212,7 +212,11 @@ function swimmer(whale) {
   return { group, flukes };
 }
 
-function wildlife(group, invalidate) {
+// The opening 32-second slot is always a dolphin. Leave the first 20
+// seconds to the islands, still prefetching at least 16 s before surfacing.
+export const whaleDue=(time,reduced)=>!reduced&&time>=20;
+
+function wildlife(group, invalidate, deferred) {
   const whale = swimmer(true), dolphins = [swimmer(false), swimmer(false), swimmer(false)];
   const whaleRoot = new THREE.Group();
   whaleRoot.name = 'surfacing-whale';
@@ -220,7 +224,8 @@ function wildlife(group, invalidate) {
   const tailAxis = new THREE.Vector3(1, 0, 0);
   const tailAngle = new THREE.Quaternion();
   let whaleTail, tailRest, detailed = false;
-  const ready = typeof document === 'undefined' ? Promise.resolve() :
+  let request;
+  const prepare=()=>request??=(typeof document === 'undefined' ? Promise.resolve() :
     loadCloseModel('atlas-whale').then(template => {
       if (!template) return;
       const model = clone(template);
@@ -232,7 +237,8 @@ function wildlife(group, invalidate) {
       whale.group.visible = false;
       detailed = true;
       invalidate?.();
-    });
+    }));
+  const ready=deferred?Promise.resolve():prepare();
   dolphins.forEach((dolphin, i) => { dolphin.group.name = 'leaping-dolphin-' + (i + 1); });
   group.add(whaleRoot, ...dolphins.map(dolphin => dolphin.group));
   const foam = new THREE.MeshBasicMaterial({ color: '#a9d3d7', transparent: true, opacity: .36, depthWrite: false });
@@ -279,12 +285,12 @@ function wildlife(group, invalidate) {
       dolphin.flukes.rotation.x = Math.sin(leap * Math.PI * 2) * .5;
     }
   }
-  return { update, ready };
+  return { update, ready, prepare };
 }
 
-export function makeMarineScenery(seed = Math.floor(Math.random() * 0x100000000), invalidate) {
+export function makeMarineScenery(seed = Math.floor(Math.random() * 0x100000000), invalidate, deferred=false) {
   const group = new THREE.Group();
-  const machines = turbines(group), crests = waterCrests(group), animals = wildlife(group, invalidate);
+  const machines = turbines(group), crests = waterCrests(group), animals = wildlife(group, invalidate, deferred);
   let wind = 7;
   function weather(data) {
     wind = data?.wind ?? 7;
@@ -303,6 +309,7 @@ export function makeMarineScenery(seed = Math.floor(Math.random() * 0x100000000)
       crests.uniforms.time.value = reduced ? 1.65 : time;
       for (const [i, { rotor }] of machines.entries()) rotor.rotation.z = i * .47 +
         (reduced ? 0 : time * THREE.MathUtils.clamp(wind * .13, 0, 1.8));
+      if(deferred&&whaleDue(time,reduced)){deferred=false;animals.prepare();}
       animals.update(reduced ? null : marinePassageAt(time, seed));
     }
   };

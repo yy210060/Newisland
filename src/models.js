@@ -135,6 +135,8 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
           batch.setMatrixAt(index, transform.matrix);
           batch.setColorAt(index, color.set(paint));
         }
+        // Only local, stationary batches are eligible for tighter handset culling.
+        if (!batch.userData.sliding) batch.userData.districtBatch = (surface === 'foliage' || surface === 'fabric') ? .55 : .025;
         batch.computeBoundingSphere();
         group.add(batch);
       }

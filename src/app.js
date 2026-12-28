@@ -4,7 +4,7 @@ import { sceneParagraphs, sceneDescriptions } from './scene-descriptions.js';
 import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
-import { qualityName } from './render-quality.js';
+import { qualityName, handsetQuery } from './render-quality.js';
 import { lessonEditor, lessonTopics } from './lesson-route.js';
 import { preloadStreets } from './street-cache.js';
 import { souvenirs } from './travel-schedule.js';
@@ -155,7 +155,18 @@ const { begin: beginPhoto, finish: endPhoto } = setupPhotoMode(map, with3D, anno
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
 const qualityPicker = $('#map-quality');
-qualityPicker.value = qualityName(readLocal(qualityKey, 'standard'));
+const touchScreen = matchMedia(handsetQuery);
+function syncQuality() {
+  const mobile = touchScreen.matches;
+  const autoOption = qualityPicker.querySelector('[value="auto"]');
+  if (mobile && !autoOption) qualityPicker.prepend(new Option(t('自動調節'), 'auto'));
+  if (!mobile) autoOption?.remove();
+  const saved = qualityName(readLocal(qualityKey, mobile ? 'auto' : 'standard'));
+  qualityPicker.value = saved === 'auto' && !mobile ? 'standard' : saved;
+  world?.setQuality(qualityPicker.value);
+}
+syncQuality();
+touchScreen.addEventListener('change', syncQuality);
 qualityPicker.addEventListener('change', () => {
   storeLocal(qualityKey, qualityPicker.value);
   world?.setQuality(qualityPicker.value);

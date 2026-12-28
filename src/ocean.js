@@ -31,11 +31,19 @@ const coastVertex = `
 
 const oceanVertex = `
   uniform mat4 oceanToWorld;
+  #ifdef MAP_SURFACE
+    uniform float waterLevel;
+  #endif
   varying vec4 rayNear, rayFar;
   void main() {
     rayNear = oceanToWorld * vec4(position.xy, -1., 1.);
     rayFar = oceanToWorld * vec4(position.xy, 1., 1.);
     gl_Position = vec4(position.xy, 0., 1.);
+    #ifdef MAP_SURFACE
+      // Parallel rays make depth affine over the quad. Let the depth
+      // buffer reject land before evaluating the full water shader.
+      gl_Position.z = 2. * (waterLevel-rayNear.y)/(rayFar.y-rayNear.y) - 1.;
+    #endif
   }
 `;
 
@@ -67,8 +75,9 @@ const oceanFragment = `
       vec3 start = rayNear.xyz / rayNear.w;
       vec3 span = rayFar.xyz / rayFar.w - start;
       float below = waterLevel - start.y;
-      if (below < 0. && span.y >= 0.) discard;
       float distanceAlongRay = abs(span.y) > .00001 ? below / span.y : 2.;
+    #ifndef MAP_SURFACE
+      if (below < 0. && span.y >= 0.) discard;
       // A near plane can cut through the water when the view blends toward the horizon.
       // Keep the water in those pixels and use its true projected depth everywhere else.
       float nearHeight = rayNear.y - waterLevel * rayNear.w;
@@ -76,6 +85,7 @@ const oceanFragment = `
       if (below >= 0. && span.y <= 0.) gl_FragDepth = 0.;
       else if (distanceAlongRay >= 1.) gl_FragDepth = 1.;
       else gl_FragDepth = nearHeight / (nearHeight - farHeight);
+    #endif
       float sampleLimit = 1450. / length(span);
       vec3 seaPoint = start + span * clamp(distanceAlongRay, -sampleLimit, sampleLimit);
       seaPoint.y = waterLevel;
@@ -226,6 +236,7 @@ export function createOcean() {
     vertexShader: coastVertex, fragmentShader: oceanFragment,
     defines: { COAST: 1 }, transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide
   });
+  let surface;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), oceanMaterial);
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (_, scene) => {
@@ -257,13 +268,24 @@ export function createOcean() {
       uniforms.lightDirection.value.copy(direction);
       uniforms.lightTint.value.copy(air.direct);
     },
-    frame(seconds, camera, close = true, fog) {
+    frame(seconds, camera, close = true, fog, mobile = false) {
       if (fog) uniforms.hazeDepth.value.set(fog.near, fog.far);
       uniforms.time.value = seconds;
       uniforms.highWaves.value = close;
       seeBottom.value = close;
       camera.getWorldDirection(uniforms.eyeDirection.value).negate();
       oceanToWorld.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      // Test both clipping planes at all four corners. Use the original
+      // ray-depth path for any crossing, including street and ride cameras.
+      const m = oceanToWorld.elements, margin = Math.abs(m[1]) + Math.abs(m[5]) + .01;
+      const clear = mobile && camera.isOrthographicCamera &&
+        m[13]-m[9]-margin > seaLevel && m[13]+m[9]+margin < seaLevel;
+      if (clear && !surface) surface = new THREE.ShaderMaterial({
+        uniforms: oceanMaterial.uniforms, vertexShader: oceanVertex, fragmentShader: oceanFragment,
+        defines: { MAP_SURFACE: 1 }
+      });
+      mesh.material = clear ? surface : oceanMaterial;
+      mesh.renderOrder = clear ? 4 : -9;
     }
   };
 }

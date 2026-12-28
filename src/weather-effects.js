@@ -36,6 +36,7 @@ export function createWeather(invalidate) {
     });
     rain.configure(data);
   }
+  const wrap = value => ((value + 116) % 232 + 232) % 232 - 116;
   function update(time) {
     const azimuth = windAngle(data);
     const wind = .49 + (data?.wind ?? 6) * .025;
@@ -48,7 +49,7 @@ export function createWeather(invalidate) {
       drift.x+=elapsed*wind*Math.sin(azimuth);
       drift.y-=elapsed*wind*Math.cos(azimuth);
     }
-    const wrap = value => ((value + 116) % 232 + 232) % 232 - 116;
+    // Keep world positions current even behind the close-view veil.
     for (const cloud of clouds) if (cloud.visible) {
       const distance = (cloud.userData.index % 2 ? .66 : 1.30);
       cloud.position.x = wrap(cloud.userData.x + distance * drift.x);
@@ -72,13 +73,13 @@ export function createWeather(invalidate) {
     }
     invalidate?.();
   });
-  function precipitation(time,focus,zoom,still){
+  function precipitation(time,focus,zoom,still,lightRain=false){
     // At street scale, high clouds would cover most of a city block.
     // Retain their shadows while the camera descends through the layer.
     const veil=1-THREE.MathUtils.smoothstep(zoom,1.1,2.85);
     cloudMaterial.opacity=.47*veil;
     cloudMaterial.visible=veil>.002;
-    rain.frame(time,focus,zoom,still);
+    rain.frame(time,focus,zoom,still,lightRain);
   }
   return { group, configure, update, ready, precipitation };
 }

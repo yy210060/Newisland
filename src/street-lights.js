@@ -1,3 +1,4 @@
+import { lampSearch } from './lamp-search.js';
 import * as THREE from 'three';
 import { groundById, links, dailyLinks } from './islands.js';
 import { elevation } from './terrain.js';
@@ -156,6 +157,7 @@ export function makeStreetLights(posts, railLights) {
   });
   for (const {x,y,z} of railLights) sources.push({x,y,z,scale:.79,tint:[.87,.82,.61]});
   group.add(pools,stems,caps,tops,markers,lightHalos(sources));
+  const nearestLamps=lampSearch(anchors), empty=[];
   const lights = Array.from({ length: 4 }, () => {
     const light = new THREE.PointLight('#ffd8a1', 0, 10, 2);
     group.add(light);
@@ -164,11 +166,13 @@ export function makeStreetLights(posts, railLights) {
   return {
     group,
     wetness(amount) { wet.value = amount; },
-    focus(target, night, close) {
+    focus(target, night, close, mobile=false) {
       tops.material.emissive.set(night ? 0xffc974 : 0x000000);
-      const nearest = night && close ? anchors.filter(point => Math.hypot(point[0] - target.x, point[2] - target.z) < 19)
-        .sort((a, b) => Math.hypot(a[0] - target.x, a[2] - target.z) - Math.hypot(b[0] - target.x, b[2] - target.z)) : [];
+      const nearest = night && close ? nearestLamps(target) : empty;
       for (const [i, light] of lights.entries()) {
+        // Avoid evaluating four inactive point lights in every lit fragment.
+        // Keep a stable shader while panning across pools of light at night.
+        light.visible = !mobile || (night && close);
         const point = nearest[i];
         const landing = point?.[4];
         light.intensity = point ? (landing ? 5.5 : 10) : 0;

@@ -56,12 +56,14 @@ export function shower(rng){
     geometry.setDrawRange(0,Math.round(count*volume)*2);
     uniforms.streak.value=.38+.49*volume;
   }
-  function frame(time,focus,zoom,still){
+  function frame(time,focus,zoom,still,lightRain=false){
     mesh.visible=volume>0 && !still;
     if(!mesh.visible)return;
+    const density=lightRain ? .85 : 1;
+    geometry.setDrawRange(0,Math.round(count*volume*density)*2);
     uniforms.showerTime.value=time;
     const close=THREE.MathUtils.smoothstep(zoom,1,4);
-    material.opacity=(.23+.18*volume)*(1-.5*close);
+    material.opacity=(.23+.18*volume)*(1-.5*close)/density;
     uniforms.rainFocus.value.set(focus.x,focus.z,close);
   }
   return {mesh,configure,frame};

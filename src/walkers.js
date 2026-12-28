@@ -1,3 +1,4 @@
+import { reusePose, shiftParts } from './pose-budget.js';
 import { expression, seatHeight, walkingStyle } from './resident-manner.js';
 import { handsets } from './handset.js';
 import { mountainVisits } from './ridge-trips.js';
@@ -180,6 +181,10 @@ export function createWalkers(transit, invalidate, signals) {
   const next = new THREE.Vector3(), heading = new THREE.Vector3();
   let epoch, travelEpoch, localEpoch, rain = false, lightRain = false, states = new Map(), profiles = new Map(), companions = new Map();
   let outfitPreview = null;
+  let compactMap=false, tracking;
+  const mapCenter = new THREE.Vector3();
+  const distant = (id,point) => compactMap && id!==tracking && id!==outfitPreview?.id &&
+    point.distanceToSquared(mapCenter)>18*18;
   let cutaway = null;
   let encounters = new Map();
   const showShuttle = scenicShuttle(group);
@@ -495,12 +500,24 @@ export function createWalkers(transit, invalidate, signals) {
       const { skin, hair } = appearances[index];
       const rowing = pose === 'row';
       const reading = pose === 'read';
-      local(books, index, '#d9c997', reading ? .29 : .001, reading ? .052 : .001, reading ? .22 : .001,
-        0, .31+Math.max(0,(gait.seatHeight??0)-.234)*gait.sit/bodySize, .205, angle, -.2);
+      // Do not rebuild invisible props every tick in the mobile overview.
+      // Clear their slots once so they cannot follow a former rider.
+      const stowed=compactMap && !reading && !rowing;
+      if(stowed){
+        if(!gait.stowed){
+          books.setMatrixAt(index,hiddenInstance);
+          kayaks.setMatrixAt(index,hiddenInstance);
+          paddles.setMatrixAt(index,hiddenInstance);
+        }
+      } else {
+        local(books, index, '#d9c997', reading ? .29 : .001, reading ? .052 : .001, reading ? .22 : .001,
+          0, .31+Math.max(0,(gait.seatHeight??0)-.234)*gait.sit/bodySize, .205, angle, -.2);
 
-      local(kayaks, index, '#c68253', rowing ? .63 : .001, rowing ? .26 : .001, rowing ? 1.65 : .001, 0, .05, 0);
-      local(paddles, index, '#d0a56b', rowing ? .09 : .001, rowing ? 1.01 : .001, rowing ? .09 : .001,
-        Math.sin(seconds * 4) * .25, .39, .12, angle + Math.PI / 2, 1.1 + Math.sin(seconds * 4)*.40);
+        local(kayaks, index, '#c68253', rowing ? .63 : .001, rowing ? .26 : .001, rowing ? 1.65 : .001, 0, .05, 0);
+        local(paddles, index, '#d0a56b', rowing ? .09 : .001, rowing ? 1.01 : .001, rowing ? .09 : .001,
+          Math.sin(seconds * 4) * .25, .39, .12, angle + Math.PI / 2, 1.1 + Math.sin(seconds * 4)*.40);
+      }
+      gait.stowed=stowed;
       if (['shot', 'dribble'].includes(pose) && !playing) {
         playing = true;
         ball.position.copy(point).add(new THREE.Vector3(.45, .16 + Math.abs(Math.sin(seconds * 4.1)) * .66, .18));
@@ -524,20 +541,31 @@ export function createWalkers(transit, invalidate, signals) {
         local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), angle + gesture.yaw, gesture.pitch);
       }
       const bikePart = index * 3;
+      const wheely = chairSeated && !detailedChair || cycle;
+      const parked = compactMap && !wheely;
+      if(parked && !gait.parked) {
+        for(let i=0;i<3;i++) bicycleFrame.setMatrixAt(bikePart+i,hiddenInstance);
+        for(let i=0;i<2;i++){
+          wheels.setMatrixAt(index*2+i,hiddenInstance);
+          spokes.setMatrixAt(index*2+i,hiddenInstance);
+        }
+      }
+      gait.parked=parked;
       if (cycle) {
         segment(bicycleFrame, bikePart, '#477b76', .034, .034, 0, .16, -.21, .32, -.08);
         segment(bicycleFrame, bikePart + 1, '#477b76', .038, .038, 0, .32, -.08, .15, .04);
         segment(bicycleFrame, bikePart + 2, '#58938a', .035, .035, 0, .15, .04, .34, .26);
-      } else for (let part = 0; part < 3; part++) hide(bicycleFrame, bikePart + part);
+      } else if(!parked) for (let part = 0; part < 3; part++) hide(bicycleFrame, bikePart + part);
       for (const side of [-1, 1]) {
         const leg = index * 2 + (side === 1 ? 1 : 0);
         const plant = gait.feet[side === 1 ? 1 : 0];
-        const wheely = chairSeated && !detailedChair || cycle;
-        local(wheels, leg, '#505e5b', wheely ? .33 : .001, wheely ? .08 : .001, wheely ? .33 : .001,
-          wheelchair ? side * .26 : 0, .17, wheelchair ? 0 : side * .21, angle + Math.PI / 2, Math.PI / 2);
-        if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
-          angle, gait.pedal * 2);
-        else hide(spokes, leg);
+        if(!parked){
+          local(wheels, leg, '#505e5b', wheely ? .33 : .001, wheely ? .08 : .001, wheely ? .33 : .001,
+            wheelchair ? side * .26 : 0, .17, wheelchair ? 0 : side * .21, angle + Math.PI / 2, Math.PI / 2);
+          if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
+            angle, gait.pedal * 2);
+          else hide(spokes, leg);
+        }
         const step = walking ? humanStep(gait.phase, side, swing, (stairs ? 2*stairs.run : gait.style.stride) / bodySize) : null;
         if (walking) {
           const { reach, stance } = step;
@@ -585,7 +613,12 @@ export function createWalkers(transit, invalidate, signals) {
       }
       if (detailed) {
         const guestOutfit = activity || outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
-        peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
+        // Protect hand contacts, changes of support, steps and conversation.
+        const lightPose = !reduced && !cutaway && distant(person.id,point) && !activity && !service &&
+          !stairs && !wheelchair && !gesture.lift && !gesture.reach && !gesture.nod &&
+          (!gesture.blink || gait.inBed) && gait.sit===1 && travelDistance<.23;
+        peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined,
+          guestOutfit, umbrella, lightPose ? seconds : null);
         if (gesture.phone || umbrella || service?.id==='police') peopleArt.grip(index, hand);
       }
       if(gesture.phone && (detailed||simpleBody))phones.show(hand,angle,bodySize,gesture.phone);
@@ -653,6 +686,7 @@ export function createWalkers(transit, invalidate, signals) {
         advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
         gait.time=seconds;
       }
+      const dx=petNext.x-point.x, dy=petNext.y-point.y, dz=petNext.z-point.z;
       point.copy(petNext);
       if (turning) gait.angle=action.turn;
       if (sleeping) gait.angle = Math.PI;
@@ -680,7 +714,19 @@ export function createWalkers(transit, invalidate, signals) {
       const headZ=.145+.095*Math.cos(yaw)*Math.cos(pitch);
       placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32,
         headX, headY, headZ, pitch, yaw, gesture.roll);
-      targets[people.length + index].point.copy(temp.position);
+      const head=targets[people.length + index].point;
+      if (!reduced && !cutaway && visibleSize===size && distant(pet.id,point) &&
+          !action && !turning && dx*dx+dz*dz<.02) {
+        if (reusePose(gait.lastPose ??= {},seconds,index,gait)) {
+          shiftParts(petEar,index,2,temp.position.x-head.x,temp.position.y-head.y,temp.position.z-head.z);
+          shiftParts(petLeg,index,4,dx,dy,dz);
+          shiftParts(petPaw,index,4,dx,dy,dz);
+          shiftParts(petTail,index,1,dx,dy,dz);
+          head.copy(temp.position);
+          continue;
+        }
+      } else gait.lastPose=null;
+      head.copy(temp.position);
       placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail+gesture.wag),
         bodyY + .12 + hop, -.26, -.54, gesture.tail+gesture.wag);
       for (let leg = 0; leg < 4; leg++) {
@@ -721,8 +767,13 @@ export function createWalkers(transit, invalidate, signals) {
   update(0);
   return {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
-    showDetails(target, close, followed, view) {
-      const peopleChanged = peopleArt.show(peopleAt, view, followed);
+    showDetails(target, close, followed, view, compact=false) {
+      const light=compact && !close && !cutaway;
+      const changed=compactMap!==light || light && tracking!==followed;
+      compactMap=light;
+      tracking=followed;
+      if (light) mapCenter.copy(target);
+      const peopleChanged = peopleArt.show(peopleAt, view, followed) || changed;
       return petArt.show(target, close || !!cutaway?.occupant, petsAt, followed,
         id => cutaway?.occupant ? companions.get(id) === cutaway.occupant.id : true) || peopleChanged;
     },

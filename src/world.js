@@ -1,3 +1,6 @@
+import {mapGestures} from './map-gestures.js';
+import {mobileDistricts} from './mobile-districts.js';
+import {viewAssets} from './view-assets.js';
 import {clearSight,turnRoom} from './clear-sight.js';
 import {scenicViews} from './scenic-views.js';
 import {northHill} from './north-hill-site.js';
@@ -48,7 +51,7 @@ import { createTransit } from './transport.js';
 import { createWalkers } from './walkers.js';
 import { createWeather } from './weather-effects.js';
 import { createWeatherLight } from './weather-light.js';
-import { qualityName, renderBudget, resolution, frameDeadline, unfoldExhibits } from './render-quality.js';
+import { handsetQuery, mobilePacing, overviewRatio, qualityName, renderBudget, resolution, frameDeadline, unfoldExhibits } from './render-quality.js';
 import { createSeasonalEvents } from './seasonal-events.js';
 import { updateLandSeason } from './land-seasons.js';
 import { wetWeather } from './weather.js';
@@ -72,6 +75,8 @@ const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
+  const handset = matchMedia(handsetQuery);
+  const pacing = mobilePacing();
   quality = qualityName(quality);
   let budget = renderBudget(quality, smallViewport.matches);
   let area = 1, nextFrame = 0;
@@ -91,7 +96,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let pinTabs = true;
   const pinVisibility = new IntersectionObserver(entries => {
     for (const { target, intersectionRatio } of entries) {
-      const visible = intersectionRatio >= .98;
+      const visible = target.parentNode === labelRenderer.domElement && intersectionRatio >= .98;
       if (visible) visiblePins.add(target);
       else visiblePins.delete(target);
       target.tabIndex = pinTabs && visible ? 0 : -1;
@@ -278,7 +283,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const transit = createTransit(invalidate);
   terrain.add(transit.infrastructure);
   const offshore = makeOffshoreTraffic(undefined, invalidate);
-  const marine = makeMarineScenery(undefined, invalidate);
+  const marine = makeMarineScenery(undefined, invalidate,handset.matches);
   marine.update(0, reduced);
   scenery.add(transit.group, offshore.group, marine.group);
   const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
@@ -386,10 +391,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   // The two overseas exhibits share the same camera approach. Begin both
   // transfers in the margin beyond the viewport. Never swap a visible model.
   const overseasBounds = new THREE.Sphere(new THREE.Vector3(okinawa.x,3,okinawa.z),okinawa.radius+8);
-  let overseasReady;
-  function prepareOverseas(){
-    return overseasReady ??= Promise.allSettled([loadAirportSeat(),loadStatue()]);
-  }
+  const exhibits=viewAssets([[airportSeat,loadAirportSeat,6],[magician,loadStatue,5]]);
+  const prepareOverseas=()=>exhibits.request();
 
   const tower = placesById.get('tower'), towerIsland = groundById.get(tower.island);
   const [shaftX, shaftZ] = towerCenter(...tower.local, tower.size[1]);
@@ -459,6 +462,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     markers.set(island.id, button);
   }
 
+  const mobileDetail=mobileDistricts(landmarks,grounds,invalidate);
   const daylightDirection = new THREE.Vector3();
   let air = atmosphere(skyState(Date.now()));
 
@@ -608,6 +612,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     frameCamera();
     camera.updateProjectionMatrix();
     area = w * h;
+    pacing.reset();
     budget = renderBudget(quality, smallViewport.matches);
     renderer.setPixelRatio(resolution(quality, smallViewport.matches, camera.zoom / focusScale >= 2.55,
       Boolean(interior), devicePixelRatio, area));
@@ -1026,23 +1031,22 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   const canvas = renderer.domElement;
-  const contacts = new Set();
-  const touchPoints = new Map();
   const projected = new THREE.Vector3();
-  let pressed = null;
+  const gestures = mapGestures(() => { followed = null; }, beginManualZoom);
+  function releaseGestures() {
+    // A browser may switch tabs without delivering the final pointerup.
+    if (!gestures.reset()) return;
+    controllingCamera = false;
+    controls.disconnect();
+    controls.connect(canvas);
+    scheduleLabelLayout();
+  }
+  window.addEventListener('blur', releaseGestures);
+  canvas.addEventListener('contextmenu', gestures.ignoreTap);
   canvas.addEventListener('wheel', event => {
     if (event.deltaY > 0) beginManualZoom();
   }, { capture: true, passive: true });
-  canvas.addEventListener('pointermove', event => {
-    const previous = touchPoints.get(event.pointerId);
-    if (!previous) return;
-    touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (touchPoints.size !== 2) return;
-    const [, other] = [...touchPoints].find(([id]) => id !== event.pointerId);
-    const oldSpread = Math.hypot(previous.x - other.x, previous.y - other.y);
-    const newSpread = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-    if (oldSpread - newSpread > .5) beginManualZoom();
-  }, { capture: true });
+  canvas.addEventListener('pointermove', gestures.move, { capture: true });
 
   function hitsAt(x, y, rect) {
     pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1);
@@ -1113,32 +1117,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   canvas.addEventListener('pointerdown', event => {
-    contacts.add(event.pointerId);
-    if (event.pointerType === 'touch') touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    pressed = contacts.size === 1 && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
-    if (pressed) animation = null;
+    if (gestures.down(event)) animation = null;
   });
-  canvas.addEventListener('pointermove', event => {
-    if (pressed?.id !== event.pointerId || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= 6) return;
-    pressed = null;
-    followed = null;
-  });
-  canvas.addEventListener('pointercancel', event => {
-    contacts.delete(event.pointerId);
-    touchPoints.delete(event.pointerId);
-    pressed = null;
-  });
-  canvas.addEventListener('lostpointercapture', event => {
-    contacts.delete(event.pointerId);
-    touchPoints.delete(event.pointerId);
-    if (pressed?.id === event.pointerId) pressed = null;
-  });
+  canvas.addEventListener('pointercancel', gestures.cancel);
+  canvas.addEventListener('lostpointercapture', gestures.cancel);
   canvas.addEventListener('pointerup', event => {
-    contacts.delete(event.pointerId);
-    touchPoints.delete(event.pointerId);
-    const tap = pressed;
-    pressed = null;
-    if (photo || tap?.id !== event.pointerId || contacts.size || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) return;
+    if (!gestures.up(event) || photo) return;
     const x = event.clientX, y = event.clientY;
     const rect = canvas.getBoundingClientRect();
     const hitList = hitsAt(x, y, rect);
@@ -1283,9 +1267,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
     eye.updateMatrixWorld();
     peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
-    if (!overseasReady && !memorial && !model && !interior && peopleView.intersectsSphere(overseasBounds))
-      prepareOverseas();
-    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView)) primeLife = true;
+    if (exhibits.pending && !memorial && !model && !interior && peopleView.intersectsSphere(overseasBounds)){
+      if(handset.matches)exhibits.request(peopleView);
+      else prepareOverseas();
+    }
+    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView, handset.matches && !photo && !model && !interior && quality!=='ultra')) primeLife = true;
     if (!extras && !memorial && (camera.zoom>1.12 || model || interior || shot)) loadCast(time);
     const localRoles = !model && !interior && detailScale >= (extras?.group.visible ? 1.55 : 1.72);
     const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
@@ -1408,11 +1394,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const dx = camera.position.x - x, dz = camera.position.z - z;
       turnRoom(interior.userData.cutWalls,dx,dz);
     }
-    showDetail(detailScale,Boolean(interior||model||photo||quality==='ultra'));
+    const preserveDetail=Boolean(interior||model||photo||quality==='ultra');
+    showDetail(detailScale,preserveDetail);
+    mobileDetail(handset.matches,detailScale,preserveDetail);
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
+    const automatic = handset.matches && quality === 'auto';
+    const level = automatic ? pacing.sample(time, budget.interval, running && !still && !photo && !onFirstFrame) : 0;
     daylight.frame(activitySeconds, still, close, frameFocus, smallViewport.matches);
-    weather.precipitation(activitySeconds, frameFocus, detailScale, still);
+    weather.precipitation(activitySeconds, frameFocus, detailScale, still, level>0 && !close);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
     if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds);
@@ -1433,14 +1423,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       if (item.edges) item.edges.visible = active;
     }
-    focusArtLight(frameFocus, close && !model && !interior);
+    focusArtLight(frameFocus, close && !model && !interior, handset.matches);
     const compact = smallViewport.matches;
-    const ratio = resolution(quality, compact, close, Boolean(interior), devicePixelRatio, area);
+    const nativeRatio = resolution(quality, compact, close, Boolean(interior), devicePixelRatio, area);
+    const ratio = overviewRatio(nativeRatio, level, close || nearArt || Boolean(followed));
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     const shadow = close && budget.shadow > 0;
-    if (shot || labelsDirty || shadowDirty) streetLights.focus(frameFocus, nightActive, close && !interior);
+    if (shot || labelsDirty || shadowDirty) streetLights.focus(frameFocus, nightActive, close && !interior, handset.matches);
     if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(frameFocus) > 4 ||
-        shadowDue(activitySeconds,lastShadow,compact,running && !still))) {
+        shadowDue(activitySeconds,lastShadow,compact,running && !still,level))) {
       sun.castShadow = shadow;
       renderer.shadowMap.enabled = shadow;
       if (shadow) {
@@ -1457,7 +1448,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     revealResident(followed && !photo && !interior && !model && !memorial && walkers.lookup(followed),camera,renderer.domElement);
     scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
-    ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog);
+    ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog, handset.matches);
     if(shot?.highland){
       if(!panorama){panorama=cloudSea();scene.add(panorama.mesh);}
       panorama.show(eye.position,air,sky.direction);
@@ -1508,6 +1499,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const name = qualityName(value);
       if (name === quality) return;
       quality = name;
+      pacing.reset();
       budget = renderBudget(name, smallViewport.matches);
       // Three creates a shadow target once. Drop it before changing resolution.
       sun.shadow.map?.dispose();
@@ -1520,6 +1512,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     setVisible(visible) {
       if (sceneVisible === visible) return;
       sceneVisible = visible;
+      pacing.reset();
+      if (!visible) releaseGestures();
       nextFrame = lastFrame = 0;
       if (visible) primeLife = true;
       renderer.setAnimationLoop(visible ? renderFrame : null);

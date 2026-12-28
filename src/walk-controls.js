@@ -117,7 +117,9 @@ export function openStreet(map,scene,overview,finish){
   function up(id){
     const action=inputs.get(id);
     inputs.delete(id);
-    if(!Array.from(inputs.values()).includes(action))walker.held.delete(action);
+    if(!action)return;
+    for(const held of inputs.values())if(held===action)return;
+    walker.held.delete(action);
   }
   function release(){inputs.clear();walker.held.clear();drag=null;}
   for(const button of tray.querySelectorAll('[data-walk]')){
@@ -135,14 +137,22 @@ export function openStreet(map,scene,overview,finish){
   on(canvas,'pointerdown',e=>{
     if(e.button!==0 || drag)return;
     canvas.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+    // Keep a short touch still. Scale the turn by the short side of
+    // the viewport, so rotation feels the same in either orientation.
+    const touch=e.pointerType==='touch';
+    const scale=touch?Math.min(1.18,Math.max(.78,390/Math.min(canvas.clientWidth,canvas.clientHeight))):1;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,ready:!touch,scale};
   });
   on(canvas,'pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
-    look((drag.x-e.clientX)*.006,(e.clientY-drag.y)*.005);
+    const dx=drag.x-e.clientX,dy=e.clientY-drag.y;
+    if(!drag.ready && dx*dx+dy*dy<16)return;
+    drag.ready=true;
+    look(dx*.006*drag.scale,dy*.005*drag.scale);
     drag.x=e.clientX;drag.y=e.clientY;
   });
-  on(canvas,'lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null;});
+  for(const type of ['lostpointercapture','pointerup','pointercancel'])
+    on(canvas,type,e=>{if(drag?.id===e.pointerId)drag=null;});
   on(document,'keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p'))return;
     const key=e.key.toLowerCase();
