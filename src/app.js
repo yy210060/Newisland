@@ -35,7 +35,7 @@ const reduceMotion = () => settings.reduceMotion ?? motion.matches;
 const mapStyleKey = 'scu-atlas-map-style-v1';
 let mapStyle = readLocal(mapStyleKey, '3d') === 'ink' ? 'ink' : '3d';
 let inkMap, inkPaused = false, worldRequest, sceneIntent = 0;
-let mapVisible = false, activityPaused = false, labelsOn = true, orbiting = false;
+let inRoom = false, mapVisible = false, activityPaused = false, labelsOn = true, orbiting = false;
 const progressKey = 'scu-atlas-progress-v1';
 const oldProgress = readLocal('hr-issue-islands-v1', {});
 const stored = readLocal(progressKey, oldProgress) ?? {};
@@ -85,6 +85,10 @@ async function loadWorld() {
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(), quality: qualityPicker.value,
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
+      onInterior(value) {
+        inRoom = value;
+        promo.setDetailView(inRoom || Boolean(modelId));
+      },
       onFirstFrame() { status.hidden = true; },
       onZoom: level => { $('#zoom-level').textContent = level + '%'; } });
     world.night(night);
@@ -663,6 +667,7 @@ function openModel(id = selected, focus = true) {
 }
 
 function renderModelBar() {
+  promo.setDetailView(inRoom || Boolean(modelId));
   if (!modelId) {
     $('.map-context-bar').hidden = true;
     $('#model-controls').replaceChildren();

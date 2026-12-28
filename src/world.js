@@ -53,14 +53,14 @@ import { makeIslandLabelLayout } from './map-labels.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
-import { clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from './map-view.js';
+import { clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, fixedOutlineFrame, overviewHalfSize } from './map-view.js';
 import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { garden: 5.35, park: 5.65, court: 4.86 };
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, reduced = false, quality = 'standard' } = {}) {
+export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   quality = qualityName(quality);
@@ -384,6 +384,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const fullOutline = landLayout.flatMap(({ points }) => points);
   const localOutline = landLayout.filter(({ id }) => id && !overseasIslands.some(island => island.id === id) && id !== promoIsland.id)
     .flatMap(({ points }) => points);
+  const fitMain = fixedOutlineFrame(localOutline);
+  const fitAll = fixedOutlineFrame(fullOutline);
   const worldBounds = new THREE.Box3().setFromPoints(fullOutline);
   for (const island of mainMapIslands) {
     const ground = makeTerrain(island);
@@ -522,9 +524,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const blend = overviewViewport && !interior && !model ? 1 - THREE.MathUtils.smoothstep(camera.zoom, 1, overviewZoomStart) : 0;
     let half = baseSize, centerX = 0, centerY = 0;
     if (blend) {
-      const central = overviewFrame(localOutline, backward, overviewViewport);
+      const central = fitMain(backward, overviewViewport);
       const far = 1 - THREE.MathUtils.smoothstep(camera.zoom, controls.minZoom, 1);
-      const full = far ? overviewFrame(fullOutline, backward, overviewViewport) : central;
+      const full = far ? fitAll(backward, overviewViewport) : central;
       half = THREE.MathUtils.lerp(baseSize, THREE.MathUtils.lerp(central.half, full.half * camera.zoom, far), blend);
       centerX = THREE.MathUtils.lerp(central.centerX, full.centerX * camera.zoom, far) * blend;
       centerY = THREE.MathUtils.lerp(central.centerY, full.centerY * camera.zoom, far) * blend;
@@ -769,7 +771,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     shadowDirty=true; invalidate();
   }
 
-  function clearInterior() {
+  function clearInterior(keepFrame = false) {
     controls.maxZoom = 4.8 * focusScale;
     if (!interior) return;
     walkers.setCutaway(null);
@@ -784,6 +786,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (part.userData.exterior === interior.userData.cutaway) part.visible = true;
     });
     interior = null;
+    if (!keepFrame) onInterior?.(false);
     scenery.visible = !model;
   }
 
@@ -803,9 +806,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function enterCabin() {
     followed = null;
     exitModel(false);
-    clearInterior();
+    clearInterior(true);
     setMemorial(false);
     interior = trainCabin();
+    onInterior?.(true);
     const layers = [islandGroup, terrain, sky.group, ocean.mesh, streetLights.group, weather.group, walkers.group];
     interior.userData.backdrop = layers.map(layer => [layer, layer.visible]);
     for (const layer of layers) layer.visible = false;
@@ -826,7 +830,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const place = placesById.get(id);
     if (!place) return;
     const island = groundById.get(place.island);
-    clearInterior();
+    clearInterior(floor !== null && place.interior);
     const x = island.x + place.local[0], z = island.z + place.local[1];
     if (floor !== null && place.interior) {
       const tenant = residents.find(p => p.home === id && p.floor === floor && p.room === (room ?? 1));
@@ -835,6 +839,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (occupant) collection[occupant.room - 1] = lifeStates.get(occupant.id)?.souvenirs ?? [];
       room = occupant?.room;
       interior = makeInterior(place, island, floor, collection, occupant);
+      onInterior?.(true);
       if (occupant) {
         interior.userData.occupant = occupant;
         interior.userData.display = homeSignature(occupant.id);
@@ -1143,6 +1148,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
     lastFrame = time;
     const running = !paused && !isReduced && !document.hidden;
+    // A stationary view still accepts keyboard, wheel and touch input. The
+    // controls' change listener schedules a redraw if damping moves the camera.
+    if (!running && !sceneDirty && !primeLife && !animation && !screen.playing &&
+        !controllingCamera && outwardZoom === null && !controls.autoRotate) {
+      if (controls.enableDamping) controls.update(frame);
+      return;
+    }
     if (running || sceneTime === undefined) sceneTime = Date.now();
     const clockNow = sceneTime, minute = Math.floor(clockNow / 60_000);
     // Give close models a separate exit threshold during pinch and wheel zoom.

@@ -250,6 +250,8 @@ try {
   await focused(page, '#issue-title');
   await page.getByRole('button', { name: '展開島嶼模型' }).press('Enter');
   await focused(page, '#model-picker');
+  assert.equal(await page.locator('#promo-strip').isVisible(), false);
+  assert.equal(await page.locator('#promo-reopen').isVisible(), false);
   const picker = await page.locator('#model-picker').elementHandle();
   await page.keyboard.press('End');
   await focused(page, '#model-picker');
@@ -267,6 +269,7 @@ try {
   const canvas = page.locator('#viewport canvas');
   await canvas.press('Home');
   await page.waitForFunction(() => location.hash === '' && document.querySelector('.map-context-bar').hidden);
+  await page.locator('#promo-strip').waitFor();
   const zoom = page.locator('#zoom-level');
   await page.locator('#collapse-tools').press('Enter');
   await page.waitForFunction(() => parseInt(document.querySelector('#zoom-level').textContent, 10) < 100);

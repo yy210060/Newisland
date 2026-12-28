@@ -68,6 +68,23 @@ export function overviewFrame(points, backward, { width, height, top, bottom, ri
   return { centerX, centerY, half: height * scale / 2 };
 }
 
+// The shoreline and rooftops are static. Boats, people and waves still move,
+// but the projection of the outline changes only with the angle or HUD bounds.
+export function fixedOutlineFrame(points) {
+  let last, bounds;
+  const angle = new THREE.Vector3();
+  return (backward, view) => {
+    if (!bounds || last.width !== view.width || last.height !== view.height ||
+        last.top !== view.top || last.bottom !== view.bottom || last.right !== view.right ||
+        angle.distanceToSquared(backward) > 1e-16) {
+      bounds = overviewFrame(points, backward, view);
+      last = { ...view };
+      angle.copy(backward);
+    }
+    return bounds;
+  };
+}
+
 export function clearCameraDepth(camera, target, backward, worldBounds, waterLevel) {
   const nearCorner = new THREE.Vector3(
     backward.x >= 0 ? worldBounds.max.x : worldBounds.min.x,

@@ -90,9 +90,14 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
   let retryAt = 0;
   const root = $('#dialog'), strip = $('#promo-strip'), thumb = $('#promo-thumb');
   const close = $('#promo-close'), reopen = $('#promo-reopen'), tools = $('#collapse-tools');
+  // A model or cutaway borrows the space without changing the visitor's
+  // preference. Keep the remaining time on the current slide while away.
+  let inDetail = false, userClosed = false;
+  const playScreen = () => !inDetail && autoplay();
   function setCarouselClosed(closed) {
-    strip.hidden = closed;
-    reopen.hidden = !closed;
+    userClosed = closed;
+    strip.hidden = inDetail || closed;
+    reopen.hidden = inDetail || !closed;
   }
   setCarouselClosed(readLocal(carouselClosedKey, false) === true);
   const arrows = [...strip.querySelectorAll('[data-promo]')];
@@ -125,13 +130,13 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
       screenKey = key;
     }
     scene()?.setPromotion(current ?? null, {
-      playing: autoplay() && !document.hidden,
+      playing: playScreen() && !document.hidden,
       loop: count < 2,
       onEnd: () => screen.finish(current),
       onError: () => { if (!current?.youtubeId || count > 1) screen.fail(current); },
       onVisible: visible => { youtubeInView = visible; screen.schedule(); }
     });
-  }, autoplay, item => item.youtubeId ? !youtubeInView : item.kind !== 'video');
+  }, playScreen, item => item.youtubeId ? !youtubeInView : item.kind !== 'video');
 
   function paint() {
     carousel.paint();
@@ -580,6 +585,14 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
   return {
     goToScreen, openManagement, paint, watch,
     get hasVideo() { return videos.length > 0; },
+    setDetailView(active) {
+      if (active === inDetail) return;
+      inDetail = active;
+      if (active) held = hovered = focused = false;
+      setCarouselClosed(userClosed);
+      paint();
+      schedule();
+    },
     start() {
       void reload().catch(() => {
         if (thumbnailRevision === 0) carousel.load(defaultPromos);
