@@ -1,7 +1,7 @@
 export const walkingRate = .85;
 export const standingScale = 1.45;
 export const petScale = { cat: 1.52, dog: 1.45 };
-export const petStride = { cat: .30, dog: .35 };
+export const petStride = { cat: .19, dog: .26 };
 const cycle = 2 * Math.PI;
 
 export function advanceGait(gait, point, next, stride, maxStep = 2.4) {

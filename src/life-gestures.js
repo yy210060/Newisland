@@ -4,21 +4,62 @@ const ease = n => {
 };
 const pulse = (t,a,b,edge) => ease((t-a)/edge)*ease((b-t)/edge);
 
+// Wait for the feet to settle before shifting weight. Stagger the
+// observations by resident so a queue never turns in unison.
+function standingGesture(p,seconds,index,motion,remaining) {
+  if (p.stoodAt==null || seconds<p.lastStand || seconds-p.lastStand>1.25) {
+    if(motion>.1) return;
+    p.stoodAt=seconds;
+  }
+  p.lastStand=seconds;
+  const elapsed=seconds-p.stoodAt;
+  const still=ease(elapsed/.74)*ease(remaining/.62)*(1-ease((motion-.1)/.86));
+  const side=index%2?-1:1;
+  const beat=elapsed*(1.26+.06*(index%4))+index;
+  p.lean=.031*Math.sin(beat)*still;
+  p.pitch=.019*Math.sin(beat*1.53)*still;
+  const delay=.78+(index%5)*.26, interval=8.6+(index%7)*.47;
+  if(elapsed<=delay) return;
+  const t=(elapsed-delay)%interval;
+  const action=(index+Math.floor((elapsed-delay)/interval))%3;
+  if(action===0) {
+    // Lift the wrist first, look down, then look up before lowering it.
+    p.watch=p.reach=pulse(t,0,2.24,.48)*still;
+    const look=pulse(t,.19,1.92,.43)*still;
+    p.yaw=.18*look;
+    p.pitch+=.42*look;
+    p.lean-=.027*look;
+  } else {
+    const turn=pulse(t,0,2.89,.67)*still;
+    const glance=pulse(t,1.37,2.63,.53)*still;
+    p.yaw=side*(action===1 ? .39*turn-.57*glance : -.26*turn);
+    p.pitch+=action===1 ? .073*glance : -.14*turn;
+    p.lean-=.075*p.yaw;
+  }
+}
+
 // A short look and a hand gesture ride on top of each existing stride.
 // No gesture can change the character's speed, position or schedule.
-export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true) {
+export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true, standingTime = 0) {
   const p=gait.gesture ??= {};
   p.lift=p.wave=p.reach=p.yaw=p.pitch=p.lean=0;
-  p.nod=0;
-  if (greeting!=null && greeting>=0 && greeting<1.65) {
+  p.nod=p.watch=0;
+  const passing=greeting!=null && greeting>=0 && greeting<1.65;
+  if(standingTime>0 && gait.motion<.96 && !passing && !shopping && !neighbour && !rain) {
+    standingGesture(p,seconds,index,gait.motion,standingTime);
+    return p;
+  }
+  p.stoodAt=null;
+  if (passing) {
     // Notice the other walker first. A short nod works with both hands
     // occupied; only familiar neighbours with a free hand raise it.
-    p.yaw=bearing*.52*pulse(greeting,0,1.46,.28);
+    p.yaw=bearing*.52*pulse(greeting,0,1.57,.21);
     p.nod=(wave ? .11 : .17)*pulse(greeting,.2,.86,.30);
     p.pitch=p.nod+(rain ? .07+.027*Math.cos(seconds*1.8+index) : 0);
     if(wave){
-      p.lift=pulse(greeting,.13,1.65,.36);
-      p.wave=Math.sin((greeting-.13)*9.6)*p.lift;
+      p.lift=pulse(greeting,.21,1.65,.29);
+      p.wave=Math.sin((greeting-.21)*9.6)*p.lift;
+      p.lean=-.045*bearing*pulse(greeting,.12,1.52,.38);
     }
   } else if (neighbour?.action==='meal') {
     const talk=.5+.5*Math.cos(seconds*1.65+(neighbour.guest?Math.PI:0));
@@ -32,7 +73,9 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
     } else {
       const listen=.5+.5*Math.sin(age*1.85+(neighbour.guest?Math.PI:0));
       p.yaw=.48*bearing*near*(.3+.7*listen);
-      p.pitch=near*(rain?-.12:.065*Math.sin(age*4)*listen);
+      // The listener answers after the other neighbour finishes speaking.
+      const reply=pulse(age,neighbour.guest?10.7:13.1,neighbour.guest?11.47:13.87,.34);
+      p.pitch=near*(rain?-.12:.065*Math.sin(age*4)*listen+.147*reply);
       p.lean=near*(rain ? .047 : .024)*bearing;
     }
   } else if (shopping) {
@@ -58,10 +101,10 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
 // The map, wardrobe and guest rigs share the same curved raising arc.
 // Start from each rig's own swinging hand to avoid snapping at either end.
 export function gestureHand(p, x, y, z, shoulderHeight, scale=1) {
-  const weight=p.lift+p.reach;
-  p.x=x+(.105*p.lift+.044*p.wave-.032*p.reach)/scale;
-  p.y=y+(shoulderHeight-y)*weight+(.12*p.lift-.117*p.reach)/scale;
-  p.z=z*(1-weight)+(.108*p.lift+.173*p.reach+.412*p.lift*(1-p.lift))/scale;
+  const weight=p.lift+p.reach, watch=p.watch??0;
+  p.x=x+(.105*p.lift+.044*p.wave-.032*p.reach-.093*watch)/scale;
+  p.y=y+(shoulderHeight-y)*weight+(.12*p.lift-.117*p.reach+.051*watch)/scale;
+  p.z=z*(1-weight)+(.108*p.lift+.173*p.reach+.412*p.lift*(1-p.lift)+watch*(.027+.14*(1-watch)))/scale;
   return p;
 }
 

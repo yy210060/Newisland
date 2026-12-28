@@ -23,7 +23,11 @@ export function createPetMovement(pet, index) {
   const visit = pet.island==='children' && pet.kind==='cat' && benchVisit(loop);
   const actions = pet.kind==='cat' ? [['stretch',2.6],['groom',3.5],['look',1.7]]
     : [['sniff',2.6],['play',2.5],['nap',5.8],['look',1.6]];
-  let sequence=index>>1;
+  // Stable paw preference and tempo. Alternate the listening and shaking
+  // finishes without changing the route or depending on the frame rate.
+  const character=index>>1, paw=character%2 ? -1 : 1;
+  const tempo=[1,.91,1.12,.96,1.06,.86][character%6];
+  let sequence=character, looks=character;
   const initial = visit ? Math.max(0,visit.distance-2.8)/length : (index*.095)%1;
   const point = walkPosition(loop, initial);
   let previous = 0, velocity = 0, travel = initial * length;
@@ -48,6 +52,14 @@ export function createPetMovement(pet, index) {
       visit.sample(action,point);
       if(action.elapsed>=action.duration) update.activity=null;
       return result.copy(point);
+    }
+    // Lower a raised paw before chasing a newly assigned companion.
+    const action=update.activity;
+    if(action && (owner || action.release!=null || sheltered && !action.sheltered)) {
+      action.release=Math.max(0,(action.release??1)-dt/.39);
+      if(action.release>0)return result.copy(point);
+      update.activity=null;
+      rest=0;
     }
     if (owner || following) {
       rest=0;
@@ -117,13 +129,15 @@ export function createPetMovement(pet, index) {
         velocity = 0;
         travel=visit.distance;
         stopIn=5;
-        update.activity={name:'bench',elapsed:0,duration:visit.duration};
+        update.activity={name:'bench',elapsed:0,duration:visit.duration,paw,tempo};
         visit.sample(update.activity,point);
       } else if (stopIn < .012) {
         velocity = 0;
         const [name,duration]=actions[sequence++%actions.length];
-        rest = sheltered ? 1.2 : duration;
-        update.activity={name:sheltered?'look':name,elapsed:0,duration:rest};
+        const cue=sheltered ? null : name==='look' ? (looks++%2?'shake':'listen') :
+          name==='stretch' ? 'knead' : name==='sniff' ? 'track' : null;
+        rest = sheltered ? 1.2 : (cue==='listen'?2.18:duration)/tempo;
+        update.activity={name:sheltered?'look':name,elapsed:0,duration:rest,paw,tempo,cue,sheltered};
       }
     }
     return result.copy(point);

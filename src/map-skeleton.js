@@ -48,8 +48,12 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
       reading ? .39 : .33, reading ? .21 : .148 * settle);
   } else {
     const hold = mode === 'umbrella' && side === 1;
-    const y = .047 + Math.abs(step.pitch) * .072 + step.lift + (plant.height??0);
-    leg.solve(hip, .389 + motion.rise, -hip * motion.hipTurn, hip + plant.offset, y, plant.reach);
+    const grade = gait.grade ?? 0;
+    const pitch = step.pitch*(1-(plant.stair??0));
+    const sole = .047*Math.cos(pitch) + Math.sin(pitch)*(pitch<0 ? -.055 : .137);
+    const y = sole*Math.sqrt(1+grade*grade) + step.lift + (plant.height??0);
+    leg.solve(hip+(motion.shift??0), .389+motion.rise-.153*Math.abs(grade),
+      -hip*motion.hipTurn, hip+plant.offset, y, plant.reach);
     if (!hold && side === 1 && (gait.gesture?.lift || gait.gesture?.reach)) {
       const target = gestureHand(gait.gesture, shoulder, .381 + motion.rise + Math.abs(step.swing) * .18,
         .038 + step.swing, .675);

@@ -27,6 +27,8 @@ export function makeLimb(root, upper, lower, tip, kneeDirection) {
 
   return {
     foot: footAtRest,
+    socket: pointIn(root, upper),
+    span: a+b,
     solve(x, y, z, pitch = null, pole = kneeDirection) {
       upper.quaternion.copy(upperRest);
       lower.quaternion.copy(lowerRest);

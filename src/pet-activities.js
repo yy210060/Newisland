@@ -52,15 +52,32 @@ export function benchVisit(loop) {
 // Do not change the size, root transform, speed or stride of a moving pet.
 export function petPosture(p, action, cat) {
   const t=action?.elapsed ?? 0;
-  const weight=action ? pulse(t,0,action.duration,.59) : 0;
+  const paw=action?.paw??1, beat=t*(action?.tempo??1);
+  const weight=action ? pulse(t,0,action.duration,.59)*smooth(action.release??1) : 0;
   const bow=action?.name==='stretch' ? weight :
     action?.name==='play' ? weight*(.75+.25*Math.sin(6*t)) : 0;
   const groom=action?.name==='groom' ? weight : action?.groom ?? 0;
   const nose=action?.name==='sniff' ? weight : 0;
   const sleep=action?.name==='nap' ? weight : 0;
-  const lick=groom*Math.cos(10*t);
+  // A face wash follows two short licks. Keep the wrist high during
+  // the wipe. The other front paw continues to support the body.
+  const washTime=action?.name==='bench'?t-action.duration/2:beat-1.55;
+  const wipe=groom*pulse(washTime,0,.95,.40);
+  const lick=(groom-wipe)*Math.cos(10*beat);
+  const cue=action?.cue;
+  const tilt=cue==='listen' ? weight*paw*(.5+.5*pulse(beat,.5,1.52,.31)) : 0;
+  const shake=cue==='shake' ? weight*pulse(beat,.1,1.48,.30) : 0;
+  const tremor=shake*Math.sin(19*beat);
+  const tracking=cue==='track' ? pulse(beat,1.05,2.28,.39)*weight : 0;
   const tuck=action?.tuck ?? 0, crouch=action?.crouch ?? 0;
-  p.focus=Math.max(groom,bow,nose,sleep);
+  p.focus=Math.max(groom,bow,nose,sleep,Math.abs(tilt),shake);
+  p.pawSide=paw;
+  p.wipe=wipe;
+  p.knead=cue==='knead'?weight*Math.sin(beat*8)*paw:0;
+  p.tracking=tracking;
+  p.roll=tilt*.35+tremor*.27-wipe*paw*.24;
+  p.flap=tilt*.13+shake*.29*Math.sin(19*beat-1.18);
+  p.rock=shake*.047*Math.sin(19*beat-.63);
   p.pivot=action?.pivot??0;
   p.bow=bow;
   p.tuck=tuck;
@@ -68,9 +85,10 @@ export function petPosture(p, action, cat) {
   p.sleep=sleep;
   p.lean=bow*(cat ? .34 : .31)+nose*.255+sleep*.145;
   p.lower=.017*bow+.028*nose+.023*groom+sleep*(.087+.003*Math.sin(3*t))+.044*crouch;
-  p.nod=(.74+.072*Math.cos(13*t))*nose+.54*groom+.105*lick+.56*sleep-.17*bow;
-  p.turn=.19*groom+.2*nose*Math.sin(t*4);
-  p.wag=.36*bow*Math.sin(t*11);
+  p.nod=(.74+.072*Math.cos(13*t))*nose+.54*groom+.105*lick+.56*sleep-.17*bow
+    -.25*wipe-.18*Math.abs(tilt)-.21*tracking;
+  p.turn=paw*(.19*groom+.2*nose*Math.sin(beat*4)+.18*wipe+.24*tracking)+.28*tilt+.28*tremor;
+  p.wag=.36*bow*Math.sin(t*11)+shake*.32*Math.sin(beat*19-1.7)+.16*tilt*Math.sin(beat*9);
   p.reach=bow*(cat ? .071 : .096)+sleep*.121+nose*.055;
   return p;
 }

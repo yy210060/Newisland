@@ -1,3 +1,4 @@
+import {passingSpace,walkingGrade} from './foot-traffic.js';
 import {residentBus} from './resident-west-bay.js';
 import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
 import { createParking } from './parking.js';
@@ -175,6 +176,7 @@ export function createWalkers(transit, invalidate, signals) {
   let cutaway = null;
   let encounters = new Map();
   const greetings = streetGreetings();
+  const traffic = passingSpace();
   const caseItem = new THREE.Group();
   caseItem.name='police-found-bag';
   const panels = [[.33,.247,.19,0,.13,0,'#b77a43'],[.34,.046,.19,0,.244,0,'#7d512f'],
@@ -230,6 +232,7 @@ export function createWalkers(transit, invalidate, signals) {
     present.clear();
     for(const [id,state] of states) present.set(id,b1.journeys.get(id)?.state??state);
     encounters = meetings(present,now,rain);
+    traffic.begin();
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
@@ -328,6 +331,10 @@ export function createWalkers(transit, invalidate, signals) {
       if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const entrance = (travel || meeting?.shore) && !atSuite && !motor && !aboard && entranceAt(next);
+      if (person.kind==='resident' && travel && !cutaway && state && !meeting &&
+        !entrance && !riding && !continuing && !motor && !localTransit && !trip?.plan &&
+        trip?.mode==='ground' && !trip.bridge && !trip.train && Math.abs(next.y-1.7)<.005 &&
+        now-state.startsAt>7500 && state.endsAt-now>9000) traffic.pass(index,next,now);
       const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
       const rise = next.y - point.y;
       advanceGait(gait, point, next, .78);
@@ -417,6 +424,7 @@ export function createWalkers(transit, invalidate, signals) {
           (-Math.sin(angle) * x + Math.cos(angle) * (z + bedOffset)) * bodySize, spin, lie);
       };
       const walking = !resting && !seated && !cycle && !wheelchair;
+      gait.grade = walkingGrade(gait.grade,rise,travelDistance,walking && !stairs && !atLift && !reduced);
       if (cycle && travelDistance < 2.4) gait.pedal = (gait.pedal + travelDistance * 4.8) % (Math.PI * 2);
       const swing = walking ? gait.motion : 0;
       const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
@@ -434,8 +442,12 @@ export function createWalkers(transit, invalidate, signals) {
         (partner.z-point.z)*Math.sin(angle))*1.25,-1,1) :
         meeting?.action==='meal' && atSuite ? (meeting.guest?1:-1)*roomDirection(cutaway.occupant) : 0;
       const shopping = mode==='walk' && state?.phase==='shop' ? shopState(state, now) : null;
+      const standingTime = !reduced && !cutaway && !rain && !activity && !entrance && !stairs &&
+        mode==='walk' && person.kind==='resident' && state &&
+        (pose==='working' || pose==='ground' || returning && west.sheltered)
+        ? (state.endsAt-now)/1000 : 0;
       const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
-        greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk');
+        greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk', standingTime);
       if(service) dutyGesture(service,now,gesture);
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       if (gesture.crouch) motion.rise-=.115*gesture.crouch;
@@ -514,7 +526,7 @@ export function createWalkers(transit, invalidate, signals) {
           const dx = (plant.x - point.x) / bodySize, dz = (plant.z - point.z) / bodySize;
           const footX = plant.planted ? THREE.MathUtils.clamp(cos * dx - sin * dz, footBase - .044, footBase + .044) : footBase;
           const footZ = plant.planted ? THREE.MathUtils.clamp(sin * dx + cos * dz, -.19, .19) : reach;
-          plant.height=0;
+          plant.height=footZ*gait.grade;
           plant.stair=stairs?.blend ?? 0;
           plant.reach = footZ;
           plant.offset = footX - footBase;
@@ -541,7 +553,7 @@ export function createWalkers(transit, invalidate, signals) {
         local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
         if ((umbrella || service?.id==='police') && side === 1) hand.copy(temp.position);
         local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
-          lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step?.pitch ?? 0);
+          lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step ? (step.pitch - Math.atan(gait.grade)) * (1 - plant.stair) : 0);
       }
       if (detailed) {
         const guestOutfit = activity || outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
@@ -608,7 +620,10 @@ export function createWalkers(transit, invalidate, signals) {
       const size = petScale[pet.kind] ?? 1;
       const action=indoors || outing ? null : petMovement[index].activity;
       const turning=action?.turn!=null;
-      advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
+      if (gait.time!==seconds || !point.equals(petNext)) {
+        advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
+        gait.time=seconds;
+      }
       point.copy(petNext);
       if (turning) gait.angle=action.turn;
       if (sleeping) gait.angle = Math.PI;
@@ -617,29 +632,40 @@ export function createWalkers(transit, invalidate, signals) {
       petPosture(gesture, action, cat);
       if (hidden || sleeping) petArt.hide(pet.id);
       const visibleSize = hidden || sleeping || petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
-      const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0, yaw = 0) =>
+      const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0, yaw = 0, roll = 0) => {
         setPart(part, i, temp, color, paint, point, w * visibleSize, h * visibleSize, d * visibleSize,
           (front * x + side * z) * size, y * size, (-side * x + front * z) * size, gait.angle + yaw, pitch);
+        if (roll) {
+          temp.rotateZ(roll);
+          temp.updateMatrix();
+          part.setMatrixAt(i,temp.matrix);
+        }
+      };
       const hop = Math.sin(gait.phase * 2) * (cat ? .012 : .023) * gait.motion;
       const { coat, pale, extremities } = coats[index];
       const bodyY = (cat ? .24 : .27)-gesture.lower, legWidth = cat ? .06 : .078;
-      placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0, gesture.lean);
+      placePet(petBody, index, coat, cat ? .30 : .37, .24, cat ? .50 : .54, 0, bodyY + hop, 0, gesture.lean, 0, gesture.rock);
       const yaw=gesture.yaw*(1-gesture.focus)+gesture.turn;
       const pitch=gesture.pitch*(1-gesture.focus)+gesture.lean+gesture.nod;
       const headX=.095*Math.sin(yaw), headY=bodyY+.09+hop-.095*Math.sin(pitch)-.145*Math.sin(gesture.lean);
       const headZ=.145+.095*Math.cos(yaw)*Math.cos(pitch);
       placePet(petHead, index, extremities ?? coat, .24, .25, cat ? .25 : .32,
-        headX, headY, headZ, pitch, yaw);
+        headX, headY, headZ, pitch, yaw, gesture.roll);
       targets[people.length + index].point.copy(temp.position);
       placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail+gesture.wag),
         bodyY + .12 + hop, -.26, -.54, gesture.tail+gesture.wag);
       for (let leg = 0; leg < 4; leg++) {
         const x = (leg % 2 ? 1 : -1) * (cat ? .101 : .121);
         const z = leg < 2 ? .163 : -.169;
-        let { lift, swing } = quadrupedStep(gait.phase, leg, pet.kind, gait.motion);
-        swing+=leg<2 ? gesture.reach : -.098*gesture.sleep;
+        // On both GLBs the left paw is at positive X. Keep the same
+        // stance and preferred paw when entering a close-up.
+        let { lift, swing } = quadrupedStep(gait.phase, leg ^ 1, pet.kind, gait.motion);
+        const preferred=leg<2 && Math.sign(x)===gesture.pawSide;
+        const groom=preferred ? gesture.groom : 0, wipe=preferred ? gesture.wipe : 0;
+        const liftPaw=leg<2 ? Math.max(0,Math.sign(x)*gesture.knead)+(preferred?gesture.tracking:0) : 0;
+        swing+=leg<2 ? gesture.reach+.064*groom-.02*wipe+(cat?-.021:.031)*liftPaw : -.098*gesture.sleep;
         const pivot=Math.max(0,gesture.pivot*(leg===1 || leg===2 ? 1 : -1));
-        const paw = .031 + lift + pivot*.019 + (leg===1 ? gesture.groom*.091 : 0) + gesture.tuck*.03;
+        const paw = .031 + lift + pivot*.019 + groom*.091 + wipe*.03 + liftPaw*.024 + gesture.tuck*.03;
         const hip = bodyY + hop - .012 - z*Math.sin(gesture.lean);
         placePet(petLeg, index * 4 + leg, coat, legWidth,
           Math.hypot(hip - paw, swing), legWidth, x, (hip + paw) / 2, z + swing / 2,
@@ -647,12 +673,14 @@ export function createWalkers(transit, invalidate, signals) {
         placePet(petPaw, index * 4 + leg, pale ?? extremities ?? coat, legWidth + .021, .061, .108, x, paw, z + swing + .019);
       }
       for (const ear of [-1, 1]) {
-        const offset=ear*(cat ? .079 : .116), height=cat ? .118 : .036;
+        const ox=ear*(cat ? .079 : .116), oy=cat ? .118 : .036;
+        const offset=ox*Math.cos(gesture.roll)-oy*Math.sin(gesture.roll);
+        const height=oy*Math.cos(gesture.roll)+ox*Math.sin(gesture.roll);
         const reach=height*Math.sin(pitch)-.025*Math.cos(pitch);
         placePet(petEar, index * 2 + (ear > 0 ? 1 : 0), extremities ?? coat, cat ? .095 : .079, cat ? .15 : .175,
           .097, headX + offset*Math.cos(yaw) + reach*Math.sin(yaw),
           headY + height*Math.cos(pitch) + .025*Math.sin(pitch),
-          headZ - offset*Math.sin(yaw) + reach*Math.cos(yaw), pitch + ear*gesture.ear, yaw);
+          headZ - offset*Math.sin(yaw) + reach*Math.cos(yaw), pitch + ear*gesture.ear, yaw, gesture.roll+gesture.flap);
       }
     }
     for (const mesh of fallbackBatches) mesh.visible=showFallback;

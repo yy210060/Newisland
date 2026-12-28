@@ -4,7 +4,7 @@ import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'thre
 import { loadCloseModel } from './close-models.js';
 import { makeLimb } from './character-rig.js';
 import { cozyLook } from './cozy-looks.js';
-import { bodyStep, humanStep } from './human-gait.js';
+import { bodyStep, bootStep, humanStep } from './human-gait.js';
 import { buildGuestResident } from './guest-residents.js';
 import { guestResident } from './guest-resident-looks.js';
 import { mountWheelchair, poseCozyWheelchair, wheelchairModel } from './wheelchair-art.js';
@@ -84,6 +84,10 @@ export function buildCozyPerson(template, person, look, appearance) {
   const hips = bone('hips'), chest = bone('chest'), head = bone('head');
   const start = hips.position.clone();
   const legs = forEachSide.map(side => makeLimb(model, bone('upperLeg', side), bone('lowerLeg', side), bone('foot', side), forward));
+  for (const leg of legs) {
+    leg.target = new Vector3();
+    leg.step = {};
+  }
   const arms = forEachSide.map(side => makeLimb(model, bone('upperArm', side), bone('lowerArm', side), bone('hand', side), elbows));
   const shoulder = forEachSide.map(side => {
     const joint = bone('upperArm', side);
@@ -202,97 +206,129 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         rig.pose(point, gait, bodySize, guestOutfit, mode, feet);
         return true;
       }
-      const scale = bodySize * rig.scale;
-      const { model, hips, spine, start, chest, neck, head, chair } = rig;
-      const useChair = mode === 'chair' && Boolean(chair);
-      if (chair) chair.model.visible = useChair;
-      const lying = mode === 'rest' && gait.inBed;
-      const pitch = mode === 'rest' ? (lying ? -Math.PI / 2 : Math.PI / 2) : useChair ? -(gait.chairPitch ?? 0) : 0;
-      model.rotation.set(pitch, gait.angle + (lying ? Math.PI : 0), 0, 'YXZ');
-      model.position.copy(point);
-      model.position.y += mode === 'rest' ? (lying ? .35 : .19) : -rig.ground * scale;
-      model.scale.setScalar(scale);
-      rig.color.set(outfit);
-      for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);
-      const walk = mode === 'walk' || mode === 'umbrella';
-      const { rise, hipTurn, shoulderTurn } = bodyStep(gait.phase, walk ? gait.motion : 0);
-      // Rotations accumulate along hips -> spine -> chest -> neck -> head.
-      // Split counter-rotation between spine and chest and stabilize the gaze.
-      const reading = gait.home?.action === 'read';
-      const twist = shoulderTurn - hipTurn;
-      hips.rotation.y = hipTurn;
-      spine.rotation.y = twist * .45;
-      neck.rotation.y = -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0);
-      if (useChair) {
-        poseCozyWheelchair(rig, scale, gait, umbrella);
-        model.updateMatrixWorld(true);
-        return true;
-      }
-      hips.position.copy(start);
-      const crouch = gait.gesture?.crouch ?? 0;
-      chest.rotation.set(crouch ? .26*crouch : mode === 'bike' ? .21 : mode === 'chair' ? .06 : reading ? .085 : 0,
-        twist * .55, gait.gesture?.lean ?? 0);
-      head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
-      head.rotation.x += (gait.gesture?.pitch ?? 0) + (reading ? .23 : 0);
-      const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
-      const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
-      if (sit) hips.position.y -= .095 * settle;
-      else if (walk) hips.position.y += rise - .018 * gait.motion - .07*crouch/rig.scale;
-      else if (mode === 'rest') hips.position.y += .12;
-      for (const [side, leg] of rig.legs.entries()) {
-        const sign = side ? -1 : 1;
-        const step = humanStep(gait.phase, sign, gait.motion, .78 / bodySize);
-        const foot = leg.foot, gaitFoot = feet?.[1 - side];
-        let y = foot.y, z = foot.z, pitch = 0, x = foot.x;
-        if (walk) {
-          const actual = gaitFoot ?? step;
-          const reach = actual.reach / rig.scale;
-          // Keep a planted boot level and centred on the entire tread.
-          const stair = actual.stair ?? 0;
-          z += reach * (.84 + .16 * stair);
-          y += (step.lift+(actual.height??0)) / rig.scale + Math.abs(step.pitch) * .038;
-          pitch = step.pitch * (1 - stair);
-          x += (actual.offset ?? 0) / rig.scale * .70;
-        } else if (mode === 'bike') {
-          const phase = gait.pedal + side * Math.PI;
-          y = (.155 + Math.sin(phase) * .074) / rig.scale;
-          z = (.041 + Math.cos(phase) * .081) / rig.scale;
-        } else if (sit) {
-          y += mode === 'chair' ? .092 : 0;
-          z += mode === 'chair' ? .15 : .135 * settle / rig.scale;
-        } else if (mode === 'rest') y += .12;
-        leg.solve(x, y, z, pitch);
-        const shoulder = rig.shoulder[side];
-        const arm = rig.arms[side];
-        const extent = rig.armLengths[side];
-        const right = side === 0 ? 1 : -1;
-        const hold = mode === 'umbrella' && side === 0;
-        const bend = -shoulder.x * shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 : sit ? .09 : .045 + step.swing * .82);
-        const down = mode === 'bike' ? extent * .64 : sit ? extent * .72 : extent * .92;
-        const up = sit ? -.095 : mode === 'rest' ? .12 : walk ? rise - .018 * gait.motion - .07*crouch/rig.scale : 0;
-        if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
-        else if (side === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
-          const target = gestureHand(gait.gesture, shoulder.x + .054, shoulder.y - down + up,
-            bend, shoulder.y, rig.scale);
-          arm.solve(target.x, target.y, target.z);
-        } else if (gait.home?.playing) {
-          const catchBall = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
-          arm.solve(right*.098/rig.scale,rig.ground+(.45+.06*catchBall)/rig.scale,(.195+.068*catchBall)/rig.scale);
-        }
-        else if (gait.home?.action === 'collect' || gait.home?.action === 'meal' || gait.home?.action === 'read') {
-          const { action, gesture } = gait.home;
-          const reach = action === 'collect' ? .22 + .075*gesture : .18;
-          const lift = action === 'meal' && side === 0 ? .134*gesture : 0;
-          arm.solve(right*.113/rig.scale,rig.ground+((action==='collect'?.45:.327)+lift)/rig.scale,
-            (reach-lift*.65)/rig.scale);
-        }
-        else if (mode === 'seat') arm.solve(right * .128 / rig.scale,
-          (shoulder.y - extent * .92) * (1 - settle) + (rig.ground + .279 / rig.scale) * settle,
-          .035 + (.144 / rig.scale - .035) * settle);
-        else arm.solve(shoulder.x + right * .054, shoulder.y - down + up, bend);
-      }
-      model.updateMatrixWorld(true);
+      poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, umbrella);
       return true;
     }
   };
+}
+
+// Short legs cannot reach both anchors at full stride with a rigid high hip.
+// Lower the pelvis just enough for the longer leg, before solving either.
+// Anticipate heel contact to avoid a sudden dip, especially downhill.
+function stride(rig, gait, bodySize, feet, motion) {
+  const {shift, roll, hipTurn} = motion;
+  const c = Math.cos(hipTurn), s = Math.sin(hipTurn);
+  const grade = gait.grade ?? 0;
+  // Centre the hips between the two supporting feet on a gradient.
+  rig.hips.position.z -= grade*.11*gait.motion;
+  const contact = Math.cos(gait.phase - .05 - Math.max(0, grade));
+  const settle = .016 + .16 * Math.max(0, 1-rig.scale) + .041*Math.max(0,-grade) - .019*Math.max(0,grade);
+  let up = motion.rise - (.031 + .047*Math.abs(grade) + settle*contact*contact)*gait.motion;
+  for (const [i, leg] of rig.legs.entries()) {
+    const step = humanStep(gait.phase, i ? -1 : 1, gait.motion, .78/bodySize, leg.step);
+    const target = bootStep(step, feet?.[1-i], gait.grade ?? 0, rig.scale,
+      leg.foot.y-rig.ground, .052, .108, leg.target);
+    target.add(leg.foot);
+    const hip = leg.socket.x;
+    const dx = target.x - (shift + c*hip);
+    const dz = target.z + s*hip - rig.hips.position.z;
+    const reach = leg.span-.001*gait.motion;
+    const drop = Math.sqrt(Math.max(0,reach*reach-dx*dx-dz*dz));
+    up = Math.min(up, target.y+drop-leg.socket.y-hip*roll);
+  }
+  return up;
+}
+
+export function poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, umbrella = false) {
+  const scale = bodySize * rig.scale;
+  const { model, hips, spine, start, chest, neck, head, chair } = rig;
+  const useChair = mode === 'chair' && Boolean(chair);
+  if (chair) chair.model.visible = useChair;
+  const lying = mode === 'rest' && gait.inBed;
+  const pitch = mode === 'rest' ? (lying ? -Math.PI / 2 : Math.PI / 2) : useChair ? -(gait.chairPitch ?? 0) : 0;
+  model.rotation.set(pitch, gait.angle + (lying ? Math.PI : 0), 0, 'YXZ');
+  model.position.copy(point);
+  model.position.y += mode === 'rest' ? (lying ? .35 : .19) : -rig.ground * scale;
+  model.scale.setScalar(scale);
+  rig.color.set(outfit);
+  for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);
+  const walk = mode === 'walk' || mode === 'umbrella';
+  const motion = bodyStep(gait.phase, walk ? gait.motion : 0, gait.grade);
+  const { hipTurn, shoulderTurn, roll, lean, shift } = motion;
+  // Rotations accumulate along hips -> spine -> chest -> neck -> head.
+  // Split counter-rotation between spine and chest and stabilize the gaze.
+  const reading = gait.home?.action === 'read';
+  const twist = shoulderTurn - hipTurn;
+  hips.rotation.set(0, hipTurn, roll);
+  spine.rotation.set(lean*.48, twist*.45, -roll*.76);
+  neck.rotation.x = -lean*.87;
+  neck.rotation.y = -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0);
+  if (useChair) {
+    poseCozyWheelchair(rig, scale, gait, umbrella);
+    model.updateMatrixWorld(true);
+    return true;
+  }
+  hips.position.copy(start);
+  const crouch = gait.gesture?.crouch ?? 0;
+  chest.rotation.set(crouch ? .26*crouch : mode === 'bike' ? .21 : mode === 'chair' ? .06 : reading ? .085 : lean*.52,
+    twist * .55, (gait.gesture?.lean ?? 0) - roll*.48);
+  head.rotation.x = mode === 'bike' ? -.11 : mode === 'seat' ? -.045 : walk ? .018 * Math.sin(gait.phase) * gait.motion : 0;
+  head.rotation.x += (gait.gesture?.pitch ?? 0) + (reading ? .23 : 0);
+  const sit = mode === 'seat' || mode === 'chair' || mode === 'bike';
+  const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
+  if (sit) hips.position.y -= .095 * settle;
+  else if (walk) {
+    hips.position.x += shift;
+    hips.position.y += stride(rig, gait, bodySize, feet, motion) - .07*crouch/rig.scale;
+  }
+  else if (mode === 'rest') hips.position.y += .12;
+  for (const [side, leg] of rig.legs.entries()) {
+    const swing = walk ? leg.step.swing : 0;
+    const foot = leg.foot;
+    let y = foot.y, z = foot.z, pitch = 0, x = foot.x;
+    if (walk) {
+      ({x,y,z,pitch} = leg.target);
+    } else if (mode === 'bike') {
+      const phase = gait.pedal + side * Math.PI;
+      y = (.155 + Math.sin(phase) * .074) / rig.scale;
+      z = (.041 + Math.cos(phase) * .081) / rig.scale;
+    } else if (sit) {
+      y += mode === 'chair' ? .092 : 0;
+      z += mode === 'chair' ? .15 : .135 * settle / rig.scale;
+    } else if (mode === 'rest') y += .12;
+    leg.solve(x, y, z, pitch);
+    const shoulder = rig.shoulder[side];
+    const arm = rig.arms[side];
+    const extent = rig.armLengths[side];
+    const right = side === 0 ? 1 : -1;
+    const hold = mode === 'umbrella' && side === 0;
+    // Arc around the shoulder, with a relaxed elbow on the forward swing.
+    const bend = hips.position.z - shoulder.x*shoulderTurn + (mode === 'bike' ? .20 : mode === 'chair' ? .12 :
+      sit ? .09 : .040 + swing*.83 + lean*.14);
+    const down = mode === 'bike' ? extent*.64 : sit ? extent*.72 :
+      extent*.92 - swing*swing*1.74 - Math.max(0,swing)*.17;
+    const up = hips.position.y-start.y - shoulder.x*roll*.24;
+    const handX = shoulder.x + right*.054 + shift;
+    if (hold) arm.solve(.216 / rig.scale, rig.ground + .506 / rig.scale, .128 / rig.scale, null, umbrellaElbow);
+    else if (side === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
+      const target = gestureHand(gait.gesture, handX, shoulder.y - down + up,
+        bend, shoulder.y, rig.scale);
+      arm.solve(target.x, target.y, target.z);
+    } else if (gait.home?.playing) {
+      const catchBall = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
+      arm.solve(right*.098/rig.scale,rig.ground+(.45+.06*catchBall)/rig.scale,(.195+.068*catchBall)/rig.scale);
+    }
+    else if (gait.home?.action === 'collect' || gait.home?.action === 'meal' || gait.home?.action === 'read') {
+      const { action, gesture } = gait.home;
+      const reach = action === 'collect' ? .22 + .075*gesture : .18;
+      const lift = action === 'meal' && side === 0 ? .134*gesture : 0;
+      arm.solve(right*.113/rig.scale,rig.ground+((action==='collect'?.45:.327)+lift)/rig.scale,
+        (reach-lift*.65)/rig.scale);
+    }
+    else if (mode === 'seat') arm.solve(right * .128 / rig.scale,
+      (shoulder.y - extent * .92) * (1 - settle) + (rig.ground + .279 / rig.scale) * settle,
+      .035 + (.144 / rig.scale - .035) * settle);
+    else arm.solve(handX, shoulder.y - down + up, bend);
+  }
+  model.updateMatrixWorld(true);
 }
