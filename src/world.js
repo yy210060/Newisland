@@ -1121,7 +1121,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   resize();
   // The base map is interactive independently of the last GLB download.
   // Refresh paused views as well once all background attachments have settled.
-  const ready = Promise.allSettled([transit.ready, offshore.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
+  const ready = Promise.allSettled([transit.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
     airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
     .then(() => { shadowDirty = true; primeLife = true; invalidate(); });
   let sceneVisible = true;

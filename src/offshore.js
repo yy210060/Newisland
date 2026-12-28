@@ -17,19 +17,24 @@ const hash = (seed, slot) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
-export function passageAt(seconds, seed) {
-  if (!Number.isFinite(seconds) || seconds < 0) return null;
-  const slot = Math.floor(seconds / windowSeconds);
+function voyage(seed, slot) {
   const order = hash(seed, Math.floor(slot / 2) * 17);
   const start = slot === 0 ? 2 : 4 + hash(seed, slot * 17 + 1) * 13;
   const duration = 53 + hash(seed, slot * 17 + 2) * 9;
+  const index = (Number(order > .5) + slot) % seaLanes.length;
+  return {start, duration, index, kind: index ? 'cargo' : 'cruise'};
+}
+
+export function passageAt(seconds, seed) {
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  const slot = Math.floor(seconds / windowSeconds);
+  const {start, duration, index, kind} = voyage(seed, slot);
   const progress = (seconds % windowSeconds - start) / duration;
   if (progress < 0 || progress >= 1) return null;
-  const index = (Number(order > .5) + slot) % seaLanes.length;
   const line = seaLanes[index];
   const direction = hash(seed, slot * 17 + 3) > .5 ? 1 : -1;
   const t = direction === 1 ? progress : 1 - progress;
-  return { kind: (Number(order > .5) + slot) % 2 ? 'cargo' : 'cruise', direction, z: line.z, x: THREE.MathUtils.lerp(line.start, line.end, t) };
+  return { kind, direction, z: line.z, x: THREE.MathUtils.lerp(line.start, line.end, t) };
 }
 
 const unit = new THREE.BoxGeometry(1, 1, 1);
@@ -105,17 +110,35 @@ function ship(cargo) {
   return group;
 }
 
-export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x100000000), invalidate) {
+export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x100000000), invalidate, mount = mountSceneModel) {
   const group = new THREE.Group();
   const vessels = { cruise: new THREE.Group(), cargo: new THREE.Group() };
   const wake = vesselWake(true);
   group.add(vessels.cruise, vessels.cargo, wake);
-  const ready = Promise.all(Object.entries(vessels).map(([kind, vessel]) => {
-    vessel.visible = false;
-    const fallback = ship(kind === 'cargo');
-    vessel.add(fallback);
-    vessel.traverse(part => { if (part.isMesh) part.raycast = () => {}; });
-    return mountSceneModel('atlas-' + kind + '-ship', vessel, fallback, invalidate, model => {
+  const requested = new Set();
+  let active = null;
+  function show() {
+    for (const kind of ['cargo', 'cruise']) {
+      vessels[kind].visible = active === kind && vessels[kind].children.length > 0;
+    }
+    wake.visible = active !== null && vessels[active].visible;
+    const scale = active && vessels[active].userData.wakeScale || 1;
+    wake.scale.set(scale, 1, scale);
+  }
+  function prepare(kind) {
+    if (requested.has(kind)) return;
+    requested.add(kind);
+    const vessel = vessels[kind];
+    function fallback() {
+      const hull = ship(kind === 'cargo');
+      hull.traverse(part => { if (part.isMesh) part.raycast = () => {}; });
+      vessel.add(hull);
+    }
+    if (typeof document === 'undefined' && mount === mountSceneModel) {
+      fallback();
+      return;
+    }
+    void mount('atlas-' + kind + '-ship', vessel, null, null, model => {
       if (kind === 'cruise') {
         const bounds = new THREE.Box3().setFromObject(model);
         const scale = 14.6 / (bounds.max.x - bounds.min.x);
@@ -127,23 +150,39 @@ export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x10000000
       }
       model.traverse(part => { part.raycast = () => {}; });
       vessel.userData.wakeScale = kind === 'cargo' ? 1.22 : 1.52;
+    }).then(model => {
+      if (!model) fallback();
+      show();
+      invalidate?.();
     });
-  }));
-  wake.visible = false;
+  }
+  show();
+  let lastSlot = -1, now, next;
   return {
-    group, ready,
+    group,
     update(seconds, reduced) {
+      if (!reduced && Number.isFinite(seconds) && seconds >= 0) {
+        // The second passage starts at least 86 seconds after launch.
+        // Keep its download out of the first frame and off the reduced-motion path.
+        const slot = Math.floor(seconds / windowSeconds);
+        if (slot !== lastSlot) {
+          lastSlot = slot;
+          now = voyage(seed, slot);
+          next = voyage(seed, slot + 1);
+        }
+        const elapsed = seconds % windowSeconds;
+        if (elapsed >= now.start - 15 && elapsed < now.start + now.duration) prepare(now.kind);
+        if (elapsed >= windowSeconds + next.start - 15) prepare(next.kind);
+      }
       const current = reduced ? null : passageAt(seconds, seed);
-      for (const [kind, vessel] of Object.entries(vessels)) vessel.visible = current?.kind === kind;
-      wake.visible = Boolean(current);
+      active = current?.kind ?? null;
+      show();
       if (!current) return;
       const ship = vessels[current.kind];
       ship.position.set(current.x, -.08 + Math.sin(seconds * 2.2) * .055, current.z);
       ship.rotation.set(0, current.direction * Math.PI / 2, Math.sin(seconds * 1.3) * .018);
       wake.position.set(current.x, seaLevel + .031, current.z);
       wake.rotation.y = ship.rotation.y;
-      const scale = ship.userData.wakeScale ?? 1;
-      wake.scale.set(scale, 1, scale);
       wake.material.uniforms.time.value = seconds;
     }
   };
