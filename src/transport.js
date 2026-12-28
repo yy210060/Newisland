@@ -523,7 +523,7 @@ export function createTransit(invalidate) {
   });
   const wheel = wheelModel(invalidate), wheelGroup = wheel.group;
   group.add(...trains, plane, ferry, sail, duck, ...wakes, shuttle, drift.group, drift.smoke, wheelGroup);
-  const moving = new Map([['rail', trains[0]], ['plane', plane], ['ferry', ferry], ['sail', sail], ['wheel', wheelGroup], ['duck', duck], ['shuttle', shuttle]]);
+  const moving = new Map([['west-bus',bay.vehicle],['rail', trains[0]], ['plane', plane], ['ferry', ferry], ['sail', sail], ['wheel', wheelGroup], ['duck', duck], ['shuttle', shuttle]]);
   const flightDirection = new THREE.Vector3(), duckHeading = new THREE.Vector3();
   let airborne = false;
   const ferryCurve = new THREE.CatmullRomCurve3([
