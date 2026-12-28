@@ -136,9 +136,9 @@ for(const sheet of sheets){
     if(!sheet.classList.contains('big'))return;
     const rect=marker.getBoundingClientRect();
     const container=view.getBoundingClientRect();
-    if(rect.left<container.left||rect.right>container.right)
+    if(rect.left<container.left+30||rect.right>container.right-30)
       view.scrollLeft+=rect.left+rect.width/2-container.left-view.clientWidth/2;
-    if(rect.top<container.top||rect.bottom>container.bottom)
+    if(rect.top<container.top+30||rect.bottom>container.bottom-30)
       view.scrollTop+=rect.top+rect.height/2-container.top-view.clientHeight/2;
   }
   const dwell=Number(sheet.dataset.dwell);
