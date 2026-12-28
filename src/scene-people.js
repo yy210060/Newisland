@@ -1,4 +1,4 @@
-import {activity,prepareActivity,additions} from './scene-activities.js';
+import {activity,prepareActivity,additions,exchangeGaze} from './scene-activities.js';
 import {pierHeight} from './fishing-pier.js';
 import {Box3,CircleGeometry,DynamicDrawUsage,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,MeshBasicMaterial,Sphere,Vector3} from 'three';
@@ -71,6 +71,19 @@ export function makeScenePeople() {
     return {ground,sphere,job,position:new Vector3(),active:false,profile:null};
   });
 
+  // Cull a shared desk as one unit. A cropped partner still participates
+  // in the exchange, so panning cannot switch the other person's gaze.
+  const desks=new Map();
+  for(const state of states){
+    if(state.job?.action!=='partner')continue;
+    const key=state.ground.id;
+    const other=desks.get(key);
+    if(!other){desks.set(key,state);continue;}
+    other.peer=state;
+    state.peer=other;
+    state.sphere=other.sphere.union(state.sphere);
+  }
+
   let interior=null,dirty=true,staticFrame=false,afterDark=false;
   const activeIndices=[];
   function showDetails(view,focus,near,onlyIsland=null,room=null) {
@@ -106,10 +119,16 @@ export function makeScenePeople() {
     figures.begin();
     positions.length=0;
     shade.count=0;
+    for(const i of activeIndices)states[i].staged=activity(cast[i],states[i].job,seconds,still,trip);
     for(const i of activeIndices){
       const state=states[i];
       const actor=cast[i],ground=state.ground;
-      const staged=activity(actor,state.job,seconds,still,trip);
+      const staged=state.staged;
+      if(state.peer){
+        // In the plaza and at the interview the second actor speaks first.
+        const reverse=actor.island==='plaza'||actor.island==='expression';
+        exchangeGaze(staged,state.peer.staged,state.job.index===(reverse?1:0));
+      }
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
         staged.night=night;

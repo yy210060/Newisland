@@ -5,7 +5,7 @@ import {townScenes,townStaff} from './town-life.js';
 import {issueScenes} from './issue-life.js';
 import {publicScenes} from './shared-work.js';
 import {serviceScenes,serviceStaff} from './service-life.js';
-import {stationPose,prepareStation} from './activity-clock.js';
+import {stationPose,prepareStation,blend,pulse} from './activity-clock.js';
 import {campus} from './campus-life.js';
 import {courtDrill} from './court-drill.js';
 import {classroom} from './classroom.js';
@@ -42,5 +42,28 @@ export function activity(actor,job,time,still,trip=null){
   p.boarding=boarding;
   if(job.carry)p.work=1;
   job.update?.(p,actor);
+  if(p.action==='partner'){
+    p.eyeY=(.753+((p.seatHeight??.17)-.316)*p.sit-(p.bend??0))*actor.scale;
+    p.recline=(.134*p.sit-.018)*actor.scale;
+  }
   return p;
+}
+
+// During the shared 40-second demonstration both people are at the table
+// from seconds 10–30. Leave the handoff itself free to watch the object.
+export function exchangeGaze(p,peer,lead){
+  if(p.still || p.action!=='partner' || peer.action!=='partner' || p.work<1 || peer.work<1)return;
+  const t=p.beat%40;
+  // The person with a raised hand takes the first turn. Their listener
+  // looks up a moment later and nods once, then the roles reverse.
+  const first=pulse(t,10.6,15.9,.6),second=pulse(t,23.1,28.8,.6);
+  if(!first&&!second)return;
+  const onset=first?10.6:23.1, speaking=lead===Boolean(first);
+  const local=t-onset-(speaking?0:.37);
+  p.attention=(first+second)*blend(local,0,.55);
+  p.nod=speaking?0:.165*pulse(local,2.44,3.16,.33);
+  p.speech=speaking?pulse(local,.5,2.66,.32)+pulse(local,3.48,4.54,.25):0;
+  // Use both actual seated/standing eye heights, including the teacher
+  // leaning down towards the seated pupil and the wheelchair seat height.
+  p.gazePitch=Math.atan2(p.eyeY-peer.eyeY,Math.hypot(p.x-peer.x,p.z-peer.z)+p.recline+peer.recline);
 }

@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { humanStep, humanLeg, bodyStep } from './human-gait.js';
+import {mix,pulse,cycle} from './activity-clock.js';
 import {activityArt} from './activity-art.js';
 import {makeTackle} from './fishing-tackle.js';
 import {groundById} from './islands.js';
@@ -96,22 +97,27 @@ export function makeSceneFigures(group, actors) {
   function strut(c,x,ay,az,by,bz,r) {
     put(drum,c,x,(ay+by)/2,(az+bz)/2,r,Math.hypot(by-ay,bz-az),r,Math.atan2(bz-az,by-ay));
   }
-  function head(i,role,skin,shirt,trim,hat,tool) {
+  function head(i,role,skin,shirt,trim,hat,tool,time,speech) {
+    // Keep the same instances and colours. Compress the lids and catchlight
+    // together, with two differently spaced blinks per twelve-second loop.
+    const t=time?cycle(time+i*1.71,12):0;
+    const open=1-.93*(pulse(t,.17,.40,.09)+pulse(t,5.44,5.64,.08));
     const hair=hairTones[i%hairTones.length];
     put(ball,skin,0,0,0,.33,.302,.305);
     put(ball,hair,0,.043,-.037,.354,.312,.305);
     for(const s of sides){
       put(ball,skin,s*.157,-.011,-.001,.049,.074,.049);
       put(ball,hair,s*.144,.038,.036,.044,.141,.091);
-      put(ball,'#352630',s*.065,-.01,.14,.033,.046,.02);
-      put(ball,'#fffaf4',s*.065+.004,-.001,.149,.012,.013,.006);
+      put(ball,'#352630',s*.065,-.01,.14,.033,.046*open,.02);
+      put(ball,'#fffaf4',s*.065+.004,-.01+.009*open,.149,.012*open,.013*open,.006);
       put(ball,hair,s*.064,.034,.139,.048,.012,.012,0,s*.3,s*.07);
       put(ball,'#e98973',s*.091,-.045,.119,.045,.022,.014,0,s*.53);
       if(studious.has(role))put(ring,ink,s*.062,-.01,.153,.103,.095,.053);
       if(tool==='headset')put(ball,ink,s*.17,-.002,.001,.056,.104,.082);
     }
     put(ball,skin,0,-.029,.147,.026,.025,.021);
-    for(const s of sides)put(ball,'#883e3b',s*.011,-.066,.137,.029,.01,.009,0,0,s*.27);
+    const voice=speech?speech*(.52+.32*Math.sin(17*time)+.16*Math.sin(29*time)):0;
+    for(const s of sides)put(ball,'#883e3b',s*.011,-.066-.004*voice,.137,.029,.01+.022*voice,.009,0,0,s*.27);
     if(studious.has(role))put(box,ink,0,0,.154,.036,.009,.01);
     if(tool==='headset'){
       put(box,ink,.128,-.042,.12,.109,.012,.022,0,.64);
@@ -322,12 +328,16 @@ export function makeSceneFigures(group, actors) {
     const gaze=!optical && both ? .2*use : 0;
     const glance=optical ? 0 : Math.sin(time*.93+index)*.14*work;
     if(hands){
+      if(activity.attention){
+        hands.tilt=mix(hands.tilt,activity.gazePitch+activity.nod,activity.attention);
+        hands.look*=1-activity.attention;
+      }
       joint(0,.763+rise,hipZ+.018+.03*sit,hands.tilt+.022*bob,hands.look,.016*bob);
     }else if(fishing) {
       const tilt=.28*sit+.38*fishing.check-.16*fishing.tug+.037*bob;
       joint(0,.763+rise,hipZ+.008+.042*sit,tilt,.32*fishing.check-.076*sit+.04*glance,.018*bob);
     } else joint(0,.763+rise,.008,gaze+.03*bob,glance,.025*bob);
-    head(index,role,skin,shirt,trim,hat,tool);
+    head(index,role,skin,shirt,trim,hat,tool,time,activity?.speech);
     for(const side of sides) {
       const {reach,lift,pitch}=humanStep(phase,side,motion,.72);
       const footY=.047+Math.abs(pitch)*.064;
