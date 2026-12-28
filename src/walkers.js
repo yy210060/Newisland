@@ -1,3 +1,4 @@
+import {residentBus} from './resident-west-bay.js';
 import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
 import { createParking } from './parking.js';
 import { ridePlan, ridePosition, steerBike } from './bridge-rides.js';
@@ -178,6 +179,7 @@ export function createWalkers(transit, invalidate, signals) {
   group.add(passBall);
   let railRiders = [];
   const trips = new Map();
+  const b1=residentBus(), present=new Map();
   const parking=createParking(group,signals);
   const transfers=new Set();
 
@@ -210,7 +212,10 @@ export function createWalkers(transit, invalidate, signals) {
       const state=states.get(person.id);
       if (state && now>=state.endsAt) states.set(person.id,{...residentPhase(person,i,epoch,now,travelEpoch),garage:state.garage});
     }
-    encounters = meetings(states,now,rain);
+    b1.update(states,epoch,travelEpoch,now);
+    present.clear();
+    for(const [id,state] of states) present.set(id,b1.journeys.get(id)?.state??state);
+    encounters = meetings(present,now,rain);
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
@@ -218,15 +223,19 @@ export function createWalkers(transit, invalidate, signals) {
       const point = peopleAt.get(person.id);
       const snapshot = states.get(person.id);
       const bay=parking.visit(person,snapshot,epoch,travelEpoch,rain);
-      const state=bay?.continuation?.activity ?? snapshot;
-      const continuing=bay?.continuation && now<state.startsAt;
+      const west=b1.journeys.get(person.id);
+      const returning=west && west.state===west.home;
+      const base=west?.state??snapshot;
+      const state=returning?base:bay?.continuation?.activity?
+        (west?{...bay.continuation.activity,endsAt:base.endsAt}:bay.continuation.activity):base;
+      const continuing=!returning && bay?.continuation && now<state.startsAt;
       const meeting = encounters.get(person.id);
       const service = person.kind === 'service' ? serviceState(person.facility, epoch ?? localEpoch, now) : null;
       const scenicTravel = state?.phase === 'okinawa' || state?.phase === 'duck-outing';
       const profile = profiles.get(person.id);
       const travel = service ? ['outbound', 'return', 'patrol', 'respond'].includes(service.phase) : continuing || (state?.phase.startsWith('commute') ?? true);
-      let trip = continuing || !state ? null : trips.get(person.id);
-      if (!continuing && state && travel && (trip?.startsAt !== state.startsAt || trip.endsAt!==state.endsAt ||
+      let trip = returning ? {enter:0,exit:7,mode:'ground',bridge:true} : continuing || !state ? null : trips.get(person.id);
+      if (!returning && !continuing && state && travel && (trip?.startsAt !== state.startsAt || trip.endsAt!==state.endsAt ||
           trip.from!==state.from || trip.destination!==state.destination || trip.item!==bay?.item)) {
         const path = footPath(state.from, state.destination, true, person.usesWheelchair);
         const distance = pathDistance(path);
@@ -252,7 +261,9 @@ export function createWalkers(transit, invalidate, signals) {
       const motorTime=(now-state?.startsAt)/1000-(trip?.enter??0);
       const vehicle=vehicles.get(person.id);
       if(vehicle) vehicle.visible=false;
-      if (continuing) {
+      if (returning) {
+        if(b1.position(west,(now-epoch)/1000,transit.followPoint?.('west-bus'),next)) localTransit='west-bus';
+      } else if (continuing) {
         const {plan,start}=bay.continuation;
         ridePosition(plan,(now-start)/1000,next,motorHeading);
         transfers.add(person.id);
@@ -364,7 +375,7 @@ export function createWalkers(transit, invalidate, signals) {
       else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
       const homeIsland = villageHome ? groundById.get(home.island) : null;
       const atLift = travel && bridgeLiftAt(point);
-      const sheltered = atSuite || atLift || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+      const sheltered = atSuite || atLift || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
       const quayWalk = meeting?.shore && !meeting.location && !meeting.shelter;
       const exposed = !sheltered && rain && (travel || quayWalk);
@@ -640,7 +651,7 @@ export function createWalkers(transit, invalidate, signals) {
     atHome(id, now) {
       const meeting = encounters.get(id);
       if (meeting) return meeting.location === id ? meeting.action : null;
-      const state = states.get(id);
+      const state = present.get(id)??states.get(id);
       if (state?.phase === 'commute-home' && now >= state.endsAt - Math.min(7000,(state.endsAt-state.startsAt)*.3)) return 'walk';
       return homeActivity(state,now)?.action;
     },
@@ -658,6 +669,8 @@ export function createWalkers(transit, invalidate, signals) {
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
     setRain(on) { rain = on; },
     get passengers() { return railRiders; },
+    get westRides() { return b1.departures; },
+    residentTrip(id) { return b1.journeys.get(id)?.status; },
     parking:parking.location,
     transferring(id) { return transfers.has(id); },
     mode(id) { return modes.get(id); },

@@ -26,18 +26,18 @@ const southWalk=[...accessible(ring[2],ring[1]),south[0],hallSouth];
 const towardsHall=[northWalk,[south[1],south[0],hallSouth],southWalk];
 const eastbound=[gates[1],hallNorth,eastDoor];
 
-// Index 1 originates by the south entrance on the campus ring. Two
-// alternating commuters cover the long hospital to train journey. At
-// worst the previous transfer is still on the platform at the next run.
+// The two hospital travellers alternate between services. All approaches
+// are timed from the same calls as the bus model and the departure sign.
+const [hospitalCall,hub,campus,pier,returnCampus,returnHub]=calls;
 export const westPassengers=[
-  {from:0,to:1,depart:-20,speed:.68,transfer:true,usesWheelchair:true},
-  {from:0,to:1,depart:westPeriod-20,speed:.68,transfer:true},
-  {from:1,to:3,depart:17,speed:1.03},
-  {from:2,to:3,depart:59,speed:1.09,alightDelay:1.65},
-  {from:3,to:2,depart:109,speed:1.02},
-  {from:2,to:0,depart:154,speed:.68,alightDelay:2.0},
-  {from:1,to:0,depart:186,speed:.78},
-  {from:0,to:1,depart:64,speed:1.08}
+  {from:0,to:1,depart:hospitalCall.leave-20,speed:.68,transfer:true,usesWheelchair:true},
+  {from:0,to:1,depart:hospitalCall.leave-20+westPeriod,speed:.68,transfer:true},
+  {from:1,to:3,depart:hub.arrive-16,speed:1.03},
+  {from:2,to:3,depart:campus.arrive-19,speed:1.09,alightDelay:1.65},
+  {from:3,to:2,depart:pier.leave-12,speed:1.02},
+  {from:2,to:0,depart:returnCampus.arrive-14,speed:.68,alightDelay:2.0},
+  {from:1,to:0,depart:returnHub.arrive-23,speed:.78},
+  {from:0,to:1,depart:hospitalCall.leave+64,speed:1.08}
 ];
 
 const reverse=path=>path.slice().reverse();
@@ -94,6 +94,8 @@ function busRoute(person,start){
   const board=base+out.leave-1-boardTime;
   const alight=base+back.arrive+(back.arrive<out.leave?westPeriod:0)+1+(person.alightDelay??0);
   if(board<base+out.arrive+.8)return null;
+  // A resident boarding this same service can take the commuter’s place.
+  trip.busDeparture=base+out.leave;
   trip.add('wait',wait,wait,board,{face:door,stop:from});
   trip.walk(toDoor,'board',{stop:from});
   const exit=threshold(to);
@@ -158,7 +160,8 @@ export function westItinerary(person,start=person.depart){
   const trip=bus && bus.time<walk.time?bus:walk;
   const walkingArrival=walk.time,busArrival=bus?.time;
   if(person.transfer)transfer(trip);
-  return {steps:trip.steps,walkingArrival,busArrival,railArrival:trip.railArrival,start,end:trip.time};
+  return {steps:trip.steps,walkingArrival,busArrival,busDeparture:trip.busDeparture,
+    railArrival:trip.railArrival,start,end:trip.time};
 }
 
 // Cache per traveller, not per frame. A seek or a camera change can sample

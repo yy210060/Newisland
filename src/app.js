@@ -1032,6 +1032,7 @@ document.addEventListener('click', event => {
     case 'promo-question': openPlace('promo'); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
+    case 'network': community.transport('network'); break;
     case 'west-bay': community.transport('west-bay'); break;
     case 'west-roof': community.viewWestBay(button.dataset.open !== 'true'); break;
     case 'rail': community.transport('rail'); break;

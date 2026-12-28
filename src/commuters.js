@@ -30,7 +30,7 @@ export function makeCommuters(invalidate) {
     return center.y>0 && center.distanceToSquared(target)<34**2 &&
       aperture.intersectsSphere(sphere);
   }};
-  function update(near, view, focus, railTime, tripTime, reduced, wet=false){
+  function update(near, view, focus, railTime, tripTime, reduced, wet=false, residentRides){
     group.visible=near;
     if(!near)return;
     aperture=view;
@@ -38,7 +38,8 @@ export function makeCommuters(invalidate) {
     west.update(railTime);
     riders.forEach((r,i)=>{
       const post=passengers[i];
-      const station=post?null:westPassengerPosition(west.plans[i-passengers.length],railTime,next);
+      const plan=post?null:west.plans[i-passengers.length];
+      const station=!plan||residentRides?.has(plan.busDeparture)?null:westPassengerPosition(plan,railTime,next);
       if(!post)umbrella(i,null);
       if(post ? west.replaces(post,railTime)||!passengerPosition(post,railTime,tripTime,next,reduced) : !station){
         r.point.y=-10000;

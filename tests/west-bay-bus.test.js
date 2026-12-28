@@ -69,7 +69,8 @@ test('B1 switches end lights without rotating and avoids repeated GPU updates',(
   const doors = vehicle.getObjectByName('west-bus-doors');
   const lamps = group.children.find(o=>o.userData.nightLight);
   const front = new Color(), rear = new Color();
-  for (const seconds of [35,43]) {
+  const {arrive,leave} = calls[1];
+  for (const seconds of [arrive+2,leave-2]) {
     const state = westPosition(seconds);
     update(state,true,true);
     assert.ok(lamps.visible);
@@ -83,7 +84,7 @@ test('B1 switches end lights without rotating and avoids repeated GPU updates',(
     assert.deepEqual([doors.instanceMatrix.version,lights.instanceColor.version],versions);
   }
   const plate = vehicle.getObjectByName('west-bus-plate');
-  const opening = westPosition(33.33);
+  const opening = westPosition(arrive+.33);
   update(opening,false,false);
   assert.ok(plate.scale.x>0 && plate.scale.x<.2);
   update(opening,true,false);

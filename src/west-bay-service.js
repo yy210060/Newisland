@@ -1,24 +1,33 @@
-// Simulated seconds relative to the shared railway epoch. B1 runs both
-// ways with the same vehicle, including a change of cab at the pier.
+import {lap,stations} from './rail-data.js';
+
+// Each departure from the hospital connects with every other
+// Childhood train. Allow 81s at West Bay for alighting, two 12s lifts,
+// the footbridge and a short platform wait even at the walking speed of
+// the step-free itinerary. The train and lifts keep their own clocks.
 export const westNames=['社區醫院','西灣轉運中心','共學學校','海風摩天輪'];
-export const westPeriod=266;
-export const calls=[
-  {stop:0,arrive:-12,leave:0,next:1,leg:0},
-  {stop:1,arrive:33,leave:45,next:2,leg:1},
-  {stop:2,arrive:78,leave:86,next:3,leg:2},
-  {stop:3,arrive:121,leave:133,next:2,leg:2},
-  {stop:2,arrive:168,leave:176,next:1,leg:1},
-  {stop:1,arrive:209,leave:221,next:0,leg:0}
-];
+export const westPeriod=2*lap;
+const connection=stations.find(s=>s.island==='children').arrival-81;
+const running=[35,36,37];
+export const calls=[{stop:0,leave:connection-running[0],next:1,leg:0}];
+// Both directions keep the same running times. The hospital layover
+// absorbs the remaining time after the return from the Ferris Wheel.
+for(const [stop,wait,next] of [[1,12,2],[2,10,3],[3,25,2],[2,10,1],[1,12,0]]){
+  const prev=calls.at(-1);
+  const arrive=prev.leave+running[prev.leg];
+  calls.push({stop,arrive,leave:arrive+wait,next,leg:Math.min(stop,next)});
+}
+const first=calls.at(-1).leave+running[0]-westPeriod;
+calls[0].arrive=first;
+const outward=calls[1].leave,inward=calls.at(-1).leave;
 export function westService(seconds){
-  const t=((seconds+12)%westPeriod+westPeriod)%westPeriod-12;
+  const t=((seconds-first)%westPeriod+westPeriod)%westPeriod+first;
   const index=calls.findLastIndex(call=>t>=call.arrive);
-  const call=calls[index], end=calls[index+1]?.arrive??westPeriod-12;
+  const call=calls[index], end=calls[index+1]?.arrive??westPeriod+first;
   const atStop=t<call.leave;
   const toWheel=index<3;
   return { ...call, atStop, toWheel, t, end, index,
     remaining:Math.ceil((atStop?call.leave:end)-t),
-    nextWest:Math.ceil((t<45?45:t<221?221:westPeriod+45)-t)
+    nextWest:Math.ceil((t<outward?outward:t<inward?inward:westPeriod+outward)-t)
   };
 }
 export function westDepartures(seconds){

@@ -1229,7 +1229,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         }
       }
       if (scenery.visible) {
-        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow));
+        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
@@ -1486,6 +1486,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     social(id) { return walkers.social(id); },
     parking:walkers.parking,
     transferring: walkers.transferring,
+    residentTrip(id) { return walkers.residentTrip(id); },
     residentMode(id) { return walkers.mode(id); },
     previewOutfit(id, outfit) { walkers.previewOutfit(id, outfit); primeLife = true; invalidate(); },
     get rail() { return { ...transit.rail, passengers: walkers.passengers }; },

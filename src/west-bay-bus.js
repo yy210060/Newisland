@@ -213,9 +213,9 @@ export function westBayBus() {
   group.traverse(object=>{object.userData.transport = 'west-bus';});
   const white = new T.Color('#fff6d3'), red = new T.Color('#d82829'), brake = new T.Color('#ff674d');
   let lastForward, lastStopped;
-  function update({x,z,yaw,side,door,velocity,forward}, reduced, night) {
+  function update({x,z,yaw,side,door,velocity,forward,roll=0}, reduced, night) {
     vehicle.position.set(x,roadY,z);
-    vehicle.rotation.y = yaw;
+    vehicle.rotation.set(0, yaw, reduced ? 0 : roll, 'YXZ');
     const stopped = Math.abs(velocity)<.0001;
     const amount = stopped ? T.MathUtils.clamp(door,0,1) : 0;
     open(side,reduced ? Number(amount>=.5) : amount);

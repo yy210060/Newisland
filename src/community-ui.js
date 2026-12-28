@@ -1,3 +1,4 @@
+import { networkGuide, bindNetwork } from './network-guide.js';
 import { english, t } from './language.js';
 import { westTimetable } from './west-bay-timetable.js';
 import { westNames } from './west-bay-service.js';
@@ -155,7 +156,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <label class="search community-search">${icon('search', 18)}<input id="directory-search" type="search" aria-label="${chapters ? '搜尋居民、設施及人權篇章' : '搜尋島民、設施及島嶼'}" placeholder="搜尋名字、設施或人權議題"></label>
       <p class="form-status" id="directory-status" role="status"></p>
       <div id="directory-list" class="directory-list"></div>
-      <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('西灣轉運中心', 'transport', 'west-bay')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
+      <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('西灣轉運中心', 'transport', 'west-bay')} ${button('全島交通與轉乘','transport','network')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
     $('#directory-search').addEventListener('input', event => { query = event.target.value.trim().toLocaleLowerCase(); renderDirectory(); });
     renderDirectory();
   }
@@ -303,7 +304,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p${claim?.message ? ' translate="no"' : ''}>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
-      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(transfer ? '已停妥機車，步行前往休閒設施' : meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
+      <dl class="facts"><div><dt>目前行程</dt><dd>${esc(world()?.residentTrip?.(item.id)?.label ?? (transfer ? '已停妥機車，步行前往休閒設施' : meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動'))}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       ${parked?`<div><dt>機車位置</dt><dd>${esc(parked)}</dd></div>`:''}
       <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
@@ -871,7 +872,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         </div>
       </section>
       <div class="action-row">${button('查看站內', 'west-view', 'open', 'primary')}
-        ${button('查看站外', 'west-view', 'closed')}${button('跟隨西岸公車', 'follow', 'west-bus')}</div>
+        ${button('查看站外', 'west-view', 'closed')}${button('全島交通與轉乘','transport','network')}${button('跟隨西岸公車', 'follow', 'west-bus')}</div>
       <h3>轉乘人權海岸線</h3>
       <p>從西灣下車後，沿黃色引導線往東搭電梯，通過有頂廊橋，再搭另一座電梯下到童年站月台。公車停穩後會伸出踏板，方便輪椅上下車。</p>
       <p>站內有低檯服務處、商店、無障礙洗手間及親子閱讀區。北出口通往社區醫院，南出口通往共學學校。</p>
@@ -897,6 +898,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   }
 
   function showTransport(id = 'rail', railFacility) {
+    if (id === 'network') {
+      present('全島交通與轉乘',networkGuide() + '<div class="action-row">' +
+        button('西灣轉運中心','transport','west-bay') + button('人權海岸線','transport','rail') + '</div>','network');
+      bindNetwork(root);
+      return;
+    }
     if (id === 'west-bus' || id === 'west-bay') return showWestBay();
     if (id === 'rail') {
       const ink = isInkMap();
@@ -905,6 +912,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail', false, ink)}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" translate="no" class="profile-note"></p></div>
         <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary') + button('查看車廂', 'rail-car')}${button('西灣轉運中心', 'transport', 'west-bay')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
+        ${button('全島交通與轉乘','transport','network')}
         ${travelGuide(facilityName)}
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;

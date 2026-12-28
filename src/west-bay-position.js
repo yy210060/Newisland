@@ -28,7 +28,7 @@ export function westPosition(seconds){
     if(stop!==2 && elapsed<(leave-arrive)/2) forward=!forward;
     const door=MathUtils.smoothstep(Math.min(elapsed,leave-t),.08,.8);
     return {...state,x:stops[stop].x,z:stops[stop].z,yaw:[0,Math.PI/2,Math.PI,Math.PI][stop],
-      velocity:0,forward,door,side};
+      velocity:0,roll:0,forward,door,side};
   }
   // Four seconds of acceleration and braking. The area under the speed
   // curve equals the route length, even in the reverse direction.
@@ -43,6 +43,13 @@ export function westPosition(seconds){
   locate(path,s+.66,front);
   locate(path,s-.66,rear);
   const yaw=Math.atan2((front.x-rear.x)*direction,(front.z-rear.z)*direction);
+  // Lateral acceleration rolls the sprung body slightly away from
+  // the turn. Keep the platform sill level whenever the bus is docked.
+  const velocity=speed*u*u*(3-2*u)*(forward?1:-1);
+  const frontAngle=Math.atan2(front.x-at.x,front.z-at.z);
+  const backAngle=Math.atan2(at.x-rear.x,at.z-rear.z);
+  const curvature=Math.sin(frontAngle-backAngle)*direction/.66;
+  const roll=MathUtils.clamp(curvature*velocity*velocity*.095,-.029,.029);
   return {...state,x:at.x,z:at.z,yaw,forward,side,door:0,
-    velocity:speed*u*u*(3-2*u)*(forward?1:-1)};
+    velocity,roll};
 }
