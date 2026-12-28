@@ -26,6 +26,9 @@ const baseline = flags.has('--baseline');
 await access(resolve(assets, 'index.html'));
 await mkdir(output, {recursive: true});
 
+// Keep the scene clock in sync with the life API fixture for live service panels.
+const now = Date.now();
+
 // The dynamically imported scene is a no-op. All controls and their handlers
 // come from the real app, as do the ink map and both reading modes.
 const stubWorld = `
@@ -34,9 +37,8 @@ export function createWorld(root, islands, options) {
   const ghost = target => new Proxy(target, {get: (obj, key) => key === 'then' ? undefined : obj[key] ?? noop});
   root.dataset.mockWorld = 'ready';
   options.onFirstFrame();
-  return ghost({ audio: ghost({}), rail: ${JSON.stringify({stopped:true,station:stations[0],next:stations[1],passengers:[residents[1].id]})}, beginPhoto: () => true, active: false });
+  return ghost({ simulationNow: ${now}, audio: ghost({}), rail: ${JSON.stringify({stopped:true,station:stations[0],next:stations[1],passengers:[residents[1].id]})}, beginPhoto: () => true, active: false });
 }`;
-const now = Date.now();
 const states = residents.map((item, i) => ({
   ...residentPhase(item, i, now, now), id:item.id, job:item.job.name, hobby:item.interest,
   balance:item.balance, expenses:0, income:0, activities:0, souvenirs:[]
@@ -262,6 +264,18 @@ try {
       await take('reading-scenes','#access-form');
       await close();
       await click('#take-photo');
+      if (width<=560 && !baseline) {
+        await take('photo-preview');
+        const compact = await page.evaluate(()=>{
+          const tray=document.querySelector('#photo-tray');
+          return document.querySelector('#photo-adjustments').hidden &&
+            document.activeElement.id==='photo-shot' &&
+            tray.offsetHeight < document.querySelector('#map').clientHeight*.4;
+        });
+        if (!compact) error('Phone preview should leave most of the map visible and focus the lens');
+        await click('#photo-toggle');
+        if (!await loc('#photo-focus').isVisible()) error('Missing expanded photo controls');
+      }
       await loc('#photo-focus').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
       await take('photo');
       await click('#photo-exit');

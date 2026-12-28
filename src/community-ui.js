@@ -596,7 +596,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       selected = (present.find(entry => entry.activity.action !== 'sleep') ?? present[0])?.person;
     }
     const choices = tenants.map(p => `<option translate="no" value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${esc(named(`${p.floor + 1} 樓 ${p.room} 室 · {name}`, residentName(p)))}</option>`);
-    showMapContext(placesById.get(home).name, '', `<label class="floor-control">住戶<select id="floor-picker">${choices.join('')}</select></label>`);
+    showMapContext(placesById.get(home).name, '', `<label class="floor-control room-picker">住戶<select id="floor-picker">${choices.join('')}</select></label>`);
     const picker = document.getElementById('floor-picker');
     function visit() {
       const p = residentsById.get(picker.value);

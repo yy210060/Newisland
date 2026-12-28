@@ -32,15 +32,23 @@ test('a missing or truncated response cannot be applied to the road shader', asy
   }
 });
 
-test('planar build pack preserves every byte for both sizes of urban paving', async()=>{
+test('run-packed textures preserve every byte for both sizes of urban paving', async()=>{
   const {streetPack}=await import('../scripts/street-pack.mjs');
-  const {interleave}=await import('../src/street-cache.js');
   const {asset,manifest}=streetPack();
-  assert.equal(manifest.planar,true);
+  assert.equal(manifest.codec,'rgba-runs-v1');
   const actual=await readCoverage(new Response(asset.source),manifest);
   const islands=[...mainMapIslands,...dailyIslands,...overseasIslands];
   for(const [id,bytes] of actual) {
     const island=islands.find(i=>i.id===id);
-    assert.deepEqual(interleave(bytes),streetCoverage(island,promenade(island)));
+    assert.deepEqual(bytes,streetCoverage(island,promenade(island)));
+    assert.equal(bytes.buffer.byteLength, bytes.length);
   }
+});
+
+test('invalid channel runs reject the cache instead of partially painting a street', async () => {
+  const manifest = {codec:'rgba-runs-v1', length:10, index:{test:[0,10,12]}};
+  const load = (a,b) => readCoverage(new Response(gzipSync(Buffer.of(a,b,1,2,3,4,5,6,7,8))), manifest);
+  const valid = await load(2,1);
+  assert.deepEqual([...valid.get('test')], [1,3,5,7,1,3,5,7,2,4,6,8]);
+  for (const [a,b] of [[0,3],[1,1],[1,3]]) await assert.rejects(load(a,b));
 });

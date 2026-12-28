@@ -169,22 +169,24 @@
               <option value="street">東吳街景</option><option value="train">列車前窗</option>
               <option value="bus">西灣 B1 車窗</option><option value="sunset">海岸夕照</option>
             </select></label>
-            <label id="photo-yaw-field" for="photo-yaw" hidden>
-              <span>左右轉頭 <b id="photo-angle" aria-hidden="true">0°</b></span>
-              <input id="photo-yaw" type="range" min="-35" max="35" step="1" value="0" aria-valuetext="正前方">
-            </label>
-            <label>光線<select id="photo-time">
-              <option value="auto">目前</option><option value="dawn">晨曦</option>
-              <option value="noon">正午</option><option value="dusk">夕照</option><option value="night">夜景</option>
-            </select></label>
-            <label>天氣<select id="photo-weather">
-              <option value="auto">目前</option><option value="clear">晴朗</option><option value="cloud">多雲</option>
-              <option value="rain">雨天</option><option value="fog">薄霧</option>
-            </select></label>
-            <div id="photo-depth-field">
-              <div><label for="photo-focus">景深</label> <b id="photo-level" aria-hidden="true">0</b>
-                <span id="photo-depth-tip">第 7 級為移軸</span></div>
-              <input id="photo-focus" type="range" min="0" max="7" step="1" value="0" aria-valuetext="全景清晰" aria-describedby="photo-depth-tip">
+            <div id="photo-adjustments">
+              <label id="photo-yaw-field" for="photo-yaw" hidden>
+                <span>左右轉頭 <b id="photo-angle" aria-hidden="true">0°</b></span>
+                <input id="photo-yaw" type="range" min="-35" max="35" step="1" value="0" aria-valuetext="正前方">
+              </label>
+              <label>光線<select id="photo-time">
+                <option value="auto">目前</option><option value="dawn">晨曦</option>
+                <option value="noon">正午</option><option value="dusk">夕照</option><option value="night">夜景</option>
+              </select></label>
+              <label>天氣<select id="photo-weather">
+                <option value="auto">目前</option><option value="clear">晴朗</option><option value="cloud">多雲</option>
+                <option value="rain">雨天</option><option value="fog">薄霧</option>
+              </select></label>
+              <div id="photo-depth-field">
+                <div><label for="photo-focus">景深</label> <b id="photo-level" aria-hidden="true">0</b>
+                  <span id="photo-depth-tip">第 7 級為移軸</span></div>
+                <input id="photo-focus" type="range" min="0" max="7" step="1" value="0" aria-valuetext="全景清晰" aria-describedby="photo-depth-tip">
+              </div>
             </div>
           </div>
           <div id="photo-actions">

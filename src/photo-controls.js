@@ -1,5 +1,5 @@
 import { $ } from './ui.js';
-import { t } from './language.js';
+import { english, t } from './language.js';
 import './photo.css';
 
 export function setupPhotoMode(map, with3D, announce) {
@@ -7,19 +7,26 @@ export function setupPhotoMode(map, with3D, announce) {
   const sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
   const shot=$('#photo-shot'), yaw=$('#photo-yaw'), toggle=$('#photo-toggle');
   const settings=$('#photo-settings'), message=$('#photo-status');
-  let active, previousTime;
+  const adjustments=$('#photo-adjustments'), exit=$('#photo-exit');
+  let active, previousTime, compact=false, quickLens=false;
   const finish=(focus=true)=>{
     if(!active)return;
     tray.hidden=true;
     map.classList.remove('taking-photo');
     active.endPhoto();
     active=null;
-    if(focus)open.focus({preventScroll:true});
+    if(focus){
+      open.focus({preventScroll:true});
+      open.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    }
   };
   function expand(show){
-    settings.hidden=!show;
+    // Keep the camera selector in reach while the phone shows the whole scene.
+    settings.hidden=!show&&!quickLens;
+    adjustments.hidden=!show;
+    toggle.setAttribute('aria-controls',quickLens?'photo-adjustments':'photo-settings');
     toggle.setAttribute('aria-expanded',String(show));
-    toggle.textContent=t(show?'收合設定':'展開設定');
+    toggle.textContent=compact && english ? (show?'Hide':'Adjust') : t(show?'收合設定':'展開設定');
   }
   function adjust(){
     const level=depth.valueAsNumber, angle=yaw.valueAsNumber;
@@ -57,7 +64,15 @@ export function setupPhotoMode(map, with3D, announce) {
     depth.value=0;
     shot.value='free';
     $('#photo-shot-field').hidden=scene.scenicPhotos===false;
-    expand(true);
+    compact=map.clientWidth<=560;
+    quickLens=compact && scene.scenicPhotos!==false;
+    if(english){
+      save.textContent=compact?'Save':'Save photo';
+      exit.textContent=compact?'Exit':'Exit photo mode';
+      save.setAttribute('aria-label','Save photo');
+      exit.setAttribute('aria-label','Exit photo mode');
+    }
+    expand(!quickLens);
     tray.hidden=false;
     map.classList.add('taking-photo');
     if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
@@ -67,10 +82,12 @@ export function setupPhotoMode(map, with3D, announce) {
   shot.addEventListener('change',changeShot);
   for(const field of [time,sky,depth,yaw])field.addEventListener('input',adjust);
   toggle.addEventListener('click',()=>{
-    expand(settings.hidden);
-    if(!settings.hidden){
+    expand(adjustments.hidden);
+    if(!adjustments.hidden){
       settings.scrollTop=tray.scrollTop=0;
-      ($('#photo-shot-field').hidden?time:shot).focus({preventScroll:true});
+      const target=quickLens && shot.value!=='free'?yaw:quickLens||$('#photo-shot-field').hidden?time:shot;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest',behavior:'instant'});
     }
   });
   $('#photo-exit').addEventListener('click',()=>finish());

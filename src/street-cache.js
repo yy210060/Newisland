@@ -2,6 +2,29 @@
 const manifest = typeof __ATLAS_STREETS__ === 'undefined' ? null : __ATLAS_STREETS__;
 const masks = new Map();
 
+const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+// Expand straight into the texture's final buffer. Skip transparent runs:
+// fresh typed arrays are already zeroed, including untouched pages.
+function expandRuns(bytes, length) {
+  const runs = bytes.length / 5;
+  if (!Number.isInteger(runs) || !Number.isSafeInteger(length) || length % 4 ||
+      length < runs * 4 || length > runs * 255 * 4) throw new Error('Invalid street surface size');
+  const result = new Uint8Array(length);
+  const pixels = new Uint32Array(result.buffer);
+  let offset = 0;
+  for (let i = 0; i < runs; i++) {
+    const count = bytes[i], end = offset + count;
+    if (!count || end > pixels.length) throw new Error('Invalid street surface run');
+    const r = bytes[i + runs], g = bytes[i + 2 * runs], b = bytes[i + 3 * runs], a = bytes[i + 4 * runs];
+    const color = littleEndian ? r | g << 8 | b << 16 | a << 24 : r << 24 | g << 16 | b << 8 | a;
+    if (color) for (let j = offset; j < end; j++) pixels[j] = color;
+    offset = end;
+  }
+  if (offset !== pixels.length) throw new Error('Incomplete street surface runs');
+  return result;
+}
+
 export async function readCoverage(response, spec) {
   if (!response.ok || !response.body) throw new Error('Street surface unavailable');
   const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
@@ -19,9 +42,12 @@ export async function readCoverage(response, spec) {
   }
   if (offset !== data.length) throw new Error('Incomplete street surface');
   const result = new Map();
-  for (const [id, [start, length]] of Object.entries(spec.index)) {
-    if (start<0 || start+length>offset || length%4) throw new Error('Invalid street surface range');
-    result.set(id, data.subarray(start, start + length));
+  if (spec.codec && spec.codec !== 'rgba-runs-v1') throw new Error('Unknown street surface codec');
+  for (const [id, [start, length, output]] of Object.entries(spec.index)) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length <= 0 ||
+        start + length > offset || (!spec.codec && length % 4)) throw new Error('Invalid street surface range');
+    const bytes = data.subarray(start, start + length);
+    result.set(id, spec.codec ? expandRuns(bytes, output) : bytes);
   }
   return result;
 }
@@ -40,22 +66,9 @@ export async function preloadStreets() {
   }
 }
 
-// Each texture takes ownership of its four channels before the canvas overlays are painted.
-export function interleave(packed) {
-  const samples=packed.length / 4;
-  const pixels=new Uint8Array(packed.length);
-  for (let i=0; i<samples; ++i) {
-    pixels[i*4]=packed[i];
-    pixels[i*4+1]=packed[samples+i];
-    pixels[i*4+2]=packed[2*samples+i];
-    pixels[i*4+3]=packed[3*samples+i];
-  }
-  return pixels;
-}
-
 export function takeCoverage(id, side) {
   const data = masks.get(id);
   masks.delete(id);
   if (data?.length !== side * side * 4) return null;
-  return manifest?.planar ? interleave(data) : data;
+  return data;
 }

@@ -1234,3 +1234,41 @@ html:lang(en) .intro-actions p br { display: none; }
 .network-lines li::before { content:""; display:inline-block; border:.18em solid var(--route); border-radius:50%; width:.55em; height:.55em; margin-right:.35em; }
 #network-result ol { padding-inline-start:1.5em; }
 #network-result li { margin:.55em 0; }
+
+/* Keep the tenant selector and the room in view together on narrow phones.
+   The top-left overview button already provides the same exit. */
+@media (max-width: 650px) and (orientation: portrait) {
+  /* Use the same height before and after entering a home. */
+  .atlas > .map:not(.is-full-map) { min-height: min(93svh, 610px); }
+  .map .map-header:has(.room-picker #floor-picker) {
+    --context-row: clamp(112px, calc(112px * var(--reading-scale)), 40cqh);
+  }
+  .map-header:has(.room-picker) .map-hud-left { min-width: 91px; }
+  .map-header:has(.room-picker) .map-controls { grid-template-columns: repeat(2, 44px); }
+  .map-header:has(.room-picker) .tool-dock { grid-template-columns: minmax(0, 1fr); }
+  .map-context-bar:has(.room-picker) .map-id { padding-block: 4px; }
+  .map-context-bar .room-picker ~ [data-action="reset"] { display: none; }
+  .room-picker select { flex: 1 1 9em; min-width: 0; }
+}
+
+/* Keep the English legend on its own line. Avoid stranding a single
+   navigation button on top of the lower islands. */
+@media (max-width: 430px) and (orientation: portrait) {
+  html:lang(en) .map:not(.is-full-map):not([data-map-style="ink"]) .map-footer {
+    justify-content: center;
+    gap: 5px 8px;
+  }
+  html:lang(en) .map:not(.is-full-map) .map-footer .map-legend {
+    flex-basis: 100%;
+    justify-content: center;
+    margin: 0;
+    padding-block: 4px;
+  }
+  html:lang(en) .map:not(.is-full-map):not([data-map-style="ink"]) .map-footer > .map-button {
+    flex: 1 1 44%;
+    margin: 0;
+    min-height: 44px;
+    min-width: 0;
+    font-size: calc(.75rem * var(--reading-scale));
+  }
+}

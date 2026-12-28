@@ -1,3 +1,4 @@
+import {primeMapArt} from './close-models.js';
 import { sceneParagraphs } from './scene-descriptions.js';
 import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
@@ -77,7 +78,9 @@ async function loadWorld() {
   status.textContent = '正在繪製群島…';
   status.hidden = false;
   try {
-    const [{ createWorld }] = await Promise.all([import('./world.js'), preloadStreets()]);
+    const loading = Promise.all([import('./world.js'), preloadStreets()]);
+    primeMapArt();
+    const [{ createWorld }] = await loading;
     if (mapStyle !== '3d' || $('#main').hidden) return null;
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,

@@ -35,7 +35,8 @@
   scroll-padding-block:6px;
   align-self:stretch;
 }
-#photo-settings > * {display:grid;gap:1px;flex:1 1 auto;min-width:0;max-width:100%;font-weight:600}
+#photo-adjustments:not([hidden]) {display:contents}
+#photo-settings > label, #photo-adjustments > * {display:grid;gap:1px;flex:1 1 auto;min-width:0;max-width:100%;font-weight:600}
 #photo-tray #photo-actions {display:flex;gap:6px;justify-content:center;align-items:stretch;min-width:0}
 #photo-depth-tip {font-size:.9em;color:var(--muted);margin-inline-start:.3em}
 #photo-settings b {font-variant-numeric:tabular-nums;color:var(--teal-deep)}
@@ -63,14 +64,21 @@
 @container (max-width:560px) {
   #photo-tray:not([hidden]) {padding:5px;max-width:calc(100% - 12px)}
   #photo-settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 7px}
-  #photo-shot-field:has(+ [hidden]),#photo-depth-field {grid-column:1/-1}
+  #photo-shot-field,#photo-depth-field {grid-column:1/-1}
+  #photo-tray:not([hidden]) {max-height:52%;width:min(100% - 12px,420px)}
+  #photo-settings > #photo-shot-field {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+  #photo-tray #photo-actions > button {flex:1 1 auto}
+  /* A native select cannot wrap long view names at 200% text size. */
+  [data-enlarged-text] #photo-settings > #photo-shot-field {grid-template-columns:minmax(0,1fr);gap:2px}
+  #photo-yaw-field {grid-column:1/-1}
   #photo-tray .map-button {padding:4px 6px;min-height:44px}
   #photo-tray #photo-actions {gap:4px}
   #photo-tray select {padding-inline:4px}
 }
 @container (max-width:420px) {
-  [data-enlarged-text] #photo-tray:not([hidden]) {display:block;max-height:70%}
+  [data-enlarged-text] #photo-tray:not([hidden]) {max-height:60%}
   [data-enlarged-text] #photo-settings {grid-template-columns:minmax(0,1fr);margin-block-end:8px}
   [data-enlarged-text] #photo-tray #photo-actions {flex-wrap:wrap}
-  [data-enlarged-text] #photo-tray .map-button {flex:1 0 auto}
+  [data-enlarged-text] #photo-tray #photo-actions .map-button {flex:1 1 auto;padding-inline:4px}
+  #photo-tray #photo-actions {flex-wrap:wrap}
 }

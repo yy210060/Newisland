@@ -1,16 +1,41 @@
 const models = new Map();
+let loader;
+function artUrl(name) {
+  const version = typeof __ATLAS_ART_VERSIONS__ === 'undefined' ? null : __ATLAS_ART_VERSIONS__[name];
+  return '/art/' + name + '.glb' + (version ? '?v=' + version : '');
+}
+
+function modelLoader() {
+  return loader ??= Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js')
+  ]).then(([{GLTFLoader},{MeshoptDecoder}]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
+}
+
+// Only the 3D route calls this. Let the network work on these shared assets
+// while the CPU is preparing the island meshes. The loader uses the same URLs
+// and credentials mode as these hints, so each file is transferred once.
+export function primeMapArt(){
+  if (typeof document==='undefined' || navigator.connection?.saveData) return;
+  for(const name of ['cozy-wardrobe','atlas-coastal-platform','atlas-matra-val-256','atlas-ferris-wheel']){
+    if(document.getElementById('preload-'+name))continue;
+    const hint=document.createElement('link');
+    hint.id='preload-'+name;
+    hint.rel='preload';
+    hint.as='fetch';
+    hint.crossOrigin='anonymous';
+    hint.fetchPriority='low';
+    hint.href=artUrl(name);
+    document.head.append(hint);
+  }
+  void modelLoader().catch(()=>{loader=null;});
+}
 
 // Load each authored asset once and share its immutable geometry and textures.
 export function loadCloseModel(name) {
   if (!models.has(name)) {
-    const version = typeof __ATLAS_ART_VERSIONS__ === 'undefined' ? null : __ATLAS_ART_VERSIONS__[name];
-    const url = '/art/' + name + '.glb' + (version ? '?v=' + version : '');
-    models.set(name, Promise.all([
-      import('three/addons/loaders/GLTFLoader.js'),
-      import('three/addons/libs/meshopt_decoder.module.js')
-    ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) =>
-      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
-    ).then(({ scene, animations }) => {
+    const url=artUrl(name);
+    models.set(name, modelLoader().then(client=>client.loadAsync(url)).then(({ scene, animations }) => {
       scene.animations = animations;
       return scene;
     }).catch(() => null));
