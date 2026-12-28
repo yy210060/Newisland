@@ -265,6 +265,50 @@ function roadVehicle(paint) {
   return group;
 }
 
+const roadAhead = new THREE.Vector3(), roadBehind = new THREE.Vector3();
+
+// Derive suspension from the trip clock so that seeking or resuming a journey
+// yields the same wheel contact points and body pose at every frame rate.
+function poseShuttle(bus, seconds, reduced) {
+  const { board, shop, leaveShop, airport } = shuttleTimes;
+  const returning = seconds >= leaveShop;
+  const duration = returning ? airport - leaveShop : shop - board;
+  const t = THREE.MathUtils.clamp((seconds - (returning ? leaveShop : board)) / duration, 0, 1);
+  const pace = transitPace(t);
+  const progress = shopStop * (returning ? 1 - pace : pace);
+  const turn = Math.PI * THREE.MathUtils.smoothstep(seconds, 242, 246) *
+    (1 - THREE.MathUtils.smoothstep(seconds, 328, 332));
+  const point = shuttleRoadPoint(progress, bus.position);
+
+  let span = .001, speed = 0, pitchLoad = 0;
+  if (t > 0 && t < 1) {
+    // The Nagoya bus axles sit about 0.5 units either side of its centre.
+    // Blend back to the exact boarding tangent while the doors are at the kerb.
+    const dt = 1 / duration;
+    const moving = THREE.MathUtils.smoothstep(Math.min(t, 1 - t), 0, dt);
+    span = THREE.MathUtils.lerp(span, .0052, moving);
+    if (!reduced) {
+      const next = transitPace(t + dt), previous = transitPace(t - dt);
+      // Express speed relative to the outbound cruise speed.
+      speed = (next - previous) * .5 * (shop - board) * moving;
+      // One second on either side smooths the transfer of weight at stops.
+      pitchLoad = .017 * moving * Math.tanh((next + previous - 2 * pace) * 90);
+    }
+  }
+  const front = shuttleRoadPoint(progress + span, roadAhead).sub(point);
+  const rear = shuttleRoadPoint(progress - span, roadBehind).sub(point).negate();
+  const dx = front.x + rear.x, dz = front.z + rear.z;
+  const yaw = Math.atan2(dx, dz);
+  const grade = Math.atan2(front.y + rear.y, Math.hypot(dx, dz));
+  // Signed bend around the vertical axis. Lateral load grows with speed squared.
+  let roll = 0;
+  if (speed) {
+    const bend = Math.atan2(front.x * rear.z - front.z * rear.x, front.x * rear.x + front.z * rear.z);
+    roll = .048 * Math.tanh(7 * bend * speed * speed) * (returning ? -1 : 1);
+  }
+  bus.rotation.set(-grade * Math.cos(turn) - pitchLoad, yaw + turn, roll, 'YXZ');
+}
+
 function wheelModel(invalidate) {
   const group = new THREE.Group();
   const fallback = new THREE.Group();
@@ -477,15 +521,7 @@ export function createTransit(invalidate) {
   const wheel = wheelModel(invalidate), wheelGroup = wheel.group;
   group.add(...trains, plane, ferry, sail, duck, ...wakes, shuttle, drift.group, drift.smoke, wheelGroup);
   const moving = new Map([['rail', trains[0]], ['plane', plane], ['ferry', ferry], ['sail', sail], ['wheel', wheelGroup], ['duck', duck], ['shuttle', shuttle]]);
-  const flightDirection = new THREE.Vector3(), duckHeading = new THREE.Vector3(), roadAhead = new THREE.Vector3(), roadBehind = new THREE.Vector3();
-  function drive(car, progress, turn) {
-    shuttleRoadPoint(progress, car.position);
-    shuttleRoadPoint(progress + .001, roadAhead);
-    shuttleRoadPoint(progress - .001, roadBehind);
-    const yaw = Math.atan2(roadAhead.x - roadBehind.x, roadAhead.z - roadBehind.z);
-    const pitch = Math.atan2(roadAhead.y - roadBehind.y, Math.hypot(roadAhead.x - roadBehind.x, roadAhead.z - roadBehind.z));
-    car.rotation.set(-pitch * Math.cos(turn), yaw + turn, 0, 'YXZ');
-  }
+  const flightDirection = new THREE.Vector3(), duckHeading = new THREE.Vector3();
   let airborne = false;
   const ferryCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(22, -.11, -52), new THREE.Vector3(47, -.11, -37), new THREE.Vector3(49, -.11, -12),
@@ -518,11 +554,7 @@ export function createTransit(invalidate) {
       if (inNaha) plane.rotation.y = Math.PI / 2 + Math.PI * Math.min(1, (tripSeconds - 150) / 10);
       else plane.rotation.y = Math.PI / 2 + (tripSeconds >= 425 ? Math.PI * (1 - Math.min(1, (tripSeconds - 425) / 10)) : 0);
     }
-    const { board, shop, leaveShop, airport } = shuttleTimes;
-    const outbound = THREE.MathUtils.clamp((tripSeconds - board) / (shop - board), 0, 1);
-    const inbound = THREE.MathUtils.clamp((tripSeconds - leaveShop) / (airport - leaveShop), 0, 1);
-    const busTurn = THREE.MathUtils.smoothstep(tripSeconds, 242, 246) * (1 - THREE.MathUtils.smoothstep(tripSeconds, 328, 332));
-    drive(shuttle, shopStop * (transitPace(outbound) - transitPace(inbound)), Math.PI * busTurn);
+    poseShuttle(shuttle, tripSeconds, reduced);
     drift.update(reduced ? 0 : time, shuttle.position, reduced);
     const docked = duckPosition(railSeconds, duck.position, duckHeading);
     duck.rotation.y = Math.atan2(duckHeading.x, duckHeading.z);
