@@ -14,7 +14,7 @@ export const places = [
   { id: 'park', island: 'care-island', name: '共融公園', type: '休憩', local: [2.5, 5.05], size: [4.4, 4.5], color: '#80b18a', model: 'park', intro: '樹蔭下的彩色音管和高低鼓面，讓坐著和站著的訪客都能參與。長椅前方留有通道。' },
   { id: 'court', island: 'learning-island', name: '友誼籃球場', type: '運動', local: [3.6, 4.25], size: [5, 3.2], color: '#85b6b9', model: 'court', intro: '面海的雙籃架球場。居民會練習運球、投籃或在場邊休息。' },
   { id: 'garden', island: 'leisure-island', name: '樹蔭閱讀園', type: '休憩', local: [3.5, -1.8], size: [4.6, 3.2], color: '#a6b77a', model: 'park', intro: '弧頂書廊前有三張閱讀椅，夜晚簷下亮起暖燈。沿步道走，可以到達山徑觀景台。' },
-  { id: 'lookout', island: 'leisure-island', name: '山徑觀景台', type: '地景', local: [2.4, 5.6], size: [3.1, 2.5], color: '#ba865d', model: 'lookout', intro: '沿場地邊緣的坡道往上，就能眺望海岸、鐵路與群島。' },
+  { id: 'lookout', island: 'leisure-island', name: '山徑觀景台', type: '地景', local: [2.4, 5.6], size: [3.1, 2.5], color: '#ba865d', model: 'lookout', intro: '從西側斜坡或正面短階登上木台，青綠的屋簷下有張面海長椅。望遠鏡旁留了一段低欄，可以看海岸和鐵道。' },
   { id: 'airport', island: airportIslandId, name: '遷徙共融候機室', type: '飛行', local: [-2.3, 4.65], size: [5, 2.2], color: '#859799', model: 'airport', intro: '從這裡搭乘小飛機前往潮港海外島。候機座位與跑道之間有清楚的動線。', interior: true },
   { id: 'villa', island: 'housing-services-island', name: '晨光住宅大樓', type: '居住', local: [-4.4, -2.6], size: [4.6, 4.1], color: '#c9977a', model: 'housing', intro: '三層樓共有 15 間獨立套房。選擇住戶，就能看看窗邊書桌和興趣展示櫃。', interior: true, floors: 3 },
   { id: 'tower', island: 'mall-island', name: '台北 101 商場', type: '商場', local: [0.7, -4.25], size: [8, 6], color: '#80a6a0', model: 'tower', intro: '居民可在商場買餐飲、書籍與生活用品，或使用島幣購買觀景體驗。', source: 'https://www.taipei-101.com.tw/', interior: true, floors: 5 },

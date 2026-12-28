@@ -1,3 +1,4 @@
+import {scenicViews} from './scenic-views.js';
 import {northHill} from './north-hill-site.js';
 import {liftPosition} from './north-hill.js';
 import {photoSession} from './photo-session.js';
@@ -62,7 +63,7 @@ import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
-const recreationPins = { garden: 5.35, park: 5.65, court: 4.86 };
+const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 
 export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
@@ -183,6 +184,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const ground = makeTerrain(range);
     addShallows(ground, range, ocean.coastMaterial, seaLevel);
     ground.name = 'outer-mountain-' + range.profile;
+    ground.userData.place = range.profile;
     terrain.add(ground);
   }
   const bridges = makeBridges();
@@ -198,11 +200,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
   const bridgeAnchors = new Map();
   const placeLabels = [...places.filter(place => place.id !== 'campus' && place.id !== inset.id),
+    ...ranges.map(range => ({ id:range.profile, range, name:scenicViews.get(range.profile).name })),
     { id: 'west-bay', name: '西灣轉運中心', local: [0, 0] },
     { id: 'promo', name: '宣傳看板', local: [0, -.05] },
     { id: 'red-tile-village', island: village.id, name: village.name, local: [0, 8.7] }];
   for (const place of placeLabels) {
-    const island = place.id === 'west-bay' ? {x:-62.75, z:25.25} : place.id === 'promo' ? promoIsland : groundById.get(place.island);
+    const island = place.range || (place.id === 'west-bay' ? {x:-62.75, z:25.25} : place.id === 'promo' ? promoIsland : groundById.get(place.island));
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-pin';
@@ -219,7 +222,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         levelFor(place.id)+(({ hospital: 8.6, school: 8.2, villa: 8.6, 'villa-east': 8.6, market: 6.4,
           airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8);
     }
-    if (place.id==='yanbaru') {
+    if (place.range) {
+      const [x,y,z]=scenicViews.get(place.id).pin;
+      label.center.y=1;
+      label.position.set(island.x+x, y, island.z+z);
+    } else if (place.id==='yanbaru') {
       label.center.y=1;
       label.position.set(island.x-8.6,northHill.deck+3.48,island.z-14.6);
     } else label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
@@ -371,6 +378,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const tower = placesById.get('tower'), towerIsland = groundById.get(tower.island);
   const [shaftX, shaftZ] = towerCenter(...tower.local, tower.size[1]);
   let climbStart;
+  const wulaiCabin = landmarks.getObjectByName('wulai-cable-car');
   const waterfall = landmarks.getObjectByName('mountain-shamao')?.children.find(part => part.userData.waterfall)?.userData.waterfall;
   const alishan = landmarks.getObjectByName('mountain-tashan')?.children.find(part => part.userData.forestTrain);
   const forestTrain = alishan?.userData.forestTrain;
@@ -855,6 +863,19 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   function focusPlace(id, floor = null, room = null, smooth = true) {
     followed = null;
+    const scenic = scenicViews.get(id);
+    if (scenic) {
+      clearInterior();
+      measureOverview();
+      const { island, center, direction, fit } = scenic;
+      const point = new THREE.Vector3(island.x + center[0], center[1], island.z + center[2]);
+      const angle = new THREE.Vector3(...direction);
+      controls.maxZoom = 24 * focusScale;
+      const ideal = overviewViewport && interiorZoom(fit, angle, overviewViewport, baseSize);
+      const zoom = THREE.MathUtils.clamp(ideal || 7*focusScale, 1.65*focusScale, 21*focusScale);
+      move(readingTarget(point, zoom, overviewViewport, angle), zoom, smooth, angle);
+      return;
+    }
     const place = placesById.get(id);
     if (!place) return;
     const island = groundById.get(place.island);
@@ -1281,6 +1302,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
+      wulaiCabin?.userData.move(isReduced ? 0 : activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
       if (!isReduced) forestTrain?.(activitySeconds);
       primeLife = false;

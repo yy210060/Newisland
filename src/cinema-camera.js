@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { scenicViews } from './scenic-views.js';
 import { northHill } from './north-hill-site.js';
 
 const along = new Vector3();
@@ -26,6 +27,13 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
     focus.y = Math.max(.74, focus.y - .57);
     fov = 58 + portrait * 21;
     near = .045;
+  } else if (scenicViews.has(mode)) {
+    const site = scenicViews.get(mode);
+    const { x, z } = site.island;
+    eye.set(x + site.eye[0], site.eye[1], z + site.eye[2]);
+    focus.set(x + site.target[0], site.target[1], z + site.target[2]);
+    fov = MathUtils.lerp(site.fov, 78, portrait);
+    near = .06;
   } else if (mode === 'yanbaru') {
     // A fixed eye point at the deck rail lets visitors turn without drifting
     // through the platform. It also stays still when animations are paused.

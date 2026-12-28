@@ -23,6 +23,7 @@ import { archiveDetails, biographyArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
+import { rangeViews } from './scenic-views.js';
 import { places, placesById } from './places.js';
 import { modeLabels, commuterBike } from './trips.js';
 import { residentPhase, shopState } from './life-data.js';
@@ -213,6 +214,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         })); break;
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
+          Object.entries(rangeViews).map(([id, { name, caption, color }]) => ({
+            id, title:name, caption, color, action:'place', keywords:['外圍山島','觀景','風景','山景', 'scenic']
+          })),
           ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: topicLabel(memorialId), action: 'island', color: '#b9c6bd' })),
           [{ id: 'west-bay', title: '西灣轉運中心', caption: 'B1 西岸生活線', action: 'transport', keywords: [...westNames, '童年站','公車','bus'], color:'#74c1b5' },
             { id: 'promo', title: '宣傳看板', caption: '島上展品', action: 'place', color: '#b9c6bd' },

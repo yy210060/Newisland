@@ -1,3 +1,4 @@
+import {trailWalk} from './trail-lookout.js';
 import { civicVisit } from './civic-access.js';
 import {levelFor} from './terraces.js';
 import { schoolSeating, seatsFor } from './seat-layout.js';
@@ -244,8 +245,8 @@ function activityPosition(state, seconds, now, transit, index, result) {
     return 'ground';
   }
   if (place.id === 'lookout') {
-    const rise = Math.sin(progress * Math.PI);
-    result.set(island.x + x, 1.7 + rise * .29, island.z + z + place.size[1] / 2 + 1.5 * (1 - rise));
+    const [height, offset] = trailWalk(progress);
+    result.set(island.x + x, height, island.z + z + offset);
     return 'ground';
   }
   if (place.id === 'fire') {

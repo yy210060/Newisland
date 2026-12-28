@@ -1,3 +1,4 @@
+import { rangeViews } from './scenic-views.js';
 import {groundById} from './islands.js';
 import {escapeHtml} from './ui.js';
 import {textBlockAttributes} from './text-selection.js';
@@ -20,7 +21,7 @@ const descriptions = {
   'airport-island':'旅客帶著行李坐在候機區。登機時起身前往櫃檯，地勤人員在櫃檯前核對資料。',
   'care-island':'護理人員推著藥車，醫師低頭核對病歷。院外一名居民慢慢伸展，做復健練習。醫院東側的救護車倒入接送區，醫護人員推動擔架床。',
   'learning-island':'上課時，教室裡有一位老師和五名學生。老師轉身寫板書，學生坐著閱讀、做筆記、舉手或起身回答。下課時，他們依序離開教室，到戶外與教練傳球。傍晚改為安靜閱讀，晚上教室休息。學校北側的西灣轉運中心有波浪形屋頂。B1 公車往返社區醫院、西灣轉運中心、共學學校與海風摩天輪。往童年站轉乘火車，可沿黃色引導線搭電梯，經過跨軌廊橋再搭電梯下到月台。',
-  'leisure-island':'摩天輪的車廂接近乘車處，操作員扳動控制桿。附近有人在樹下讀書、吃冰，攤販在準備飲料。',
+  'leisure-island':'山徑觀景台的青綠屋簷向海面翹起。從西側斜坡或正面短階登上木台，長椅在背面，望遠鏡在右前方。摩天輪的車廂接近乘車處，操作員扳動控制桿。附近有人在樹下讀書、吃冰，攤販在準備飲料。',
   'civic-services-island':'員警沿街巡邏，停步使用無線電。消防員在水帶架附近展開水帶，練習瞄準。',
   'mall-island':'商場內，三個櫃台的收銀員在空檔盤點，居民抵達才打包商品。夜間可自助結帳。辦公室有人指著圖表簡報。戶外攤販用夾子翻動烤架上的食物。',
   'housing-services-island':'住戶走到郵箱前，伸手投遞信件。花圃旁的園丁傾斜水壺，水滴落在花叢間。',
@@ -28,14 +29,13 @@ const descriptions = {
   'harbor-island':'漁民坐在木棧台上垂釣，浮標隨浪起伏。魚線拉緊時，他提竿收線，偶爾起身查看魚籃。',
   okinawa:'海陶工坊有人坐著拉坯，陶土在轉盤上逐漸成形。市場攤販用秤稱水果。旅人在牌樓前舉起相機。北丘西側，木階和斜行升降平台通往紅瓦亭。巡林員在弧形欄杆旁舉起望遠鏡，向南看是街區、跑道和海面。',
   'red-tile-village':'紅瓦屋旁的兩名鄰居輪流落子。修車人員蹲在自行車旁調整輪軸，農人用小鏟整理菜畦。',
-  qixing:'茶桌上放著茶杯。泡茶的人提起茶壺，把茶水緩緩倒進杯裡。昇平戲院前，觀眾出示票根，驗票後走上台階入場。散場時，工作人員先走出來迎接觀眾。',
-  shamao:'旅人在瀑布旁的木平台上停步，把相機從胸前抬到眼前取景。',
-  hehuan:'登山者在山上的平台休息，一手扶著登山杖，一手拿起水瓶喝水。',
-  tashan:'森林列車沿山坡繞行，接近月台時，站務員舉起紅旗，列車駛過後再放下。'
+  qixing:'豎崎路的階梯在昇平戲院和三層茶樓之間爬升。茶樓每層的綠瓦簷下都掛著一排紅燈籠。茶桌上放著茶杯。泡茶的人提起茶壺，把茶水緩緩倒進杯裡。昇平戲院前，觀眾出示票根，驗票後走上台階入場。散場時，工作人員先走出來迎接觀眾。',
+  shamao:'木棧道沿著溪谷延伸，從瀑布站的紅黃台車旁通往觀瀑台。抬頭可以看見紅色纜車在兩岸之間往返。旅人在瀑布旁的木平台上停步，把相機從胸前抬到眼前取景。',
+  hehuan:'從公路彎道走進石鋪廣場，武嶺石碑旁有一座弧形木台。循階梯往上，可以近看白色的 LOVE 立體字。登山者在山上的平台休息，一手扶著登山杖，一手拿起水瓶喝水。',
+  tashan:'綠色山牆下的時鐘正對森林鐵路。沿著車站東側的木階往上，可以在神木旁的木台回望月台。森林列車沿山坡繞行，接近月台時，站務員舉起紅旗，列車駛過後再放下。'
 };
-const mountainNames={qixing:'九份茶樓',shamao:'烏來瀑布',hehuan:'合歡山武嶺',tashan:'阿里山車站'};
 export const sceneDescriptions=Object.entries(descriptions).map(([id,text])=>({
-  id, name:groundById.get(id)?.name ?? mountainNames[id], text
+  id, name:groundById.get(id)?.name ?? rangeViews[id]?.name, text
 }));
 export function sceneParagraphs(current='',selectable=false){
   const attr=selectable?' '+textBlockAttributes:'';

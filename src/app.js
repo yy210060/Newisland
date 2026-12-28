@@ -1,5 +1,6 @@
 import {primeMapArt} from './close-models.js';
-import { sceneParagraphs } from './scene-descriptions.js';
+import { rangeViews } from './scenic-views.js';
+import { sceneParagraphs, sceneDescriptions } from './scene-descriptions.js';
 import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
@@ -735,11 +736,21 @@ export function showDialog(title, body, literalTitle = false) {
 function openPlace(id, floor = null) {
   if (id === 'magician') { goToMagician(); return; }
   const place = placesById.get(id);
-  if (!place && id !== 'promo') return;
+  const vista = rangeViews[id];
+  if (!place && !vista && id !== 'promo') return;
   if (id === 'plaza') { community.plaza(); return; }
   if (selected) {
     world?.exitModel(false);
     clearMapSelection();
+  }
+  if (vista) {
+    const description = sceneDescriptions.find(scene => scene.id === id);
+    showDialog(vista.name, `<p class="detail-meta">${vista.caption}</p><p>${escapeHtml(description.text)}</p>
+      <div class="action-row">
+        <button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+        <button class="button secondary" data-action="scenic-photo" data-site="${id}">從這裡取景</button>
+      </div>`);
+    return;
   }
   if (id === 'promo') {
     showDialog('宣傳看板', `${facilityLearning(id, false, mapStyle === 'ink')}<div class="action-row">
@@ -755,6 +766,7 @@ function openPlace(id, floor = null) {
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
     <div class="action-row"><button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+    ${id === 'lookout' ? '<button class="button secondary" data-action="scenic-photo" data-site="lookout">從這裡取景</button>' : ''}
     ${id === 'yanbaru' ? '<button class="button secondary" data-action="yanbaru-photo">從觀景台眺望</button>' : ''}
     ${['hospital','school','wheel'].includes(id) ? '<button class="button secondary" data-action="west-bay">B1 西岸生活線</button>' : ''}
     ${place.island === 'okinawa' ? '<button class="button secondary" data-action="village">前往紅瓦村</button>' : ''}
@@ -1018,15 +1030,18 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
-    case 'yanbaru-photo':
+    case 'scenic-photo':
+    case 'yanbaru-photo': {
+      const site = button.dataset.site ?? 'yanbaru';
       $('#dialog').close();
       goToMap();
       with3D(scene => {
         // Save the destination, not a frame in the flight from the old focus.
-        scene.focusPlace('yanbaru', null, null, false);
-        beginPhoto(scene, 'yanbaru', $('.map-overview'));
+        scene.focusPlace(site, null, null, false);
+        beginPhoto(scene, site, $('.map-overview'));
       });
       break;
+    }
     case 'switch-map-style':
       chooseMapStyle(mapStyle === 'ink' ? '3d' : 'ink');
       focusMapOverview();

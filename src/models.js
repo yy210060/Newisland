@@ -1,3 +1,4 @@
+import {trailShelter} from './trail-lookout.js';
 import {northHillBuilding,addHillLift} from './north-hill.js';
 import {northHillGrove} from './north-hill-grove.js';
 import {residentialBalconies,residentialWindow} from './residential-fronts.js';
@@ -309,13 +310,6 @@ function fountain(k, x, z, color = '#8cb2b6') {
   k.part('sphere', x, 2.67, z, .32, .32, .32, '#cce1d2');
 }
 
-function pavilion(k, x, z, w, d, color) {
-  for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    k.part('column', x + a * w * .40, 2.58, z + b * d * .40, .2, 1.9, .2, '#c5ad80');
-  }
-  k.part('roof', x, 3.59, z, w + .36, .78, d + .45, color);
-}
-
 function runway(k, { x, z, length, width, surface }) {
   slab(k, x, z, length, width, '#758684', surface - .05);
   for (let i = -Math.floor(length * .38); i <= Math.floor(length * .38); i++) {
@@ -458,9 +452,7 @@ function facilityModel(k, place) {
       recreationFurniture(k,place);
       break;
     case 'lookout':
-      pavilion(k, x, z, w, d, '#b38d64');
-      pathLamp(k, x + w * .43, z - d * .29);
-      for (let i = 0; i < 6; i++) slab(k, x, z + d / 2 + i * .27, 1.07, .3, '#bca880', 1.98 - i * .055);
+      trailShelter(k,place);
       break;
     case 'airport':
       building(k, x, 1.64, z, w, d, 1, '#bec2b2', '#8fa49e', { flat: true, district: place.id, doorOffset });
@@ -734,6 +726,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     }
     if (mountain) {
       publicSpace.name = 'mountain-' + island.profile;
+      group.userData.place = island.profile;
       publicSpace.add(mountain.group);
     }
     if (feature) addDistrictSigns(publicSpace, feature.labels);
