@@ -9,7 +9,7 @@ const tray = html.slice(html.indexOf('id="photo-tray"'),html.indexOf('id="photo-
 const translate = makeTranslator(ui);
 test('photo controls have named native choices, labelled sliders and a collapsible settings group',()=>{
   const options = tray.match(/id="photo-shot">([\s\S]*?)<\/select>/)[1];
-  assert.deepEqual([...options.matchAll(/value="(\w+)"/g)].map(m=>m[1]),['free','aerial','street','train','bus','sunset']);
+  assert.deepEqual([...options.matchAll(/value="(\w+)"/g)].map(m=>m[1]),['free','aerial','street','train','bus','sunset','yanbaru']);
   assert.match(tray,/<label [^>]*for="photo-yaw" hidden>/);
   assert.match(tray,/id="photo-yaw" type="range" min="-35" max="35" step="1" value="0"/);
   assert.match(tray,/<label for="photo-focus">景深<\/label>/);
@@ -21,7 +21,7 @@ test('photo labels and all 71 viewing angles have English names',()=>{
   for(const [,name] of tray.matchAll(/>([^<>]*\p{Script=Han}[^<>]*)</gu)){
     assert.doesNotMatch(translate(name.trim()),/\p{Script=Han}/u,name);
   }
-  for(const text of ['正前方','展開設定','移軸攝影','全景清晰']){
+  for(const text of ['正前方','展開設定','移軸攝影','全景清晰','從觀景台眺望']){
     assert.doesNotMatch(translate(text),/\p{Script=Han}/u,text);
   }
   for(let angle=1;angle<=35;angle++){

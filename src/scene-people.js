@@ -171,7 +171,7 @@ export function makeScenePeople() {
       if(staged?.lift)point.y-=staged.lift;
       const radius=.34*actor.scale;
       matrix.makeScale(radius,1,.84*radius).setPosition(point);
-      if(ground.biome==='beach'||ground.biome==='okinawa') {
+      if(state.job?.y==null && (ground.biome==='beach'||ground.biome==='okinawa')) {
         const {x,z}=staged??pose;
         matrix.elements[1]=(elevation(x+.1,z,ground)-elevation(x-.1,z,ground))*5*radius;
         matrix.elements[9]=(elevation(x,z+.1,ground)-elevation(x,z-.1,ground))*5*.84*radius;

@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { northHill } from './north-hill-site.js';
 
 const along = new Vector3();
 const up = new Vector3(0, 1, 0);
@@ -25,6 +26,13 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
     focus.y = Math.max(.74, focus.y - .57);
     fov = 58 + portrait * 21;
     near = .045;
+  } else if (mode === 'yanbaru') {
+    // A fixed eye point at the deck rail lets visitors turn without drifting
+    // through the platform. It also stays still when animations are paused.
+    eye.fromArray(northHill.eye);
+    focus.fromArray(northHill.target);
+    fov = 53 + 22 * portrait;
+    near = .06;
   } else if (mode === 'street') {
     // Dolly parallel to the open campus forecourt, below the two pennants.
     const slide = Math.sin(seconds * .109 - .85);

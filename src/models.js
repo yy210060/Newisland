@@ -1,3 +1,5 @@
+import {northHillBuilding,addHillLift} from './north-hill.js';
+import {northHillGrove} from './north-hill-grove.js';
 import {residentialBalconies,residentialWindow} from './residential-fronts.js';
 import { makeCivicSkywalk, civicSkywalkPlot, makeCivicLift, civicLiftPlot } from './skywalk.js';
 import { forumPlot } from './forum-terrace.js';
@@ -506,9 +508,6 @@ function overseasBuilding(k, place) {
     }
     k.part('box', x, y + 2.37, z + 1.08, 1.13, .35, .08, '#caad75', 0, 0, 'timber');
     k.lamp(x, y + 2.37, z + 1.13, .77, .16, .022, '#ffcb85');
-  } else if (place.model === 'yanbaru') {
-    k.part('box', x, y, z, w, .25, d, '#a68e73', 0, 0, 'timber');
-    for (const side of [-1, 1]) k.part('box', x + side * w * .47, y + .4, z, .12, .58, d, '#ab9372', 0, 0, 'timber');
   } else if (place.model === 'kokusai') {
     for (let slot = 0; slot < 4; slot++) {
       const bx = x + (slot - 1.5) * 1.87;
@@ -669,7 +668,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (mountain) clearings.push(...mountain.clearings);
     if (feature) clearings.push(feature);
     if (island.id === okinawa.id) {
-      clearings.push(...okinawaRoadClearings());
+      northHillGrove(streetscape);
+      clearings.push({local:[-10.1,-13.7],size:[10.7,6.6]},...okinawaRoadClearings());
       clearings.push(mageCourt, airportSeatPlot);
       clearings.push(...overseasStreetscape(streetscape, island, feature ? [...localPlaces, feature] : localPlaces, clearings));
     }
@@ -761,10 +761,16 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
         continue;
       }
       const mesh = kit(true, null, foliage, fabric);
-      if (villageKit) buildVillagePlace(mesh, place);
+      let joinery;
+      if (place.id === 'yanbaru') joinery=northHillBuilding(mesh);
+      else if (villageKit) buildVillagePlace(mesh, place);
       else if (island.id === okinawa.id) overseasBuilding(mesh, place);
       else facilityModel(mesh, place);
       const building = mesh.build();
+      if(joinery){
+        building.add(joinery);
+        addHillLift(building,kit(true));
+      }
       if (mesh.streetSigns) addDistrictSigns(building, mesh.streetSigns);
       if (levelFor(place.id)) building.position.y = levelFor(place.id) + (place.id === 'garden' ? 0 : .02);
       building.userData.place = place.id;
@@ -786,7 +792,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (villageKit) group.add(villageKit.build());
     for (const place of localPlaces) {
       const hit = new THREE.Mesh(geometry.box, hitMat);
-      const h = place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;
+      const h = place.id === 'yanbaru' ? 3.81 : place.id === 'tower' ? 3.15 : place.floors ? place.floors * 1.3 : place.id === 'campus' ? 5.0 : 2.65;
       // Do not let a building's old hit box cover residents on the steps.
       const [cx,cz,width,depth] = place.id === 'campus' ? campusFootprint : place.id === 'school' ? schoolShell(place)
         : [...place.local, place.size[0], place.size[1] * (place.id === 'hospital' ? .75 : 1)];

@@ -8,7 +8,7 @@ export function setupPhotoMode(map, with3D, announce) {
   const shot=$('#photo-shot'), yaw=$('#photo-yaw'), toggle=$('#photo-toggle');
   const settings=$('#photo-settings'), message=$('#photo-status');
   const adjustments=$('#photo-adjustments'), exit=$('#photo-exit');
-  let active, previousTime, compact=false, quickLens=false;
+  let active, previousTime, compact=false, quickLens=false, returnFocus;
   const finish=(focus=true)=>{
     if(!active)return;
     tray.hidden=true;
@@ -16,8 +16,8 @@ export function setupPhotoMode(map, with3D, announce) {
     active.endPhoto();
     active=null;
     if(focus){
-      open.focus({preventScroll:true});
-      open.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+      returnFocus.focus({preventScroll:true});
+      returnFocus.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
     }
   };
   function expand(show){
@@ -49,20 +49,25 @@ export function setupPhotoMode(map, with3D, announce) {
     $('#photo-yaw-field').hidden=free;
     adjust();
     settings.scrollTop=tray.scrollTop=0;
+    if(shot.value==='yanbaru'){
+      message.textContent=t('從北丘向南望去，山坡下是潮港街區，遠處是機場跑道與大海。用左右轉頭滑桿調整方向。按 Escape 結束取景。');
+      return;
+    }
     message.textContent=t(free
       ? '拖曳或用方向鍵取景，滾輪或雙指縮放。景深以畫面中心的地形為焦點。按 Escape 結束取景。'
       : '用左右轉頭滑桿調整方向。按 Escape 結束取景。');
   }
-  open.addEventListener('click',()=>with3D(scene=>{
+  function begin(scene, initialShot='free', trigger=open){
     if(!scene.beginPhoto()){
       announce(t('請先離開紀念展區，再開啟取景。'));
       return;
     }
     active=scene;
+    returnFocus=trigger;
     previousTime=undefined;
     sky.value=time.value='auto';
     depth.value=0;
-    shot.value='free';
+    shot.value=scene.scenicPhotos===false?'free':initialShot;
     $('#photo-shot-field').hidden=scene.scenicPhotos===false;
     compact=map.clientWidth<=560;
     quickLens=compact && scene.scenicPhotos!==false;
@@ -78,7 +83,8 @@ export function setupPhotoMode(map, with3D, announce) {
     if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
     changeShot();
     (scene.scenicPhotos===false?time:shot).focus({preventScroll:true});
-  }));
+  }
+  open.addEventListener('click',()=>with3D(scene=>begin(scene)));
   shot.addEventListener('change',changeShot);
   for(const field of [time,sky,depth,yaw])field.addEventListener('input',adjust);
   toggle.addEventListener('click',()=>{
@@ -121,5 +127,5 @@ export function setupPhotoMode(map, with3D, announce) {
     if(active&&!map.contains(event.target))finish(false);
   },true);
   window.addEventListener('hashchange',()=>finish(false));
-  return finish;
+  return {begin,finish};
 }

@@ -150,7 +150,7 @@ function setNight(on) {
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
 const weeklyNews = watchWeeklyIssues(document);
-const endPhoto = setupPhotoMode(map, with3D, announce);
+const { begin: beginPhoto, finish: endPhoto } = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
 const qualityPicker = $('#map-quality');
@@ -755,6 +755,7 @@ function openPlace(id, floor = null) {
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
     <div class="action-row"><button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+    ${id === 'yanbaru' ? '<button class="button secondary" data-action="yanbaru-photo">從觀景台眺望</button>' : ''}
     ${['hospital','school','wheel'].includes(id) ? '<button class="button secondary" data-action="west-bay">B1 西岸生活線</button>' : ''}
     ${place.island === 'okinawa' ? '<button class="button secondary" data-action="village">前往紅瓦村</button>' : ''}
     ${id === 'shureimon' ? '<button class="button secondary" data-action="magician">觀看黑魔導士</button>' : ''}
@@ -1017,6 +1018,15 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
+    case 'yanbaru-photo':
+      $('#dialog').close();
+      goToMap();
+      with3D(scene => {
+        // Save the destination, not a frame in the flight from the old focus.
+        scene.focusPlace('yanbaru', null, null, false);
+        beginPhoto(scene, 'yanbaru', $('.map-overview'));
+      });
+      break;
     case 'switch-map-style':
       chooseMapStyle(mapStyle === 'ink' ? '3d' : 'ink');
       focusMapOverview();

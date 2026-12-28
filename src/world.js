@@ -1,3 +1,5 @@
+import {northHill} from './north-hill-site.js';
+import {liftPosition} from './north-hill.js';
 import {photoSession} from './photo-session.js';
 import { t, english } from './language.js';
 import { photoLens } from './photo-lens.js';
@@ -217,7 +219,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         levelFor(place.id)+(({ hospital: 8.6, school: 8.2, villa: 8.6, 'villa-east': 8.6, market: 6.4,
           airport: 5.2, fire: 6.1, police: 6.1, office: 6.6 })[place.id] ?? 6.8);
     }
-    label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
+    if (place.id==='yanbaru') {
+      label.center.y=1;
+      label.position.set(island.x-8.6,northHill.deck+3.48,island.z-14.6);
+    } else label.position.set(island.x + place.local[0], island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height, island.z + place.local[1]);
     // Anchor the park name over its east grove, clear of the clinic's
     // ramp in the arrival view, including when the text size is raised.
     if (place.id === 'park') {
@@ -310,6 +315,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   landmarks.updateMatrixWorld(true);
   const updateDoors = entranceSensors(landmarks);
   const syncCivicLift = civicLiftControls(landmarks);
+  const pointOnHill = new THREE.Vector3(...liftPosition(11));
+  pointOnHill.x += okinawa.x;
+  pointOnHill.z += okinawa.z;
+  const hillLift = landmarks.getObjectByName('north-hill-lift');
   const climber = landmarks.getObjectByName('tower-climber');
   const magician = landmarks.getObjectByName('dark-magician-mount');
   const magicianAt = magician?.getWorldPosition(new THREE.Vector3());
@@ -844,7 +853,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     move(readingTarget(new THREE.Vector3(0,.9,0), zoom, view, framing), zoom, false, framing);
   }
 
-  function focusPlace(id, floor = null, room = null) {
+  function focusPlace(id, floor = null, room = null, smooth = true) {
     followed = null;
     const place = placesById.get(id);
     if (!place) return;
@@ -903,6 +912,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const zoom = THREE.MathUtils.clamp(interiorZoom(bounds, framing, view, baseSize),
         1.6 * focusScale, controls.maxZoom * .84);
       move(readingTarget(center, zoom, view, framing), zoom, !room, framing);
+    } else if (id === 'yanbaru') {
+      measureOverview();
+      const angle = new THREE.Vector3(-48,77,113);
+      center.set(island.x-9.1,northHill.deck-.78,island.z-13.28);
+      controls.maxZoom = 24 * focusScale;
+      const fit = overviewViewport && interiorZoom([11.6,10.3],angle,overviewViewport,baseSize);
+      const zoom = THREE.MathUtils.clamp(fit || 10*focusScale,3.4*focusScale,18*focusScale);
+      move(readingTarget(center,zoom,overviewViewport,angle),zoom,smooth,angle);
     } else if (id === 'harbor') {
       // Look along the channel so the neighbouring roof and bridge cannot
       // hide the line. Frame the quay and float below the promotions banner.
@@ -1227,6 +1244,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if(plazaBoard.sequence!==noticeSequence){
         noticeSequence=plazaBoard.sequence;noticeAt=activitySeconds;
       }
+      if (hillLift && localRoles && frameFocus.distanceToSquared(pointOnHill)<1600)
+        hillLift.position.set(...liftPosition(activitySeconds,isReduced));
       activitySignals.now=clockNow;
       activitySignals.positions=walkers.positions;
       clinic.group.visible=localRoles && !interior;

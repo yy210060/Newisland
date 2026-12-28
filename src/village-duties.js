@@ -1,3 +1,4 @@
+import {northHill} from './north-hill-site.js';
 import {cycle,mix,pulse} from './activity-clock.js';
 import {staff,ink,brass,red,teal,white,wood,blue} from './workshop.js';
 import {partners} from './shared-work.js';
@@ -133,5 +134,5 @@ export const villageStaff=[
   staff(village,'gardener',-3.1,13.25,0,{action:'garden',perform:tend,update:p=>{p.bend=.12;}}),
   staff('okinawa','vendor',3,-4.8,Math.PI,market),
   staff('okinawa','traveller',10.2,-7.3,2.993,photo),
-  staff('okinawa','ranger',-8,-10.45,Math.PI,{action:'scope',perform:scope})
+  staff('okinawa','ranger',...northHill.ranger,{y:northHill.deck,action:'scope',perform:scope})
 ];

@@ -7,7 +7,30 @@ import { railFrame } from '../src/rail-geometry.js';
 import { westPosition } from '../src/west-bay-position.js';
 import { westPeriod } from '../src/west-bay-service.js';
 import { roadY } from '../src/west-bay.js';
-import { memorialIsland } from '../src/islands.js';
+import { memorialIsland, okinawa } from '../src/islands.js';
+import { groundHeight, okinawaRunway } from '../src/okinawa.js';
+import { northHill } from '../src/north-hill-site.js';
+
+test('North Hill holds the observation point on both phone and desktop and frames the runway', () => {
+  const view = new PerspectiveCamera(), focus = new Vector3();
+  const runway = new Vector3(okinawa.x + okinawaRunway.x, okinawaRunway.surface, okinawa.z + okinawaRunway.z);
+  const eye = new Vector3().fromArray(northHill.eye);
+  assert.ok(eye.y > groundHeight(eye.x - okinawa.x, eye.z - okinawa.z));
+  for (const aspect of [.5, 1.9]) {
+    cameraShot('yanbaru', 0, aspect, null, view, focus);
+    assert.deepEqual(focus.toArray(), northHill.target);
+    const image = runway.clone().project(view);
+    assert.ok(Math.abs(image.x) < 1 && Math.abs(image.y) < 1 && Math.abs(image.z) < 1);
+    const right = new Vector3(1, 0, 0).applyQuaternion(view.quaternion);
+    for (const yaw of [-35, 0, 35]) {
+      cameraShot('yanbaru', 120, aspect, null, view, focus, yaw);
+      assert.ok(view.position.equals(eye));
+      assert.ok(focus.y < eye.y && focus.z > eye.z);
+      if (yaw) assert.ok(yaw * focus.sub(eye).dot(right) > 0);
+      else assert.deepEqual(focus.toArray(), northHill.target);
+    }
+  }
+});
 
 test('campus dolly retains a clear view of the entrance along its entire path', () => {
   const scene = makeLandmarks(), camera = new PerspectiveCamera(), focus = new Vector3();
