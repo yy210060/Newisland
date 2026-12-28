@@ -2,7 +2,7 @@
 // A walkway that ends on a road centre line is a platform approach, not
 // a through crossing. Short parallel stretches must stay unpainted too.
 export function crossingSites({vehicle, walks}) {
-  if (!vehicle) return [];
+  if (!vehicle || vehicle.service) return [];
   const sites = [];
   const road = vehicle.line;
   for (const walk of walks) for (const line of walk.lines) {

@@ -1,5 +1,24 @@
 import { memorialId } from './memorial.js';
 
+// The archipelago and its transport alignments share the same plan.
+// Building sizes and pedestrian widths stay in local scene units.
+export const planScale = 1.15;
+const extraLand = {
+  soochow:30, gender:15, justice:35, migration:30, disability:10, children:15,
+  expression:20, labor:20, indigenous:15, housing:30, environment:20, plaza:25,
+  'care-island':25, 'learning-island':30, 'leisure-island':30, 'civic-services-island':25,
+  'mall-island':35, 'housing-services-island':50, 'beach-island':35, 'harbor-island':60,
+  okinawa:25, 'red-tile-village':30
+};
+function site(land) {
+  const north = ["okinawa","red-tile-village"].includes(land.id) ? -14 : land.id==='environment' ? -1.8 : 0;
+  const center = ['soochow','okinawa','red-tile-village'].includes(land.id) ? 1 : planScale;
+  // Keep the outport clear of the channel as the fishing apron grows.
+  const east=land.id==='harbor-island'?1.7:0;
+  return {...land,x:land.x*center+east,z:land.z*center+north,
+    radius:land.radius*Math.sqrt(1+(extraLand[land.id]??0)/100)};
+}
+
 export const regularIslands = [
   { id: 'soochow', name: '東吳人權學程', category: '學程主島', symbol: '學', color: '#efc176', biome: 'campus', x: 1, z: -1, radius: 15.2, along: .94, seed: 8, labelX: .3, labelZ: 5, summary: '從人權教育、研究到公共實踐，認識東吳的人權學習路徑。' },
   { id: 'gender', name: '性別平等島', category: '性別・家庭・平等', symbol: '性', color: '#d7a6cc', biome: 'gender', x: -22, z: -24, radius: 10.2, along: .94, seed: 29, labelX: -2, labelZ: 2, summary: '認識平等與免於性別歧視的權利，從生活中的刻板印象開始。' },
@@ -12,17 +31,17 @@ export const regularIslands = [
   { id: 'indigenous', name: '原民土地島', category: '原住民族・文化・土地', symbol: '原', color: '#ddab91', biome: 'indigenous', x: 12, z: 44, radius: 10.8, along: .98, seed: 109, labelZ: 3.5, summary: '土地連著族群的語言、記憶與生活。規劃土地時，原住民族有權作主。' },
   { id: 'housing', name: '居住權利島', category: '適足居住・城市・安定', symbol: '居', color: '#e8a894', biome: 'housing', x: 16, z: 21, radius: 10.3, along: .82, seed: 19, labelZ: 3, summary: '安穩的家需要可負擔、安全、有基本服務，並能與社區保持連結。' },
   { id: 'environment', name: '環境正義島', category: '健康環境・氣候・世代', symbol: '森', color: '#aed094', biome: 'environment', x: -5, z: 72, radius: 10.1, along: .99, seed: 84, labelZ: 2, summary: '理解污染和氣候風險如何影響不同群體，一起找到更公平的做法。' }
-];
+].map(site);
 
-export const memorialIsland = {
+export const memorialIsland = site({
   id: memorialId, name: '轉型正義島', category: '歷史記憶・政治檔案・權利回復', symbol: '憶',
   color: '#b9c6bd', biome: 'memorial', x: 37, z: -19.5, radius: 6.5, along: .94, seed: 94, labelZ: 2.4,
   summary: '從二二八與白色恐怖的史料理解政治迫害、追尋真相和權利回復。'
-};
+});
 export const islands = [...regularIslands, memorialIsland];
 
-export const inset = { id: 'plaza', name: '想法廣場', category: '群島公共交流', symbol: '想', color: '#f4c37d',
-  x: -55, z: -42, radius: 12.7, along: .84, seed: 17, biome: 'plaza', labelZ: 2 };
+export const inset = site({ id: 'plaza', name: '想法廣場', category: '群島公共交流', symbol: '想', color: '#f4c37d',
+  x: -55, z: -42, radius: 12.7, along: .84, seed: 17, biome: 'plaza', labelZ: 2 });
 export const mainMapIslands = [...islands, inset];
 
 export const civicIslandId = 'civic-services-island';
@@ -38,7 +57,7 @@ export const dailyIslands = [
   { id: 'housing-services-island', name: '居民住宅島', x: 69, z: 43, radius: 13.6, along: .94, biome: 'housing', seed: 118 },
   { id: 'beach-island', name: '人權海灘', x: -5, z: 99, radius: 6.6, along: .86, biome: 'beach', seed: 44 },
   { id: 'harbor-island', name: '海灣漁港島', x: 22, z: -51, radius: 3.55, along: 1.04, biome: 'harbor-outpost', seed: 115 }
-];
+].map(site);
 
 export const districtLinks = [
   ['migration', airportIslandId],
@@ -59,7 +78,7 @@ export const ranges = [
   { x: 112, z: -54, radius: 18, along: 1.35, seed: 59, biome: 'mountain', profile: 'shamao', peak: 12, height: 1 },
   { x: -114, z: 52, radius: 19, along: 1.45, seed: 67, biome: 'mountain', profile: 'hehuan', peak: 11, height: 1 },
   { x: 109, z: 80, radius: 19, along: 1.47, seed: 56, biome: 'mountain', profile: 'tashan', peak: 13, height: 1 }
-];
+].map(site);
 
 export const links = [
   ['migration', 'gender', '身分與性別交織的歧視'],
@@ -88,9 +107,9 @@ export function topicName(island, chapters = false) {
   return chapters ? island?.name.replace(/島$/, '篇') : island?.name;
 }
 
-export const okinawa = { id: 'okinawa', name: '潮港海外島', x: 44, z: -166, radius: 31, along: .97, biome: 'okinawa', seed: 52 };
+export const okinawa = site({ id: 'okinawa', name: '潮港海外島', x: 44, z: -166, radius: 31, along: .97, biome: 'okinawa', seed: 52 });
 
-export const village = { id: 'red-tile-village', name: '紅瓦村島', x: 96, z: -205, radius: 17, along: .93, biome: 'village', seed: 162 };
+export const village = site({ id: 'red-tile-village', name: '紅瓦村島', x: 96, z: -205, radius: 17, along: .93, biome: 'village', seed: 162 });
 export const overseasIslands = [okinawa, village];
 
 export const groundById = new Map([...mainMapIslands, ...dailyIslands, ...overseasIslands].map(island => [island.id, island]));

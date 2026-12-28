@@ -4,7 +4,7 @@ import {MathUtils,Vector3} from 'three';
 import {footPath,pathDistance} from './routes.js';
 import {lap} from './rail-data.js';
 import {passengers} from './passengers.js';
-import {approaches,deckY,gates,stops} from './west-bay.js';
+import {approaches,deckY,gates,stops,hallPoint,bayBounds} from './west-bay.js';
 import {calls,westPeriod} from './west-bay-service.js';
 
 const high=4.60;
@@ -15,9 +15,9 @@ export function westLiftY(seconds,lowY){
 
 const point=(x,z,y=deckY)=>new Vector3(x,y,z);
 const [north,south,hospital,school,wheel]=approaches().map(a=>a.path);
-const hallNorth=point(-57,25.5),hallSouth=point(-64,25.5);
+const hallNorth=hallPoint(-57,25.5),hallSouth=hallPoint(-64,25.5);
 const railPost=passengers.find(p=>p.station?.island==='children' && p.slot===0);
-const eastDoor=point(-55.8,25.5);
+const eastDoor=hallPoint(-55.8,25.5);
 const ring=['care-island:8','learning-island:13','learning-island:8','leisure-island:8'];
 const paths=[hospital,south,school,wheel];
 const accessible=(a,b)=>footPath(a,b,true,true).map(v=>v.clone().setY(deckY));
@@ -34,7 +34,7 @@ export const westPassengers=[
   {from:0,to:1,depart:hospitalCall.leave-20+westPeriod,speed:.68,transfer:true},
   {from:1,to:3,depart:hub.arrive-16,speed:1.03},
   {from:2,to:3,depart:campus.arrive-19,speed:1.09,alightDelay:1.65},
-  {from:3,to:2,depart:pier.leave-12,speed:1.02},
+  {from:3,to:2,depart:pier.leave-20,speed:1.02},
   {from:2,to:0,depart:returnCampus.arrive-14,speed:.68,alightDelay:2.0},
   {from:1,to:0,depart:returnHub.arrive-23,speed:.78},
   {from:0,to:1,depart:hospitalCall.leave+64,speed:1.08}
@@ -42,13 +42,20 @@ export const westPassengers=[
 
 const reverse=path=>path.slice().reverse();
 const threshold=i=>point(stops[i].x+(i===1?0:.72),stops[i].z+(i===1?.72:0));
-const waiting=i=>i===1?point(-61.46,26.61):point(stops[i].x+2.65,stops[i].z+1.40);
+const waiting=i=>i===1?hallPoint(-61.46,26.61):point(stops[i].x+2.65,stops[i].z+1.40);
 
 // Follow the gap between both wings of each shelter. The accessible bay
 // is in the positive Z wing; the opposite wing contains bench seats.
-function access(i){
+function access(i,lane=0){
   if(i===1)return [south[1],south[0],hallSouth,gates[1]];
   const {x,z}=stops[i];
+  if(lane){
+    // A resident may catch up to an earlier arrival. Use both sides of
+    // the 1.62-wide waterfront ramp and merge only at its far end.
+    const edge=paths[i][1].clone();
+    edge.z+=lane;
+    return [paths[i][2],point(paths[i][2].x-1,z+lane),edge,point(x+2.65,z+lane),gates[i]];
+  }
   return [paths[i][2],paths[i][1],point(x+2.65,z),gates[i]];
 }
 
@@ -79,12 +86,12 @@ function schedule(start,speed){
 function busRoute(person,start){
   const {from,to,speed}=person;
   const trip=schedule(start,speed);
-  const lead=access(from),wait=waiting(from),door=threshold(from);
+  const lead=access(from,from===3 ? .37 : 0),wait=waiting(from),door=threshold(from);
   const inside=from===1;
   trip.walk(lead.slice(0,-1));
   const split=lead.at(-2);
   // Leave the central aisle open beside the passengers getting off.
-  const toWait=inside?[split,point(-63.2,26.61),wait]:[split,wait];
+  const toWait=inside?[split,hallPoint(-63.2,26.61),wait]:[split,wait];
   trip.walk(toWait,'shelter');
   const toDoor=inside?[wait,gates[from],door]:[wait,split,gates[from],door];
   const boardTime=pathDistance(toDoor)/speed;
@@ -101,7 +108,8 @@ function busRoute(person,start){
   const exit=threshold(to);
   trip.add('ride',door,exit,alight,{from,to});
   trip.walk([exit,gates[to]],'alight',{stop:to});
-  trip.walk(person.transfer?eastbound:reverse(access(to)));
+  const lane=to===3 ? (person.overtake ? .37 : -.37) : 0;
+  trip.walk(person.transfer?eastbound:reverse(access(to,lane)));
   return trip;
 }
 
@@ -120,10 +128,10 @@ function lift(trip,low,up,approach,center,exit){
 function transfer(trip){
   const {landing,wait,line,threshold,station}=railPost;
   const low=landing.y;
-  const west=point(-55.8,29.5),east=point(-43.8,32,high);
-  const first=point(-55.8,28.42),corner=point(-53,32,high);
+  const west=hallPoint(-55.8,29.5),east=point(landing.x+2.1,west.z+2.5,high);
+  const first=hallPoint(-55.8,28.42),corner=hallPoint(-53,32,high);
   const top=west.clone().setY(high),ramp=top.clone().lerp(corner,1.08/top.distanceTo(corner));
-  const before=point(-44.88,32,high),after=point(-43.8,33.08,low);
+  const before=point(east.x-1.08,east.z,high),after=point(east.x,east.z+1.08,low);
   trip.walk([eastDoor,first],'concourse');
   lift(trip,deckY,true,first,west,ramp);
   trip.walk([ramp,corner,before],'crossing');
@@ -132,10 +140,10 @@ function transfer(trip){
   // Yield on the straight, clear of both the bend and the lift exit.
   // Match the height where the feeder meets the sloping station walk.
   const axis=railPost.origin.clone().sub(landing);
-  const bend=landing.clone().addScaledVector(axis,(-43.8-landing.x)/axis.x);
+  const bend=landing.clone().addScaledVector(axis,(east.x-landing.x)/axis.x);
   const seam=bend.clone();
   seam.z-=.4*Math.hypot(1,axis.z/axis.x);
-  const refuge=point(-43.8,33.6,MathUtils.lerp(low,seam.y,(33.6-32.82)/(seam.z-32.82)));
+  const refuge=point(east.x,east.z+1.6,MathUtils.lerp(low,seam.y,.78/(seam.z-east.z-.82)));
   trip.walk([after,refuge],'platform');
   const reach=trip.time+(refuge.distanceTo(seam)+seam.distanceTo(bend)+bend.distanceTo(landing))/trip.speed;
   const nearest=station.arrival+Math.round((reach-station.arrival)/lap)*lap;
@@ -195,6 +203,6 @@ export function westPassengerPosition(plan,time,result){
 export function outsideBay(part,p){
   if(part.type!=='walk')return false;
   // Fold umbrellas before entering the cantilevered stops or the main hall.
-  if(p.z>=19.5 && p.z<=31 && p.x>=-71 && p.x<=-54.5)return false;
+  if(p.z>=bayBounds.north && p.z<=bayBounds.south && p.x>=bayBounds.west && p.x<=bayBounds.east)return false;
   return !stops.some(({x,z,island})=>island && Math.abs(p.z-z)<2.5 && p.x<x+4.45 && p.x>x);
 }

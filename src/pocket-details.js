@@ -9,16 +9,16 @@ const sites = {
     ['bikes', -7.7, -2.8, 0.78]
   ],
   gender: [
-    ['spectrum', 2.45, 4.9, 1],
+    ['spectrum', 2.45, 5.5, 1],
     ['lavender', -3.85, 1.75, 0.78]
   ],
   justice: [
     ['scales', 4.96, 0.7, 1.1],
-    ['topiary', -5.25, -1.05, 0.78]
+    ['topiary', -5.7, -1.2, 0.78]
   ],
   migration: [
     ['cases', 5.25, 0.35, 1.1],
-    ['bikes', -1.75, 5.25, 0.78]
+    ['bikes', -2.05, 1.8, 0.78]
   ],
   disability: [
     ['water', -4.9, 0.35, 1.1],
@@ -26,14 +26,14 @@ const sites = {
   ],
   children: [
     ['blocks', -4.55, -2.45, 1.1],
-    ['sunflowers', 1.05, 3.5, 0.78]
+    ['sunflowers', 1.2, 3.05, 0.78]
   ],
   expression: [
     ['press', -5.95, -1.05, 1.1],
-    ['bikes', 2.45, 5.25, 0.78]
+    ['bikes', 2.45, 1.8, 0.78]
   ],
   labor: [
-    ['tea', 1.4, 5.25, 1.1],
+    ['tea', 1.4, 6.3, 1.1],
     ['sunflowers', -4.9, -2.8, 0.78]
   ],
   indigenous: [
@@ -54,13 +54,13 @@ const sites = {
     ['topiary', -7, 2.1, 0.78]
   ],
   'care-island': [
-    ['firstAid', -2.8, 7.02, 1.1],
-    ['lavender', -8.05, -1.75, 0.78],
+    ['firstAid', -2.8, 7.17, 1.1],
+    ['lavender', -8.05, -3.1, 0.78],
     ['water', 5.6, 1.75, 0.78]
   ],
   'learning-island': [
     ['pingpong', -8.4, 0.7, 1.1],
-    ['bikes', -0.35, 7.35, 0.78],
+    ['bikes', -0.35, 8.55, 0.78],
     ['books', 5.95, 0, 0.78]
   ],
   'leisure-island': [
@@ -73,17 +73,17 @@ const sites = {
     ['topiary', 5.95, 5.6, 0.78]
   ],
   'mall-island': [
-    ['cafe', 1.4, 8.05, 1.1],
+    ['cafe', -0.4, 9.85, 1.1],
     ['roses', -10.15, -1.4, 0.78],
     ['icecream', 6.3, -5.6, 0.78]
   ],
   'housing-services-island': [
-    ['laundry', -8.4, 1.4, 1.1],
-    ['bikes', -0.7, 6.65, 0.78],
+    ['laundry', -5.55, 4.55, 1.1],
+    ['bikes', -1.75, 8.65, 0.78],
     ['mail', 6.3, 0, 0.78]
   ],
   'beach-island': [['surf', 3.15, 0.35, 0.7]],
-  'harbor-island': [['rescue', 0, 1.05, 0.4]],
+  'harbor-island': [['rescue', 0, 1.2, 0.4]],
   plaza: [
     ['letters', -7.35, 0.35, 1.1],
     ['roses', 1.4, 6.65, 0.78]
@@ -95,7 +95,7 @@ const sites = {
   'red-tile-village': [
     ['well', 0.7, 9.1, 1.1],
     ['sunflowers', -11.2, 2.8, 0.78],
-    ['millet', 13.3, 4.9, 0.78]
+    ['millet', 14.95, 4.9, 0.78]
   ]
 };
 

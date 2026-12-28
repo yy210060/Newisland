@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import {groundById} from './islands.js';
 import { scenicViews } from './scenic-views.js';
 import { northHill } from './north-hill-site.js';
 
@@ -72,18 +73,19 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
   } else if (mode === 'sunset') {
     // Track the visible sun (422 units from world origin). The camera is
     // offshore so the beach stays in the foreground even at the solstices.
-    const bearing = sky?.x < -.55 ? Math.atan2(sky.z * 422 - 99, -sky.x * 422 - 5) : -.22;
+    const {x,z}=groundById.get("beach-island");
+    const bearing = sky?.x < -.55 ? Math.atan2(sky.z * 422 - z, -sky.x * 422 + x) : -.22;
     const drift = Math.sin(seconds * .082);
     const angle = bearing - (.22 - .135 * drift) * (.96 - .39 * portrait);
     const radius = 16 + 2.3 * Math.sin(seconds * .062);
-    eye.set(-5 + radius * Math.cos(angle), 5.11 + .37 * drift, 99 - radius * Math.sin(angle));
-    focus.set(-5, 2.12, 99);
+    eye.set(x + radius * Math.cos(angle), 5.11 + .37 * drift, z - radius * Math.sin(angle));
+    focus.set(x, 2.12, z);
     fov = 46 + 20 * portrait;
     near = .12;
   } else {
     // High elliptical orbit outside the memorial district and above the skyline.
     const angle = seconds * .035 + .36;
-    eye.set(-8 + 65 * Math.sin(angle), 61 + 8 * Math.sin(angle * 2) + 12 * portrait, 12 + 76 * Math.cos(angle));
+    eye.set(-8 + 76 * Math.sin(angle), 69 + 8 * Math.sin(angle * 2) + 12 * portrait, 12 + 88 * Math.cos(angle));
     focus.set(-8 + 6 * Math.sin(angle), 2.4, 12 + 12 * Math.cos(angle));
     fov = 48 + 27 * portrait;
     near = .42;

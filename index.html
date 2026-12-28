@@ -81,6 +81,7 @@
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
                 <button class="map-button" type="button" data-map-3d id="tour-map" aria-controls="photo-tray">沉浸觀光</button>
+                <button class="map-button" type="button" data-map-3d id="walk-map" aria-controls="walk-tray">街道漫遊</button>
                 <button class="map-button" type="button" data-map-3d id="take-photo" aria-controls="photo-tray">拍照模式</button>
                 <button type="button" class="map-button" data-action="map-access" aria-haspopup="dialog">無障礙與閱讀設定</button>
                 <button type="button" class="map-button" data-action="describe-scenes" data-map-3d aria-haspopup="dialog">場景描述</button>
@@ -163,6 +164,28 @@
         <section id="issue-detail" class="issue-detail" aria-labelledby="issue-title" hidden></section>
       </aside>
         <div id="viewport" class="viewport"></div>
+        <div id="walk-tray" role="group" aria-label="街道漫遊" hidden>
+          <div class="walk-bar">
+            <select id="walk-route" aria-label="步行路線與交通工具" aria-describedby="walk-help"></select>
+            <button type="button" class="map-button" id="walk-exit">回全景</button>
+            <div class="walk-tools">
+              <button type="button" class="map-button" id="walk-place">查看設施</button>
+              <button type="button" class="map-button" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" hidden>沿路觀察</button>
+              <button type="button" class="map-button" id="walk-help-button" aria-controls="walk-help" aria-expanded="false">操作</button>
+            </div>
+            <p id="walk-reading" tabindex="0" hidden></p>
+            <p id="walk-help" tabindex="0" hidden>按住前進或後退沿步道移動，拖曳畫面轉頭。鍵盤 W、S 移動，A、D 轉頭，Home 回到起點，Escape 離開。進度桿可跳到沿途位置。</p>
+            <span id="walk-status" class="visually-hidden" role="status"></span>
+          </div>
+          <div class="walk-controls">
+            <input type="range" id="walk-progress" min="0" max="1000" step="1" value="0" aria-label="路線進度">
+            <button type="button" class="map-button" data-walk="left" aria-label="向左轉頭">↶</button>
+            <button type="button" class="map-button" data-walk="back" aria-label="後退">↓</button>
+            <button type="button" class="map-button" data-walk="forward" aria-label="前進">↑</button>
+            <button type="button" class="map-button" data-walk="right" aria-label="向右轉頭">↷</button>
+            <button type="button" class="map-button" id="walk-forward-view" aria-label="面向前方">◎</button>
+          </div>
+        </div>
         <div id="photo-tray" role="group" aria-label="取景與拍照" hidden>
           <div id="photo-settings">
             <label id="photo-shot-field">鏡頭<select id="photo-shot">

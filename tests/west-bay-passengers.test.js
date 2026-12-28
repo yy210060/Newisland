@@ -26,7 +26,7 @@ test('B1 compares arrival including the wait; missing the bus can favour the nor
         assert(!outsideBay(s,s.a));
         assert.equal(s.a.y,deckY);
         const stop=stops[s.stop];
-        if(s.stop===1)assert(s.a.z>26.4 && s.a.z<27.3);
+        if(s.stop===1)assert(s.a.z>stop.z+2.4 && s.a.z<stop.z+3.3);
         else assert(s.a.x>stop.x+1.85 && s.a.x<stop.x+3.90 && s.a.z>stop.z+.8);
       }
     }

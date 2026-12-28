@@ -46,7 +46,7 @@ test('B1 keeps its tapered ends within the guideway during turn-in and pull-out'
       for(const lateral of [reach,-reach]){
         corner.set(x+sine*along+cosine*lateral,roadY,z+cosine*along-sine*lateral);
         // End caps extend another 2.5 units at the terminal stops.
-        if(corner.z<1||corner.z>84||corner.x>-62&&Math.abs(corner.z-24)<1)continue;
+        if(corner.z<stops[0].z||corner.z>stops[3].z||corner.x>stops[1].x&&Math.abs(corner.z-stops[1].z)<1)continue;
         let d=Infinity;
         for(const line of centers)d=Math.min(d,line.closestPointToPoint(corner,true,near).distanceTo(corner));
         widest=Math.max(widest,d);

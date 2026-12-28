@@ -108,8 +108,9 @@ export function makeBridgeDesign(id, deck, width) {
         arch(.62, .95, 1.54, side, .125);
       } else {
         arch(.05, .35, 2.35, side, .15);
-        arch(.35, .65, 2.9, side, .15);
-        arch(.65, .95, 2.35, side, .15);
+        const gap = id==='housing-services-island' && side<0 ? .025 : 0;
+        arch(.35, .65-gap, 2.9, side, .15);
+        arch(.65+gap, .95, 2.35, side, .15);
       }
     }
   }

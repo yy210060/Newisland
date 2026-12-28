@@ -2,7 +2,7 @@ import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 't
 
 // Crossings follow the exact tangent of the footway at each end.
 export const crossings = [
-  {z:.85, slope:-.51, post:2.5}, {z:33.7, slope:.18, post:32}
+  {z:1.447, slope:-.52, post:3.25}, {z:37.924, slope:-.025, post:36.25}
 ];
 
 const paint='#fff0c9';
@@ -25,7 +25,7 @@ export function bayNumber(box,at,x,row,slot,sign) {
 // A swept two-wheeler symbol in each lane. Each stroke follows the camber.
 export function laneMarks(beam, deckPoint) {
   for (const dir of [-1,1]) {
-    const z=dir>0?12:22;
+    const z=dir>0?14:25;
     const at=(x,d)=>deckPoint(z+d*dir,dir*(x-.46),.012);
     const stroke=(x,d,u,v,w=.028)=>beam(at(x,d),at(u,v),w,.011,paint);
     for(const x of [-.156,.156])for(let j=0;j<10;j++) {
@@ -130,15 +130,24 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
       lamps.instanceColor.needsUpdate=true;
     }
   }
-  function yieldToCrossing(point,forward) {
-    if(!forward || Math.abs(forward.z)<.55)return false;
+  function crossingAhead(point,forward) {
+    if(!forward || Math.abs(forward.z)<.55)return Infinity;
     for(const zone of zones) {
       if(!zone.busy)continue;
       const dx=point.x-zone.x;
       const distance=(zone.z+zone.slope*dx-point.z)*Math.sign(forward.z);
-      if(Math.abs(dx)<1.45 && distance>.99 && distance<2.12)return true;
+      if(Math.abs(dx)<1.45 && distance>.99)return distance;
     }
-    return false;
+    return Infinity;
   }
-  return {lamps,park,sense,yieldToCrossing};
+  function crossingBrake(point,forward){
+    const distance=crossingAhead(point,forward);
+    if(distance>=4.15)return 0;
+    // Decelerate progressively on approach, keeping the final portion
+    // of the yield allowance for the full stop before the crossing.
+    const u=Math.min(1,(4.15-distance)/(4.15-2.12));
+    return .52*u*u*(3-2*u);
+  }
+  return {lamps,park,sense,crossingBrake,
+    yieldToCrossing:(point,forward)=>crossingAhead(point,forward)<2.12};
 }

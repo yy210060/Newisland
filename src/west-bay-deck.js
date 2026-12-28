@@ -3,26 +3,27 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {groundById} from './islands.js';
 import {nightBatch} from './night-lighting.js';
 import {bridgeRibbon} from './bridge-deck.js';
-import {roadY,deckY,legs,approaches,halfWidth as W,bayBounds} from './west-bay.js';
+import {roadY,deckY,legs,approaches,halfWidth as W,bayBounds,bayShift,stops} from './west-bay.js';
 
+const [hospital,hub,school,wheel]=stops;
 const top=(line,offset)=>line.map((p,i)=>{
   const dir=line[Math.min(i+1,line.length-1)].clone().sub(line[Math.max(0,i-1)]).normalize();
   return new T.Vector2(p.x+dir.z*offset,p.z-dir.x*offset);
 });
 const clip=line=>{
-  const end=line.findIndex(p=>p.y>=24);
+  const end=line.findIndex(p=>p.y>=hub.z);
   const a=line[end-1],b=line[end];
-  return [...line.slice(0,end),a.clone().lerp(b,(24-a.y)/(b.y-a.y))];
+  return [...line.slice(0,end),a.clone().lerp(b,(hub.z-a.y)/(b.y-a.y))];
 };
 // A shared polygon at the Y junction avoids overlapping asphalt or cracks
 // when the camera moves. Both branches meet on a tangent at the platform.
 export function edges(width){
   const [first,second,tail]=legs;
   const stop=(x,z)=>new T.Vector3(x,roadY,z);
-  const a=[stop(-89.75,-1.5),...first];
-  const b=[...second,...tail.slice(1),stop(-63.5,86.5)];
-  const left=clip(top(a,-width)),right=clip(top(b,-width).reverse().map(v=>new T.Vector2(v.x,48-v.y)));
-  const outer=[...left,...right.slice(0,-1).reverse().map(v=>new T.Vector2(v.x,48-v.y))];
+  const a=[stop(hospital.x,hospital.z-2.5),...first];
+  const b=[...second,...tail.slice(1),stop(wheel.x,wheel.z+2.5)];
+  const left=clip(top(a,-width)),right=clip(top(b,-width).reverse().map(v=>new T.Vector2(v.x,2*hub.z-v.y)));
+  const outer=[...left,...right.slice(0,-1).reverse().map(v=>new T.Vector2(v.x,2*hub.z-v.y))];
   return [top(a,width),top(b,width),outer.reverse()];
 }
 function solid(coords,y,thickness){
@@ -65,7 +66,7 @@ export function westBayDeck(){
       const count=Math.ceil(len/.9);
       for(let j=0;j<count;j++){
         const {x,y:z}=a.clone().lerp(b,(j+.5)/count);
-        if(idx===0&&(z<3.6||x>-71)||idx===1&&(Math.abs(z-48)<2.5||z>81.55||x>-71&&z<30))continue;
+        if(idx===0&&(z<hospital.z+2.6||x>bayBounds.west)||idx===1&&(Math.abs(z-school.z)<2.5||z>wheel.z-2.45||x>bayBounds.west&&z<bayBounds.south))continue;
         add(new T.BoxGeometry(.096,.21,len/count+.014).rotateY(angle).translate(x,roadY+.046,z),'#b3c8c6');
         step+=len/count;
         if(step>3.5){
@@ -79,31 +80,32 @@ export function westBayDeck(){
   for(const path of [legs[0],legs[1].slice(1),legs[2]]){
     let last;
     for(const p of path)if(!last||p.distanceTo(last)>5.4){
-      if(p.x<-71||p.z>45)pile(p.x,p.z);
+      if(p.x<bayBounds.west||p.z>school.z-3)pile(p.x,p.z);
       last=p;
     }
   }
   const {west:l,east:r,north:n,south:s}=bayBounds;
+  const X=bayShift.x,Z=bayShift.z;
   // Notch around the bus berth. The surrounding deck meets the kerb flush.
   add(solid([[l,n+.65],[l+.65,n],[r-.65,n],[r,n+.65],[r,s-.65],[r-.65,s],[l+.65,s],[l,s-.65],
-    [l,24+W],[-59.65,24+W],[-59.65,24-W],[l,24-W]],deckY,.35),'#e7d8bf');
-  block(-60.825,roadY-.12,24,2.35,.24,2*W,'#506272');
+    [l,hub.z+W],[X-59.65,hub.z+W],[X-59.65,hub.z-W],[l,hub.z-W]],deckY,.35),'#e7d8bf');
+  block(X-60.825,roadY-.12,hub.z,2.35,.24,2*W,'#506272');
   // Reserve a second bay as a flush apron. Four inlaid corners, without
   // another approach road or queue, keep its future footprint visible.
   for(const sx of [-1,1])for(const sz of [-1,1]){
-    block(-65.22+sx*4.49,deckY+.009,21.93+sz*.829,.72,.015,.046,'#608889');
-    block(-65.22+sx*4.827,deckY+.009,21.93+sz*.613,.046,.015,.384,'#608889');
+    block(X-65.22+sx*4.49,deckY+.009,Z+21.93+sz*.829,.72,.015,.046,'#608889');
+    block(X-65.22+sx*4.827,deckY+.009,Z+21.93+sz*.613,.046,.015,.384,'#608889');
   }
   // Amber edge markers at the bumper, and low white studs along the kerb.
   for(const side of [-1,1]){
-    block(-59.54,deckY+.095,24+side*.44,.19,.19,.52,'#24565b');
-    lights.push({x:-59.643,y:deckY+.104,z:24+side*.44,w:.024,h:.052,d:.38,paint:'#ffb345'});
-    for(let i=0;i<9;i++)lights.push({x:-70.45+i*1.23,y:deckY+.012,z:24+side*.88,w:.27,h:.018,d:.042,paint:'#ffe5ac'});
+    block(X-59.54,deckY+.095,hub.z+side*.44,.19,.19,.52,'#24565b');
+    lights.push({x:X-59.643,y:deckY+.104,z:hub.z+side*.44,w:.024,h:.052,d:.38,paint:'#ffb345'});
+    for(let i=0;i<9;i++)lights.push({x:X-70.45+i*1.23,y:deckY+.012,z:hub.z+side*.88,w:.27,h:.018,d:.042,paint:'#ffe5ac'});
   }
-  for(const x of [-69.5,-65.5,-61.5,-56])for(const z of [20.5,25.2,30])pile(x,z,.28);
+  for(const x of [-69.5,-65.5,-61.5,-56])for(const z of [20.5,25.2,30])pile(X+x,Z+z,.28);
   for(const z of [19.52,30.98])for(const x of [-69,-66,-62,-59,-56]){
     if(z>30 && x===-62||z<20 && x===-56)continue;
-    lights.push({x,y:1.46,z,w:1.6,h:.045,d:.1,paint:'#ffca79'});
+    lights.push({x:X+x,y:1.46,z:Z+z,w:1.6,h:.045,d:.1,paint:'#ffca79'});
   }
   for(const [i,{island,path}] of approaches().entries()){
     const land=[groundById.get(island)];
@@ -111,7 +113,7 @@ export function westBayDeck(){
       const [a,b,c]=path;
       const span=b.x-a.x;
       // A short taper avoids laying a wide square slab into the island.
-      add(bridgeRibbon([a,b],4.8,land,{thickness:.29}),'#e2cfaf');
+      add(bridgeRibbon([a.clone().setX(a.x-.01),b],4.8,land,{thickness:.29}),'#e2cfaf');
       if(c.x>b.x)add(bridgeRibbon([b,c],1.62,land,{thickness:.29}),'#d8c5a3');
       for(const side of [-1,1]){
         pile(a.x+span*.42,a.z+side*1.55);

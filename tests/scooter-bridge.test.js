@@ -19,7 +19,7 @@ test('road and both junctions clear buildings, kiosks and public squares',()=>{
     const plots=[...places.filter(p=>p.island===id),...buildPocketDetails({part(){}},island)]
       .map(p=>[...p.local,...p.size]);
     plots.push(districtPlots[id]);
-    for(let z=-10;z<=38;z+=.02) {
+    for(let z=bridgeHeads[0].z-1;z<=bridgeHeads[1].z+1;z+=.02) {
       const x=deckPoint(z).x-island.x;
       for (const [u,v,w,d] of plots) {
         if(Math.abs(z-island.z-v)>d/2) continue;

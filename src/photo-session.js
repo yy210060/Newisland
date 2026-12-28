@@ -63,7 +63,8 @@ export function photoSession(scene,transit,rides={}){
   }
   function aim(seconds,aspect,sky){
     if(mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
-    cameraShot(mode,seconds-started,aspect,vehicle,view,focus,yaw,sky);
+    if(mode==='walk')this.street.aim(view,focus,aspect);
+    else cameraShot(mode,seconds-started,aspect,vehicle,view,focus,yaw,sky);
     view.updateMatrixWorld();
   }
   function paint(draw){
@@ -80,6 +81,7 @@ export function photoSession(scene,transit,rides={}){
     finally {scene.remove(frame);vehicle.visible=visible;}
   }
   return {view,focus,set,aim,paint,
+    get walking(){return mode==='walk'?this.street:null;},
     get active(){return mode!=='free';},
     get highland(){return mode==='sunrise'||mode==='cloudbank';},
     get scale(){return mode==='aerial'?1.8:3.9;},

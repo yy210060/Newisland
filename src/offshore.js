@@ -7,8 +7,8 @@ import { nightBatch } from './night-lighting.js';
 import { mountSceneModel } from './close-models.js';
 
 export const seaLanes = [
-  { start: -151, end: 151, z: 120 },
-  { start: -147, end: 148, z: -119 }
+  { start: -173, end: 173, z: 138 },
+  { start: -170, end: 170, z: -134 }
 ];
 const windowSeconds = 82;
 const hash = (seed, slot) => {

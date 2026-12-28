@@ -219,12 +219,18 @@ function laneHouse(k,x,y,z,w,d,stories,flat,index){
   }
 }
 
-const jiufenStreets = {
+export const jiufenStreets = {
   qingbian: [[-10.6, -.9], [-7.1, -2.05], [-3, -3.7], [.1, -4.25], [2.8, -5.95], [5.36, -5.95], [8.9, -5.95], [10.6, -6.55], [13.0, -7.8]],
   jishan: [[-8.8, -4.75], [-5.1, -5.6], [-1.5, -6.75], [1.55, -8.45], [3.02, -9.40], [5.36, -9.42], [8.3, -9.66], [11.9, -10.42], [14.1, -11.8]],
   hillside: [[-3.5, -11.32], [1.1, -11.80], [4.56, -12.81], [8.4, -13.16], [13.01, -14.04]],
   shuqi: [[5.36, -1.26], [5.36, -5.95], [5.36, -9.42], [4.56, -12.81], [4.85, -15.5]]
 };
+
+export function jiufenHeight(at,x,z) {
+  const start=at(5.36,-1.26)+.14;
+  const rise=Math.min(1,Math.max(0,(-z-1.26)/4.29));
+  return Math.max(start+(7.68-start)*rise, at(x,z)+.15);
+}
 
 export function jiufenLookout(k, group, at, clear, house, helpers) {
   const {plot, samplePath, ribbon, surface} = helpers;
@@ -279,11 +285,7 @@ export function jiufenLookout(k, group, at, clear, house, helpers) {
     }
   }
   const stairsLine = samplePath(jiufenStreets.shuqi, .238);
-  function stairHeight(x,z) {
-    const start=at(5.36,-1.26)+.14;
-    const rise=Math.min(1,Math.max(0,(-z-1.26)/4.29));
-    return Math.max(start+(7.68-start)*rise, at(x,z)+.15);
-  }
+  const stairHeight=(x,z)=>jiufenHeight(at,x,z);
   for (let i = 1; i < stairsLine.length; i++) {
     const [x, z] = stairsLine[i - 1], [nx, nz] = stairsLine[i];
     const cx = (x + nx) / 2, cz = (z + nz) / 2;

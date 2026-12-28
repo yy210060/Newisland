@@ -6,7 +6,8 @@ import { archiveDetails, biographyArchive, eventArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
 import { transportLabels } from './facility-questions.js';
 import { stations } from './rail-data.js';
-import { islandById } from './islands.js';
+import { walkNote } from './walk-notes.js';
+import { islandById, groundById } from './islands.js';
 import { content, tour } from './content.js';
 import { representatives } from './citizens.js';
 import { places } from './places.js';
@@ -17,7 +18,7 @@ import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeN
 import { villageHomes } from './village-layout.js';
 import { memorialId } from './memorial.js';
 
-export function textArticle() {
+export function textArticle(english=false) {
   const islands = tour.map(id => islandById.get(id));
   const topics = islands.map(island => `<li><a href="#text-${island.id}">${island.name}</a></li>`).join('');
   const sections = islands.map(island => `<section id="text-${island.id}" tabindex="-1">
@@ -66,6 +67,10 @@ export function textArticle() {
     </section>
     <section id="text-scenes" tabindex="-1"><h2 ${textBlock}>場景描述</h2>
       <p ${textBlock}>可用標題逐處閱讀地標和人物動作。路上相遇的居民有時會彼此點頭，熟人空著手時也會揮手回禮。</p>
+      <details><summary>沿路觀察</summary>
+        ${[...groundById.keys(),'qixing'].filter(id=>walkNote(id)).map(id=>
+          `<h3 ${textBlock}>${esc(groundById.get(id)?.name??'九份豎崎路')}</h3><p ${textBlock} data-walk-note="${id}">${esc(walkNote(id,english))}</p>`).join('')}
+      </details>
       ${sceneParagraphs('', true)}
     </section>`;
 }

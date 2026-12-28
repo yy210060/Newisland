@@ -13,14 +13,14 @@ const { smoothstep } = THREE.MathUtils;
 
 // The centreline fans east beyond the office, then bends west over open water.
 export function deckPoint(z, offset = 0, height = 0) {
-  const start = mall.x + 2.86 + 1.38 * smoothstep(z, -2.94, -.68);
-  const x = THREE.MathUtils.lerp(start, homes.x + 4.3, smoothstep(z, 4, 31));
-  const rise = Math.sin(Math.PI * THREE.MathUtils.clamp((z - 3) / 29, 0, 1)) ** 2;
+  const start = mall.x + 2.86 + 1.38 * smoothstep(z, north+6.06, north+8.32);
+  const x = THREE.MathUtils.lerp(start, homes.x + 4.3, smoothstep(z, walkwayStart+2, walkwayEnd-2));
+  const rise = Math.sin(Math.PI * THREE.MathUtils.clamp((z - walkwayStart - 1) / (walkwayEnd - walkwayStart - 2), 0, 1)) ** 2;
   return new THREE.Vector3(x + offset, streetY + 1.18 * rise + height, z);
 }
 
 // The west promenade meets the existing paths between ring nodes 3–4 and 12–13.
-export const walkwayStart = 1.98, walkwayEnd = 33.72;
+export const walkwayStart = 2.56709, walkwayEnd = 38.14405;
 export function walkwayPoint(z, lateral = 0) {
   const ramp = smoothstep(Math.min(z - walkwayStart, walkwayEnd - z), 0, 2);
   return deckPoint(z, -2.14 + lateral, (1.65-streetY) + .12 * ramp);
@@ -45,23 +45,24 @@ function addPromenade(group, beam, box, lamps) {
   pavement.receiveShadow = true;
   group.add(pavement);
   const at = (z,x,h)=>walkwayPoint(z,x).add(new THREE.Vector3(0,h,0));
-  for(let z=2;z<33.5;z+=.5) {
-    const strip = (x,h,w,d,color)=>beam(at(z,x,h),at(z+.5,x,h),w,d,color);
+  for(let z=walkwayStart,i=0;z<walkwayEnd;z+=.5,i++) {
+    const end=Math.min(z+.5,walkwayEnd);
+    const strip = (x,h,w,d,color)=>beam(at(z,x,h),at(end,x,h),w,d,color);
     strip(.105,-.143,width+.23,.25,steel);
     strip(.93,-.018,.20,.057,ivory);
     strip(outer,-.066,.11,.18,ivory);
     strip(.65,.008,.09,.014,'#be7530');
-    if(z<2.5 || z>=33) continue;
+    if(!i || z>walkwayEnd-1) continue;
     for (const h of [.23,.43,.63]) strip(outer,h,.067,.051,h===.63?ivory:steel);
-    if (Number.isInteger(z)) {
+    if (i%2===0) {
       box(at(z,outer,.313),.084,.648,.084,steel);
-      if(z%3===0) {
+      if(i%6===0) {
         const p = at(z,outer,.71);
         box(p,.132,.124,.132,'#edaa56');
         lamps.push({...p,w:.14,h:.13,d:.14,paint:'#ffda91'});
       }
     }
-    if (z%2===1) {
+    if (i%4===2) {
       beam(at(z,outer,-.19),deckPoint(z,-.84,-.33),.16,.16,steel);
       beam(at(z,outer,-.23),deckPoint(z,-.88,-.33),.094,.11,ivory);
     }
@@ -72,7 +73,7 @@ export function scooterClearings(id) {
   const head=bridgeHeads.find(h=>h.island.id===id);
   if(!head)return [];
   const {start,walk,z,island}=head;
-  return [island===mall ? {local:[3.22,6.6], size:[4.5,16]} : {local:[3.32,-9.5], size:[4.7,10]},
+  return [island===mall ? {local:[3.22,6.6], size:[4.5,18]} : {local:[3.32,-9.5], size:[4.7,14]},
     {local:[(start+walk)/2,z-island.z],size:[walk-start+.35,2.12]}];
 }
 
@@ -80,8 +81,8 @@ const steel = '#215967', ivory = '#fff0c9', coral = '#ed6646', asphalt = '#46566
 // Local X runs along the frontage. Positive approach distance points
 // towards the bridge, so the two mouths share the same corner treatment.
 export const bridgeHeads = [
-  {island:mall, z:north, sign:1, end:10.05, walk:11.55},
-  {island:homes, z:south, sign:-1, end:6.85, walk:8.12}
+  {island:mall, z:north, sign:1, end:10.05, walk:13.55},
+  {island:homes, z:south, sign:-1, end:6.85, walk:10.05}
 ].map(head=>({...head, start:scooterReserve(head.island.id).line[0][0]+.24}));
 
 // The shared aisle reaches the pedestrian ring through a level west gate.
@@ -224,8 +225,9 @@ export function makeScooterBridge() {
   addPromenade(group,beam,box,lamps);
   // Shared deck edges keep the pavement continuous through the S bend.
   const vertices = [], faces = [];
-  for(let i=0;i<=(span-2*throat)*4;i++) {
-    const z = north+throat+i/4;
+  const cuts=Math.ceil((span-2*throat)*4);
+  for(let i=0;i<=cuts;i++) {
+    const z = THREE.MathUtils.lerp(north+throat,south-throat,i/cuts);
     for(const side of [-1,1]) vertices.push(...deckPoint(z,side*.99).toArray());
     const n = 2*i;
     if(i) faces.push(n-2,n,n-1,n-1,n,n+1);
@@ -238,7 +240,7 @@ export function makeScooterBridge() {
   surface.receiveShadow = true;
   group.add(surface);
   for(const head of bridgeHeads) addJunction(group,surface.material,head,beam,box);
-  for (const z of [-5,6,28]) for (const side of [-1,1]) {
+  for (const z of [north+4,7,32]) for (const side of [-1,1]) {
     const tip = deckPoint(z-side*.31,side*lane,.016);
     beam(deckPoint(z+side*.31,side*lane,.016),tip,.068,.011,ivory);
     for(const wing of [-1,1]) beam(deckPoint(z-side*.08,side*lane+wing*.155,.016),tip,.065,.011,ivory);
@@ -258,14 +260,14 @@ export function makeScooterBridge() {
     box(deckPoint(z,side*.99,.21),.113,.42,.107,steel);
     box(deckPoint(z,side*.99,.424),.115,.025,.109,'#ffbd62');
   }
-  for(let z=north+throat;z<south-throat;z+=.5) {
+  for(let z=Math.floor((north+throat)*2)/2;z<south-throat;z+=.5) {
     const strip = (x,y,w,h,color)=>beam(deckPoint(z-.012,x,y),deckPoint(z+.512,x,y),w,h,color);
-    if(z>=2 && z<32) strip(0,-.18,1.98,.34,steel);
-    const crossing = (z >= 0 && z < 2) || (z >= 32.5 && z < 34.5);
-    if(!crossing && Number.isInteger(z) && z!==32 && z!==35 && z!==-7) strip(0,.008,.054,.012,'#ffca56');
+    if(z>=3 && z<36.5) strip(0,-.18,1.98,.34,steel);
+    const crossing = crossings.some(c=>Math.abs(z+.25-c.z)<1.46);
+    if(!crossing && Number.isInteger(z) && z!==36 && z!==39 && z!==-8) strip(0,.008,.054,.012,'#ffca56');
     for(const side of [-1,1]) {
       if(z>=north+2.5 && z<south-2.5) strip(side*.865,.008,.047,.013,ivory);
-      if(z<2.5 || z>=32) continue;
+      if(z<3.5 || z>=36.5) continue;
       strip(side*.99,-.064,.143,.24,ivory);
       strip(side*.99,.37,.077,.078,steel);
       strip(side*.99,.2,.044,.038,steel);
@@ -279,7 +281,7 @@ export function makeScooterBridge() {
       }
     }
   }
-  for(const z of [5,9,25,29]) {
+  for(const z of [6,10,29,33]) {
     const p = deckPoint(z,0,-.39);
     box({...p,x:p.x-.94},4.49,.24,.63,'#c2bfa9');
     for(const side of [-1,1]) {
@@ -289,13 +291,13 @@ export function makeScooterBridge() {
     }
   }
   for(const side of [-1,1]) {
-    const arch = z=>deckPoint(z,side*1.118, .03+3.58*(1-((z-17)/8)**2));
-    for(let z=9;z<25;z+=.5) {
+    const arch = z=>deckPoint(z,side*1.118, .03+4*(1-((z-19.5)/9.5)**2));
+    for(let z=10;z<29;z+=.5) {
       beam(arch(z),arch(z+.5),.184,.216,coral);
-      if(Number.isInteger(z) && z>9) beam(deckPoint(z,side*1.118),arch(z),.034,.034,ivory);
+      if(Number.isInteger(z) && z>10) beam(deckPoint(z,side*1.118),arch(z),.034,.034,ivory);
     }
-    for(const z of [9,25]) box(deckPoint(z,side*1.1,-.07),.31,.4,.6,coral);
-    for(let z=9;z<25;z++) beam(deckPoint(z,side*1.10,-.08),deckPoint(z+1,side*1.10,-.08),.19,.19,coral);
+    for(const z of [10,29]) box(deckPoint(z,side*1.1,-.07),.31,.4,.6,coral);
+    for(let z=10;z<29;z++) beam(deckPoint(z,side*1.10,-.08),deckPoint(z+1,side*1.10,-.08),.19,.19,coral);
   }
   group.add(build(),nightBatch(lamps),signals.lamps);
   return {group,signals};

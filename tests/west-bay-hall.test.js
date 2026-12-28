@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Box3, Matrix4, Vector3} from 'three';
 import {westBayHall} from '../src/west-bay-hall.js';
-import {bayBounds, deckY, roadY} from '../src/west-bay.js';
+import {bayBounds, deckY, roadY,bayShift} from '../src/west-bay.js';
 
 function eachBox(root,check) {
   root.updateMatrixWorld(true);
@@ -25,14 +25,14 @@ test('West Bay hall fits on deck with a continuous vehicle and accessible transf
   const empty=(x,z,x1,z1,base=deckY,height=1.94)=>
     new Box3(new Vector3(x,base,z),new Vector3(x1,base+height,z1));
   const routes=[
-    empty(west,21,-59,25.2,roadY,2.35),
-    empty(west,24.825,-55.05,26.375),
-    empty(-57.775,north,-56.225,26),
+    empty(west-bayShift.x,21,-59,25.2,roadY,2.35),
+    empty(west-bayShift.x,24.825,-55.05,26.375),
+    empty(-57.775,north-bayShift.z,-56.225,26),
     empty(-56.575,25.5,-55.025,29.5),
-    empty(-64.82,25.5,-63.18,south),
+    empty(-64.82,25.5,-63.18,south-bayShift.z),
     empty(-62.5,26.4,-60,27.3),
     empty(-68.17,27.71,-66.87,29.32),
-  ];
+  ].map(r=>r.translate(bayShift));
   eachBox(group,(b,mesh)=>{
     assert.ok(b.min.x>=west && b.max.x<=east && b.min.z>=north && b.max.z<=south);
     assert.ok(b.min.y>deckY-.025);

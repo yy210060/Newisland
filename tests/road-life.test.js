@@ -59,7 +59,7 @@ test('each bay marker follows a real rider from parking to yielding and parking 
   }
   const epoch=Date.UTC(2026,11,22);
   const p=owners[0], plan=ridePlan(p.home,p.job.at,83,0);
-  const crowd=new Map([['pedestrian',deckPoint(33.7)]]), modes=new Map([['pedestrian','ground']]);
+  const crowd=new Map([['pedestrian',deckPoint(crossings[1].z)]]), modes=new Map([['pedestrian','ground']]);
   let waits=0;
   const walkers=createWalkers({},null,{
     ...signals, sense(seconds,reduced){ signals.sense(seconds,reduced,crowd,modes); },
@@ -127,5 +127,25 @@ test('three motorcycle designs signal on the turning side, stay upright when sto
     assert.equal(trip.lean,0);
     steerBike(bike,trip,91,.05,.14,true);
     assert.equal(trip.lean,0);
+  }
+});
+
+test('an occupied crosswalk causes gradual braking before the stop line, in both directions',()=>{
+  const {signals}=makeScooterBridge();
+  const crowd=new Map(),modes=new Map([['pedestrian','ground']]);
+  for(const {z,slope} of crossings)for(const dir of [-1,1]){
+    crowd.set('pedestrian',deckPoint(z));
+    signals.sense(1,true,crowd,modes);
+    const forward=new Vector3(0,0,dir),x=-dir*.46;
+    const point=distance=>deckPoint(z+slope*x-dir*distance,x);
+    const brake=d=>signals.crossingBrake(point(d),forward);
+    assert.equal(brake(4.7),0);
+    assert.ok(brake(3.8)>0 && brake(3.8)<brake(2.9) && brake(2.9)<brake(2.3));
+    assert.ok(!signals.yieldToCrossing(point(2.3),forward));
+    assert.ok(signals.yieldToCrossing(point(1.75),forward));
+    crowd.clear();
+    signals.sense(2,true,crowd,modes);
+    assert.equal(brake(2.3),0);
+    assert.equal(signals.yieldToCrossing(point(1.75),forward),false);
   }
 });

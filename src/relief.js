@@ -20,6 +20,20 @@ const ridges={
   'mall-island':[[14,-8.75,16,-3,2.54,1.41],[-15.75,-3.25,-13.5,-8.25,2.36,1.09],[-7,-4.25,-7,-3.75,2.85,.68],[-8.75,12,-8,11.75,2.48,.99]],
   'housing-services-island':[[.75,-2.25,3,-2.25,2.37,.81],[-14,-2,-14.5,1.5,2.1,1.32],[-14.5,1.5,-13.5,3.75,2.05,.84],[-2.75,11.5,-2.35,11.25,2.16,.78]]
 };
+// Outer banks move with the expanded shoreline. Keep the inland
+// mounds at the original courtyard centres, clear of the new ring roads.
+const bankScale={
+ soochow:1.14,gender:1.08,justice:1.17,migration:1.15,children:1.08,expression:1.10,
+ labor:1.11,indigenous:1.10,housing:1.17,environment:1.11,plaza:1.12,
+ 'care-island':1.13,'learning-island':1.15,'leisure-island':1.15,
+ 'housing-services-island':1.25,'mall-island':1.17,'civic-services-island':1.12
+};
+for(const [id,k] of Object.entries(bankScale)){
+ for(const bank of ridges[id]){
+   if(Math.hypot(bank[0],bank[1])<8.5)continue;
+   for(let i=0;i<4;i++)bank[i]*=k;
+ }
+}
 export const hasRelief=id=>!!ridges[id];
 export const ridgesFor = id => ridges[id] ?? [];
 // Compute the two staggered summits once. Most samples in the ground

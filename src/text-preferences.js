@@ -1,9 +1,14 @@
-import './language.js';
+import {english} from './language.js';
+import {walkNote} from './walk-notes.js';
 import { watchWeeklyIssues } from './weekly-issue.js';
 import { $, storeLocal } from './ui.js';
 import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
 import { addTextSelection } from './text-selection.js';
 import { installPortraitAudio } from './figure-photos.js';
+
+if(english)for(const note of document.querySelectorAll('[data-walk-note]')){
+  note.textContent=walkNote(note.dataset.walkNote,true);
+}
 
 const form = $('#text-access-form');
 const fields = $('#text-access-fields');

@@ -20,7 +20,7 @@ export function atmosphere(state, weather) {
     .lerp(blend('#849eae', '#22344c', dark), cloud * .73)
     .lerp(new Color(morning ? '#9a9dd3' : '#835794'), warmth);
   return {
-    wet, dark, warmth, mist, morning, horizon, zenith,
+    wet, dark, warmth, mist, morning, horizon, zenith, rainRate: wet ? weather.rain ?? 0 : 0,
     direct: blend('#fff1d7', '#adcaff', dark).lerp(new Color(morning ? '#ffbf80' : '#ff782e'), warmth),
     ambient: blend('#e4f3ff', '#98baff', dark).lerp(new Color('#b5a4dc'), warmth * .72),
     intensity: (3.05 - dark * 2.35 + warmth * .55) * (1 - cloud * .52),

@@ -11,6 +11,7 @@ import { shuttleRoadPoint, shuttleStep, shopStop, roadPosition, groundHeight } f
 import { harborWalks } from '../src/streetscape-plan.js';
 import { scooterReserve } from '../src/scooter-reserve.js';
 import { bridgeHeads, deckPoint, parkingBay, walkwayStart, walkwayEnd, walkwayPoint } from '../src/scooter-bridge.js';
+import { stops as busStops } from '../src/west-bay.js';
 import { crossings, bayCount } from '../src/road-life.js';
 import { residents } from '../src/citizens.js';
 import { eligible } from '../src/garage.js';
@@ -50,7 +51,7 @@ export function westLine() {
     const island = groundById.get(id);
     const zone = id + ':8';
     const ring = xy(walkLoop(id)[8]);
-    const at = [i===2 ? -63.5 : -89.75, ring[1]];
+    const at = [busStops.find(s=>s.island===id).x, ring[1]];
     const station = stations.find(s=>s.island === railIds[i]);
     const walk = footPath(zone, 'station-'+station.island, true, true);
     const local = footPath(zone,poi[i],true,true);

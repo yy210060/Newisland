@@ -1,9 +1,10 @@
+import { planScale } from './islands.js';
 import { t } from './language.js';
 import * as THREE from 'three';
 import { nightBatch } from './night-lighting.js';
 import { createYouTubeBillboard } from './youtube-billboard.js';
 
-export const promoIsland = { id: 'promo-island', x: -20, z: -44, radius: 8.6, along: .80, seed: 27, biome: 'plaza' };
+export const promoIsland = { id: 'promo-island', x: -20*planScale, z: -44*planScale, radius: 8.6, along: .80, seed: 27, biome: 'plaza' };
 export const promoDisplay = { width: 14.60, height: 7.76, y: 6.83, frameWidth: 15.48, top: 11.19 };
 
 export function createPromoScreen(invalidate, onVideo, viewport) {

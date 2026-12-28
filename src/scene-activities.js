@@ -1,3 +1,4 @@
+import { streetStaff } from './street-shifts.js';
 import { visitors } from './ridge-visitors.js';
 import {theaterStaff} from './theater-life.js';
 import {mountainStaff} from './mountain-duties.js';
@@ -21,7 +22,7 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;

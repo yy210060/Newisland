@@ -43,7 +43,7 @@ function standingGesture(p,seconds,index,motion,remaining) {
 export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true, standingTime = 0) {
   const p=gait.gesture ??= {};
   p.lift=p.wave=p.reach=p.yaw=p.pitch=p.lean=0;
-  p.nod=p.watch=0;
+  p.nod=p.watch=p.phone=0;
   const passing=greeting!=null && greeting>=0 && greeting<1.65;
   if(standingTime>0 && gait.motion<.96 && !passing && !shopping && !neighbour && !rain) {
     standingGesture(p,seconds,index,gait.motion,standingTime);
@@ -101,10 +101,10 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
 // The map, wardrobe and guest rigs share the same curved raising arc.
 // Start from each rig's own swinging hand to avoid snapping at either end.
 export function gestureHand(p, x, y, z, shoulderHeight, scale=1) {
-  const weight=p.lift+p.reach, watch=p.watch??0;
-  p.x=x+(.105*p.lift+.044*p.wave-.032*p.reach-.093*watch)/scale;
-  p.y=y+(shoulderHeight-y)*weight+(.12*p.lift-.117*p.reach+.051*watch)/scale;
-  p.z=z*(1-weight)+(.108*p.lift+.173*p.reach+.412*p.lift*(1-p.lift)+watch*(.027+.14*(1-watch)))/scale;
+  const weight=p.lift+p.reach, watch=p.watch??0, phone=p.phone??0;
+  p.x=x+(.105*p.lift+.044*p.wave-.032*p.reach-.093*watch-.063*phone)/scale;
+  p.y=y+(shoulderHeight-y)*weight+(.12*p.lift-.117*p.reach+.051*watch+.098*phone)/scale;
+  p.z=z*(1-weight)+(.108*p.lift+.173*p.reach+.412*p.lift*(1-p.lift)+watch*(.027+.14*(1-watch))+.083*phone)/scale;
   return p;
 }
 

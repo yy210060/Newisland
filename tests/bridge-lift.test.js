@@ -57,3 +57,33 @@ test('lift cars travel with the rider, gate pairs open only at their stops and r
     assert.equal(car.position.y,0);
   }
 });
+
+test('a street viewer can seek to either open gate despite a call or rider on the opposite level',()=>{
+  const bridges=makeBridges();
+  const towers=bridges.group.children.filter(o=>o.name.startsWith('lift:'));
+  for(const [i,link] of districtLinks.entries())for(const end of [0,1]){
+    const points=bridgePath(...link);
+    if(end)points.reverse();
+    const [base,up,far]=points,axis=far.clone().sub(up).normalize(),rise=up.y-base.y;
+    const root=towers[2*i+end],car=root.getObjectByName('lift-cabin');
+    const gates=root.children.filter(o=>o.name==='lift-gate');
+    for(const floor of [1,0]){
+      const landing=floor?up:base,opposite=floor?base:up;
+      const crowd=[opposite,opposite.clone().lerp(landing,.35)];
+      for(const offset of [1.45,.82,.5,.05,0]){
+        const viewer=landing.clone().addScaledVector(axis,(floor?1:-1)*offset);
+        bridges.syncLifts(crowd,0,viewer);
+        assert.ok(Math.abs(car.position.y-floor*rise)<1e-6);
+        for(const [i,gate] of gates.entries())assert.equal(gate.scale.x<.15,(i>=2)===Boolean(floor));
+      }
+      for(const progress of [.83,.08,.6,.5,.99,.03]){
+        const viewer=landing.clone().lerp(opposite,progress);
+        bridges.syncLifts(crowd,.01,viewer);
+        assert.ok(Math.abs(car.position.y+base.y-viewer.y)<1e-6);
+      }
+    }
+    // A distant viewer cannot override a boarding resident.
+    bridges.syncLifts([up],0,far);
+    assert.ok(Math.abs(car.position.y-rise)<1e-6);
+  }
+});

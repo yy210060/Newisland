@@ -10,12 +10,12 @@ const designs = {
   ],
   gender: [['equality', 2.62, 6.55, 4.6, 3.0], ['mosaic-bench', -6.2, 1.0, 2.32, 1.12]],
   justice: [['justice', 2.95, 3.41, 3.48, 2.23], ['wayfinding', -5.9, 4.4, 2.16, 1.15]],
-  migration: [['migration', 3.85, 4.25, 4.5, 2.62], ['harbor-waypost', -4.95, 4.8, 2.10, 1.32]],
+  migration: [['migration', -1.59, -5.36, 3.96, 2.54], ['harbor-waypost', -4.95, 4.8, 2.10, 1.32]],
   disability: [['access', -4.30, 5.30, 4.25, 2.65], ['rest-ledge', 5.40, 5.0, 2.10, 1.34]],
-  children: [['play', 4.18, 4.70, 4.32, 2.65], ['adults-bench', -4.60, 5.72, 2.05, 1.20]],
+  children: [['play', 4.18, 4.70, 4.32, 2.65], ['adults-bench', 1.64, 7.40, 2.05, 1.20]],
   expression: [['expression', 3.65, 4.50, 4.35, 2.81], ['notice-niche', -5.60, 5.3, 2.31, 1.25]],
   labor: [['labor', 3.86, 4.35, 4.36, 2.71], ['repair-stop', -4.81, 4.60, 2.42, 1.22]],
-  indigenous: [['indigenous', -3.58, 4.80, 4.02, 2.99], ['landscape-panel', 4.92, 4.53, 2.15, 1.32]],
+  indigenous: [['indigenous', -1.35, -5.5, 3.48, 2.17], ['landscape-panel', 4.92, 4.53, 2.15, 1.32]],
   housing: [['housing', 3.98, 3.95, 4.55, 2.93], ['porch', -4.48, 4.8, 2.1, 1.28]],
   environment: [['environment', -3.98, 2.94, 4.23, 2.81], ['inlet', 4.44, 3.50, 2.18, 1.35]]
 };

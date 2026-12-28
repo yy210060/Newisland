@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { layoutConstraints, publicPlotFits } from './district-layout.js';
 import { promenade } from './promenade.js';
 import { relief, ridgesFor } from './relief.js';
-import { elevation, random } from './terrain.js';
+import { elevation, random, terrainSampler } from './terrain.js';
 
 const bloom = ['#fff0bd', '#e69075', '#efb844', '#d7b2d9'];
 
@@ -124,7 +124,7 @@ export function addRidgeStones(kit, island, {sites,safe}) {
           const rz = pz + s*(d*v*Math.cos(angle) - w*u*Math.sin(angle));
           if (relief(island.id,rx,rz) <= .075) return false;
         }
-        const y = elevation(px,pz,island) + h*s*.06 - .035;
+        const y = 0; // Set on the selected bank below.
         stones.push({area,part:['ridgeStone',px,y,pz,w*s,h*s,d*s,tones[color],angle,0,'concrete']});
         return true;
       }
@@ -138,7 +138,11 @@ export function addRidgeStones(kit, island, {sites,safe}) {
       if (best.length >= 3) break;
     }
     if (best.length < 2) continue;
+    // Only query the accepted ledges. Peaks on the clipped coast can be
+    // flatter in the triangulated surface than in the analytical profile.
+    const ground=terrainSampler(island);
     for (const {area,part} of best) {
+      part[2]=ground(part[1],part[3])+.05*part[5];
       kit.part(...part);
       safe.boxes.push(area);
     }

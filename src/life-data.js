@@ -1,5 +1,5 @@
 import { duckTrip } from './duck-schedule.js';
-import { residentRouteTimes } from './resident-route-times.js';
+import { reservedTravel } from './resident-bookings.js';
 import { originalResidents, residents } from './citizens.js';
 
 import { activeTrip, checkoutAt, displayAt, departureInterval, residentDay, residentOffset, souvenirs, travelPhase, tripSchedule } from './travel-schedule.js';
@@ -24,7 +24,7 @@ export function residentSchedule(person) {
     const minimum = [18_000, 12_000, 22_000, 8_000];
     const originalStay = [102_000, 140_000, 29_000, 38_000];
     const originalTravel = [52_000, 43_000, 45_000, 31_000];
-    const travel = [...(residentRouteTimes[person.id] ?? originalTravel)];
+    const travel = [...(reservedTravel[person.id] ?? originalTravel)];
     const stay = [...originalStay];
     for (const n of [1, 0, 3, 2]) {
       const deficit = travel.reduce((sum, time, i) => sum + Math.max(time, originalTravel[i]), 0) + stay.reduce((a,b) => a+b, 0) - cycle;

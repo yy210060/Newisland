@@ -6,16 +6,18 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadCloseModel } from './close-models.js';
 
 // Short reaches outside the transport routes, measured against the island shorelines.
+import { planScale } from './islands.js';
+const offshorePoint = ([x,z])=>[x*planScale,z*planScale];
 export const marineReaches = [
   [[60, 92], [75, 100]], [[-70, -100], [-49, -101]],
   [[-109, 0], [-94, 7]], [[99, -2], [118, 10]]
-];
-export const windFarm = [[27, 86], [38, 91], [49, 98]];
+].map(pair=>pair.map(offshorePoint));
+export const windFarm = [[27, 86], [38, 91], [49, 98]].map(offshorePoint);
 const waveSites = [
   [15, 87], [30, 99], [40, 83], [52, 89], [67, 77], [82, 70], [96, 25], [110, -4],
   [81, -36], [54, -96], [-13, -86], [-58, -105], [-92, -9], [-106, 6],
   [-97, 38], [-81, 73], [-55, 105]
-];
+].map(offshorePoint);
 
 function noise(seed, index) {
   let n = Math.imul(seed ^ Math.imul(index + 1, 0x9e3779b1), 0x85ebca6b);

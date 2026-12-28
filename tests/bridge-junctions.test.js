@@ -47,7 +47,7 @@ test('the seven stripes at each crossing follow the island promenade from edge t
       size.setFromMatrixScale(matrix);
       if(size.y>.02 || size.z<1.4 || size.x>.15)continue;
       const centre=new Vector3().setFromMatrixPosition(matrix);
-      if(Math.abs(centre.z-z)>12)continue;
+      if(Math.abs(centre.z-z)>13)continue;
       stripes++;
       assert.ok(distance(centre)<.05);
       for(const t of [-.5,.5]){

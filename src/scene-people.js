@@ -60,8 +60,8 @@ export function makeScenePeople() {
     }
     if(actor.role==='fisher'){
       // The bobber can still be in frame when the person has left it.
-      bounds.expandByPoint(point.set(ground.x-1.85,-.5,ground.z+7.65));
-      bounds.expandByPoint(point.set(ground.x-.91,3.6,ground.z+6.4));
+      bounds.expandByPoint(point.set(ground.x-1.85,-.5,ground.z+8.65));
+      bounds.expandByPoint(point.set(ground.x-.91,3.6,ground.z+7.4));
     }
     const sphere=bounds.getBoundingSphere(new Sphere());
     sphere.radius+=1.05;

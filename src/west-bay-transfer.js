@@ -3,6 +3,7 @@ import {stationAccess} from './rail-geometry.js';
 import {stations} from './rail-data.js';
 import {nightBatch} from './night-lighting.js';
 import {bridgeRibbon} from './bridge-deck.js';
+import {bayShift} from './west-bay.js';
 import {westLiftY} from './west-bay-passengers.js';
 
 const navy='#214759',teal='#358a83',ivory='#f3ead4',amber='#dfa451';
@@ -11,11 +12,18 @@ const clear=new T.MeshStandardMaterial({color:'#a5e6ea',transparent:true,opacity
 const unit=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,32);
 const point=(x,z,y=4.6)=>new T.Vector3(x,y,z);
 const {landing,shore}=stationAccess(stations.find(s=>s.island==='children'));
+// Build the concourse in the hall's original local design frame, ending
+// the gangway on the new station ramp at the same offset as its passengers.
+shore.sub(bayShift);
+landing.sub(bayShift);
+const eastX=landing.x+2.1;
 const angle=Math.atan2(2.8,2.5);
-export const bayLifts=[
+const liftsLocal=[
   {x:-55.8,z:29.5,bottom:1.65,lowDoor:Math.PI,highDoor:angle},
-  {x:-43.8,z:32,bottom:landing.y,lowDoor:0,highDoor:-Math.PI/2}
+  {x:eastX,z:32,bottom:landing.y,lowDoor:0,highDoor:-Math.PI/2}
 ];
+
+export const bayLifts=liftsLocal.map(l=>({...l,x:l.x+bayShift.x,z:l.z+bayShift.z}));
 
 function fixtures(parent){
   const parts=new Map(), temp=new T.Object3D();
@@ -119,6 +127,7 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
 export function westTransfer(){
   const group=new T.Group();
   group.name='west-bay-transfer';
+  group.position.copy(bayShift);
   const {piece,finish}=fixtures(group),lights=[];
   // A continuous tactile route links both entrances, the boarding line
   // and the lift. Recessed joints keep the paving out of the bus lane.
@@ -146,9 +155,9 @@ export function westTransfer(){
     if(j%2===0)lights.push({x:-54.64,y:2.3,z,w:.091,h:.073,d:.091});
   }
   for(const h of [1.89,2.23])piece(-54.64,h,24.28,.08,.067,8.16,h>2?amber:navy);
-  const lifts=bayLifts.map((lift,i)=>tower(group,lift,i,piece,lights));
+  const lifts=liftsLocal.map((lift,i)=>tower(group,lift,i,piece,lights));
   const start=point(-55.8+.8*Math.sin(angle),29.5+.8*Math.cos(angle));
-  const end=point(-44.61,32);
+  const end=point(eastX-.81,32);
   const upper=[start,point(-53,32),end];
   const addDeck=(path,w,paint,name)=>{
     const deck=new T.Mesh(bridgeRibbon(path,w,[],{thickness:.205,underside:true}),new T.MeshStandardMaterial({color:paint,roughness:.71}));
@@ -164,8 +173,8 @@ export function westTransfer(){
     const u=(x-landing.x)/along.x;
     return point(x,landing.z+along.z*u-.4*Math.hypot(1,slope),landing.y+along.y*u);
   }
-  const l=join(-44.49),r=join(-43.11);
-  const lower=point(-43.8,32.82,landing.y);
+  const l=join(eastX-.69),r=join(eastX+.69);
+  const lower=point(eastX,32.82,landing.y);
   const deck=new T.BufferGeometry();
   const a=point(l.x,lower.z,lower.y), b=point(r.x,lower.z,lower.y);
   const vertices=[a,b,l,r,...[a,b,l,r].map(v=>v.clone().setY(v.y-.18))];

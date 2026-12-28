@@ -1,3 +1,5 @@
+import { expression, seatHeight, walkingStyle } from './resident-manner.js';
+import { handsets } from './handset.js';
 import { mountainVisits } from './ridge-trips.js';
 import { scenicShuttle } from './sky-shuttle.js';
 import {residentObservation} from './resident-observation.js';
@@ -6,7 +8,7 @@ import {passingSpace,walkingGrade} from './foot-traffic.js';
 import {residentBus} from './resident-west-bay.js';
 import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
 import { createParking } from './parking.js';
-import { ridePlan, ridePosition, steerBike } from './bridge-rides.js';
+import { onSharedBike, ridePlan, ridePosition, steerBike } from './bridge-rides.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { meetings, shoreCompanion, visitPosition } from './neighbourhood.js';
 import { curledPet } from './sleeping-pet.js';
@@ -163,12 +165,13 @@ export function createWalkers(transit, invalidate, signals) {
   const petsAt = new Map(animals.map(animal => [animal.id, new THREE.Vector3()]));
   const petArt = makeCozyPets(group, animals, invalidate);
   const setUmbrella = createUmbrellas(group);
+  const phones = handsets(group);
   const hand = new THREE.Vector3();
   const peopleArt = makeCozyPeople(group, people, appearances, invalidate);
   const coats = animals.map(petAppearance);
   const sleepers = new Map();
   const petMovement = animals.map(createPetMovement);
-  const peopleGait = people.map(() => ({ skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
+  const peopleGait = people.map(person => ({ style:walkingStyle(person), skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
     feet: [{ planted: false, x: 0, z: 0, reach: 0, offset: 0 }, { planted: false, x: 0, z: 0, reach: 0, offset: 0 }] }));
   const animalGait = animals.map(() => ({ angle: 0, phase: 0, motion: 0 }));
   const petNext = new THREE.Vector3();
@@ -200,6 +203,7 @@ export function createWalkers(transit, invalidate, signals) {
   let railRiders = [];
   const trips = new Map();
   const b1=residentBus(), present=new Map();
+  transit?.bay?.useResidentTrips?.(b1.journeys);
   const parking=createParking(group,signals);
   const transfers=new Set();
 
@@ -243,6 +247,7 @@ export function createWalkers(transit, invalidate, signals) {
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
+    phones.start();
     caseItem.visible = false;
     for (const [index, person] of people.entries()) {
       const point = peopleAt.get(person.id);
@@ -264,17 +269,21 @@ export function createWalkers(transit, invalidate, signals) {
           trip.from!==state.from || trip.destination!==state.destination || trip.item!==bay?.item)) {
         const path = footPath(state.from, state.destination, true, person.usesWheelchair);
         const distance = pathDistance(path);
-        const mode = usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance, usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         const duration = (state.endsAt - state.startsAt) / 1000;
+        // Keep a local errand on foot when a normal walk still fits the
+        // booking. The wider village ring alone should not force a bike.
+        const villageWalk = person.shop && state.phase==='commute-shop' && distance <= walkingRate*duration;
+        const mode = villageWalk || usesPromenade(path) || state.from==='campus' || state.destination==='campus' ? 'ground' : surfaceMode({ distance, usesWheelchair: person.usesWheelchair, wet: rain, rainGear: profile?.rain });
         // Two switchbacks can require a little more time outside. Leave the
         // lobby earlier without changing the resident's departure or arrival.
-        const homeTime=Math.min(7,duration*.30,person.usesWheelchair?Math.max(5,duration-distance/bikeTopSpeed):7);
+        const homeTime=Math.min(7,duration*.30,person.usesWheelchair?Math.max(4.2,duration-distance/bikeTopSpeed):7);
         const enter=state.phase==='commute-work'?homeTime:0;
         const exit=state.phase==='commute-home'?homeTime:0;
         const item=bay?.item;
         const plan=item && ridePlan(state.from,state.destination,duration-enter-exit,bay.slot,bay.transfer,bay.rainRide);
         const train = !plan && railItinerary(state,epoch,enter,exit,person.usesWheelchair);
-        trip = { startsAt: state.startsAt, endsAt:state.endsAt, from:state.from, destination:state.destination,
+        const platform = train && {start:(train.arrive-epoch)/1000,end:(train.board-epoch)/1000};
+        trip = { platform, startsAt: state.startsAt, endsAt:state.endsAt, from:state.from, destination:state.destination,
           path, bridge:usesPromenade(path), mode:plan?'ground':mode, train, plan, item, enter, exit };
         trips.set(person.id, trip);
       }
@@ -309,9 +318,15 @@ export function createWalkers(transit, invalidate, signals) {
         if(dt>=0 && motorTime>=plan.board && motorTime<plan.park) {
           const blocked=dt<.35 && (signals?.yieldToCrossing(point,trip.forward) ||
             roadBlocked(person.id,point,trip.forward,peopleAt,modes));
+          const caution=dt<.35 && signals?.crossingBrake?.(point,trip.forward);
+          const braking=blocked?1:caution||0;
           const slack=Math.min(2,(plan.park-motorTime)*plan.recovery);
-          trip.delay=Math.min(slack,Math.max(0,(trip.delay??0)+(blocked?dt:-dt*plan.recovery)));
-        } else trip.delay=0;
+          trip.delay=Math.min(slack,Math.max(0,(trip.delay??0)+dt*(braking||-plan.recovery)));
+          trip.braking=braking>0;
+        } else {
+          trip.braking=false;
+          trip.delay=0;
+        }
         trip.lastTime=motorTime;
         motor=ridePosition(plan,Math.max(motorTime-trip.delay,Math.min(motorTime,plan.board)),next,motorHeading);
         if(bay.transfer && motorTime>=plan.park)transfers.add(person.id);
@@ -344,7 +359,7 @@ export function createWalkers(transit, invalidate, signals) {
         now-state.startsAt>7500 && state.endsAt-now>9000) traffic.pass(index,next,now);
       const travelDistance = Math.hypot(next.x - point.x, next.z - point.z);
       const rise = next.y - point.y;
-      advanceGait(gait, point, next, .78);
+      advanceGait(gait, point, next, gait.style.stride);
       point.copy(next);
       const onboard = meeting?.onboard ? 'air-taxi' : localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
       const linkHidden = (cutaway?.id === 'fire' || cutaway?.id === 'police') && onCivicLink(point);
@@ -379,6 +394,7 @@ export function createWalkers(transit, invalidate, signals) {
       gait.inBed = activity ? activity.action === 'sleep' : state?.phase === 'sleep';
       if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
+      gait.seatHeight=seatHeight(seat,activity);
       gait.sit = 1;
       if (seat) {
         const time = seatProgress(state, now);
@@ -405,19 +421,21 @@ export function createWalkers(transit, invalidate, signals) {
       else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
       const homeIsland = villageHome ? groundById.get(home.island) : null;
       const atLift = travel && bridgeLiftAt(point);
-      const sheltered = atSuite || atLift || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+      const waitingForTrain=riding && now>=trip.train.arrive && now<trip.train.board;
+      const sheltered = atSuite || atLift || waitingForTrain || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
       const quayWalk = meeting?.shore && !meeting.location && !meeting.shelter;
       const exposed = !sheltered && rain && (travel || quayWalk);
       // One coat and one umbrella keep the two neighbours' canopies apart.
-      const handsBusy = service && (service.id === 'fire' || service.phase === 'return');
+      const sharedBike = onSharedBike(trip?.plan,motorTime);
+      const handsBusy = sharedBike || service && (service.id === 'fire' || service.phase === 'return');
       const umbrella = exposed && !handsBusy && (profile?.rain ?? (quayWalk && meeting.guest ? 'coat' : 'umbrella')) === 'umbrella';
       if (exposed && !umbrella) outfit = '#d7ae62';
       if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
       const wheelchair = person.usesWheelchair;
       const chairSeated = wheelchair && !resting && !(activity && seated);
       if (wheelchair) rollWheelchair(gait, travelDistance, rise, chairSeated);
-      const cycle = !entrance && !atSuite && trip?.mode === 'bike' && travel && !trip.train && !umbrella && !atLift &&
+      const cycle = !entrance && !atSuite && (sharedBike || trip?.mode === 'bike') && travel && !trip.train && !umbrella && !atLift &&
         now >= state.startsAt + trip.enter*1000 && now <= state.endsAt - trip.exit*1000;
       modes.set(person.id, scenicTravel ? 'ground' : travel ? cycle ? 'bike' : 'ground' : null);
       const bodySize = residentScale(person);
@@ -455,6 +473,9 @@ export function createWalkers(transit, invalidate, signals) {
         ? (state.endsAt-now)/1000 : 0;
       const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
         greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk', standingTime);
+      const wait=waitingForTrain ? trip.platform : returning && west.sheltered && west.route.steps.find(s=>s.type==='wait' &&
+        now>=epoch+s.start*1000 && now<epoch+s.end*1000);
+      expression(gait,seconds,index,mode,reduced,wait,(now-epoch)/1000);
       if(service) dutyGesture(service,now,gesture);
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       if (gesture.crouch) motion.rise-=.115*gesture.crouch;
@@ -475,7 +496,7 @@ export function createWalkers(transit, invalidate, signals) {
       const rowing = pose === 'row';
       const reading = pose === 'read';
       local(books, index, '#d9c997', reading ? .29 : .001, reading ? .052 : .001, reading ? .22 : .001,
-        0, .31, .205, angle, -.2);
+        0, .31+Math.max(0,(gait.seatHeight??0)-.234)*gait.sit/bodySize, .205, angle, -.2);
 
       local(kayaks, index, '#c68253', rowing ? .63 : .001, rowing ? .26 : .001, rowing ? 1.65 : .001, 0, .05, 0);
       local(paddles, index, '#d0a56b', rowing ? .09 : .001, rowing ? 1.01 : .001, rowing ? .09 : .001,
@@ -517,7 +538,7 @@ export function createWalkers(transit, invalidate, signals) {
         if (cycle) local(spokes, leg, '#b5bcb4', .036, .26, .036, .053, .17, side * .21,
           angle, gait.pedal * 2);
         else hide(spokes, leg);
-        const step = walking ? humanStep(gait.phase, side, swing, (stairs ? 2*stairs.run : .78) / bodySize) : null;
+        const step = walking ? humanStep(gait.phase, side, swing, (stairs ? 2*stairs.run : gait.style.stride) / bodySize) : null;
         if (walking) {
           const { reach, stance } = step;
           const cos = Math.cos(angle), sin = Math.sin(angle), footBase = side * .097;
@@ -558,20 +579,21 @@ export function createWalkers(transit, invalidate, signals) {
         bone(arms, outfit, .094, arm.root, arm.joint);
         bone(forearms, outfit, .080, arm.joint, arm.end);
         local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
-        if ((umbrella || service?.id==='police') && side === 1) hand.copy(temp.position);
+        if ((gesture.phone || umbrella || service?.id==='police') && side === 1) hand.copy(temp.position);
         local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
           lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step ? (step.pitch - Math.atan(gait.grade)) * (1 - plant.stair) : 0);
       }
       if (detailed) {
         const guestOutfit = activity || outfitPreview?.id === person.id ? outfit : outfits[profile?.outfit]?.color;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined, guestOutfit, umbrella);
-        if (umbrella || service?.id==='police') peopleArt.grip(index, hand);
+        if (gesture.phone || umbrella || service?.id==='police') peopleArt.grip(index, hand);
       }
+      if(gesture.phone && (detailed||simpleBody))phones.show(hand,angle,bodySize,gesture.phone);
       if (service?.id==='police' && (detailed || simpleBody || ['patrol','respond'].includes(service.phase))) {
         positionCase(caseItem,service,now,hand,angle);
       }
       if (umbrella) {
-        setUmbrella(index, hand, angle, bodySize);
+        setUmbrella(index, hand, angle, bodySize, reduced ? 0 : .017*gait.motion*Math.sin(gait.phase));
       }
     }
     ball.visible = playing;
@@ -586,7 +608,7 @@ export function createWalkers(transit, invalidate, signals) {
       petMovement[index](seconds, owner, waiting, petNext, rain || reduced);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
-      const outing = walk?.point && !walk.location && (walk.shore || !rain);
+      const outing = walk?.point && !walk.excursion && !walk.location && (walk.shore || !rain);
       if (outing && walk.shore) shoreCompanion(walk,petNext);
       else if (outing) {
         // Follow the same public walkway, slightly behind the owner.
@@ -607,7 +629,7 @@ export function createWalkers(transit, invalidate, signals) {
         sleeper.visible = !!sleeping;
         if (sleeping) {
           sleeper.position.set(cutaway.x-4.12*roomDirection(suite),cutaway.y+.179,cutaway.z+1.89);
-          sleeper.userData.breathe(seconds);
+          sleeper.userData.breathe(reduced ? 0 : seconds);
         }
       }
       const hidden = suite ? !indoors : !outing && companion && state?.phase === 'sleep';
@@ -617,7 +639,7 @@ export function createWalkers(transit, invalidate, signals) {
         // Ease back to the mat before the lights go out.
         const elapsed = now - state.startsAt;
         const untilSleep = (state.endsAt-state.startsAt)*.68 + 3000 - elapsed;
-        const shift = asleep ? 0 : (.5 + .5 * Math.sin(seconds * .52)) *
+        const shift = asleep || reduced ? 0 : (.5 + .5 * Math.sin(seconds * .52)) *
           THREE.MathUtils.smoothstep(untilSleep, 0, 3000);
         petNext.set(cutaway.x - (4.12 - .23 * shift)*roomDirection(suite),
           cutaway.y + .137 * Math.max(0,1-shift*2),cutaway.z + 1.89 - shift*1.48);
@@ -731,6 +753,15 @@ export function createWalkers(transit, invalidate, signals) {
     },
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
     previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
+    companionKind(id) {
+      let kind;
+      for (const pet of animals) {
+        if (!id || companions.get(pet.id)!==id) continue;
+        if (pet.kind==='cat') return 'cat';
+        kind=pet.kind;
+      }
+      return kind;
+    },
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
     setRain(on,light=false) { rain = on; lightRain = light; },
     get passengers() { return railRiders; },

@@ -1,3 +1,4 @@
+import { streetStalls } from './street-stalls.js';
 import * as THREE from 'three';
 import { groundById } from './islands.js';
 import { groundHeight } from './okinawa.js';
@@ -83,7 +84,9 @@ export function cityLife() {
   const steam = new THREE.InstancedMesh(new THREE.PlaneGeometry(),vapor,10);
   steam.frustumCulled = false;
   oven.add(steam);
-  return {group, update(ms,seconds,still,camera,target,zoom) {
+  const stalls=streetStalls(group,parts,box,shopOpening);
+  return {group, update(ms,seconds,still,camera,target,zoom,wet=false,duty=seconds) {
+    stalls(ms,wet,duty,still);
     for (const {shades,start,end} of shops) {
       const open = shopOpening(ms,start,end);
       shades.scale.y = 1-.91*open;

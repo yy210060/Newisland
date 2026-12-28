@@ -3,7 +3,7 @@ import { walkwayPoint, walkwayStart, walkwayEnd, westExit } from './scooter-brid
 import { clearWaypoint, distanceToFootway, outdoorFootprints, outdoorRoute } from './outdoor-paths.js';
 import * as THREE from 'three';
 import { dailyIslands, dailyLinks, groundById, inset, islands, links, overseasIslands } from './islands.js';
-import { bridgePath, bridgeLobbies, lobbyApproach } from './bridges.js';
+import { housingTransfer, bridgePath, bridgeLobbies, lobbyApproach } from './bridges.js';
 import { villageRoom } from './village-layout.js';
 import { places, placesById, buildingAccess, streetAccess } from './places.js';
 import { dwell, lap, stations } from './rail-data.js';
@@ -65,7 +65,8 @@ for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
   walkways.set(island.id, []);
   const ring = Array.from({ length: 16 }, (_, i) => {
     const angle = i * Math.PI / 8;
-    const r = shore(angle, island.radius, island.seed) * .73;
+    // Keep the red-tile homes on their original village lanes as the coast grows.
+    const r = shore(angle, island.biome==='village' ? 17 : island.radius, island.seed) * .73;
     const z = Math.sin(angle) * r * island.along;
     const y = island.biome === 'beach' ? beachHeight(z) : 1.7;
     const vector = new THREE.Vector3(island.x + Math.cos(angle) * r, y, island.z + z);
@@ -74,7 +75,7 @@ for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
     if (lobby) {
       const offset = vector.clone().sub(lobby.base);
       const lateral = Math.abs(offset.x*lobby.axis.z-offset.z*lobby.axis.x);
-      if (lateral < 3.12) vector.addScaledVector(lobby.axis, Math.min(0,-1.52-offset.dot(lobby.axis)));
+      if (lateral < (island.id==='labor'?3.8:3.12)) vector.addScaledVector(lobby.axis, Math.min(0,-1.52-offset.dot(lobby.axis)));
     }
     return point(`${island.id}:${i}`, clearWaypoint(island, footprints.get(island.id), vector));
   });
@@ -96,7 +97,7 @@ function attachPromenade(island, index, z) {
   return id;
 }
 let prior = attachPromenade('mall-island',3,walkwayStart);
-for(let z=2.25; z<walkwayEnd; z+=.5) {
+for(let z=walkwayStart+.25; z<walkwayEnd; z+=.5) {
   const p = walkwayPoint(z);
   p.y += .05;
   const id = point('tidal-walk-'+z,p);
@@ -143,6 +144,14 @@ for (const place of places) {
   const approach = access.approach ? toWorld(access.approach) : door;
   const start = access.approach ? point(id + '-approach', approach) : id;
   connectInside(island, start, nearest(island.id, place.model === 'village-home' ? door : approach), id);
+  // East residents can reach the west lift along the courtyard.
+  // Keep their waterfront and quiet reading route on the original ring.
+  if(id==='villa-east'){
+    connectInside(island,start,island.id+':6',id);
+    const path = point('housing-west-walk',new THREE.Vector3(island.x-9.1,1.7,island.z+2.1));
+    connectInside(island,island.id+':6',path);
+    connectInside(island,path,island.id+':9');
+  }
   if (start !== id) {
     connect(start, id);
     walkways.get(island.id).push([approach, door]);
@@ -320,7 +329,13 @@ export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, r
   const availableUntil = state.endsAt - exitSeconds * 1000;
   const bestLegs = (id, reverse) => stations.map((station, index) => {
     const key = stationNode(station);
-    const path = reverse ? footPath(key, id,true,ramp) : footPath(id, key,true,ramp);
+    let path = reverse ? footPath(key, id,true,ramp) : footPath(id, key,true,ramp);
+    if(station.island==='housing' && ['villa','villa-east'].includes(id)){
+      const east='housing:housing-services-island:2';
+      const spur=reverse?[...housingTransfer.path,...footPath(east,id,true,ramp)]:
+        [...footPath(id,east,true,ramp),...housingTransfer.path.slice().reverse()];
+      if(pathDistance(spur)<pathDistance(path))path=spur;
+    }
     return { station, index, path, seconds: pathDistance(path) / feederSpeed };
   }).filter(leg => leg.path.length).sort((a, b) => a.seconds - b.seconds).slice(0, 2);
   let best = null;

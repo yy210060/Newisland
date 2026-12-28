@@ -1,3 +1,4 @@
+import { runoffDelay } from './district-weather.js';
 import { crossingSites, roadPaint } from './street-markings.js';
 import { busStops, roadPosition } from './okinawa.js';
 import {streetCastings, castingShader} from './street-castings.js';
@@ -30,10 +31,10 @@ const rainFilm = { value: 0 };
 export const pavementRain = { value: new THREE.Vector3() };
 const rainSky = { value: new THREE.Color() };
 const contactStrength = { value: 1 };
-let lastRain = -Infinity;
+let drainageStarts = -Infinity;
 export function showPavementDetails(amount, cutaway, air, now = Date.now(), preview=false, seconds=0, still=false) {
-  if (!preview && air?.wet) lastRain = now;
-  const elapsed = preview ? (air?.wet ? 0 : Infinity) : now-lastRain;
+  if (!preview && air?.wet) drainageStarts = Math.max(drainageStarts,now+runoffDelay(air.rainRate));
+  const elapsed = preview ? (air?.wet ? 0 : Infinity) : Math.max(0,now-drainageStarts);
   rainFilm.value = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(elapsed, 0, 120000);
   const impacts = !cutaway && !still && amount>0 && air?.wet;
   const pools = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(elapsed, 0, 102000);

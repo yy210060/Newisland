@@ -1,4 +1,5 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
+import { residentDay } from './travel-schedule.js';
 import { residents } from './citizens.js';
 import { groundById } from './islands.js';
 import { boardwalk, deckApproaches, deckLevel } from './waterfront.js';
@@ -9,7 +10,7 @@ const clamp = t=>Math.max(0,Math.min(1,t));
 const pairs = residents.flatMap((host,i)=>{
   const friend = residents[i+1];
   return friend?.home===host.home && friend.floor===host.floor &&
-    (host.shop || host.room===4) ? [[host,friend]] : [];
+    (host.shop || host.room===4 || host.room===1 || host.room===2 && host.floor!==2) ? [[host,friend]] : [];
 });
 const routes = new Map();
 function lane(host) {
@@ -47,11 +48,17 @@ export function meetings(states,now,rain) {
   for (const [host,friend] of pairs) {
     const a=states.get(host.id), b=states.get(friend.id);
     if (a?.phase!=='sleep' || b?.phase!=='sleep' || b.startsAt>=a.startsAt) continue;
+    // Rooms 1–2 and 2–3 share a neighbour. Use that neighbour's own
+    // break as the booking key, even across a city-day boundary.
+    if (!host.shop && host.room<=2 && host.floor!==2) {
+      const shared=host.room===1 ? b : a;
+      if (Math.floor(shared.startsAt/residentDay)%2!==host.room-1) continue;
+    }
     const time=(now-a.startsAt)/1000;
     const overlap=(Math.min(a.endsAt,b.endsAt)-a.startsAt)/1000;
     if (overlap<39 || time<0 || time>=overlap) continue;
     const village=!!host.shop;
-    const shore=host.home==='villa-east' && overlap>=78 && !host.usesWheelchair && !friend.usesWheelchair;
+    const shore=host.room===4 && host.home==='villa-east' && overlap>=78 && !host.usesWheelchair && !friend.usesWheelchair;
     const end=shore ? 76 : village ? 46.64 : 24;
     if (time>=end || overlap<end+2) continue;
     const outside=village && time>=24;
@@ -61,16 +68,16 @@ export function meetings(states,now,rain) {
       const partner=guest?host:friend;
       if (shore && time>=24) {
         const elapsed=time-24, trip=readingTrip(guest);
-        const t=Math.max(0,Math.min(elapsed,end-time)-(guest?1.26:0));
-        const point=new Vector3(), indoors=t<5.3;
-        const progress=(t-5.3)*.94/trip.length;
-        if (indoors) residencePosition(person,1-t/5.3,point);
+        const t=Math.max(0,Math.min(elapsed,end-time)-(guest?1.08:0));
+        const point=new Vector3(), indoors=t<2.93;
+        const progress=(t-2.93)*.985/trip.length;
+        if (indoors) residencePosition(person,1-t/2.93,point);
         else walkPosition(trip.path,progress,point);
         const seated=progress>=1, shelter=(1-progress)*trip.length<=.62;
         active.set(person.id,{host,partner,guest,point,shore:true,elapsed,shelter,progress,
           location:indoors?person.id:null,action:seated?'read':'walk',sit:1,
           label:seated ? (rain?'在海堤雨棚下閱讀':'在海邊長椅看書') : '和鄰居沿海堤散步',angle:seated?trip.angle:undefined,
-          x:0,z:.21+2.59*clamp(t/5.3)});
+          x:0,z:.21+2.59*clamp(t/2.93)});
         continue;
       }
       if (!outside) {
@@ -81,10 +88,13 @@ export function meetings(states,now,rain) {
         const seat=guest?2.583:1.726;
         const x=guest?seat*t:seat*clamp((t-.55)/.45);
         const z=guest?2.72-.35*t:.21+2.16*clamp(t/.55);
-        const seated=t>=1;
+        // Let each neighbour settle their weight independently. Their arrival
+        // times and the central aisle are unchanged.
+        const sit=MathUtils.smoothstep(t,.88,1);
+        const seated=sit>0;
         active.set(person.id,{host,partner,guest,location:host.id,
           label:guest?'到鄰居家用餐':time<7?'準備招待鄰居':'招待鄰居',x,z,action:seated?'meal':'walk',
-          angle:seated?Math.PI:undefined,sit:1,gesture:.5+.5*Math.sin(time*3)});
+          angle:seated?Math.PI:undefined,sit,gesture:sit*(.5+.5*Math.sin(time*2.28+(guest?Math.PI:0)))});
         continue;
       }
       const offset=guest?1.38:0;

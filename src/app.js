@@ -796,7 +796,7 @@ function showText(id = null) {
     view.innerHTML = `
       <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
       <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html${english ? '?lang=en' : ''}">靜態文字版</a></div>
-      <article id="text-content">${textArticle()}</article>`;
+      <article id="text-content">${textArticle(english)}</article>`;
     addTextSelection($('#text-content'));
   }
   void weeklyNews.refresh();

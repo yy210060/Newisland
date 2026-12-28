@@ -2,7 +2,7 @@
 const palettes = {west:'#006553',port:'#a23915',east:'#254d96'};
 export function diagram(id, d, title, description) {
   const [ox,oz,scale,x0,y0] = {
-    west:[-89.75,1,4.67,189,79],port:[44,-172,12.5,305,270],east:[74,15,6.12,301,277]
+    west:[-103.2,1.15,4.06,189,79],port:[44,-186,12.5,305,270],east:[85.10,17.25,5.32,301,277]
   }[id];
   const tint=palettes[id];
   const map=([x,z])=>[+(x0+(x-ox)*scale).toFixed(2),+(y0+(z-oz)*scale).toFixed(2)];

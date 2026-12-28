@@ -1,3 +1,4 @@
+import { littoralMist } from './district-weather.js';
 import { waterLights } from './water-lights.js';
 import { atmosphere } from './atmosphere.js';
 import { reefBed, shoals } from './littoral.js';
@@ -188,6 +189,7 @@ const oceanFragment = `
     float distant = length(seaPoint.xz - cameraPosition.xz);
     color = mix(color, skyline, smoothstep(328., 760., distant));
     #ifdef COAST
+      ${littoralMist}
       float shoreFade = 1. - smoothstep(.44, .99, bedProfile.x);
       gl_FragColor = vec4(color, sandFade * shoreFade * (1. - smoothstep(610., 740., distant)));
     #else

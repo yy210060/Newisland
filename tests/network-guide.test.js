@@ -13,7 +13,7 @@ test('every transit stop is reachable and the train runs in one direction',()=>{
   }
   const outward=networkRoute('社區醫院','海陶工坊');
   assert.deepEqual(outward.map(s=>s.route),['B1','walk','R','R','R','walk','F','B2']);
-  assert.equal(networkRoute('社區醫院','海風摩天輪').reduce((n,s)=>n+s.seconds,0),108);
+  assert.equal(networkRoute('社區醫院','海風摩天輪').reduce((n,s)=>n+s.seconds,0),114);
   assert.equal(networkRoute('想法廣場','東吳人權學程')[0].seconds,28);
   assert.equal(networkRoute('安居站','自由廣場站').some(s=>s.route==='R'&&s.from==='安居站'&&s.to==='自由廣場站'),false);
 });

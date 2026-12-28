@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
-import { ridePlan, ridePosition } from '../src/bridge-rides.js';
+import { onSharedBike, ridePlan, ridePosition } from '../src/bridge-rides.js';
+import { bridgeLiftAt } from '../src/bridges.js';
 import { residents } from '../src/citizens.js';
 import { eligible } from '../src/garage.js';
 import { residentSchedule } from '../src/life-data.js';
@@ -36,7 +37,13 @@ test('all 13 owners have a continuous round trip with time to yield and reach th
     for(const plan of [outbound,returning]){
       assert.ok(plan,p.id);
       assert.ok(pathDistance(plan.lead)/plan.board <= 2.4+1e-8);
-      assert.ok(pathDistance(plan.exit)/(plan.seconds-plan.park) <= 2.4+1e-8);
+      let footTime=plan.seconds-plan.park, footLength=pathDistance(plan.exit);
+      for(const section of plan.cycle??[]){
+        assert.ok(section.speed<=3.45 && section.start>=0 && section.end<=plan.seconds-plan.park);
+        footLength-=section.b-section.a;
+        footTime-=section.end-section.start;
+      }
+      assert.ok(footLength/footTime <= 2.4+1e-8);
       assert.ok(plan.length/(plan.park-plan.board)*(1+plan.recovery) <= 4+1e-8);
       assert.ok(plan.lead.at(-1).equals(plan.riding[0]));
       assert.ok(plan.riding.at(-1).equals(plan.exit[0]));
@@ -52,6 +59,40 @@ test('all 13 owners have a continuous round trip with time to yield and reach th
     if(back===5)assert.ok(start(5)+returning.seconds*1000<=start(7)-8000);
   }
   assert.equal(ridePlan('tower','harbor',5,3,true),null);
+});
+
+test('the two long transfers dismount at lifts and arrive on foot, within speed limits',()=>{
+  const walkers=createWalkers({});
+  let count=0;
+  for(const [slot,p] of riders.entries()){
+    const {returning:plan,start,from,to}=commute(p,slot);
+    if(!plan.cycle)continue;
+    count++;
+    const garage={owned:['classic'],selected:'classic',changedAt:epoch-1};
+    walkers.setLife({epoch,states:[{id:p.id,garage,phase:'commute-hobby',from,
+      destination:to,startsAt:start(5),endsAt:start(6)}]});
+    const sample=t=>{
+      const now=start(5)+1000*(plan.park+t);
+      walkers.update((now-epoch)/1000,now);
+      return walkers.mode(p.id);
+    };
+    for(const stage of plan.cycle){
+      assert.equal(sample(stage.start-.05),'ground');
+      assert.equal(sample((stage.start+stage.end)/2),'bike');
+      assert.equal(sample(stage.end+.05),'ground');
+    }
+    assert.equal(ridePlan(from,to,(start(6)-start(5))/1000,slot,true,true),null);
+    const point=new Vector3(),last=plan.exit[0].clone();
+    for(let t=plan.park+.01;t<plan.seconds;t+=.01){
+      ridePosition(plan,t,point);
+      const riding=onSharedBike(plan,t);
+      assert.ok(!riding||!bridgeLiftAt(point));
+      assert.ok(last.distanceTo(point)<=.01*(riding||onSharedBike(plan,t-.01)?3.45:2.4)+1e-8);
+      last.copy(point);
+    }
+    assert.ok(last.distanceTo(plan.exit.at(-1))<=.0241);
+  }
+  assert.equal(count,2);
 });
 
 test('every bay has a clear aisle to the paved, kerb-free west exit',()=>{

@@ -27,10 +27,10 @@ export function makeFishingPier() {
   const top=pierHeight;
   const wood=['#a9734a','#be8c5a','#b68052','#b48053','#c79765'];
   const steel='#415358',rope='#e3bd7c';
-  // The two short landward boards follow the concave lip, keeping the
+  // The shorter landward boards follow the concave lip, keeping the
   // public circular footpath clear. Dark backing is visible in the seams.
-  for(let i=0;i<8;i++) {
-    const left=i===0 ? .12 : i===1 ? -.19 : -1.66;
+  for(let i=0;i<13;i++) {
+    const left=[.48,.28,.19,.07,-.09,-.25,-.61][i] ?? -1.66;
     const width=.86-left,x=left+width/2,z=3.46+i*.2;
     part(block,'#543b33',x,top-.054,z,width-.02,.1,.2);
     part(block,wood[i%wood.length],x,top-.028,z,width,.056,.19);
@@ -41,29 +41,29 @@ export function makeFishingPier() {
 
   // Timber stringers with tarred lower ends, crossbeams and diagonal knees.
   for(const x of [-1.52,-.52,.72]) {
-    const back=x>.5 ? 3.43 : 3.80;
-    part(block,'#734a34',x,top-.16,(back+4.95)/2,.129,.16,4.95-back);
-    for(const z of [back+.05,4.82]) {
+    const back=x>.5 ? 3.43 : x< -1 ? 4.83 : 4.61;
+    part(block,'#734a34',x,top-.16,(back+5.95)/2,.129,.16,5.95-back);
+    for(const z of [back+.05,5.82]) {
       part(pile,'#81573b',x,.71,z,.158,1.79,.158);
       part(pile,'#424940',x,-.37,z,.17,.52,.17);
       for(const y of [-.09,1.22])part(pile,steel,x,y,z,.174,.055,.174);
     }
-    part(block,'#846044',x,1.154,4.58,.083,.78,.105,-.79);
+    part(block,'#846044',x,1.154,5.58,.083,.78,.105,-.79);
   }
-  for(const z of [4.01,4.82])part(block,'#654432',-.4,top-.269,z,2.45,.114,.12);
+  for(const z of [4.92,5.82])part(block,'#654432',-.4,top-.269,z,2.45,.114,.12);
 
   // The eastern posts frame the stair to the pontoon. Keep its entrance open.
-  for(const z of [3.48,4.82]) {
+  for(const z of [3.48,4.82,5.82]) {
     part(pile,'#805334',.72,top+.158,z,.143,.372,.143);
     part(pile,'#25676c',.72,top+.34,z,.16,.064,.16);
     for(let j=0;j<3;j++)part(pile,rope,.72,top+.211+j*.027,z,.166,.023,.166);
   }
   // Hanging rubber fenders below the working surface.
   for(const x of [-1.28,.45]) {
-    part(tyre,'#27373e',x,1.23,5.014,.52,.52,.52);
+    part(tyre,'#27373e',x,1.23,6.014,.52,.52,.52);
     for(const dx of [-.06,.06]){
-      part(pile,rope,x+dx,1.48,5.052,.022,.26,.022);
-      part(pile,rope,x+dx,1.60,4.997,.022,.129,.022,1.57);
+      part(pile,rope,x+dx,1.48,6.052,.022,.26,.022);
+      part(pile,rope,x+dx,1.60,5.997,.022,.129,.022,1.57);
     }
   }
   const geometry=new BufferGeometry();

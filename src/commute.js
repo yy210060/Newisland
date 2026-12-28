@@ -72,8 +72,10 @@ export function bikeProgress(path, progress, duration, narrow) {
 }
 
 export function requiredCommute(from, to, homePhase, narrow) {
-  // Preserve the ledger’s cycling time budget even when a foot-only shortcut opens.
+  // Fastest legal travel before easing. bikeProgress spends any time above
+  // this floor slowing into bends. The fixed ledger slots remain independent.
   const path = footPath(from, to, false);
-  const minTravel = pathDistance(path) < 22 ? 9 : bikeProfile(path, narrow).time;
+  const distance=pathDistance(path);
+  const minTravel = distance < 22 ? 9 : distance / (narrow ? bikeCornerSpeed : bikeTopSpeed);
   return Math.ceil((minTravel + (homePhase ? 7 : 0)) * 1000);
 }

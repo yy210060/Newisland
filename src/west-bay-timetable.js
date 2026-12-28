@@ -22,8 +22,11 @@ export function westTimetable(state) {
   const status = atStop ?
     (english ? 'At ' + stopNames[stop] + ' · departs in ' : '停靠' + stopNames[stop] + '，發車倒數 ') :
     (english ? 'Next stop · ' + stopNames[next] + ' in ' : '下一站' + stopNames[next] + '，抵達倒數 ');
+  const waiting=state.waiting?.[atStop?stop:next];
+  const people=Number.isInteger(waiting)?
+    (english?' · '+waiting+' waiting · '+state.onboard+' aboard':' · 候車 '+waiting+' 人 · 車上 '+state.onboard+' 人'):'';
   return {
-    current: status + duration(remaining),
+    current: status + duration(remaining) + people,
     next: (paused ? t('地圖時間已暫停') + ' · ' : '') +
       (english ? 'From West Bay to ' + destination + ' in ' + time : '西灣往' + destination + '，' + time + ' 後發車'),
     transfer: t(train.name) + ' · ' + transfer,

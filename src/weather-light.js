@@ -1,3 +1,4 @@
+import { districtWeather } from './district-weather.js';
 import {windAngle} from './wind.js';
 import * as THREE from 'three';
 import { placesById } from './places.js';
@@ -113,9 +114,10 @@ function drainLines() {
   return {mesh,update};
 }
 
-export function createWeatherLight(chance = Math.random) {
+export function createWeatherLight(chance = Math.random, landmarks) {
   const drops = drainLines(), group = new THREE.Group();
   group.add(drops.mesh);
+  const local = districtWeather(group,landmarks);
   const drift = cloudDrift.value;
   const wind = new THREE.Vector2();
   let lastFrame=0;
@@ -137,6 +139,7 @@ export function createWeatherLight(chance = Math.random) {
       air.zenith.lerp(new THREE.Color('#814a96'),.33*sunset);
       air.ambient.lerp(new THREE.Color('#ffbf9b'),.19*sunset);
       raining = air.wet;
+      local.sky(now,air,weather);
       if (preview) {
         if (bow) bow.visible=false;
         return;
@@ -156,7 +159,8 @@ export function createWeatherLight(chance = Math.random) {
         bow.material.opacity=.61 * (1-THREE.MathUtils.smoothstep(age,5,12)) * (1-cover*.64);
       }
     },
-    frame(seconds,still,close,target) {
+    frame(seconds,still,close,target,compact=false) {
+      local.frame(seconds,still,close,target,compact);
       if (!still) {
         drift.x += (seconds-lastFrame)*wind.x;
         drift.y += (seconds-lastFrame)*wind.y;

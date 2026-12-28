@@ -1,0 +1,33 @@
+#walk-tray:not([hidden]){
+  position:absolute;inset:0;pointer-events:none;z-index:20;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  gap:6px;padding:8px 6px max(8px,env(safe-area-inset-bottom));
+  color:var(--ink);font-size:calc(.875rem * var(--reading-scale));
+}
+#walk-tray .walk-bar,#walk-tray .walk-controls{
+  pointer-events:auto;display:grid;align-items:center;gap:5px;max-width:100%;
+  background:var(--surface);border:1px solid var(--line);border-radius:15px;
+  padding:6px;box-shadow:0 3px 18px #102e3540;
+}
+#walk-tray .walk-bar{
+  grid-template-columns:minmax(0,1fr) auto auto;width:min(100%,43em);max-height:54%;
+  flex:0 1 auto;overflow:auto;scroll-padding:6px;overscroll-behavior:contain;
+}
+#walk-tray .walk-tools{display:flex;gap:5px;grid-column:2;grid-row:1;flex-wrap:wrap}
+#walk-tray p{grid-column:1/-1;margin:0;padding:5px 8px;line-height:1.55}
+#walk-tray select{min-width:0;width:100%;font:inherit;background:var(--surface);color:inherit;border:1px solid currentColor;border-radius:8px;padding:4px}
+#walk-tray :is(button,select){min-height:44px;font-size:inherit}
+#walk-tray :focus-visible{outline:3px solid #126aa1;outline-offset:1px;box-shadow:0 0 0 2px white}
+#walk-tray .walk-controls{grid-template-columns:repeat(5,minmax(44px,1fr));width:min(100%,322px);flex:none}
+#walk-tray .walk-controls button{font:700 1.4rem/1 system-ui;touch-action:none;user-select:none;padding:3px}
+#walk-tray .walk-controls button:active{background:#186852}
+#walk-tray #walk-progress{grid-column:1/-1;width:100%;min-width:0;margin:0;height:32px;accent-color:#285e69}
+#walk-tray.riding .walk-controls{grid-template-columns:repeat(3,1fr);width:min(100%,204px)}
+#walk-tray.riding :is([data-walk="forward"],[data-walk="back"],#walk-progress){display:none}
+@container (max-width:710px){
+  #walk-tray .walk-bar{grid-template-columns:minmax(0,1fr) auto;width:min(100%,26em)}
+  #walk-tray .walk-tools{grid-column:1/-1;grid-row:2}
+  #walk-tray .walk-tools button{flex:1;padding-inline:5px}
+}
+[data-enlarged-text] #walk-tray .walk-bar{grid-template-columns:minmax(0,1fr) auto}
+[data-enlarged-text] #walk-tray .walk-tools{grid-column:1/-1;grid-row:2}

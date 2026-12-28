@@ -33,7 +33,7 @@ test('B1 passengers stay level with the two moving lift floors throughout both t
         car.updateMatrixWorld(true);
         const pos = new Vector3();
         assert.equal(westPassengerPosition(plan, time, pos), s);
-        assert.ok(car.position.distanceTo(pos) < 1e-6);
+        assert.ok(car.getWorldPosition(new Vector3()).distanceTo(pos) < 1e-6);
         const t = time % 12;
         const f = Math.min(1, Math.max(0, Math.min(t - 3, 12 - t) / 3));
         const y = bayLifts[i].bottom + (4.6 - bayLifts[i].bottom) * f * f * (3 - 2 * f);

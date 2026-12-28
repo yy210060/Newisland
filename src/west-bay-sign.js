@@ -1,6 +1,6 @@
 import {CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace} from 'three';
 import {english, t} from './language.js';
-import {stops} from './west-bay.js';
+import {stops,bayShift} from './west-bay.js';
 import {westDepartures} from './west-bay-service.js';
 
 export function westBaySign(group) {
@@ -14,7 +14,7 @@ export function westBaySign(group) {
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   const sign = new Mesh(new PlaneGeometry(4.35,1.02),new MeshBasicMaterial({map,toneMapped:false}));
-  sign.position.set(-67.95,3.51,30.77);
+  sign.position.set(-67.95,3.51,30.77).add(bayShift);
   sign.rotation.x = -.18;
   sign.name = 'west-bay-departures';
   sign.userData.transport = 'west-bay';
@@ -31,15 +31,21 @@ export function westBaySign(group) {
   ctx.fillText('B1',16,47);
   ctx.fillStyle = white;
   ctx.font = 'bold 62px sans-serif';
-  ctx.fillText(t(stops[1].name),139,47,610);
+  ctx.fillText(t(stops[1].name),139,47,384);
 
   // Changes only on the shared service clock's whole seconds, including
   // the exact departure when the next direction replaces the open call.
-  let last, second=0;
+  let last,lastWaiting,second=0,waiting=0;
   // Skip text layout and texture uploads if this sign is outside the view.
   sign.onBeforeRender = () => {
-    if (second===last) return;
+    if (second===last && waiting===lastWaiting) return;
     last = second;
+    lastWaiting=waiting;
+    ctx.fillStyle = '#173e4b';
+    ctx.fillRect(535,0,233,90);
+    ctx.fillStyle = white;
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillText(english ? waiting+' waiting' : '候車 '+waiting+' 人',545,47,206);
     const {terminal,wait} = westDepartures(second).find(call=>call.stop===1);
     const mm = String(Math.floor(wait/60)).padStart(2,'0');
     const ss = String(wait%60).padStart(2,'0');
@@ -55,5 +61,5 @@ export function westBaySign(group) {
     ctx.fillText(mm+':'+ss,586,137,166);
     map.needsUpdate = true;
   };
-  return seconds => { second = Math.floor(seconds); };
+  return (seconds,count=0) => { second = Math.floor(seconds); waiting=count; };
 }

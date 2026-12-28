@@ -1,3 +1,4 @@
+import { workbench, petCorner, travelMiniatures } from './home-studio.js';
 import { readJournal } from './resident-journal.js';
 import { journalWall } from './interior-journal.js';
 import { good } from './home-goods.js';
@@ -24,8 +25,8 @@ function pieces(k, y, offsetZ = 0) {
     detail(x, up, z, w, h, d, color, surface = 'paint') {
       k.part('masonry', x, y + up, z + offsetZ, w, h, d, color, 0, 0, surface);
     },
-    round(x, up, z, w, h, color, surface = 'paint') {
-      k.part('cylinder', x, y + up, z + offsetZ, w, h, w, color, 0, 0, surface);
+    round(x, up, z, w, h, color, surface = 'paint', tilt = 0) {
+      k.part('cylinder', x, y + up, z + offsetZ, w, h, w, color, 0, tilt, surface);
     },
     lamp(x, up, z, w, h, d, color) { k.lamp(x, y + up, z + offsetZ, w, h, d, color); }
   };
@@ -893,7 +894,13 @@ function furnishSuite(k,p,y,person,souvenirs,keep) {
   plant(p,3.069,2.426,0,1.44);
   p.round(1.726,.738,1.723,.219,.049,'#e99c46');
   for (let n=0;n<3;n++) p.round(1.66+n*.055,.769,1.687,.046,.034,n===1?'#b84c42':'#568355');
+  // A second setting for the neighbour, including a folded napkin and bread.
+  p.soft(2.575,.755,1.727,.214,.082,.146,'#d89952');
+  p.soft(2.589,.785,1.727,.037,.038,.123,cream);
+  p.box(2.342,.698,1.716,.092,.012,.216,tint);
   homeAnnex(p,person,tint);
+  travelMiniatures(p,readJournal(person.id));
+  petCorner(p,person.companionKind,tint,wood);
 }
 
 // Keep wet fixtures on the kitchen side and leave the centre aisle open.
@@ -927,8 +934,8 @@ function homeAnnex(p,person,tint) {
   for (const y of [.665,1.114]) p.detail(4.388,y,.638,.037,.246,.056,metal,'metal');
   for (const x of [4.7,4.899]) p.detail(x,1.143,.603,.143,.153,.017,x<4.8?tint:'#d3934d');
   plant(p,4.827,1.082,0,1.38);
-  cabinet(p,4.594,2.266,.847,.676,.81,wood);
-  for (let i=0;i<3;i++) p.soft(4.611,.941+i*.089,2.24,.542,.084,.396,i%2?tint:cream);
+  cabinet(p,4.33,2.192,1.401,.854,.81,wood);
+  workbench(p,person,tint);
   // A built-in wardrobe and a sheltered balcony overlooking the water.
   cabinet(p,-4.119,-2.264,1.393,.649,1.47,wood);
   for(const x of [-4.42,-3.816]) p.box(x,.79,-1.893,.03,1.19,.022,trim);

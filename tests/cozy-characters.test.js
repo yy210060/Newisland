@@ -122,6 +122,12 @@ test('each uploaded look uses the original resident identity and has a skinned, 
       box.setFromObject(rig.model, true);
       assert.ok(box.max.y > box.min.y && box.min.y > origin.y - .04, model + ' ' + mode);
     }
+    for(const seatHeight of [.221,.391,.485]){
+      rig.pose(origin,{...gait,seatHeight,sit:1},1.45,undefined,'seat');
+      const hip=rig.model.getObjectByName('hips').getWorldPosition(new Vector3());
+      if(accent!=='coat')assert.ok(Math.abs(hip.y-origin.y-seatHeight-.09*height*1.45)<.01,model);
+      assert.ok(box.setFromObject(rig.model,true).min.y>origin.y-.04,model);
+    }
     disposeCozyPerson(rig);
   }
 });

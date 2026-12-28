@@ -85,7 +85,7 @@ export function streetLayout(island) {
     protectedWalks.push({ line: [local(shore), local(board)], width: 1.15 });
   }
   const vehicle = coastal ? { line: mapHarbor, width: harborStreetWidth } :
-    island.id === civicIslandId ? { line: fireCourse.map(([x, , z]) => [x, z]), width: serviceStreetWidth } : null;
+    island.id === civicIslandId ? { service:true, line: fireCourse.map(([x, , z]) => [x, z]), width: serviceStreetWidth } : null;
   const protectedRoutes = vehicle ? [...protectedWalks, ...segments(vehicle.line).map(line => ({ line, width: vehicle.width }))] : protectedWalks;
   const reserve = scooterReserve(island.id);
   if (reserve) protectedRoutes.push({ line: reserve.line, width: reserve.width + 2*reserve.buffer, reserved: true });

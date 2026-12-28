@@ -69,7 +69,9 @@ test('wheelchair commute and walking reply match the unmodified route and leave 
   const states=indices.map(i=>residentPhase(residents[i],i,epoch,epoch+67000));
   const normal=observe(indices,states),still=observe(indices,states);
   let nod=0,wave=0;
-  for(let t=66000;t<70000;t+=50){
+  // Follow both real paths until they meet. A wider ring moves this encounter later.
+  const until=Math.min(...states.map(s=>s.endsAt-epoch))-9000;
+  for(let t=66000;t<until;t+=50){
     const [friend,chair]=normal.sample(t),[control,staticChair]=still.sample(t,true);
     assert.deepEqual(chair.position,staticChair.position);
     assert.deepEqual(friend.position,control.position);
@@ -78,6 +80,7 @@ test('wheelchair commute and walking reply match the unmodified route and leave 
     assert.equal(Math.abs(control.pitch),0);
     if(!nod && chair.pitch>.08)nod=t;
     if(!wave && friend.handY>.99)wave=t;
+    if(wave && t-wave>=600)break;
   }
   assert(nod && wave>nod && wave-nod<650);
 });

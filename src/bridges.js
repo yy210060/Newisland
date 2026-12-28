@@ -2,7 +2,8 @@ import { fitLift, headroom, thresholdMaterial } from './bridge-lift.js';
 import { bridgeSurface } from './bridge-surfaces.js';
 import * as THREE from 'three';
 import { dailyLinks, districtLinks, groundById, links } from './islands.js';
-import { railPoint } from './rail-geometry.js';
+import { stations } from './rail-data.js';
+import { railPoint, stationAccess } from './rail-geometry.js';
 import { nightBatch } from './night-lighting.js';
 import { makeBridgeDesign } from './bridge-designs.js';
 import { shore, shorePoint } from './terrain.js';
@@ -158,6 +159,38 @@ function extendToLand(path) {
   return [inland(path[0], path[1]), ...path, inland(path.at(-1), path.at(-2))];
 }
 
+// A station-only pedestrian transfer. The bevel at the top ends flush
+// with the south kerb of the residential bridge, between its steel arches.
+function transferWalk(){
+  const [,a,b]=bridgePath('housing','housing-services-island');
+  const axis=b.clone().sub(a).normalize();
+  const cross=new THREE.Vector3(axis.z,0,-axis.x);
+  const joint=a.clone().lerp(b,.65).addScaledVector(axis,-.30*platformDepth/2);
+  const edge=joint.clone().addScaledVector(cross,-liftWidth/2);
+  const {platform,landing}=stationAccess(stations.find(s=>s.island==='housing'));
+  const bend=edge.clone().addScaledVector(cross,-4.6);
+  bend.y-=.49;
+  return {axis,joint,path:[platform,landing,bend,edge,joint]};
+}
+export const housingTransfer=transferWalk();
+
+function addTransfer(group,deck,surface,lamps){
+  const {path,joint,axis}=housingTransfer;
+  const ramp=path.slice(1,-1);
+  addRibbon(group,ramp,1.55,surface.deck,[]).name='housing-station-ramp';
+  for(const side of [-1,1]){
+    addRibbon(group,ramp,.08,surface.rail,[],{offset:side*.72,rise:.39,thickness:.39});
+  }
+  for(const [a,b] of [[deck[0],joint.clone().addScaledVector(axis,-.82)],[joint.clone().addScaledVector(axis,.82),deck[1]]]){
+    addRibbon(group,[a,b],.12,surface.rail,[],{offset:-liftWidth/2+.07,rise:.24,thickness:.24});
+  }
+  for(const t of [.28,.63,1]){
+    const pos=ramp[0].clone().lerp(ramp[1],t);
+    post(group,pos,pos.y-.23);
+    lamps.push({x:pos.x-.72,y:pos.y+.42,z:pos.z,w:.09,h:.07,d:.35,paint:'#ffdc93'});
+  }
+}
+
 export function makeBridges() {
   const group = new THREE.Group();
   const lifts = [];
@@ -187,6 +220,10 @@ export function makeBridges() {
     floor.name = 'bridge-deck:' + from + ':' + to;
     if (design) floor.userData.bridge = to;
     for (const side of [-1, 1]) {
+      if(to==='housing-services-island' && side===-1){
+        addTransfer(group,deck,surface,lamps);
+        continue;
+      }
       addRibbon(group, ribbon, .12, surface.rail, coastlines,
         { offset: side * (width / 2 - .07), rise: .24, thickness: .24 });
     }
@@ -216,12 +253,26 @@ export function makeBridges() {
   group.add(nightBatch(lamps));
   return {
     group, railLights,
-    syncLifts(people, elapsed = Infinity) {
+    syncLifts(people, elapsed = Infinity, viewer) {
       for (const lift of lifts) {
         const { base, floor, direction, move } = lift;
         const rise = elevation - base.y;
         let rider, upper = false, lower = false;
-        for (const point of people) {
+        // A camera seek may put the viewer right at either door in one
+        // frame. Reserve this car first, even if someone calls it from
+        // the opposite landing. Other lifts keep their normal timing.
+        if(viewer){
+          const dx=viewer.x-base.x,dz=viewer.z-base.z;
+          const along=dx*direction.x+dz*direction.z;
+          const across=Math.abs(dx*direction.z-dz*direction.x);
+          const h=viewer.y-base.y;
+          if(across<.08 && Math.abs(along)<.08 && h>=0 && h<=rise)rider=h;
+          else if(across<=.86){
+            if(along>=0 && along<3.9 && Math.abs(h-rise)<.08)rider=rise;
+            if(along<=0 && along>=-lobbyApproach && Math.abs(h)<.09)rider=0;
+          }
+        }
+        if(rider===undefined)for (const point of people) {
           const dx = point.x-base.x, dz = point.z-base.z;
           if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
           const along = dx*direction.x + dz*direction.z;

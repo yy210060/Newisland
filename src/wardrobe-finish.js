@@ -123,6 +123,21 @@ function hands(source) {
   return geo;
 }
 
+// Compress the iris and catchlight along an eyelid arc in bind space.
+// Morph targets share both the skinning weights and the original shader.
+// No GLB data, face height or per-person texture is changed.
+function eyelid(base) {
+  const geo=base.clone(),p=geo.attributes.position,shut=p.clone();
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)), y=p.getY(i), z=p.getZ(i);
+    shut.setY(i,.796+4.1*(x-.091)**2+(y-.806)*.13);
+    shut.setZ(i,z+.006);
+  }
+  shut.name='blink';
+  geo.morphAttributes.position=[shut];
+  return geo;
+}
+
 export function wardrobePart(source,id,role) {
   const base=source.geometry;
   if(parts.has(base))return parts.get(base);
@@ -133,6 +148,8 @@ export function wardrobePart(source,id,role) {
     geometry:kind?project(base,kind):role==='skin'&&id.startsWith('body_')?hands(source):base,
     kind, map:kind && kind!=='iris' ? swatch(kind) : null
   };
+  if(id.startsWith('head_') && ['eyes','fix_white','fix_dark'].includes(role))
+    result.geometry=eyelid(result.geometry);
   parts.set(base,result);
   return result;
 }

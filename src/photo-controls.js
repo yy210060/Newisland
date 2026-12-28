@@ -9,9 +9,12 @@ export function setupPhotoMode(map, with3D, announce) {
   const settings=$('#photo-settings'), message=$('#photo-status');
   const adjustments=$('#photo-adjustments'), exit=$('#photo-exit');
   const tour=$('#tour-map'), pause=$('#tour-pause');
+  let endWalk,loadingWalk=false;
   let active, previousTime, compact=false, quickLens=false, returnFocus, touring;
   const finish=(focus=true)=>{
     if(!active)return;
+    endWalk?.();
+    endWalk=null;
     tray.hidden=true;
     map.classList.remove('taking-photo','touring');
     active.endPhoto();
@@ -101,6 +104,31 @@ export function setupPhotoMode(map, with3D, announce) {
     changeShot();
     (scene.scenicPhotos===false?time:shot).focus({preventScroll:true});
   }
+  const walk=$('#walk-map');
+  walk.addEventListener('click',()=>with3D(async scene=>{
+    if(active||loadingWalk)return;
+    if(!scene.scenicPhotos){
+      announce(t('請先回到大地圖，再開啟街道漫遊。'));
+      return;
+    }
+    loadingWalk=true;
+    walk.setAttribute('aria-busy','true');
+    try{
+      const {openStreet}=await import('./walk-controls.js');
+      if(active||map.dataset.mapStyle==='ink'||!scene.scenicPhotos||!scene.beginPhoto())return;
+      active=scene;
+      returnFocus=walk;
+      map.classList.add('taking-photo');
+      endWalk=openStreet(map,scene,()=>{finish();scene.streetOverview();},finish);
+    }catch(error){
+      if(active===scene)finish();
+      console.error(error);
+      announce(t('街道漫遊載入失敗，請再試一次。'));
+    }finally{
+      loadingWalk=false;
+      walk.removeAttribute('aria-busy');
+    }
+  }));
   tour.addEventListener('click',()=>with3D(scene=>begin(scene,'aerial',tour,true)));
   open.addEventListener('click',()=>with3D(scene=>begin(scene)));
   shot.addEventListener('change',changeShot);

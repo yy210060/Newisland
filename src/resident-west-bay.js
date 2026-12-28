@@ -7,6 +7,7 @@ import {originalResidents} from './citizens.js';
 import {residentPhase} from './life-data.js';
 import {footPath,pathDistance,walkPosition,residencePosition} from './routes.js';
 import {bikeTopSpeed} from './commute.js';
+import {eligible} from "./garage.js";
 import {english} from './language.js';
 import {westPassengers,westItinerary,westPassengerPosition,outsideBay} from './west-bay-passengers.js';
 
@@ -48,18 +49,19 @@ export function westHomeTrip(p,snapshot,epoch,travelEpoch) {
   const exit=footPath(ring(to),p.home,true,p.usesWheelchair);
   if(!feeder.length||!exit.length)return;
   const seconds=ms=>(ms-epoch)/1000;
-  // Leave at least 20 s for the original activity (including a possible
-  // walk from the scooter bay). Never hurry to catch a missed departure.
-  const start=seconds(leisure.startsAt)+20;
+  // Keep a full activity after the transfer from the parking area.
+  // Residents without a scooter have no parking connection to make.
+  const visitMs=eligible(p)?31000:10000;
+  const start=seconds(leisure.startsAt+visitMs);
   const actor=westPassengers.find(a=>a.from===from&&a.to===to);
-  const route=westItinerary(actor,start+pathDistance(feeder)/bikeTopSpeed);
+  const route=westItinerary({...actor,speed:2.2,overtake:true},start+pathDistance(feeder)/bikeTopSpeed);
   if(!Number.isFinite(route.busDeparture))return;
   const door=route.end+pathDistance(exit)/bikeTopSpeed;
   const end=Math.ceil(door*1000)+epoch+7000;
   if(end>rest.endsAt-18000 || end<home.endsAt)return;
   return {feeder,exit,start,door,route,
-    leisure:{...leisure,endsAt:leisure.startsAt+20000},
-    home:{...home,startsAt:leisure.startsAt+20000,endsAt:end},
+    leisure:{...leisure,endsAt:leisure.startsAt+visitMs},
+    home:{...home,startsAt:leisure.startsAt+visitMs,endsAt:end},
     rest:{...rest,startsAt:end}};
 }
 

@@ -204,15 +204,23 @@ export function westBayBus() {
   const open = vestibule(vehicle), lamps = shelters(group);
   destinationSigns(group,vehicle);
   const lens = new T.InstancedMesh(new T.BoxGeometry(.173,.065,.031),
-    new T.MeshBasicMaterial({toneMapped:false}),4);
+    new T.MeshBasicMaterial({toneMapped:false}),10);
   lens.name = 'west-bus-lights';
   const matrix = new T.Matrix4();
   for (const [i,end] of signs.entries()) for(const [j,side] of signs.entries())
     lens.setMatrixAt(i*2+j,matrix.makeTranslation(.345*side,.392,1.709*end));
+  // Both door headers share the headlamp batch. Light the boarding
+  // side only; the centre bar shows a fully extended boarding plate.
+  for(const [i,wall] of signs.entries())for(let j=0;j<3;j++){
+    const length=j===1?.52:.145;
+    lens.setMatrixAt(4+3*i+j,matrix.makeScale(.014/.173,.74,length/.031)
+      .setPosition(.631*wall,1.026,(j-1)*.365));
+  }
   vehicle.add(lens);
   group.traverse(object=>{object.userData.transport = 'west-bus';});
   const white = new T.Color('#fff6d3'), red = new T.Color('#d82829'), brake = new T.Color('#ff674d');
-  let lastForward, lastStopped;
+  const dark=new T.Color('#294759'),amber=new T.Color('#ffb330'),mint=new T.Color('#50ffcd');
+  let lastForward, lastStopped, lastDoor;
   function update({x,z,yaw,side,door,velocity,forward,roll=0}, reduced, night) {
     vehicle.position.set(x,roadY,z);
     vehicle.rotation.set(0, yaw, reduced ? 0 : roll, 'YXZ');
@@ -220,11 +228,17 @@ export function westBayBus() {
     const amount = stopped ? T.MathUtils.clamp(door,0,1) : 0;
     open(side,reduced ? Number(amount>=.5) : amount);
     lamps.visible = Boolean(night);
-    if (forward!==lastForward || stopped!==lastStopped) {
+    const doorSignal=amount===1?2*side:amount>0?side:0;
+    if (forward!==lastForward || stopped!==lastStopped || doorSignal!==lastDoor) {
       for(let i=0;i<4;i++) lens.setColorAt(i,(i>=2)===forward ? white : stopped ? brake : red);
+      for(const [i,wall] of signs.entries())for(let j=0;j<3;j++){
+        const lit=wall===Math.sign(doorSignal) && (Math.abs(doorSignal)===2)===(j===1);
+        lens.setColorAt(4+3*i+j,lit?(j===1?mint:amber):dark);
+      }
       lens.instanceColor.needsUpdate = true;
       lastForward = forward;
       lastStopped = stopped;
+      lastDoor = doorSignal;
     }
   }
   update({...stops[0],yaw:0,side:1,door:0,velocity:0,forward:true},false,false);

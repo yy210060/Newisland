@@ -18,7 +18,7 @@ import { mountSceneModel } from './close-models.js';
 const stone = '#8f8d82';
 const wood = '#80634c';
 
-function samplePath(points, step) {
+export function samplePath(points, step) {
   const samples = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const [x, z] = points[i - 1], [endX, endZ] = points[i];

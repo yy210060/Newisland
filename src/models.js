@@ -41,6 +41,7 @@ import { addDistrictSigns, buildDistrictFeature } from './district-features.js';
 import { markNightLight, nightBatch } from './night-lighting.js';
 import { alpineGrowth } from './alpine-landscape.js';
 import { buildMountainScenery } from './mountain-scenery.js';
+import { addAtelier } from './district-ateliers.js';
 import { buildCityBeautification } from './city-beautification.js';
 import { makeTowerClimber } from './tower-climber.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
@@ -65,6 +66,32 @@ const geometry = {
   sphere: new THREE.SphereGeometry(.5, 12, 8),
   hoop: new THREE.TorusGeometry(.5,.08,6,12)
 };
+// Keep the same instances, colours and anchors in the overview. Only
+// procedural profiles narrower than a few pixels use fewer radial cuts.
+// Never swap imported meshes, tree shaders or the invisible picking boxes.
+const distantProfiles = new Map([
+  [geometry.cylinder,new THREE.CylinderGeometry(.5,.5,1,12)],
+  [geometry.canopy,new THREE.SphereGeometry(.5,8,4)],
+  [geometry.sphere,new THREE.SphereGeometry(.5,8,6)],
+  [geometry.masonry,geometry.box]
+]);
+export function districtDetail(landmarks){
+  const batches=[];
+  landmarks.traverse(batch=>{
+    if(!batch.isInstancedMesh)return;
+    const distant=distantProfiles.get(batch.geometry);
+    if(distant)batches.push({batch,full:batch.geometry,distant});
+  });
+  let detail=true;
+  return (scale,force=false)=>{
+    // A dead band keeps pinch/wheel gestures from oscillating between cuts.
+    const next=force||scale>=(detail?1.30:1.52);
+    if(next===detail)return;
+    detail=next;
+    for(const {batch,full,distant} of batches)batch.geometry=detail?full:distant;
+  };
+}
+
 // Mesh.raycast still reads the triangles when only the material is hidden.
 // Keep the objects visible for ancestry checks in hitsAt, skip GPU draws.
 const hitMat = new THREE.MeshBasicMaterial({ visible: false, colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
@@ -661,6 +688,10 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (lot) clearings.push({ local: lot.slice(0, 2), size: lot.slice(2) });
     const feature = buildDistrictFeature(streetscape, island);
     const civic = buildCityBeautification(streetscape, island);
+    const atelier = addAtelier(streetscape, island.id);
+    if (atelier) clearings.push(atelier);
+    // Reserve the north campus walk for the morning/evening sweeper and students.
+    if (island.id === "soochow") clearings.push({ local: [-1.17,-6.56], size: [13.1,1.74] });
     if (civic) clearings.push(...civic.plots);
     const mountain = island.biome === 'mountain' ? buildMountainScenery(streetscape, island, building, invalidate) : null;
     if (mountain) clearings.push(...mountain.clearings);
@@ -736,6 +767,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       publicSpace.add(mountain.group);
     }
     if (feature) addDistrictSigns(publicSpace, feature.labels);
+    if (atelier) addDistrictSigns(publicSpace, atelier.labels);
     if (civic) {
       publicSpace.name = 'urban-' + island.id;
       addDistrictSigns(publicSpace, civic.labels);

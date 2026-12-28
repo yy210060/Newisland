@@ -1,6 +1,6 @@
 import { transitPace } from './transit-pace.js';
 import * as THREE from 'three';
-import { islandById } from './islands.js';
+import { islandById, planScale } from './islands.js';
 import { dwell, lap, stations } from './rail-data.js';
 import { shorePoint } from './terrain.js';
 
@@ -13,7 +13,7 @@ export function railPoint(turn, result = new THREE.Vector3()) {
   const a = turn * turnRadians;
   const distance = Math.abs(((turn % 1) + 1) % 1 - railChannel.center);
   const lift = 1 - THREE.MathUtils.smoothstep(distance, railChannel.deckHalf, railChannel.rampHalf);
-  return result.set(1 + 51.5 * Math.cos(a) + 3 * Math.sin(a * 2), .84 + railChannel.rise * lift, 6 + 77 * Math.sin(a));
+  return result.set((1 + 51.5 * Math.cos(a) + 3 * Math.sin(a * 2))*planScale, .84 + railChannel.rise * lift, (6 + 77 * Math.sin(a))*planScale);
 }
 
 export function railFrame(turn) {

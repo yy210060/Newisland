@@ -228,7 +228,7 @@ dialog::backdrop { background: #132e38a8; }
   :root:not([data-full-motion]), :root:not([data-full-motion]) *, :root:not([data-full-motion]) *::before, :root:not([data-full-motion]) *::after {
     scroll-behavior: auto !important;
     animation-duration: .01ms !important;
-    transition-duration: .01ms !important;
+    transition: none !important;
   }
 }
 
@@ -383,7 +383,7 @@ dialog::backdrop { background: #132e38a8; }
 .text-node { padding-block: 3px 8px; }
 .text-node > h3, .text-node > p { margin-block: 4px; }
 .text-view section { scroll-margin-top: 15px; }
-.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition: none !important; }
 [data-action="night"][aria-pressed="true"] svg { color: #f4cb85; }
 @media (max-width: 650px) {
   .map { height: clamp(385px, calc(100svh - 330px), 535px); }

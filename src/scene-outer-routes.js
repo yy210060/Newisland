@@ -33,7 +33,7 @@ export const outerWalks = {
   ],
   'housing-services-island': [
     ['neighbour', [[-6.25,1.46],[-5.85,2.5],[-4.26,3.2]], 1.42],
-    ['gardener', [[-3.89,4.86],[-2.22,5.22],[.54,4.92]], -2.7]
+    ['gardener', [[-3.89,4.16],[-2.22,4.33],[.54,4.13]], -2.7]
   ],
   'beach-island': [
     ['lifeguard', [[-3.16,1.57],[-2.18,1.57],[-1.02,1.57]], .32],
@@ -41,7 +41,7 @@ export const outerWalks = {
   ],
   // Fishing stool and basket on the seaward platform, outside the public loop.
   'harbor-island': [
-    ['fisher', [[-.91,4.49],[.13,4.28]], -.15]
+    ['fisher', [[-.91,5.49],[.13,5.28]], -.15]
   ],
   okinawa: [
     ['vendor', [[-4.75,.16],[-2.53,.17],[.22,.09]], 1.67],

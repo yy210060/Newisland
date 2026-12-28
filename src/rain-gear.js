@@ -53,7 +53,7 @@ function canopy() {
 export function createUmbrellas(group) {
   let geometry, material;
   const items = new Map();
-  return (index, hand, angle, scale) => {
+  return (index, hand, angle, scale, roll=0) => {
     let item = items.get(index);
     if (!hand) {
       if (item) item.visible = false;
@@ -69,7 +69,7 @@ export function createUmbrellas(group) {
     }
     item.visible = true;
     item.position.copy(hand);
-    item.rotation.y = angle;
+    item.rotation.set(0,angle,roll,'YXZ');
     item.scale.setScalar(scale);
   };
 }

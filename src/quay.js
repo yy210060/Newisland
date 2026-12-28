@@ -14,7 +14,7 @@ function profile(biome) {
     return { block:1.72, width:.43, toe:1.42, base:.58, bevel:.87, drop:.34 };
   }
   if (['environment', 'indigenous', 'housing'].includes(biome)) {
-    return { block:1.27, width:.33, toe:1.93, base:.42, bevel:.72, drop:.24 };
+    return { block:1.49, width:.33, toe:1.93, base:.42, bevel:.72, drop:.24 };
   }
   return { block:1.48, width:.39, toe:1.76, base:.51, bevel:.81, drop:.28 };
 }

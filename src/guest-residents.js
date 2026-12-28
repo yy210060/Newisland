@@ -88,6 +88,7 @@ export function buildGuestResident(template, person) {
   // Heel and toe distances from each imported rig's ankle in bind space.
   const [heel,toe] = {tabard:[.054,.105],coat:[.034,.152],cloak:[.024,.108]}[config.accent];
   const hipStart = hips.position.clone(), hipLift = localDirection(model, hips.parent, up);
+  const standingHip = model.worldToLocal(hips.getWorldPosition(new Vector3())).y-bounds.min.y;
   const pelvis = jointAngles(model, hips);
   const torso = jointAngles(model, chest), gaze = jointAngles(model, head);
   const limbs = sides.map(side => {
@@ -119,14 +120,21 @@ export function buildGuestResident(template, person) {
       const grade = walking ? gait.grade ?? 0 : 0;
       const { rise, hipTurn, shoulderTurn, lean } = bodyStep(gait.phase, walking ? gait.motion : 0, grade);
       const settle = mode === 'seat' ? (gait.sit ?? 1) : 1;
-      const drop = seated ? -.10 * settle : walking ? rise - (.024 + Math.abs(grade)*.142)*gait.motion : 0;
+      // Uploaded guests have longer legs than the wardrobe figures. Work
+      // from their bind-space pelvis to keep each chair's cushion in contact.
+      const seat=mode==='seat' && gait.seatHeight!=null;
+      // The long coat is bound to the pelvis. Its hem cannot fold under a seat.
+      const minDrop=config.accent==='coat' ? -.148 : -Infinity;
+      const drop = seat ? Math.max(minDrop,gait.seatHeight/(bodySize*scale)+.09-standingHip)*settle :
+        seated ? -.10 * settle : walking ? rise - (.024 + Math.abs(grade)*.142)*gait.motion : 0;
       pelvis(0, hipTurn);
       hips.position.copy(hipStart).addScaledVector(hipLift, drop);
-      torso(bike ? .20 : lean, shoulderTurn - hipTurn);
-      gaze(bike ? -.10 : (gait.gesture?.pitch ?? 0) - lean*.8, -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0));
+      torso((bike ? .20 : lean)+(gait.gesture?.tilt??0)-.012*(gait.gesture?.breath??0),
+        shoulderTurn - hipTurn+(gait.gesture?.salute??0));
+      gaze(bike ? -.10 : (gait.gesture?.pitch ?? 0) - lean*.8, -shoulderTurn * .75 + (gait.gesture?.yaw ?? 0)+(gait.gesture?.look??0));
       for (const [i, { leg, arm, shoulder, armLength, boot, step }] of limbs.entries()) {
         const sign = i ? -1 : 1;
-        humanStep(gait.phase, sign, walking ? gait.motion : 0, .78 / bodySize, step);
+        humanStep(gait.phase, sign, walking ? gait.motion : 0, (gait.style?.stride??.78) / bodySize, step);
         const { x, y, z } = leg.foot;
         if (walking) {
           bootStep(step, feet?.[1 - i], grade, scale, y-bounds.min.y, heel, toe, boot);
@@ -134,13 +142,13 @@ export function buildGuestResident(template, person) {
         } else if (seated) {
           const cycle = gait.pedal + i * Math.PI;
           const lift = bike ? .16 + Math.sin(cycle) * .071 : y;
-          const reach = bike ? .043 + Math.cos(cycle) * .076 : z + .16 * settle;
+          const reach = bike ? .043 + Math.cos(cycle) * .076 : z + (seat ? .247 : .16) * settle;
           leg.solve(x, lift, reach, bike ? .095 : 0);
         } else leg.solve(x, y, z, 0);
         const hold = mode === 'umbrella' && i === 0;
         const armSide = shoulder.x + sign * (config.accent === 'tabard' ? .04 : .02);
         const handHeight = shoulder.y - armLength * (bike ? .72 : seated ? .82 : .95) + drop + step.swing*step.swing*1.6;
-        const handReach = bike ? .24 : seated ? .12 : .025 + step.swing * .94;
+        const handReach = bike ? .24 : seated ? .12 : .025 + step.swing * .94*(gait.style?.swing??1);
         if (hold) arm.solve(.27 / scale, shoulder.y - .035, .18 / scale, null, umbrellaElbow);
         else if (i === 0 && (gait.gesture?.lift || gait.gesture?.reach)) {
           const target = gestureHand(gait.gesture, armSide, handHeight,

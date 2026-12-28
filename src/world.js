@@ -1,3 +1,4 @@
+import {clearSight,turnRoom} from './clear-sight.js';
 import {scenicViews} from './scenic-views.js';
 import {northHill} from './north-hill-site.js';
 import {liftPosition} from './north-hill.js';
@@ -38,7 +39,7 @@ import { interiorFloorSize } from './interior-art.js';
 import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
 import { memorialId } from './memorial.js';
 import { satellitesByIsland } from './satellite-buildings.js';
-import { makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
+import { districtDetail, makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
 import { places, placesById } from './places.js';
 import { createPromoScreen, promoDisplay, promoIsland } from './promo-screen.js';
 import { createPlazaBoard } from './plaza-board.js';
@@ -208,7 +209,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     { id: 'promo', name: '宣傳看板', local: [0, -.05] },
     { id: 'red-tile-village', island: village.id, name: village.name, local: [0, 8.7] }];
   for (const place of placeLabels) {
-    const island = place.range || (place.id === 'west-bay' ? {x:-62.75, z:25.25} : place.id === 'promo' ? promoIsland : groundById.get(place.island));
+    const island = place.range || (place.id === 'west-bay' ? {x:-72.05, z:28.85} : place.id === 'promo' ? promoIsland : groundById.get(place.island));
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-pin';
@@ -299,7 +300,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.add(walkers.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
-  const daylight = createWeatherLight();
+  const daylight = createWeatherLight(Math.random,landmarks);
   scenery.add(daylight.group);
   const seasons = createSeasonalEvents();
   scenery.add(seasons.group);
@@ -325,6 +326,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     model.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
   });
   landmarks.updateMatrixWorld(true);
+  const revealResident = clearSight(landmarks);
+  const showDetail = districtDetail(landmarks);
   const updateDoors = entranceSensors(landmarks);
   const syncCivicLift = civicLiftControls(landmarks);
   const pointOnHill = new THREE.Vector3(...liftPosition(11));
@@ -846,7 +849,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   function homeSignature(id) {
     const state = lifeStates.get(id);
-    return JSON.stringify([state?.decor?.selected,state?.souvenirs?.map(s=>s.item)]);
+    return JSON.stringify([state?.decor?.selected,walkers.companionKind(id),state?.souvenirs?.map(s=>s.item)]);
   }
 
   function refreshHomeDisplay() {
@@ -901,7 +904,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const x = island.x + place.local[0], z = island.z + place.local[1];
     if (floor !== null && place.interior) {
       const tenant = residents.find(p => p.home === id && p.floor === floor && p.room === (room ?? 1));
-      const occupant = tenant && {...tenant, furnishings:lifeStates.get(tenant.id)?.decor?.selected};
+      const occupant = tenant && {...tenant, companionKind:walkers.companionKind(tenant.id), furnishings:lifeStates.get(tenant.id)?.decor?.selected};
       const collection = [];
       if (occupant) collection[occupant.room - 1] = lifeStates.get(occupant.id)?.souvenirs ?? [];
       room = occupant?.room;
@@ -1238,6 +1241,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
     lastFrame = time;
     const running = !paused && !isReduced && !document.hidden;
+    const walker=photo?.session.walking;
+    if(walker?.held.size && !document.hidden){
+      walker.step(frame);
+      invalidate();
+    }
     // A stationary view still accepts keyboard, wheel and touch input. The
     // controls' change listener schedules a redraw if damping moves the camera.
     if (!running && !sceneDirty && !primeLife && !animation && !screen.playing &&
@@ -1337,11 +1345,18 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
       }
-      bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
+      if(!walker)bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
       primeLife = false;
       invalidate();
+    }
+    if(walker && sceneDirty){
+      bridges.syncLifts(walkers.positions,frame,walker.feet);
+      if(hillLift && walker.hillRide!==null){
+        const [x,y,z]=liftPosition(0),[dx,dy]=liftPosition(15);
+        hillLift.position.set(THREE.MathUtils.lerp(x,dx,walker.hillRide),THREE.MathUtils.lerp(y,dy,walker.hillRide),z);
+      }
     }
     if (followed && running) {
       const point = trackingPoint(followed);
@@ -1371,7 +1386,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     reachedOverviewLimit = atOverviewLimit;
     if (transit.bay.setFollowing(followed === 'west-bus')) shadowDirty = labelsDirty = sceneDirty = true;
-    audio.update(controls.target, camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
+    audio.update(walker?.feet ?? controls.target, walker ? detailScale : camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
       !memorial && !interior && !model, followed === 'rail');
     if (climber) {
       const { x, z } = controls.target;
@@ -1391,17 +1406,16 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (interior) {
       const { x, z } = interior.position;
       const dx = camera.position.x - x, dz = camera.position.z - z;
-      for (const wall of interior.userData.cutWalls) {
-        wall.group.visible = wall.x * dx + wall.z * dz < 0 || wall.group.name === 'cutaway-front';
-      }
+      turnRoom(interior.userData.cutWalls,dx,dz);
     }
+    showDetail(detailScale,Boolean(interior||model||photo||quality==='ultra'));
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
-    daylight.frame(activitySeconds, still, close, frameFocus);
+    daylight.frame(activitySeconds, still, close, frameFocus, smallViewport.matches);
     weather.precipitation(activitySeconds, frameFocus, detailScale, still);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
-    if (scenery.visible) trade.update(clockNow,activitySeconds,still,eye,frameFocus,detailScale);
+    if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
       detailScale, nightActive, air.wet);
     if (scenery.visible) ridgeSun.frame(frameFocus,detailScale,quality);
@@ -1440,6 +1454,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     sky.group.position.set(frameFocus.x, 0, frameFocus.z);
     if (!shot) frameCamera();
+    revealResident(followed && !photo && !interior && !model && !memorial && walkers.lookup(followed),camera,renderer.domElement);
     scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
     ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog);
@@ -1582,7 +1597,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       measureOverview();
       const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
       const direction = open ? new THREE.Vector3(9, 98, 48) : new THREE.Vector3(18, 47, 77);
-      const center = new THREE.Vector3(-62.75, open ? 2.3 : 3.5, 25.25);
+      const center = new THREE.Vector3(-72.05, open ? 2.3 : 3.5, 28.85);
       const zoom = THREE.MathUtils.clamp(interiorZoom([18, 15], direction, view, baseSize), 1.65 * focusScale, controls.maxZoom);
       move(readingTarget(center, zoom, view, direction), zoom, true, direction);
       invalidateView();
@@ -1622,7 +1637,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       invalidate();
     },
     setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
-    setCompanions(records) { walkers.setCompanions(records); primeLife = true; invalidate(); },
+    setCompanions(records) { walkers.setCompanions(records); refreshHomeDisplay(); primeLife = true; invalidate(); },
     get scenicPhotos(){return !interior && !model && !westView && !memorial;},
     beginPhoto() {
       if (memorial || photo) return false;
@@ -1646,6 +1661,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (depth > 0) photo.lens ??= photoLens(renderer);
       if(lightingChanged)refreshExposure();
     },
+    setStreet(controller) {
+      if(photo)photo.session.street=controller;
+    },
+    redrawStreet(){ if(photo?.session.walking)invalidate(); },
+    streetOverview(){ onReset?.(); },
+    streetPlace(id){ onPlace?.(id); },
     takePhoto() {
       return new Promise(resolve => {
         if (!photo || photo.save) return resolve(null);

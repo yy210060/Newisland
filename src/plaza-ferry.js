@@ -1,20 +1,20 @@
 import { transitPace } from './transit-pace.js';
 import * as THREE from 'three';
 import { duckLap, duckLeg, duckWait } from './duck-schedule.js';
-import { inset } from './islands.js';
+import { inset, planScale } from './islands.js';
 import { shorePoint } from './terrain.js';
 
-const plazaBoard = [inset.x, inset.z - 13.4];
+const plazaBoard = [inset.x, inset.z - 13.4*planScale];
 const plazaShore = shorePoint(inset, { x: plazaBoard[0], z: plazaBoard[1] }, .85);
 
 export const duckStops = {
-  campus: { board: [-1.35, -19.7], shore: [-.45, -13.3] },
+  campus: { board: [-1.35, -19.7*planScale], shore: [-.45, -13.3*planScale] },
   plaza: { board: plazaBoard, shore: [plazaShore.x, plazaShore.z] }
 };
 export const duckSeats = [[-.24, 0, -.45], [.24, 0, -.45], [-.24, 0, -.80], [.24, 0, -.80]];
 // Pass under the migration footbridge, then use the rail bridge's channel north of the billboard.
-const route = [duckStops.campus.board, [-2, -31], [-5.4, -38.8], [-7, -46], [-11, -52],
-  [-20, -56], [-32, -56], [-44, -56], [-52.9, -56.3], duckStops.plaza.board];
+const route = [duckStops.campus.board, ...[[-2, -31], [-5.4, -38.8], [-7, -46], [-11, -52],
+  [-20, -56], [-32, -56], [-44, -56], [-52.9, -56.3]].map(([x,z])=>[x*planScale,z*planScale]), duckStops.plaza.board];
 const spline = new THREE.CatmullRomCurve3(route.map(([x, z]) => new THREE.Vector3(x, .50, z)));
 
 export function duckPosition(seconds, point, heading) {

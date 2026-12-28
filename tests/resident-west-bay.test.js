@@ -6,6 +6,7 @@ import {residentPhase} from '../src/life-data.js';
 import {westHomeTrip,westHomePosition} from '../src/resident-west-bay.js';
 import {westPosition} from '../src/west-bay-position.js';
 import {createWalkers} from '../src/walkers.js';
+import {westPassengerPosition,westPassengerSchedule} from '../src/west-bay-passengers.js';
 
 const epoch=Date.UTC(2026,11,2);
 const read=(i,now)=>residentPhase(originalResidents[i],i,epoch,now,epoch);
@@ -63,5 +64,19 @@ test('the claimed model follows the bus, disappears on board and returns on the 
     assert.ok(walkers.westRides.has(plan.route.busDeparture));
     assert.equal(!!walkers.targets.find(a=>a.person===p).hidden,riding);
     if(riding) assert.ok(walkers.lookup(p.id).distanceTo(bus)<.31);
+  }
+});
+
+test('residents can pass a slower commuter on the waterfront ramp without overlapping',()=>{
+  const table=westPassengerSchedule(),a=new Vector3(),b=new Vector3();
+  for(const {plan:{route}} of trips){
+    for(let t=route.start;t<route.end;t+=.025){
+      if(!westPassengerPosition(route,t,a))continue;
+      table.update(t);
+      for(const other of table.plans){
+        if(route.busDeparture===other.busDeparture || !westPassengerPosition(other,t,b))continue;
+        assert.ok(a.distanceTo(b)>.64,'Overlap at '+t);
+      }
+    }
   }
 });

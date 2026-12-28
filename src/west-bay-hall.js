@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { deckY } from './west-bay.js';
+import { deckY, bayShift } from './west-bay.js';
 import { materialFor } from './materials.js';
 import { reflectMaterial } from './art-light.js';
 import { nightBatch, setNightLights } from './night-lighting.js';
@@ -420,6 +420,7 @@ function stationClock(group,level) {
 export function westBayHall() {
   const group=new T.Group(), top=new T.Group(), room=new T.Group();
   group.name='west-bay-hall';
+  group.position.copy(bayShift);
   group.userData.transport='west-bay';
   top.name='west-bay-roof';
   room.name='west-bay-concourse';
