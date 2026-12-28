@@ -98,9 +98,19 @@ export function makeStreetLights(posts, railLights) {
     shader.uniforms.film = wet;
     shader.fragmentShader = 'uniform float film;\n'+shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      vec2 offset = vMapUv - .5;
-      float glint = exp(-dot(offset*vec2(180.,24.),offset));
-      diffuseColor.a *= 1.+film*(.14+glint*.86);
+      if (film>.001) {
+        // The pool plane's V axis points north. Draw the short glint
+        // towards the viewer from each actual lamp, fading near overhead.
+        vec2 eye = vec2(viewMatrix[0][2],-viewMatrix[2][2]);
+        float tilt = length(eye);
+        eye /= max(.001,tilt);
+        vec2 offset = vMapUv-.5;
+        float along = dot(offset,eye);
+        float across = dot(offset,vec2(-eye.y,eye.x));
+        float lengthwise = (along-.118*tilt)/(.085+.165*tilt);
+        float glint = exp(-across*across*255.-lengthwise*lengthwise);
+        diffuseColor.a *= 1.+film*(.064+.59*glint*tilt);
+      }
     `);
   };
   pools.raycast = () => {};

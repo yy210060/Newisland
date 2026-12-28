@@ -1,3 +1,4 @@
+import { waterLights } from './water-lights.js';
 import { atmosphere } from './atmosphere.js';
 import { reefBed, shoals } from './littoral.js';
 import { swash } from './weather-light.js';
@@ -47,6 +48,8 @@ const oceanFragment = `
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
   #endif
+  uniform sampler2D dockLights;
+  uniform float moonlight;
   uniform float time, dark, cloudCover, windForce, warmth, mist, rain;
   uniform vec2 hazeDepth, sunBearing;
   uniform bool highWaves;
@@ -124,6 +127,27 @@ const oceanFragment = `
     float streak = .5 + .5 * sin(glitterPhase);
     float sparkle = mix(.055 + facets * .075, facets * streak * streak, detail);
     color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
+    // Share the filtered swell path with the moon, without leaving bright
+    // dashes in the overview. Moon and sun use the same sky bearing.
+    color += vec3(.40,.68,1.) * moonlight * path * (.024 + sparkle * (.031 + .084 * closeWater));
+    if (dark > .50) {
+      // Reverse-project two samples toward the waterfront from this water
+      // pixel. Pitch shortens the reflection; swell splits the highlights.
+      vec2 reach = eye.xz * clamp(1. / max(.32,eye.y),1.,2.65);
+      vec2 scatter = glitterWave.xy * (5. + 3. * windForce) + reach * (glitterWave.z * 10.);
+      vec2 uv = (p + scatter + vec2(144.,240.)) / vec2(288.,384.);
+      vec2 shift = reach / vec2(288.,384.);
+      float lamps = texture2D(dockLights,uv-shift*1.18).r
+                 + .72 * texture2D(dockLights,uv-shift*2.88).r;
+      float band = dot(p, eye.xz) * 36. + 76. * waves.z - time * 2.4;
+      float crossWave = sin(dot(p,vec2(7.5,9.2)) + time*1.37 + 29. * waves.z);
+      float line = smoothstep(.03,1.20,sin(band + crossWave) + .59*sin(.613*band - 2.*crossWave));
+      float filterLine = 1. - smoothstep(.035,.095,footprint);
+      float shimmer = mix(.35,.11 + .89 * streak * streak,detail)
+                    * mix(1.,.49 + 1.57 * line,filterLine);
+      float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.128 - .045*rain);
+      color += vec3(1.,.51,.18) * amber * (.42 + .58*closeWater);
+    }
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     #ifdef COAST
       ${swash}
@@ -174,6 +198,7 @@ const oceanFragment = `
 
 export function createOcean() {
   const uniforms = {
+    moonlight: { value: 0 }, dockLights: { value: null },
     rain: { value: 0 }, warmth: { value: 0 }, mist: { value: 0 }, sunBearing: { value: new THREE.Vector2(0, -1) },
     hazeDepth: { value: new THREE.Vector2(150, 600) },
     time: { value: 0 }, dark: { value: 0 }, cloudCover: { value: .25 }, windForce: { value: 1 }, highWaves: { value: true },
@@ -197,6 +222,10 @@ export function createOcean() {
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), oceanMaterial);
   mesh.frustumCulled = false;
+  mesh.onBeforeRender = (_, scene) => {
+    if (uniforms.dark.value > .5 && !uniforms.dockLights.value)
+      uniforms.dockLights.value = waterLights(scene);
+  };
   mesh.renderOrder = -9;
   mesh.raycast = () => {};
   return {
@@ -204,13 +233,15 @@ export function createOcean() {
     weather(data, wet) {
       const angle = ((data?.windDirection ?? 253) + 180) * Math.PI / 180;
       uniforms.rain.value = wet ? THREE.MathUtils.clamp(.45 + (data?.rain ?? 0)*.14, .45, 1) : 0;
-      uniforms.wind.value.set(Math.sin(angle), Math.cos(angle));
+      uniforms.wind.value.set(Math.sin(angle), -Math.cos(angle));
       uniforms.cloudCover.value = THREE.MathUtils.clamp((data?.cloud ?? 25) / 100, 0, 1);
       uniforms.windForce.value = THREE.MathUtils.clamp(.72 + (data?.wind ?? 7) * .034 + (wet ? .27 : 0), .72, 1.65);
     },
     sky(state, direction, horizon, air = atmosphere(state)) {
       uniforms.dark.value = air.dark;
       uniforms.warmth.value = air.warmth;
+      uniforms.moonlight.value = state.night ? THREE.MathUtils.smoothstep(air.dark,.5,1)
+        * (.36 + .64*state.altitude) * (1 - .95*uniforms.cloudCover.value) * (air.wet ? .24 : 1) : 0;
       uniforms.mist.value = air.mist;
       uniforms.sunBearing.value.set(direction.x, direction.z).normalize();
       uniforms.waterDeep.value.set('#125e78').lerp(new THREE.Color('#0d2946'), air.dark);

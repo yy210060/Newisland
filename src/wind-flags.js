@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { downwind, gustAt, gustClock, gustFrequency, windAngle, windStrength } from './wind.js';
 import { groundById } from './islands.js';
 import { groundHeight } from './okinawa.js';
 
 const polePaint = new THREE.MeshStandardMaterial({ color: '#8d9b9b', metalness: .64, roughness: .29 });
 const stone = new THREE.MeshStandardMaterial({ color: '#858980', roughness: .91 });
 const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, side: THREE.DoubleSide });
-const flagHeight = .73, flagWidth = 1.46;
+const flagHeight = .73, flagWidth = 1.46, columns = 22;
 
 export function makeWindFlags() {
   const group = new THREE.Group();
@@ -28,7 +29,7 @@ export function makeWindFlags() {
     cap.position.y = 3.29;
     const head = new THREE.Group();
     head.position.y = 2.75;
-    const geo = new THREE.PlaneGeometry(flagWidth, flagHeight, 22, 10);
+    const geo = new THREE.PlaneGeometry(flagWidth, flagHeight, columns, 10);
     geo.translate(flagWidth / 2 + .026, 0, 0);
     const position = geo.getAttribute('position');
     position.setUsage(THREE.DynamicDrawUsage);
@@ -48,31 +49,45 @@ export function makeWindFlags() {
     node.add(plinth, pole, cap, head);
     node.traverse(obj => { obj.raycast = () => {}; });
     group.add(node);
-    return { head, geo, position, rest };
+    return { head, geo, position, rest, site: node.position, tempo: [1, .94, 1.08][index] };
   });
-  let force = 7, last = NaN;
+  const direction = new THREE.Vector2();
+  let strength, last;
   function weather(data) {
-    const angle = THREE.MathUtils.degToRad(data?.windDirection ?? 253);
-    force = Math.max(0, data?.wind ?? 7);
-    // Meteorological azimuth is the direction the wind comes from; the flag points downwind.
-    for (const { head } of flags) head.rotation.y = -Math.PI / 2 - angle;
+    const angle = windAngle(data);
+    downwind(data, direction);
+    strength = windStrength(data);
+    for (const flag of flags) {
+      flag.head.rotation.y = Math.PI / 2 - angle;
+      flag.phase = gustFrequency * (flag.site.x * direction.x + flag.site.z * direction.y);
+    }
     last = NaN;
   }
   function update(seconds, reduced) {
-    const t = reduced ? 0 : Math.floor(seconds * 24) / 24;
+    const t = reduced || !strength ? 0 : Math.floor(seconds * 24) / 24;
     if (last === t) return;
     last = t;
-    const lift = THREE.MathUtils.smoothstep(force, .7, 15);
-    for (const [number, { geo, position, rest }] of flags.entries()) {
-      for (let i = 0; i < position.count; i++) {
-        const x = rest[i * 3], y = rest[i * 3 + 1];
-        const u = THREE.MathUtils.clamp((x - .026) / flagWidth, 0, 1);
-        if (!u) continue;
-        const phase = u * 6.7 - t * (2 + lift * 4.3) + number * .76;
-        const wave = (Math.sin(phase + y * 1.4) + .37 * Math.sin(phase * 1.92 - y * 3.4)) *
-          u ** 1.39 * (.048 + lift * .18);
-        position.setXYZ(i, x - u ** 1.8 * (1 - lift) * .47,
-          y - u ** 1.31 * (.075 + (1 - lift) * .53) + .16 * wave, wave);
+    const pressure = THREE.MathUtils.smoothstep(strength, .07, 1.58);
+    for (const [number, { geo, position, rest, phase, tempo }] of flags.entries()) {
+      const gust = gustAt(phase - gustClock(t, strength));
+      const lift = pressure * (.82 + .18 * gust);
+      const beat = number * .76 - t * (2 + pressure * 4.3) * tempo;
+      // Integrate unit tangents from the pinned edge so gusts cannot stretch the cloth.
+      for (let row = 0; row < position.count; row += columns + 1) {
+        const seam = rest[row * 3 + 1];
+        let x = rest[row * 3], y = seam, z = 0;
+        for (let i = 1; i <= columns; i++) {
+          const u = i / columns;
+          const wave = u * 6.7 + beat + seam * 1.4;
+          const side = (.06 + lift * (.40 + .52 * gust)) * (.22 + .78 * u) *
+            (Math.sin(wave) + .37 * Math.sin(wave * 1.92 - seam * 3.4));
+          const sag = (.04 + 1.05 * (1 - lift)) * (.25 + u * 1.3) + .11 * side;
+          const step = (flagWidth / columns) / Math.sqrt(1 + sag * sag + side * side);
+          x += step;
+          y -= step * sag;
+          z += step * side;
+          position.setXYZ(row + i, x, y, z);
+        }
       }
       position.needsUpdate = true;
       geo.computeVertexNormals();

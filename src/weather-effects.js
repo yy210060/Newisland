@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { random } from './terrain.js';
-import { wetWeather } from './weather.js';
+import {windAngle} from './wind.js';
+import {shower} from './shower.js';
 import { loadCloseModel } from './close-models.js';
 
 export function createWeather(invalidate) {
@@ -21,41 +22,38 @@ export function createWeather(invalidate) {
     group.add(cloud);
     return cloud;
   });
-  const count = 530;
-  const positions = new Float32Array(count * 6);
-  const fall = Array.from({ length: count }, () => [rng() * 190 - 95, rng() * 37, rng() * 172 - 86]);
-  const rain = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#b7d7d6', transparent: true, opacity: .36, depthWrite: false }));
-  rain.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-  rain.frustumCulled = false;
-  group.add(rain);
-  let data;
+  const rain=shower(rng);
+  group.add(rain.mesh);
+  let data, last=0;
+  const drift=new THREE.Vector2();
   function configure(next) {
     data = next;
-    const azimuth = ((data?.windDirection ?? 253) + 180) * Math.PI / 180;
+    const azimuth = windAngle(data);
     const n = data ? Math.max(1, Math.round((data.cloud ?? 20) / 7)) : 4;
     clouds.forEach((cloud, i) => {
       cloud.visible = i < n;
       cloud.rotation.y = Math.PI - azimuth;
     });
-    rain.visible = wetWeather(data);
+    rain.configure(data);
   }
   function update(time) {
-    const azimuth = ((data?.windDirection ?? 253) + 180) * Math.PI / 180;
+    const azimuth = windAngle(data);
     const wind = .49 + (data?.wind ?? 6) * .025;
+    // Accumulate displacement, never multiply a new bearing by the whole
+    // session length. Refreshing the forecast cannot teleport the clouds.
+    const elapsed=time-last;
+    last=time;
+    if(time===0)drift.set(0,0);
+    else {
+      drift.x+=elapsed*wind*Math.sin(azimuth);
+      drift.y-=elapsed*wind*Math.cos(azimuth);
+    }
     const wrap = value => ((value + 116) % 232 + 232) % 232 - 116;
     for (const cloud of clouds) if (cloud.visible) {
-      const distance = time * wind * (cloud.userData.index % 2 ? .66 : 1.30);
-      cloud.position.x = wrap(cloud.userData.x + distance * Math.sin(azimuth));
-      cloud.position.z = wrap(cloud.userData.z - distance * Math.cos(azimuth));
+      const distance = (cloud.userData.index % 2 ? .66 : 1.30);
+      cloud.position.x = wrap(cloud.userData.x + distance * drift.x);
+      cloud.position.z = wrap(cloud.userData.z + distance * drift.y);
     }
-    if (!rain.visible) return;
-    for (const [index, seed] of fall.entries()) {
-      const y = ((seed[1] - time * 14) % 37 + 37) % 37;
-      const x = seed[0] + (time * wind) % 30;
-      const z = seed[2];
-      positions.set([x, y, z, x - .13 - wind * .17, y + .9, z + .07], index * 6);
-    }
-    rain.geometry.attributes.position.needsUpdate = true;
   }
   configure(null);
   update(0);
@@ -74,5 +72,13 @@ export function createWeather(invalidate) {
     }
     invalidate?.();
   });
-  return { group, configure, update, ready };
+  function precipitation(time,focus,zoom,still){
+    // At street scale, high clouds would cover most of a city block.
+    // Retain their shadows while the camera descends through the layer.
+    const veil=1-THREE.MathUtils.smoothstep(zoom,1.1,2.85);
+    cloudMaterial.opacity=.47*veil;
+    cloudMaterial.visible=veil>.002;
+    rain.frame(time,focus,zoom,still);
+  }
+  return { group, configure, update, ready, precipitation };
 }

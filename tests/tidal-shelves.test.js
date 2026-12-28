@@ -6,6 +6,7 @@ import {bridgePath} from '../src/bridges.js';
 import {makeTerrain,shore} from '../src/terrain.js';
 import {railPoint} from '../src/rail-geometry.js';
 import {duckPosition} from '../src/plaza-ferry.js';
+import {ferryCurve,sailLoop} from "../src/inshore-lanes.js";
 import {legs,approaches} from '../src/west-bay.js';
 
 test('Intertidal geometry stays inside the original batch, below the promenade and outside transport corridors',()=>{
@@ -19,7 +20,8 @@ test('Intertidal geometry stays inside the original batch, below the promenade a
   }
   for(let i=0;i<2400;i++) {
     const p=new Vector3();duckPosition(i/12,p,new Vector3());
-    avoid.push(railPoint(i/2400),p);
+    const sail=new Vector3();sailLoop(i*Math.PI/1200,sail);
+    avoid.push(railPoint(i/2400),p,sail,ferryCurve.getPoint(i/2400));
   }
   const excluded=['beach-island','harbor-island','migration','transitional-justice','airport-island','okinawa','red-tile-village'];
   let featured=0,faces=0;

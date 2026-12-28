@@ -1,3 +1,4 @@
+import {windAngle} from './wind.js';
 import * as THREE from 'three';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
@@ -117,6 +118,7 @@ export function createWeatherLight(chance = Math.random) {
   group.add(drops.mesh);
   const drift = cloudDrift.value;
   const wind = new THREE.Vector2();
+  let lastFrame=0;
   let wet = false, raining = false, clearAt = -Infinity, bow;
   return {
     group,
@@ -124,7 +126,7 @@ export function createWeatherLight(chance = Math.random) {
     // subsequently sets the fog, the light rig, the sky and the sea.
     sky(now,state,air,weather,preview=false) {
       const cover = THREE.MathUtils.clamp((weather?.cloud ?? 25) / 100,0,1);
-      const azimuth = ((weather?.windDirection ?? 253) + 180)*Math.PI/180;
+      const azimuth = windAngle(weather);
       wind.set(Math.sin(azimuth),-Math.cos(azimuth)).multiplyScalar(.49+.025*(weather?.wind ?? 6));
       const sunrise = air.morning ? state.twilight * (1-air.dark*.6) : 0;
       const sunset = air.morning ? 0 : air.warmth;
@@ -156,8 +158,9 @@ export function createWeatherLight(chance = Math.random) {
     },
     frame(seconds,still,close,target) {
       if (!still) {
-        drift.x = seconds*wind.x;
-        drift.y = seconds*wind.y;
+        drift.x += (seconds-lastFrame)*wind.x;
+        drift.y += (seconds-lastFrame)*wind.y;
+        lastFrame=seconds;
       }
       if (raining && !still && close) drops.update(seconds,target);
       else drops.mesh.visible = false;

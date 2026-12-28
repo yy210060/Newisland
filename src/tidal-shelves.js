@@ -7,7 +7,7 @@ const banks = {
   gender:['stone',36,45,68,76],
   justice:['stone',42,51],
   disability:['stone',27,36,55,63],
-  children:['pool',5,15,48,54],
+  children:['pool',5,15,45,50],
   expression:['stone',9,18,57,62],
   labor:['armor',20,28,52,62],
   indigenous:['ledge',6,19,42,55],

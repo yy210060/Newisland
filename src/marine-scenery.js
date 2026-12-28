@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { markNightLight } from './night-lighting.js';
+import { windAngle } from './wind.js';
 import { seaLevel } from './ocean.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadCloseModel } from './close-models.js';
@@ -285,9 +286,9 @@ export function makeMarineScenery(seed = Math.floor(Math.random() * 0x100000000)
   let wind = 7;
   function weather(data) {
     wind = data?.wind ?? 7;
-    const angle = THREE.MathUtils.degToRad(data?.windDirection ?? 253);
-    for (const { head } of machines) head.rotation.y = angle;
-    crests.face(angle + Math.PI);
+    const angle = windAngle(data);
+    for (const { head } of machines) head.rotation.y = -angle;
+    crests.face(Math.PI - angle);
     crests.uniforms.force.value = THREE.MathUtils.clamp(.75 + wind * .036, .72, 1.3);
   }
   weather();

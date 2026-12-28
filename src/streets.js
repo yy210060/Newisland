@@ -1,4 +1,5 @@
 import {streetCastings, castingShader} from './street-castings.js';
+import { memorialId } from './memorial.js';
 import { streetSun } from './atmosphere.js';
 import { streetCoverage, coverageSize, coverageExtent } from './street-coverage.js';
 import { takeCoverage } from './street-cache.js';
@@ -23,12 +24,18 @@ const textures = new Map();
 const pavementDetails = { value: 1 };
 
 const rainFilm = { value: 0 };
+// Wall time drains the basins. Only the simulation clock moves raindrops.
+export const pavementRain = { value: new THREE.Vector3() };
 const rainSky = { value: new THREE.Color() };
 const contactStrength = { value: 1 };
 let lastRain = -Infinity;
-export function showPavementDetails(amount, cutaway, air, now = Date.now(), preview=false) {
+export function showPavementDetails(amount, cutaway, air, now = Date.now(), preview=false, seconds=0, still=false) {
   if (!preview && air?.wet) lastRain = now;
-  rainFilm.value = cutaway ? 0 : preview ? Number(air.wet) : 1 - THREE.MathUtils.smoothstep(now - lastRain, 0, 120000);
+  const elapsed = preview ? (air?.wet ? 0 : Infinity) : now-lastRain;
+  rainFilm.value = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(elapsed, 0, 120000);
+  const impacts = !cutaway && !still && amount>0 && air?.wet;
+  const pools = cutaway ? 0 : 1 - THREE.MathUtils.smoothstep(elapsed, 0, 102000);
+  pavementRain.value.set(impacts ? seconds : 0, impacts ? amount : 0, pools);
   if (air) rainSky.value.copy(air.horizon).lerp(air.zenith, .48);
   contactStrength.value = cutaway ? 0 : 1;
   pavementDetails.value = amount;
@@ -258,7 +265,8 @@ const fragment = `
   uniform vec3 groundColor, squareColor, pathColor;
   uniform int pavingPattern;
   uniform float pavementDetails, contactStrength, rainFilm;
-  uniform vec3 rainSky;
+  uniform vec3 rainSky, pavementRain;
+  uniform bool quietGround;
   uniform vec4 cloudDrift, streetSun;
   uniform vec2 districtOrigin;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
@@ -284,6 +292,8 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
   const { field, walk, accent, axis } = pavingParameters(design[4]);
   material.onBeforeCompile = shader => {
     shader.uniforms.rainFilm = rainFilm;
+    shader.uniforms.pavementRain = pavementRain;
+    shader.uniforms.quietGround = {value:island.id===memorialId};
     shader.uniforms.mineral = mineral;
     shader.uniforms.rainSky = rainSky;
     shader.uniforms.cloudDrift = cloudDrift;
@@ -327,7 +337,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       vec2 uv = vec2(groundXZ.x, -groundXZ.y);
       vec3 neutralNormal = vec3(.5,.5,1.);
       vec3 mineralGrain = texture2D(mineral,uv*.115).rgb - .5;
-      float planted = 0.;
+      float planted = 0., marking = 0.;
       vec2 bevel = vec2(0.);
       groundNormal = neutralNormal;
       streetRoughness = .93;
@@ -417,6 +427,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
         if (courtRegion.z > 0.) {
           vec2 courtUV = (groundXZ - courtRegion.xy) / courtRegion.z + .5;
           vec3 court = texture2D(recreationMask, courtUV).rgb;
+          marking = court.g;
           vec3 courtPaint = mix(vec3(.032,.251,.244), vec3(.69,.19,.078), court.b);
           vec3 playingSurface = mix(courtPaint, vec3(.96,.90,.68), court.g);
           groundPaint = mix(groundPaint,playingSurface*(1.+.08*grit),court.r);
@@ -429,6 +440,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
           if (lanes.r > .003) {
             bevel *= 1.-lanes.r;
             planted *= 1.-lanes.r;
+            marking = max(marking,lanes.g);
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
             vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
             asphalt *= .68 + .32*lanes.a;
@@ -455,23 +467,43 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
           .098 * textureLod(streetContact, maskUV+sunRay*1.24, 1.4).g +
           .081 * textureLod(streetContact, maskUV+sunRay*2.12, 2.).g);
       #endif
-      float puddle = 0.;
+      float puddle = 0., impact = 0.;
+      float exposed = (1.-contact)*(1.-planted)*(1.-.82*marking);
       if (rainFilm > .001 && pavingPattern != 11) {
-        // Stable depressions in island coordinates, softened when zooming out.
-        vec2 poolUV = uv + .38 * sin(uv.yx * vec2(1.04,.87)) + mineralGrain.gb * .055;
-        float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1)) * cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
-        basin += .22 * sin(dot(poolUV, vec2(5.8, 7.4)));
-        // Only deeper pockets retain a reflection as the ground dries.
-        // Reuse the stone grain so pools follow the pavement, not a grid.
-        basin += mineralGrain.r * .46;
-        float rim = mix(1.23, .60, rainFilm);
-        float feather = min(.32, .14 + footprint * 1.7);
-        puddle = smoothstep(rim-feather, rim+feather, basin) * pavementDetails * (1. - contact) * (1. - planted);
-        groundPaint *= 1. - rainFilm*(.18 + .21*puddle);
-        groundNormal = mix(groundNormal, neutralNormal, rainFilm*(.28 + .68*puddle));
-        // Water bridges small joints. Keep relief on dry, raised edges.
+        // Let water collect on level, uncovered ground first. The thinnest
+        // edges disappear early, leaving a damp film after the last pool.
+        float level = 1.-smoothstep(.002,.016,grade.y);
+        if (pavementRain.z*pavementDetails*exposed*level > .001) {
+          vec2 poolUV = uv + districtOrigin*.183 + .38*sin(uv.yx*vec2(1.04,.87)) + mineralGrain.gb*.055;
+          float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1))*cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
+          basin += .22*sin(dot(poolUV,vec2(5.8,7.4))) + mineralGrain.r*.46;
+          float rim = mix(1.36,.58,pavementRain.z);
+          float feather = min(.39,.218 + footprint*1.9);
+          puddle = smoothstep(rim-feather,rim+feather,basin)*pavementDetails*exposed*level;
+          puddle *= smoothstep(.0,.32,pavementRain.z)*(.68+.32*smoothstep(rim-.1,rim+.45,basin));
+        }
+        groundPaint *= 1. - rainFilm*(.18 - .12*marking + .14*puddle);
+        groundNormal = mix(groundNormal,neutralNormal,rainFilm*(.28 + .68*puddle));
         bevel *= 1. - .93*rainFilm*puddle;
-        streetRoughness = mix(streetRoughness,.51 - .20*puddle,rainFilm*(1.-planted));
+        streetRoughness = mix(streetRoughness,.51 - .20*puddle,rainFilm*exposed);
+
+        // One short-lived impact per patch, clipped to the standing water.
+        // The next centre changes only while the ring is fully invisible.
+        if (!quietGround && pavementRain.y*puddle > .03 && footprint<.065) {
+          vec2 cell = (uv+districtOrigin)*.97;
+          float phase = pavementRain.x*1.16 + tileSeed(floor(cell));
+          float age = fract(phase);
+          vec2 seed = floor(cell)+floor(phase);
+          vec2 centre = .28+.44*vec2(tileSeed(seed+7.14),tileSeed(seed.yx-3.81));
+          vec2 delta = fract(cell)-centre;
+          float r = length(delta);
+          float ripple = r-(.018+.205*age);
+          float width = .008+.8*footprint;
+          float fade = smoothstep(0.,.13,age)*(1.-smoothstep(.36,.94,age));
+          fade *= pavementRain.y*puddle*(1.-smoothstep(.025,.065,footprint));
+          impact = fade*(1.-smoothstep(.0,width,abs(ripple)));
+          bevel += .112*impact*delta/max(r,.008);
+        }
       }
       float shade = clamp(contact*.86 + broad*.38 + projection, 0., .80) * contactStrength;
       diffuseColor.rgb = groundPaint * (1. - shade * vec3(1.,.94,.83));
@@ -483,7 +515,16 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
         float grazing = 1. - clamp(abs(normal.z), 0., 1.);
         float sheen = .067 + .49*grazing*grazing;
         vec3 reflectedSky = rainSky * (.86 + .30 * smoothstep(-.24,.24,mineralGrain.r));
-        outgoingLight = mix(outgoingLight, reflectedSky, rainFilm*(sheen + .38*puddle) * (1. - contact) * (1. - planted));
+        if (puddle>.01) {
+          // Reflect a softened roof or tree silhouette on the opposite
+          // side of the pool using the existing canopy mask.
+          vec2 eye = vec2(viewMatrix[0][2],viewMatrix[2][2]);
+          vec2 sampleUV = maskUV - (eye + .14*mineralGrain.gb)/streetExtent;
+          float canopy = textureLod(streetContact,sampleUV,1.35).g;
+          reflectedSky *= 1.-.53*canopy;
+          reflectedSky += impact*(.32*rainSky + vec3(.052,.061,.082));
+        }
+        outgoingLight = mix(outgoingLight,reflectedSky,rainFilm*(sheen+mix(.256,.33,streetSun.w)*puddle)*exposed);
       }
       #include <opaque_fragment>
     `);

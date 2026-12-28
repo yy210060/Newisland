@@ -1300,12 +1300,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const close = camera.zoom / focusScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
     daylight.frame(activitySeconds, still, close, controls.target);
+    weather.precipitation(activitySeconds, controls.target, camera.zoom/focusScale, still);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
     if (scenery.visible) trade.update(clockNow,activitySeconds,still,camera,controls.target,camera.zoom/focusScale);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, controls.target,
       camera.zoom / focusScale, nightActive, air.wet);
-    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo));
+    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
     streetLights.wetness(wetness);
     for (const item of streetEdges) {
       const { island } = item;
