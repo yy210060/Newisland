@@ -1218,7 +1218,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         }
       }
       if (scenery.visible) {
-        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced);
+        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow));
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);

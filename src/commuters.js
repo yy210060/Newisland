@@ -1,13 +1,19 @@
 import {Group,Vector3} from 'three';
 import {advanceGait} from './walking-animation.js';
 import {makeCozyPeople} from './cozy-people.js';
+import {createUmbrellas} from './rain-gear.js';
+import {rollWheelchair} from './wheelchair-art.js';
+import {westPassengers,westPassengerSchedule,westPassengerPosition,outsideBay} from './west-bay-passengers.js';
 import {passengers,passengerPosition} from './passengers.js';
 
 export function makeCommuters(invalidate) {
   const group = new Group();
   group.userData.sceneryStaff = true;
   group.name = 'waiting-passengers';
-  const riders=passengers.map((post,i)=>({
+  const west=westPassengerSchedule(),umbrella=createUmbrellas(group);
+  const hand=new Vector3();
+  const riders=passengers.concat(westPassengers).map((post,i)=>({
+    usesWheelchair:Boolean(post.usesWheelchair),
     id:'commuter-'+i,kind:'scenery',point:new Vector3(0,-10000,0),
     angle:0,motion:0,phase:0
   }));
@@ -24,24 +30,31 @@ export function makeCommuters(invalidate) {
     return center.y>0 && center.distanceToSquared(target)<34**2 &&
       aperture.intersectsSphere(sphere);
   }};
-  function update(near, view, focus, railTime, tripTime, reduced){
+  function update(near, view, focus, railTime, tripTime, reduced, wet=false){
     group.visible=near;
     if(!near)return;
     aperture=view;
     target=focus;
+    west.update(railTime);
     riders.forEach((r,i)=>{
       const post=passengers[i];
-      if(!passengerPosition(post,railTime,tripTime,next,reduced)){
+      const station=post?null:westPassengerPosition(west.plans[i-passengers.length],railTime,next);
+      if(!post)umbrella(i,null);
+      if(post ? west.replaces(post,railTime)||!passengerPosition(post,railTime,tripTime,next,reduced) : !station){
         r.point.y=-10000;
         return;
       }
-      if(reduced || r.point.y<0 || r.point.distanceToSquared(next)>1) {
-        r.angle=Math.atan2(post.line.x-next.x,post.line.z-next.z);
+      const line=post?.line??station.face??station.b;
+      const reset=reduced || r.point.y<0 || r.point.distanceToSquared(next)>1;
+      r.wet=Boolean(wet && station && outsideBay(station,next));
+      if(r.usesWheelchair)rollWheelchair(r,Math.hypot(r.point.x-next.x,r.point.z-next.z),next.y-r.point.y,!reset);
+      if(reset) {
+        r.angle=Math.atan2(line.x-next.x,line.z-next.z);
         r.motion=r.phase=0;
       } else {
         advanceGait(r,r.point,next,.54);
         if(r.motion<.06) {
-          const a=Math.atan2(post.line.x-next.x,post.line.z-next.z)-r.angle;
+          const a=Math.atan2(line.x-next.x,line.z-next.z)-r.angle;
           r.angle+=Math.atan2(Math.sin(a),Math.cos(a))*.17;
         }
       }
@@ -49,7 +62,10 @@ export function makeCommuters(invalidate) {
     });
     art.show(positions,crop);
     riders.forEach((r,i)=>{
-      if(art.active(i))art.pose(i,r.point,r,.93,colors[i].shirt,'walk');
+      if(!art.active(i))return;
+      const mode=r.usesWheelchair?'chair':r.wet?'umbrella':'walk';
+      art.pose(i,r.point,r,.93,colors[i].shirt,mode,undefined,undefined,r.wet);
+      if(r.wet)umbrella(i,art.grip(i,hand),r.angle,.93);
     });
   }
   return {group,update,ready:art.ready};
