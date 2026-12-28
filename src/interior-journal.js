@@ -3,10 +3,11 @@
 export function journalCards(events) {
   const cards = new Map();
   for (const event of events) {
+    if (event.kind==='excursion' && !cards.has(event.site)) cards.set(event.site,event);
     if (['friend','hobby','ride','trip','shop','visit','work'].includes(event.kind) &&
         !cards.has(event.kind)) cards.set(event.kind,event);
   }
-  const priority = kind => kind==='work'?2:kind==='visit'?1:0;
+  const priority = kind => kind==='excursion'?-1:kind==='work'?2:kind==='visit'?1:0;
   return [...cards.values()].sort((a,b)=>priority(a.kind)-priority(b.kind)).slice(0,5);
 }
 
@@ -38,7 +39,23 @@ export function journalWall(k, floor, z, events, wood, trim, tint) {
     k.part('box',x,cy+.283,z+.119,.058,.115,.061,gold,0,0,'timber');
     k.part('sphere',x,cy+.304,z+.153,.031,.031,.023,ink);
     const {kind,friend,mode,place,product}=event;
-    if (kind==='friend') {
+    if (kind==='excursion' && event.site==='qixing') {
+      // A lit paper lantern and a cup of oolong under the eaves.
+      box(0,.137,.568,.088,'#31735e',1);
+      disc(-.154,.021,.117,.179,'#da4431',2);
+      box(-.154,-.096,.022,.053,gold,3);
+      ring(.18,-.047,.101,.101,paper);
+      disc(.085,-.056,.195,.143,paper,3);
+      disc(.085,-.003,.193,.042,'#985227',4);
+      box(.085,-.134,.269,.023,ink,4);
+    } else if (kind==='excursion') {
+      disc(.132,.098,.116,.116,gold);
+      for(const [dx,dy,c] of [[.054,-.069,'#496865'],[-.127,-.083,'#2a5a48']])
+        disc(dx,dy,.309,.209,c,2);
+      box(.013,-.084,.32,.114,red,3);
+      for(const x of [-.092,.012,.116])box(x,-.068,.071,.047,paper,4);
+      box(.013,-.021,.349,.023,ink,5);
+    } else if (kind==='friend') {
       for (const side of [-1,1]) {
         const u=side*.11;
         const shirt=side===-1?tint:dyes[parseInt(friend?.slice(-2),10)%dyes.length]??red;

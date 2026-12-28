@@ -1,3 +1,5 @@
+import { mountainVisits } from './ridge-trips.js';
+import { scenicShuttle } from './sky-shuttle.js';
 import {residentObservation} from './resident-observation.js';
 import {addEntry} from './resident-journal.js';
 import {passingSpace,walkingGrade} from './foot-traffic.js';
@@ -177,6 +179,7 @@ export function createWalkers(transit, invalidate, signals) {
   let outfitPreview = null;
   let cutaway = null;
   let encounters = new Map();
+  const showShuttle = scenicShuttle(group);
   const greetings = streetGreetings();
   const traffic = passingSpace();
   const caseItem = new THREE.Group();
@@ -234,6 +237,8 @@ export function createWalkers(transit, invalidate, signals) {
     present.clear();
     for(const [id,state] of states) present.set(id,b1.journeys.get(id)?.state??state);
     encounters = meetings(present,now,rain);
+    mountainVisits(encounters,present,now);
+    showShuttle(encounters,!!cutaway);
     traffic.begin();
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
@@ -341,7 +346,7 @@ export function createWalkers(transit, invalidate, signals) {
       const rise = next.y - point.y;
       advanceGait(gait, point, next, .78);
       point.copy(next);
-      const onboard = localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
+      const onboard = meeting?.onboard ? 'air-taxi' : localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
       const linkHidden = (cutaway?.id === 'fire' || cutaway?.id === 'police') && onCivicLink(point);
       const otherFloor = cutaway?.occupant ? !atSuite : linkHidden || cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
         Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
@@ -393,7 +398,7 @@ export function createWalkers(transit, invalidate, signals) {
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
       const resting = gait.inBed || pose === 'swim';
       const seated = ['sit', 'read', 'row'].includes(pose);
-      if (activity && activity.action !== 'change') outfit = ['#a9bccd','#efae8d','#b8c591','#c2a6bd'][index%4];
+      if (activity && !activity.excursion && activity.action !== 'change') outfit = ['#a9bccd','#efae8d','#b8c591','#c2a6bd'][index%4];
       if (service) outfit = person.facility === 'fire' ? '#a4754f' : '#4e6c87';
       if (pose === 'swim') outfit = '#628f96';
       else if (resting) outfit = '#9db4a8';

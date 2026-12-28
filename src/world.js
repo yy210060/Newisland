@@ -14,6 +14,8 @@ import { makeScooterBridge } from './scooter-bridge.js';
 import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
 import { createCoastalLife } from './coastal-life.js';
+import { cloudSea } from './cloud-sea.js';
+import { ridgeLight } from './ridge-light.js';
 import { makeOffshoreTraffic } from './offshore.js';
 import { makeMarineScenery } from './marine-scenery.js';
 import { focusArtLight, setArtLight } from './art-light.js';
@@ -47,6 +49,7 @@ import { createWeather } from './weather-effects.js';
 import { createWeatherLight } from './weather-light.js';
 import { qualityName, renderBudget, resolution, frameDeadline, unfoldExhibits } from './render-quality.js';
 import { createSeasonalEvents } from './seasonal-events.js';
+import { updateLandSeason } from './land-seasons.js';
 import { wetWeather } from './weather.js';
 import { bridgePath, makeBridges } from './bridges.js';
 import { bridgeDesigns } from './bridge-references.js';
@@ -138,7 +141,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = false, isReduced = reduced;
   let labelLayoutDue = false, labelLayoutTimer, controllingCamera = false;
   let nightActive = null, shadowDirty = true;
-  let photo = null;
+  let photo = null, panorama;
   let weatherNow, followsClock = true, clockMinute = NaN;
   let lifeStates = new Map(), lastObserved = -Infinity;
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
@@ -146,7 +149,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
   // A new camera angle or a late model can require a redraw while paused.
   // Keep the shared rail, pedestrians and services at their last visible time.
-  let sceneTime, pendingLife;
+  let sceneTime, pendingLife, exposureTime;
   function useLife(data, skew) {
     residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew };
     walkers.setLife(data);
@@ -278,11 +281,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   marine.update(0, reduced);
   scenery.add(transit.group, offshore.group, marine.group);
   const walkers = createWalkers(transit, invalidate, scooterBridge.signals);
-  let extras, commuters;
+  let extras, commuters, ridgeLife;
   const loadCast=localCastLoader(create=>{
-    ({extras,commuters}=create(invalidate));
+    ({extras,commuters,ridgeLife}=create(invalidate));
     scene.add(extras.group);
-    scenery.add(commuters.group);
+    scenery.add(commuters.group,ridgeLife.group);
     primeLife=shadowDirty=true;
     invalidate();
   });
@@ -303,6 +306,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const trade = cityLife();
   scenery.add(trade.group);
   const coastalLife = createCoastalLife(posts);
+  const ridgeSun = ridgeLight(landmarks);
+  scenery.add(ridgeSun.group);
   scenery.add(coastalLife.group,coastalLife.harbor);
   const streetLights = makeStreetLights(posts, bridges.railLights);
   scene.add(streetLights.group);
@@ -330,7 +335,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const magician = landmarks.getObjectByName('dark-magician-mount');
   const magicianAt = magician?.getWorldPosition(new THREE.Vector3());
   const airportSeat = landmarks.getObjectByName('airport-friren-seat');
-  const airportSeatReady = loadCloseModel('airport-friren').then(asset => {
+  const loadAirportSeat = () => loadCloseModel('airport-friren').then(asset => {
     if (!asset) return;
     const seated = asset.clone(true);
     seated.name = 'airport-friren';
@@ -348,7 +353,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     shadowDirty = true;
     invalidate();
   });
-  const magicianReady = loadCloseModel('dark-magician').then(asset => {
+  const loadStatue = () => loadCloseModel('dark-magician').then(asset => {
     if (!asset || !magician) return;
     const figure = asset.clone(true);
     figure.name = 'dark-magician-statue';
@@ -375,6 +380,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     invalidate();
   });
 
+  // The two overseas exhibits share the same camera approach. Begin both
+  // transfers in the margin beyond the viewport. Never swap a visible model.
+  const overseasBounds = new THREE.Sphere(new THREE.Vector3(okinawa.x,3,okinawa.z),okinawa.radius+8);
+  let overseasReady;
+  function prepareOverseas(){
+    return overseasReady ??= Promise.allSettled([loadAirportSeat(),loadStatue()]);
+  }
+
   const tower = placesById.get('tower'), towerIsland = groundById.get(tower.island);
   const [shaftX, shaftZ] = towerCenter(...tower.local, tower.size[1]);
   let climbStart;
@@ -382,6 +395,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const waterfall = landmarks.getObjectByName('mountain-shamao')?.children.find(part => part.userData.waterfall)?.userData.waterfall;
   const alishan = landmarks.getObjectByName('mountain-tashan')?.children.find(part => part.userData.forestTrain);
   const forestTrain = alishan?.userData.forestTrain;
+  const mountainRides = { cable:wulaiCabin, forest:alishan?.getObjectByName('alishan-engine') };
   const loveMaterial = landmarks.getObjectByName('mountain-hehuan')?.children.find(part => part.userData.loveMaterial)?.userData.loveMaterial;
   const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, promoIsland, ...ranges].map(island => {
     const land = coastOutline(island);
@@ -484,9 +498,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   function updateSky(now) {
     if (photo) now = exposure(now, photo.forecast, photo.time, photo.sky).timestamp;
+    exposureTime = now;
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
     seasons.update(now, next.night);
+    updateLandSeason(now);
     air = atmosphere(next, weatherNow);
     daylight.sky(now, next, air, weatherNow, Boolean(photo));
     sky.update(next, weatherNow, air);
@@ -497,6 +513,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     hemisphere.color.copy(air.ambient);
     hemisphere.intensity = air.fill;
     applySunlight(air, sky.direction, hemisphere, sun);
+    ridgeSun.sky(air,sky.direction);
     lastHomeLight = -1;
     daylightDirection.copy(sky.direction);
     daylightDirection.y = air.slope;
@@ -613,6 +630,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const offset = new THREE.Spherical().setFromVector3(direction);
     offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
     const nextPosition = new THREE.Vector3().setFromSpherical(offset).add(nextTarget);
+    if (overseasBounds.containsPoint(nextTarget)) prepareOverseas();
     if (!smooth || isReduced) {
       animation = null;
       controls.target.copy(nextTarget);
@@ -1179,18 +1197,33 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   // The base map is interactive independently of the last GLB download.
   // Refresh paused views as well once all background attachments have settled.
   const ready = Promise.allSettled([transit.ready, sky.ready, marine.ready, weather.ready, walkers.ready,
-    airportSeatReady, magicianReady, plazaBoard.ready, beachReady, alishan?.userData.railReady])
+    plazaBoard.ready, beachReady, alishan?.userData.railReady])
     .then(() => { shadowDirty = true; primeLife = true; invalidate(); });
   let sceneVisible = true;
   let nearArt = false;
   const peopleView = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
+  function advanceTransit(railSeconds,tripSeconds){
+    transit.update(activitySeconds,railSeconds,tripSeconds,isReduced);
+    // Start a still tour with a vista rather than a close wall. If motion
+    // is disabled during a ride, keep its exact position.
+    const stillStart = isReduced && !activitySeconds;
+    wulaiCabin?.userData.move(stillStart ? 19 : activitySeconds);
+    forestTrain?.(stillStart ? 51 : activitySeconds);
+  }
+
+  function trackingPoint(id) {
+    return transit.followPoint(id) ?? walkers.social(id)?.focus ?? walkers.lookup(id);
+  }
+
   function renderFrame(time) {
     const deadline = frameDeadline(time, nextFrame, budget.interval);
     if (deadline === null) return;
     nextFrame = deadline;
+    let followBlend=1;
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
       const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      followBlend=eased;
       camera.position.lerpVectors(animation.from, animation.to, eased);
       controls.target.lerpVectors(animation.targetFrom, animation.targetTo, eased);
       camera.zoom = THREE.MathUtils.lerp(animation.zoomFrom, animation.zoomTo, eased);
@@ -1214,24 +1247,6 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     if (running || sceneTime === undefined) sceneTime = Date.now();
     const clockNow = sceneTime, minute = Math.floor(clockNow / 60_000);
-    const shot = photo?.session.active ? photo.session : null;
-    if(shot)shot.aim(activitySeconds,aspect,sky.direction);
-    const frameFocus = shot?.focus ?? controls.target;
-    const eye = shot?.view ?? camera;
-    const detailScale = shot?.scale ?? camera.zoom / focusScale;
-    // Give close models a separate exit threshold during pinch and wheel zoom.
-    nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
-    eye.updateMatrixWorld();
-    peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
-    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView)) primeLife = true;
-    if (!extras && !memorial && (camera.zoom>1.12 || model || interior || shot)) loadCast(time);
-    const localRoles = !model && !interior && detailScale >= (extras?.group.visible ? 1.55 : 1.72);
-    const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
-    const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
-      placesById.get(cutaway)?.island;
-    const showCast = Boolean(!memorial && (roomCast || localRoles || model));
-    schoolView(!interior && !model && nearArt);
-    if (extras?.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1244,15 +1259,37 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         primeLife = true;
       }
     }
+    const shot = photo?.session.active ? photo.session : null;
+    const now = clockNow + (residentClock?.skew ?? 0);
+    const trip = !memorial && residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
+    const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
+    const tripSeconds = trip ? (now - trip.start) / 1000 : null;
+    // The same frame of the train drives the view, culling and station activity.
+    const rideAdvanced = shot && (running || primeLife);
+    if (rideAdvanced) advanceTransit(railSeconds,tripSeconds);
+    if(shot)shot.aim(activitySeconds,aspect,sky.direction);
+    const frameFocus = shot?.focus ?? controls.target;
+    const eye = shot?.view ?? camera;
+    const detailScale = shot?.scale ?? camera.zoom / focusScale;
+    // Give close models a separate exit threshold during pinch and wheel zoom.
+    nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
+    eye.updateMatrixWorld();
+    peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
+    if (!overseasReady && !memorial && !model && !interior && peopleView.intersectsSphere(overseasBounds))
+      prepareOverseas();
+    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView)) primeLife = true;
+    if (!extras && !memorial && (camera.zoom>1.12 || model || interior || shot)) loadCast(time);
+    const localRoles = !model && !interior && detailScale >= (extras?.group.visible ? 1.55 : 1.72);
+    const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
+    const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
+      placesById.get(cutaway)?.island;
+    const showCast = Boolean(!memorial && (roomCast || localRoles || model));
+    schoolView(!interior && !model && nearArt);
+    if (extras?.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
       const liftFrame = activitySeconds - lastActivityUpdate;
       lastActivityUpdate = activitySeconds;
-      const now = clockNow + (residentClock?.skew ?? 0);
-      const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
-      const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
-      const tripSeconds = trip ? (now - trip.start) / 1000 : null;
-      transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
-      if(shot)shot.aim(activitySeconds,aspect,sky.direction);
+      if (!rideAdvanced) advanceTransit(railSeconds,tripSeconds);
       walkers.update(activitySeconds, now, isReduced);
       // Only sample an active, synchronised simulation. Never infer the
       // time while the app was closed, a tab was hidden or a photo staged.
@@ -1267,7 +1304,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       if (hillLift && localRoles && frameFocus.distanceToSquared(pointOnHill)<1600)
         hillLift.position.set(...liftPosition(activitySeconds,isReduced));
-      activitySignals.now=clockNow;
+      activitySignals.now=photo ? exposureTime : clockNow;
       activitySignals.positions=walkers.positions;
       clinic.group.visible=localRoles && !interior;
       if(clinic.group.visible)clinic.update(railSeconds,isReduced);
@@ -1302,16 +1339,17 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       bridges.syncLifts(walkers.positions, isReduced ? Infinity : liftFrame);
       if (!isReduced) weather.update(activitySeconds);
-      wulaiCabin?.userData.move(isReduced ? 0 : activitySeconds);
       if (waterfall) waterfall.time.value = isReduced ? 0 : activitySeconds;
-      if (!isReduced) forestTrain?.(activitySeconds);
       primeLife = false;
       invalidate();
     }
-    if (followed && !animation && running) {
-      const point = transit.followPoint(followed) ?? walkers.lookup(followed);
+    if (followed && running) {
+      const point = trackingPoint(followed);
       if (point) {
-        followTarget.copy(point);
+        // The subject can move many metres during a camera approach. Aim
+        // at the current frame before the approach ends to avoid a final snap.
+        if(animation)followTarget.lerpVectors(animation.targetFrom,point,followBlend);
+        else followTarget.copy(point);
         delta.copy(followTarget).sub(controls.target);
         if (delta.lengthSq() > .0001) {
           camera.position.add(delta);
@@ -1366,6 +1404,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (scenery.visible) trade.update(clockNow,activitySeconds,still,eye,frameFocus,detailScale);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
       detailScale, nightActive, air.wet);
+    if (scenery.visible) ridgeSun.frame(frameFocus,detailScale,quality);
+    if (scenery.visible) ridgeLife?.update(activitySeconds,frameFocus,detailScale,nightActive,air.wet,still);
     const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
     streetLights.wetness(wetness);
     for (const item of streetEdges) {
@@ -1403,6 +1443,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
     ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog);
+    if(shot?.highland){
+      if(!panorama){panorama=cloudSea();scene.add(panorama.mesh);}
+      panorama.show(eye.position,air,sky.direction);
+    } else if(panorama) panorama.mesh.visible=false;
     if(shot)shot.paint(()=>photo.depth ? photo.lens.render(scene,eye,frameFocus,photo.depth) : renderer.render(scene,eye));
     else if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
     else renderer.render(scene, camera);
@@ -1582,7 +1626,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     get scenicPhotos(){return !interior && !model && !westView && !memorial;},
     beginPhoto() {
       if (memorial || photo) return false;
-      photo = {session:photoSession(scene,transit),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
+      photo = {session:photoSession(scene,transit,mountainRides),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
         center:controls.target.clone(), zoom:camera.zoom, direction:camera.position.clone().sub(controls.target),
         followed, rotating:controls.autoRotate};
       followed = animation = null;
@@ -1640,7 +1684,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     follow(id) {
       exitModel(false);
       clearInterior();
-      const position = transit.followPoint(id) ?? walkers.lookup(id);
+      const position = trackingPoint(id);
       if (!position) return;
       followed = id;
       const animal = id.startsWith('pet-');

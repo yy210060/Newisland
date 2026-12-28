@@ -156,6 +156,69 @@ function teaDeck(k,y,lantern){
   }
 }
 
+// The ceramic stall fits on the western end of the terrace. Its display
+// ends before the tea server's desk, leaving the eastern entrance open.
+function teaStall(k,y,plaque){
+  const x=-8.57, z=-3.48;
+  plank(k,x,y+.232,z,.486,.466,.528,'#935638');
+  plank(k,x,y+.498,z,.573,.075,.624,trim);
+  for(const side of [-1,1]) {
+    plank(k,x+side*.213,y+.745,z-.223,.035,.622,.041,timber);
+    plank(k,x+side*.16,y+1.293,z-.223,.017,.28,.02,trim);
+  }
+  plaque('陶製茶具',x,y+1.167,z-.175,.56,.205,'#345949');
+  for(const h of [.694,.864])plank(k,x,y+h,z-.211,.476,.035,.165,'#714431');
+  for(let i=0;i<3;i++){
+    const up=y+.713+i%2*.168;
+    const bx=x+(i-1)*.135;
+    k.part('column',bx,up+.056,z-.21,.102,.111,.102,i?'#41726c':'#b3613f');
+    k.part('column',bx,up+.122,z-.21,.109,.021,.109,'#e8c695');
+  }
+  // Red unglazed pot, knob and spout facing a row of celadon cups.
+  const px=x-.112, py=y+.609;
+  k.part('sphere',px,py,z+.020,.199,.153,.196,'#9a4826');
+  k.part('column',px,py+.074,z+.02,.114,.036,.114,'#753f30');
+  k.part('column',px,py+.101,z+.02,.044,.033,.044,trim);
+  k.part('column',px,py+.018,z+.12,.054,.129,.054,'#9a4826',0,.962);
+  for(let i=0;i<3;i++){
+    const cx=x+.079+(i%2)*.108,cz=z+.084*i;
+    k.part('column',cx,y+.564,cz,.082,.061,.082,'#b6cfb3');
+    k.part('column',cx,y+.595,cz,.063,.007,.063,'#9b5729');
+  }
+}
+
+// Reserve the roof parapet for a ribbed tin tank. On gabled houses the
+// rainwater runs into the existing street drain via a copper downspout.
+function laneHouse(k,x,y,z,w,d,stories,flat,index){
+  const eave=y+stories*1.15+.182,front=z+d/2;
+  if(flat && z< -5 && index%3!==0){
+    const cx=x+w*.083, cz=z-d*.129, floor=eave+.36;
+    for(const side of [-1,1])
+      plank(k,cx+side*.125,floor+.062,cz,.048,.124,.267,'#4e5e62');
+    k.part('column',cx,floor+.317,cz,.364,.402,.364,'#92a7aa',0,0,'metal');
+    for(const h of [.156,.295,.456])
+      k.part('column',cx,floor+h,cz,.389,.021,.389,'#cad2b9',0,0,'metal');
+    k.part('column',cx,floor+.534,cz,.14,.042,.14,'#617577',0,0,'metal');
+    plank(k,cx+.22,floor+.196,cz,.032,.57,.033,'#915e3d');
+    plank(k,cx+.19,floor+.461,cz,.088,.033,.033,'#cbab76');
+  } else if(index%3===0) {
+    const side=index%2?1:-1, pipe=x+side*(w*.5-.053);
+    plank(k,pipe,(y+eave)*.5,front+.069,.04,eave-y,.041,'#754439');
+    for(const h of [y+.27,eave-.29])plank(k,pipe,h,front+.051,.081,.044,.103,trim);
+    plank(k,x,eave+.039,front+.081,w+.063,.075,.083,'#664032');
+  }
+  // Cloth storefronts hang high on the building face, not over the steps.
+  if(flat && index%4===0){
+    const color=['#973c36','#345e5b','#3d566e'][index%3];
+    for(let i=-2;i<=2;i++) {
+      const cx=x+w*i*.156;
+      plank(k,cx,y+.872,front+.20,w*.152,.197,.037,i%2?color:'#f2c585');
+      if(i%2)plank(k,cx,y+.807,front+.229,w*.126,.022,.021,trim);
+    }
+    k.lamp(x,y+.858,front+.125,w*.56,.021,.029,'#ffc773');
+  }
+}
+
 const jiufenStreets = {
   qingbian: [[-10.6, -.9], [-7.1, -2.05], [-3, -3.7], [.1, -4.25], [2.8, -5.95], [5.36, -5.95], [8.9, -5.95], [10.6, -6.55], [13.0, -7.8]],
   jishan: [[-8.8, -4.75], [-5.1, -5.6], [-1.5, -6.75], [1.55, -8.45], [3.02, -9.40], [5.36, -9.42], [8.3, -9.66], [11.9, -10.42], [14.1, -11.8]],
@@ -278,6 +341,15 @@ export function jiufenLookout(k, group, at, clear, house, helpers) {
   const ax=7.46, az=-7.84;
   const ay=plot(k,at,ax,az,3.04,2.63,'#8e7562');
   teahouse(k,ax,ay,az,lantern,plaque);
+  // A projecting hanging sign on the eastern corner, above the lane.
+  const signX=ax+1.49;
+  for(const h of [1.49,2.261])
+    plank(k,signX-.054,ay+h,az+1.346,.368,.056,.074,trim);
+  plank(k,signX+.107,ay+1.873,az+1.347,.054,.855,.075,timber);
+  for(const side of [-1,1])plank(k,signX+side*.127,ay+1.992,az+1.54,.022,.54,.034,trim);
+  plank(k,signX,ay+2.248,az+1.48,.73,.046,.366,timber);
+  plaque('飯糰與茶',signX,ay+1.763,az+1.591,.691,.333,'#2d554b');
+  k.lamp(signX,ay+2.201,az+1.539,.531,.033,.032,'#ffd58c');
   clear(ax,az,3.61,3.69);
   lots.push([ax,az,1.79,1.86]);
   // A scalloped canopy of lamps over the cinema entrance. Keep both
@@ -296,6 +368,7 @@ export function jiufenLookout(k, group, at, clear, house, helpers) {
 
   const deck = plot(k, at, -7.75, -2.97, 2.78, 2.17, '#a2907b');
   teaDeck(k,deck,lantern);
+  teaStall(k,deck,plaque);
   light(-7.75,deck+.013,-2.97,1.32,.924,.65);
   clear(-7.75, -2.97, 3.1, 2.5);
   lots.push([-7.75, -2.97, 1.60, 1.2]);
@@ -317,8 +390,10 @@ export function jiufenLookout(k, group, at, clear, house, helpers) {
       const ground = plot(k, at, x, z, w + .15, d + .13, '#8d8372');
       const stories = rng() < .27 && !(x>1 && x<6 && z>-5) ? 2 : 1;
       const color = walls[(row + col * 3) % walls.length], roof = roofs[(col + row * 3) % roofs.length];
+      const flat=(row + col) % 4 === 0 || (x>1 && x<6 && z>-5);
+      laneHouse(k,x,ground,z,w,d,stories,flat,row+col);
       house(k, x, ground, z, w, d, stories, color, roof, {
-        flat: (row + col) % 4 === 0 || (x>1 && x<6 && z>-5), surface: (row + col) % 3 === 0 ? 'brick' : 'concrete', glass: '#4f5752'
+        flat, surface: (row + col) % 3 === 0 ? 'brick' : 'concrete', glass: '#4f5752'
       });
       if ((col + row) % 4 === 0) {
         k.part('box', x, ground + .98, z + d * .55, w * .87, .075, .39, '#68584a', 0, .18, 'timber');

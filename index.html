@@ -80,6 +80,7 @@
                   <option value="eco">省電</option><option value="standard" selected>標準</option>
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
+                <button class="map-button" type="button" data-map-3d id="tour-map" aria-controls="photo-tray">沉浸觀光</button>
                 <button class="map-button" type="button" data-map-3d id="take-photo" aria-controls="photo-tray">拍照模式</button>
                 <button type="button" class="map-button" data-action="map-access" aria-haspopup="dialog">無障礙與閱讀設定</button>
                 <button type="button" class="map-button" data-action="describe-scenes" data-map-3d aria-haspopup="dialog">場景描述</button>
@@ -167,11 +168,14 @@
             <label id="photo-shot-field">鏡頭<select id="photo-shot">
               <option value="free">自由取景</option><option value="aerial">空中巡航</option>
               <option value="street">東吳街景</option><option value="train">列車前窗</option>
-              <option value="bus">西灣 B1 車窗</option><option value="sunset">海岸夕照</option>
+              <option value="bus">西灣 B1 車窗</option>
+              <option value="cable">烏來纜車</option><option value="forest">阿里山列車前窗</option>
+              <option value="sunset">海岸夕照</option>
               <option value="yanbaru">北丘遠眺</option>
               <option value="qixing">九份燈籠街</option><option value="shamao">烏來觀瀑</option>
               <option value="hehuan">武嶺遠景</option><option value="tashan">阿里山林鐵</option>
               <option value="lookout">山徑眺海</option>
+              <option value="sunrise">阿里山晨曦</option><option value="cloudbank">武嶺雲海</option>
             </select></label>
             <div id="photo-adjustments">
               <label id="photo-yaw-field" for="photo-yaw" hidden>
@@ -194,6 +198,7 @@
             </div>
           </div>
           <div id="photo-actions">
+            <button type="button" class="map-button icon-only" id="tour-pause" data-action="pause" aria-label="暫停活動" title="暫停活動" hidden><span data-icon="pause"></span></button>
             <button type="button" class="map-button" id="photo-toggle" aria-controls="photo-settings" aria-expanded="true">收合設定</button>
             <button type="button" class="map-button" id="photo-save">儲存照片</button>
             <button type="button" class="map-button" id="photo-exit">結束取景</button>

@@ -1,3 +1,4 @@
+import { treeMeshes } from './land-trees.js';
 import {trailShelter} from './trail-lookout.js';
 import {northHillBuilding,addHillLift} from './north-hill.js';
 import {northHillGrove} from './north-hill-grove.js';
@@ -57,8 +58,7 @@ const geometry = {
   cylinder: new THREE.CylinderGeometry(.5, .5, 1, 24),
   column: new THREE.CylinderGeometry(.5, .54, 1, 9),
   cone: new THREE.ConeGeometry(.5, 1, 10),
-  pine: new THREE.LatheGeometry([[.50,-.50],[.39,-.36],[.42,-.30],[.25,-.05],[.27,.02],
-    [.12,.29],[0,.50]].map(([x,y]) => new THREE.Vector2(x,y)), 7),
+  ...treeMeshes,
   canopy: new THREE.SphereGeometry(.5, 10, 6),
   roof,
   triangle: new THREE.CylinderGeometry(.6, .6, 1, 3),
@@ -289,12 +289,16 @@ function hospitalRoof(k, x, roofHeight, z) {
 }
 
 function tree(k, x, y, z, size, color, rng, tall = false) {
-  k.part('cylinder', x, y + size * .32, z, size * .12, size * .65, size * .12, '#765a42');
+  // Preserve the planting sequence (tree wells, shade masks and street
+  // clearances) while replacing each pair of balls with a branched crown.
+  const turn = rng() * 6, height = tall ? size * 1.34 : size;
+  k.part('trunk', x, y, z, size*.91, height, size*.91, '#73523c', turn);
   if (tall) {
-    k.part('pine', x, y + size * .69, z, size * .66, size * .92, size * .66, color, rng() * 6, 0, 'foliage');
-    k.part('pine', x, y + size * 1.05, z, size * .48, size * .69, size * .48, color, rng() * 6, 0, 'foliage');
+    k.part('pine', x, y+size*.817, z, size*.69, size*1.12, size*.69, color, rng()*6, 0, 'foliage');
   } else {
-    for (let i = 0; i < 2; i++) k.part('canopy', x + (rng() - .5) * size * .42, y + size * (.62 + i * .25), z + (rng() - .5) * size * .40, size * (.76 - i * .10), size * (.73 - i * .12), size * (.78 - i * .10), color, rng() * 6, 0, 'foliage');
+    const dx=(rng()-.5)*.095*size, dz=(rng()-.5)*.095*size;
+    const width=size*(.91+.083*rng()), depth=size*(.89+.108*rng());
+    k.part('crown',x+dx,y+size*.755,z+dz,width,size*.816,depth,color,rng()*6,0,'foliage');
   }
 }
 
@@ -634,7 +638,9 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
   const interactive = new THREE.Group();
   scene.add(interactive);
   for (const island of [...islands, ...dailyIslands, ...ranges, inset, ...overseasIslands]) {
-    const k = kit(false, null, foliage);
+    // The towns bake tree wells into their paving. Mountain trees need
+    // real shadows on their irregular slopes when close shadows are enabled.
+    const k = kit(island.biome === 'mountain', null, foliage);
     const deck = makeBoardwalk(island, k);
     const localPlaces = places.filter(place => place.island === island.id);
     const streetscape = kit(true, null, foliage);

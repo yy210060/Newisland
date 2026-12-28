@@ -82,3 +82,43 @@
   [data-enlarged-text] #photo-tray #photo-actions .map-button {flex:1 1 auto;padding-inline:4px}
   #photo-tray #photo-actions {flex-wrap:wrap}
 }
+
+/* The collapsed tour keeps one native selector and only the essential controls. */
+#map.touring #photo-tray:has(#photo-adjustments[hidden]) {
+  width:min(100% - 16px, 34em);
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto;
+  gap:4px;
+  padding:5px 8px;
+}
+#map.touring #photo-settings:has(#photo-adjustments[hidden]) {display:block}
+#map.touring #photo-settings:has(#photo-adjustments[hidden]) #photo-shot-field {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:6px;
+  align-items:center;
+}
+#map.touring #tour-pause {display:flex;justify-content:center;align-items:center;min-width:44px}
+#map.touring #photo-actions {align-items:center;flex-wrap:wrap}
+#map.touring #photo-actions > button {min-height:44px}
+:root:not(.high-contrast) #map.touring #photo-exit {color:white;background:#154b49}
+@container (max-width:620px) {
+  #map.touring #photo-tray:has(#photo-adjustments[hidden]) {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto;
+    width:min(100% - 12px,25em);
+  }
+  #map.touring #photo-tray:not([hidden]) {max-height:68%}
+}
+[data-enlarged-text] #map.touring #photo-tray:has(#photo-adjustments[hidden]) {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto;
+}
+@container (max-width:560px) {
+  /* A long native option must have the full row at enlarged text sizes,
+     even in the compact tour. Keep the accessible label above it. */
+  [data-enlarged-text] #map.touring #photo-settings:has(#photo-adjustments[hidden]) #photo-shot-field {
+    grid-template-columns:minmax(0,1fr);
+    gap:2px;
+  }
+}

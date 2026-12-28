@@ -1,3 +1,4 @@
+import {springBridge} from './wulai-spring.js';
 import {scenicLight} from './scenic-light.js';
 import * as THREE from 'three';
 import {addDistrictSigns} from './district-features.js';
@@ -180,9 +181,12 @@ export function wulaiLookout(k,group,at,clear,{samplePath,ribbon,trailSurface}){
   platform(-6.54,-5.45,-.68,1.75,station);
   fence(-6.49,-.65,-6.49,1.75,station,3);
   fence(-5.505,-.65,-5.505,1.75,station,3);
-  fence(-3.89,-3.23,-3.89,-.73,station,3);
+  fence(-3.89,-3.23,-3.89,-2.58,station,1);
+  fence(-3.89,-1.38,-3.89,-.73,station,1);
+  springBridge(k,{box,beam,station,clear,support,platform,fence});
   for(const [i,z] of [-3,-1.89,-.89].entries()){
     for(const x of [-6.34,-4.05]){
+      if(i===1 && x===-4.05)continue; // Open the east bay for the suspension bridge.
       box(k,x,station+.772,z,.113,1.546,.113,cedar);
       box(k,x,station+.101,z,.164,.202,.164,'#8e8f84','stone');
       beam([x,station+1.07,z],[-5.19+(x+5.19)*.68,station+1.514,z],.087,cedar);
@@ -284,6 +288,8 @@ function nightPools(group){
   const {light,build}=scenicLight('wulai-lanterns');
   const pool=(x,y,z,w,d)=>light(x,y+.008,z,w,d);
   pool(-5.2,station,-1.99,1.23,1.24);
+  pool(6.037,station,-1.98,.473,1.21);
+  pool(7.05,station,.037,.218,.61);
   pool(-7.58,station,2.72,.95,.934);
   pool(9.35,11.25,2.72,.95,.93);
   for(const x of [-4.29,-5.88])pool(x,deck,5.76,.41,.406);

@@ -33,12 +33,45 @@ function sampleRelief(grid, u, v) {
     MathUtils.lerp(grid[b], grid[b + 1], x - i), z - j) / 255;
 }
 
+// Small folded ridges sit on top of the sampled relief. Keep the town,
+// river walk, summit road and railway station on their surveyed grades.
+// Each coordinate frame follows the main drainage direction of that flank.
+function flankRelief(profile,x,z) {
+  const smooth=MathUtils.smoothstep;
+  let mask,u,v,scale;
+  switch(profile) {
+    case 'qixing':
+      mask=Math.max(smooth(z,4,9),smooth(-z,18,24),smooth(Math.abs(x),16,21));
+      u=.84*x+.29*z; v=z-.23*x; scale=.94;
+      break;
+    case 'shamao':
+      mask=Math.max(smooth(x,10.5,14.4),smooth(-x,11,14),smooth(z,10,15),smooth(-z,6,14));
+      u=.35*x+z; v=.91*x-.28*z; scale=.67;
+      break;
+    case 'hehuan':
+      mask=Math.max(smooth(-x,5.4,10)*smooth(9-z,0,7),smooth(x,8.1,11)*smooth(z+9,0,8),smooth(-z,14,19));
+      u=.70*x-.46*z; v=.4*x+z; scale=.54;
+      break;
+    case 'tashan':
+      mask=smooth(8.6-z,0,6)*smooth(z+10,0,4);
+      u=.12*x+.81*z; v=x-.14*z; scale=.78;
+      break;
+    default:return 0;
+  }
+  if(!mask)return 0;
+  const sweep=u+.79*Math.sin(v*.43)+.42*Math.cos(.86*u+.63*v);
+  const crease=.5+.5*Math.sin(1.31*sweep+.84*Math.cos(v*.26));
+  return mask*scale*(.41*Math.cos(.67*v+.37*u)+.39-1.11*crease*crease);
+}
+
 export function mountainHeight(x, z, island, shoreRadius) {
   const u = x / island.radius, v = z / (island.along * island.radius);
   const edge = Math.hypot(x, z / island.along) / shoreRadius;
   const foothill = 1 - MathUtils.smoothstep(edge, .69, .915);
   const relief = sampleRelief(reliefGrids[island.profile], u, v);
+  const shoulder = foothill * MathUtils.smoothstep(relief,.09,.45);
   let height = island.height + island.peak * relief * foothill;
+  if (shoulder) height += shoulder * flankRelief(island.profile,x,z);
   if (island.profile === 'shamao') {
     const bed = 1 - MathUtils.smoothstep(distanceToCourse(x, z, wulaiRiver), .84, 3.2);
     height = MathUtils.lerp(height, wulaiLevel(z) - .24, bed * foothill);
@@ -61,4 +94,8 @@ export function mountainRidges(island, heightAt) {
     if (y > island.height + 1) points.push(new Vector3(island.x + x, y, island.z + z));
   }
   return points;
+}
+
+export function sunriseDeck(ground,at){
+  return Math.max(...[-1.7,1.2].flatMap(x=>[-12.51,-10.69].map(z=>ground(x,z))),at(-.3,-11.6))+.24;
 }

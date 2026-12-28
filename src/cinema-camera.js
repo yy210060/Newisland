@@ -13,20 +13,41 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
   const ratio = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
   const portrait = 1 - MathUtils.smoothstep(ratio, .52, 1.65);
   let fov, near;
-  if (vehicle && (mode === 'train' || mode === 'bus')) {
-    const bus = mode === 'bus';
+  if (vehicle && mode === 'cable') {
+    // Look through the same valley-side window on both legs, even at a stop.
+    vehicle.updateWorldMatrix(true, false);
+    eye.set(0,-.81,.18).applyMatrix4(vehicle.matrixWorld);
+    const bank = scenicViews.get('shamao').island;
+    const crossing=MathUtils.smoothstep(eye.x-bank.x,2,9.35);
+    focus.set(bank.x+3.9-5.2*crossing, 6.16-.92*portrait+.40*crossing, bank.z+5.28);
+    fov = 68+15*portrait;
+    near = .048;
+  } else if (vehicle && (mode === 'train' || mode === 'bus' || mode === 'forest')) {
+    const bus = mode === 'bus', forest = mode === 'forest';
     // B1 uses alternate driving ends. Follow the active cab even at a stop.
     const sign = bus && vehicle.userData.forward === false ? -1 : 1;
     vehicle.updateWorldMatrix(true, false);
-    eye.set(0, bus ? .81 : .79, bus ? 1.74 * sign : 1.26).applyMatrix4(vehicle.matrixWorld);
+    eye.set(0, forest ? .84 : bus ? .81 : .79, forest ? .83 : bus ? 1.74 * sign : 1.26).applyMatrix4(vehicle.matrixWorld);
     along.set(0, 0, sign).transformDirection(vehicle.matrixWorld);
     // Hold the horizon level through banked corners. Follow rail gradients,
     // keeping the focal plane close on steep descents and inside tunnels.
-    const distance = bus ? 4.7 : 5.1;
+    const distance = forest ? 3.5 : bus ? 4.7 : 5.1;
     focus.copy(eye).addScaledVector(along, distance);
-    focus.y = Math.max(.74, focus.y - .57);
-    fov = 58 + portrait * 21;
+    focus.y = Math.max(.74, focus.y - (forest ? .34 : .57));
+    fov = forest ? 70 + portrait*14 : 58 + portrait * 21;
     near = .045;
+  } else if(mode==='sunrise' || mode==='cloudbank'){
+    const dawn=mode==='sunrise';
+    const {island}=scenicViews.get(dawn?'tashan':'hehuan');
+    if(dawn)eye.set(island.x-.6,14.91,island.z-11.57);
+    else eye.set(island.x+1.59,10.09,island.z+7.26);
+    // Face the actual rising/setting sun. Keep the same side of the ridge
+    // when the visitor changes the hour or takes a night photograph.
+    const side=dawn?1:-1;
+    const dir=sky?.x*side>.42?sky:null;
+    focus.set(eye.x+(dir?.x??side)*8,eye.y-1.26-portrait*.76,eye.z+(dir?.z??.25)*8);
+    fov=54+22*portrait;
+    near=.066;
   } else if (scenicViews.has(mode)) {
     const site = scenicViews.get(mode);
     const { x, z } = site.island;

@@ -117,8 +117,13 @@ test('terrace figures keep above the hillside, while the signal follows the pass
     crowd.showDetails({intersectsSphere:()=>true},new Vector3(),true,actor.island);
     crowd.update(35,false);
     const shade=crowd.group.getObjectByName('local-foot-shadows');
-    assert.equal(shade.count,1);
+    const visitors = additions.filter(p=>p.island===actor.island && !mountainStaff.includes(p) &&
+      !activity(p,prepareActivity(p),35,false,null,{hour:12}).hidden);
+    assert.equal(shade.count,1+visitors.length);
     assert(Math.abs(shade.instanceMatrix.array[13]-actor.job.y-.009)<.001);
+    // At midnight the extra visitors have gone, leaving the original attendant.
+    crowd.update(35,false,null,{now:16*3600000,night:true});
+    assert.equal(shade.count,1);
   }
   const {ground,x,z}=mountainStaff.find(a=>a.island==='tashan');
   const curve=forestRailCurve(ground),point=new Vector3(),tangent=new Vector3();

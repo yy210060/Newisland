@@ -5,7 +5,7 @@ import { swash } from './weather-light.js';
 import * as THREE from 'three';
 import { mountSceneModel } from './close-models.js';
 import { beachEntry, beachHeight, waterEntry } from './beach.js';
-import { groundById } from './islands.js';
+import { groundById, memorialIsland } from './islands.js';
 
 const beach = groundById.get('beach-island');
 export const seaLevel = -.5;
@@ -44,6 +44,7 @@ const oceanFragment = `
     varying vec3 bedProfile;
     uniform sampler2D seabed;
     uniform bool seeBottom;
+    uniform vec3 quietCoast;
   #else
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
@@ -151,6 +152,7 @@ const oceanFragment = `
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     #ifdef COAST
       ${swash}
+      color = mix(color,spindrift,breaker*(1.-.944*dark));
       float sandFade=1.;
       vec2 bay=p-beachSurf.xz;
       if (abs(bay.x)<5. && abs(bay.y)<2.) {
@@ -216,7 +218,9 @@ export function createOcean() {
     vertexShader: oceanVertex, fragmentShader: oceanFragment
   });
   const coastMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, seabed: { value: reefBed() }, seeBottom },
+    uniforms: { ...uniforms, seabed: { value: reefBed() }, seeBottom,
+      quietCoast: { value:new THREE.Vector3(memorialIsland.x, memorialIsland.z, memorialIsland.radius*1.53) }
+    },
     vertexShader: coastVertex, fragmentShader: oceanFragment,
     defines: { COAST: 1 }, transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide
   });

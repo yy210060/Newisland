@@ -46,7 +46,14 @@ export function streetFrontage(k, id, x, front, w) {
   switch (id) {
     case 'soochow':
       for (const side of [-1, 1]) {
-        awning(k, x + side * 3.51, 3.35, front, 3.26, .86, 4, '#745643', ['#81a19b', '#9fb9af']);
+        const cx = x + side * 3.51;
+        awning(k, cx, 3.35, front, 3.26, .86, 4, '#745643', ['#81a19b', '#9fb9af']);
+        // Suspended bronze rods tie into wall plates above the glass.
+        for (const dx of [-1.63, 0, 1.63]) {
+          metal(k, cx + dx, 3.98, front + .073, .12, .15, .157, '#644639');
+          k.part('box', cx + dx, 3.68, front + .46, .033, .035, .98, '#986a42', 0, .66, 'metal');
+          metal(k, cx + dx, 3.411, front + .81, .069, .119, .118, '#c0975c');
+        }
       }
       break;
     case 'justice':
@@ -116,6 +123,23 @@ export function streetFrontage(k, id, x, front, w) {
         k.part('box', bx, y + .24, front + .508, 1.43, .33, .053, i % 2 ? '#799798' : '#9ab6a6', 0, 0, 'glass');
         metal(k, bx, y + .418, front + .508, 1.51, .05, .082, '#75503a');
         for (const dx of [-.72, .72]) metal(k, bx + dx, y + .24, front + .31, .047, .345, .44, '#896e56');
+        // Alternate hanging herb boxes with a folded fabric shade. The
+        // upper floors carry the whole frame, keeping the entry step-free.
+        if (i % 2 === 0) {
+          const px = bx + (i ? .27 : -.27);
+          metal(k, px, y + .428, front + .51, .71, .156, .188, '#b6573a');
+          metal(k, px, y + .499, front + .51, .746, .048, .211, '#de9563');
+          for (let h = -1; h <= 1; h++) {
+            k.part('sphere', px + h*.197, y + .537, front + .51, .247, h ? .148 : .231, .179,
+              h ? '#56925e' : '#8da455');
+          }
+        } else {
+          for (let n = 0; n < 5; n++) {
+            k.part('box', bx + (n-2)*.28, y + .882, front + .30, .28, .061, .62,
+              n % 2 ? '#f9dc9d' : i===3 ? '#46877b' : '#cc6244', 0, .253);
+          }
+          metal(k, bx, y + .793, front + .589, 1.46, .064, .062, '#865039');
+        }
       }
       break;
     case 'environment':

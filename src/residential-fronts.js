@@ -7,6 +7,35 @@ const colors = ['#36a8a4','#d5745b','#e3a43e','#729ec3','#b16b86'];
 const shades = ['#e7b99e','#a8cfbb','#f4cf84','#97bed2','#d7b8cd'];
 const edges = [-1,1];
 
+// Five rows of three pigeonholes share the narrow masonry pier just
+// east of the entrance glazing. Never project beyond the existing sill.
+function letterBoxes(k,x,y,z,east){
+  const box=(u,h,d,w,r,l,c)=>k.part('box',x+u,y+h,z+d,w,r,l,c,0,0,'metal');
+  const frame=east?'#225754':'#854731';
+  box(0,0,.047,.321,.539,.117,frame);
+  box(0,.278,.064,.344,.041,.157,'#c4a071');
+  for(let j=-2;j<=2;j++)for(let i=-1;i<=1;i++){
+    const a=.099*i,b=j*.098;
+    box(a,b,.112,.09,.088,.026,east?'#c6e0d2':'#f3cf94');
+    box(a,b+.016,.128,.065,.016,.009,'#2e4748');
+    if(i===j || i+j===2)box(a,b+.032,.132,.052,.04,.007,'#fff3dc');
+  }
+}
+
+// A compact condenser on a rear wall bracket. Its isolated grille and
+// return pipe are attached to the same exterior batch as the windows.
+function condenser(k,x,y,z){
+  const plate=(dx,dy,dz,w,h,d,c,tilt=0)=>
+    k.part('box',x+dx,y+dy,z-dz,w,h,d,c,0,tilt,'metal');
+  plate(0,0,.113,.447,.234,.196,'#e1dacc');
+  plate(-.049,0,.219,.187,.175,.03,'#485960');
+  for(let j=-2;j<=2;j++)plate(-.049,.031*j,.235,.187,.014,.023,'#abb9b5');
+  for(const side of edges)plate(side*.158,-.137,.107,.031,.046,.243,'#555e52');
+  plate(.141,.052,.216,.103,.033,.021,'#689990');
+  plate(.24,.063,.134,.036,.162,.032,'#af946d');
+  plate(.24,.161,.065,.034,.033,.161,'#af946d');
+}
+
 export function residentialWindow(k,id,unit,x,y,z,side) {
   const resident=suites.get(id+'/'+unit);
   const seed=Number(resident.id.slice(-2)), shade=shades[seed%5];
@@ -18,6 +47,17 @@ export function residentialWindow(k,id,unit,x,y,z,side) {
     k.part('box',fold,y+.017,z+side*.079,width,.46,.025,shade,0,0,'linen');
     k.part('box',fold+edge*width*.28,y+.017,z+side*.095,width*.35,.46,.019,'#ffe9c9',0,0,'linen');
   }
+  if(seed%3===1){
+    // A rolled Roman shade, with a different drop at each address.
+    const drop=.067+.029*(seed%4);
+    k.part('box',x,y+.242-drop/2,z+side*.108,.404,drop,.024,shade,0,0,'linen');
+    k.part('box',x,y+.242-drop,z+side*.115,.418,.018,.026,'#c29c6d',0,0,'metal');
+  } else {
+    for(const sign of edges)
+      k.part('box',x+sign*.161,y-.025,z+side*.108,.089,.024,.024,'#ab7741',0,0,'metal');
+  }
+  if(side===1 && unit===4)letterBoxes(k,x-.46,y,z,id==='villa-east');
+  if(side<0 && unit>5 && seed%3===0)condenser(k,x,y-.502,z);
   k.lamp(x,y+.02,z+side*.051,.39,.43,.018,['#ffcd90','#fff1cb','#ffdfb5'][seed%3],0,unit);
 }
 
@@ -48,6 +88,12 @@ export function residentialBalconies(k,place,base) {
       for(const h of [.145,.26])metal(0,h,reach-.026,.806,.023,.022);
     }else{
       for(const n of [-2,-1,0,1,2])metal(n*.137,.206,reach-.026,.019,.302,.024);
+    }
+    if(aboveDoor){
+      // Folded flashing at the deep canopy and the supporting brackets.
+      metal(0,-.021,reach+.025,step-.013,.055,.043,'#b98d50');
+      for(const a of [-.322,.322])
+        k.part('box',cx+a,floor+.143,front+.312,.031,.038,.672,trim,0,.312,'metal');
     }
     if(aboveDoor)k.lamp(cx,floor-.055,front+.52,.66,.023,.055,'#ffde96');
     // The small porch light follows this unit's actual occupancy.

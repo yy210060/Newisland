@@ -8,7 +8,7 @@ import { forecourts } from './streetscape-plan.js';
 import { elevation, shore } from './terrain.js';
 import { usesNaturalSurface } from './city-surfaces.js';
 import { memorialId } from './memorial.js';
-import { drainCover } from './street-details.js';
+import { cornerStone, drainCover } from './street-details.js';
 
 const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
 const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
@@ -135,7 +135,18 @@ export function buildKerbs(island, blocks, pathTone, addGuidance) {
     }
     const bottom=row(1.617,0,.006);
     const shoulder=row(1.759,0,.006,1.655,1.687), top=row(1.814,.16,.043,1.671,1.714);
+    const before=ends.get(key(poly[0])), next=starts.get(key(poly[1]));
+    // Compare the two tangent directions at a bend. Only inlay solid
+    // stones at full height, never the accessible dropped transitions.
+    let reflector=false;
+    if (urban && before && next && !inlet && !afterDrain) {
+      const a=before[0], b=poly[0], c=poly[1], d=next[1];
+      const bend=((b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]))/
+        (distance(a,b)*distance(c,d));
+      reflector=Math.abs(bend)>.326 && i%2===0;
+    }
     if(inlet) drainCover(top,tone*1.13,face);
+    else if(reflector) cornerStone(top,tone*1.13,face);
     else face(top,tone*1.13);
     for (let k=0;k<4;k++) {
       const n=(k+1)%4;

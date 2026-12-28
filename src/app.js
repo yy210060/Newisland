@@ -748,6 +748,7 @@ function openPlace(id, floor = null) {
     showDialog(vista.name, `<p class="detail-meta">${vista.caption}</p><p>${escapeHtml(description.text)}</p>
       <div class="action-row">
         <button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+        ${id==='shamao' || id==='tashan' ? `<button class="button secondary" data-action="scenic-ride" data-site="${id}">${id==='shamao'?'搭乘烏來纜車':'搭乘阿里山林鐵'}</button>` : ''}
         <button class="button secondary" data-action="scenic-photo" data-site="${id}">從這裡取景</button>
       </div>`);
     return;
@@ -1030,6 +1031,7 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
+    case 'scenic-ride':
     case 'scenic-photo':
     case 'yanbaru-photo': {
       const site = button.dataset.site ?? 'yanbaru';
@@ -1038,7 +1040,9 @@ document.addEventListener('click', event => {
       with3D(scene => {
         // Save the destination, not a frame in the flight from the old focus.
         scene.focusPlace(site, null, null, false);
-        beginPhoto(scene, site, $('.map-overview'));
+        const ride = button.dataset.action === 'scenic-ride';
+        const shot = ride ? (site === 'shamao' ? 'cable' : 'forest') : site;
+        beginPhoto(scene, shot, $('.map-overview'), ride);
       });
       break;
     }

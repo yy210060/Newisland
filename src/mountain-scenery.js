@@ -1,3 +1,4 @@
+import { summitRoad } from './wuling-road.js';
 import { forestLookout, ridgeDeck } from './alishan-lookout.js';
 import { jiufenLookout } from './jiufen-lookout.js';
 import { wulaiLookout } from './wulai-lookout.js';
@@ -128,9 +129,7 @@ function loveSign(k, group, x, y, z) {
 
 function wulingRoad(island) {
   const at = terrainSampler(island);
-  const path = [[-9.8, 15.1], [-7.5, 13.4], [-4.7, 11.6], [-2.0, 8.3], [-1.77, 5.5],
-    [-1.73, 3.7], [-.93, 1.3], [1.55, -.65], [2.68, -4.55], [4.97, -8.0], [7.87, -11.2]];
-  const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  const curve = summitRoad();
   const rows = Math.ceil(curve.getLength() / .145);
   const offsets = [-1.08,-.92,-.74,-.55,-.36,-.18,0,.18,.36,.55,.74,.92,1.08];
   const positions = [], colors = [], indices = [], uv = [];
@@ -380,7 +379,7 @@ function alishan(k, group, at, clear, ground, island, invalidate) {
     loadModularTrack(group, fallback, curve, forestRailArt, invalidate),
     forestPlatform(k, group, curve, at, clear, pad, invalidate)
   ]);
-  forestLookout(k,group,ground,clear,group.getObjectByName('alishan-station-platform'),trailKit);
+  const updateSignal=forestLookout(k,group,ground,clear,group.getObjectByName('alishan-station-platform'),trailKit,curve);
   for (const z of [-7.2, -6.1, -5.0]) for (let i = 0; i < 5; i++) {
     const x = -7.1 + .68 * i + Math.sin(z * 2 + i) * .24;
     const y = at(x, z);
@@ -394,6 +393,7 @@ function alishan(k, group, at, clear, ground, island, invalidate) {
   const tangent = new THREE.Vector3(), point = new THREE.Vector3();
   for (const car of cars) group.add(car);
   group.userData.forestTrain = seconds => {
+    updateSignal?.(seconds);
     for (const [i, car] of cars.entries()) {
       forestRailPose(curve, seconds + 55.55, i * 2.69, point, tangent);
       car.position.copy(point);

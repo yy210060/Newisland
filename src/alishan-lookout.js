@@ -1,3 +1,5 @@
+import {sunriseDeck} from './mountains.js';
+import {forestSwitch} from './forest-switch.js';
 import {scenicLight} from './scenic-light.js';
 import { addDistrictSigns } from './district-features.js';
 import { random } from './terrain.js';
@@ -115,7 +117,7 @@ function tree(k,at){
 
 // Leave the western end of the platform open for the imported station stairs.
 // The eastern flight reaches a landing beside the flagger, not through it.
-export function forestLookout(k,group,at,clear,platform,trailKit){
+export function forestLookout(k,group,at,clear,platform,trailKit,curve){
   const y=platform.position.y, end=signalDeck;
   station(k,group,at,y);
   const {light,build}=scenicLight('alishan-gallery-lights');
@@ -177,10 +179,11 @@ export function forestLookout(k,group,at,clear,platform,trailKit){
   for(let i=0;i<3;i++)box(k,5.34+.124*i,end+.38,11.38,.109,.065,1.39,oak);
   box(k,4.58,end+.451,10.366,.94,.33,.082,moss);
   addDistrictSigns(group,[{x:4.58,y:end+.451,z:10.411,width:.889,height:.291,text:['神木步道'],color:moss}]);
+  if(curve)return forestSwitch(k,group,at,clear,curve);
 }
 
 export function ridgeDeck(k,at,clear,ground,stairs){
-  const y=Math.max(...[-1.7,1.2].flatMap(x=>[-12.51,-10.69].map(z=>ground(x,z))),at(-.3,-11.6))+.24;
+  const y=sunriseDeck(ground,at);
   for(let i=0;i<12;i++)box(k,-.3,y-.07,-12.57+(i+.5)*.16,3.1,.14,.156,i%2?'#b87f50':'#c49260');
   for(const x of [-1.74,-.29,1.14]){
     box(k,x,y-.211,-11.61,.14,.146,1.92,timber);

@@ -48,6 +48,7 @@ export const shoals = `
   vec3 stone=vec3(.145,.245,.197);
   float reef=bedProfile.z*.66;
   float lightPool=0.;
+  float breaker=0.;
   if (seeBottom) {
     vec2 bottom=p-(eye.xz*.24+normal.xz*.67)*depth;
     vec4 bed=texture2D(seabed,bottom*.091);
@@ -59,6 +60,24 @@ export const shoals = `
     stone*=mix(1.,.40+shade*.76+.47*height,detail);
     sand*=1.+(bed.r-.5)*.30*closeWater;
     depth=max(.08,depth-detail*height*.40);
+    // Current over a submerged step curls only along the windward face.
+    // Reuse the packed sand and height gradients. No extra sampler is
+    // required, and the full-screen ocean never runs this coast pass.
+    float expanse=smoothstep(quietCoast.z,quietCoast.z+2.,distance(p,quietCoast.xy));
+    float grain=bed.r-.46;
+    float washDepth=depth-.15*waves.z+.09*grain;
+    float crest=washDepth+.095*sin(time*1.61+p.x*.63+p.y*.19+1.72*height);
+    float line=1.-smoothstep(.019,.114+footprint,abs(crest-.57));
+    float border=1.-smoothstep(.027,.106+footprint,abs(crest-.82+grain*.185));
+    float rim=smoothstep(.014,.31,dot(-wind,relief.xz))*(1.-smoothstep(.33,1.2,washDepth));
+    float pockets=smoothstep(.07,.58,grain+.31+waves.z*2.3);
+    float burst=smoothstep(.28,.91,sin(1.24*time+4.3*bed.g+dot(p,wind)*.94));
+    breaker=(.33*line+.125*border+.46*rim*burst)*pockets*closeWater*expanse;
+    breaker*=smoothstep(.014,.14,bedProfile.x)*(.48+.48*windForce);
+    // Low kelp tufts occupy the darker lee sides of the rock. The broken
+    // green-grey and ochre bands are submerged beneath the same light.
+    float kelp=detail*smoothstep(.48,.85,height+grain)*expanse;
+    stone=mix(stone,vec3(.108,.219,.112)*(.68+shade*.35),.58*kelp);
     vec2 cell=bottom*4.2+waves.xy*5.4;
     float lace=sin(cell.x+time*.69+sin(cell.y))+sin(cell.y-time*.56+cos(cell.x));
     lightPool=(1.-smoothstep(.025,.22,abs(lace)))*.068*closeWater*(1.-cloudCover)*(1.-dark);

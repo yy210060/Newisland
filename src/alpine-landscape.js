@@ -1,3 +1,4 @@
+import { forestAlignment } from './forest-alignment.js';
 import * as THREE from 'three';
 import { random, shore } from './terrain.js';
 import { mineral } from './land-materials.js';
@@ -10,6 +11,60 @@ const zones = {
   hehuan: {limit:117, pine:.89, cover:['#76934d','#8b9b50','#a4a650','#929145'], rock:['#918878','#aa9d85','#79766d']},
   tashan: {limit:178, pine:.88, cover:['#214d46','#36715b','#547944','#275c4b'], rock:['#81705c','#a38b72','#695e55']}
 };
+
+// Follow a contour with fractured shelves. Each long block and its
+// thinner cap have one foot in the slope, even on steep coastal bluffs.
+function weatheredBanks(kit,island,at,taken,clearings,zone) {
+  const rng=random(island.seed+311), max=island.profile==='hehuan'?12:8;
+  let banks=0;
+  for(let i=0;i<67 && banks<max;i++){
+    const a=i*2.39996+island.seed, r=shore(a,island.radius,island.seed)*(.693+rng()*.161);
+    const x=Math.cos(a)*r,z=Math.sin(a)*r*island.along;
+    const dx=at(x+.36,z)-at(x-.36,z),dz=at(x,z+.36)-at(x,z-.36);
+    const grade=Math.hypot(dx,dz)/.72;
+    if(grade<.83)continue;
+    const yaw=Math.atan2(dx,dz), c=Math.cos(yaw),s=Math.sin(yaw);
+    const length=1.8+rng()*1.24;
+    let placed=0;
+    for(const j of [0,-1,1,-2,2]){
+      const scale=1-.16*Math.abs(j), across=j*length*.566,down=length*.064*j*j;
+      const px=x+c*across-s*down,pz=z-s*across-c*down,y=at(px,pz);
+      const w=length*scale,h=w*Math.min(.65,.29+grade*.148),radius=w*.61;
+      if(y<1.42||!Number.isFinite(y)||clearings.some(({local,size})=>
+        Math.abs(px-local[0])<size[0]*.5+radius&&Math.abs(pz-local[1])<size[1]*.5+radius))continue;
+      if(taken.some(p=>(px-p.x)**2+(pz-p.z)**2<(.58*(radius+p.radius))**2))continue;
+      const theta=yaw+.15*j;
+      kit.part('ridgeStone',px,y-h*.078,pz,w,h,w*.64,zone.rock[2],theta,-.08,'concrete');
+      if(!j)kit.part('ridgeStone',px,y+h*.226,pz,.91*w,h*.38,w*.56,zone.rock[1],theta+.07,-.06,'concrete');
+      taken.push({x:px,z:pz,radius:radius*.71});
+      placed++;
+    }
+    if(placed)banks++;
+  }
+}
+
+// Staggered belts above and below the cut. Keep the open sightline at
+// the platform and stay clear of all trail and carriage reservations.
+function railGroves(kit,at,taken,clearings,zone) {
+  const rng=random(3118);
+  const p=new THREE.Vector3(), d=p.clone();
+  for(let i=0,placed=0;i<667 && placed<84;i++){
+    const t=((i*61)%667)/667;
+    forestAlignment.getPointAt(t,p);
+    if(p.z>8.1&&p.x>-8.4&&p.x<7.4)continue;
+    forestAlignment.getTangentAt(t,d).setY(0).normalize();
+    const side=(i%2 ? 1:-1)*(2.04+2.61*rng());
+    const x=p.x+side*d.z,z=p.z-side*d.x,y=at(x,z);
+    const w=.89+.74*rng(), radius=.615*w;
+    if(y<1.66||Math.abs(y-p.y)>4.19||!Number.isFinite(y))continue;
+    if(clearings.some(({local,size})=>Math.abs(x-local[0])<size[0]*.5+radius&&Math.abs(z-local[1])<size[1]*.5+radius))continue;
+    if(taken.some(o=>(x-o.x)**2+(z-o.z)**2<(.76*(o.radius+radius))**2))continue;
+    const axis=rng()*6.28, height=w*(2.84+2.02*rng());
+    taken.push({x,z,radius}); placed++;
+    kit.part('cedarBase',x,y,z,w,height,w,'#744d38',axis);
+    kit.part('pine',x,y+height*.636,z,w,height*.79,w,zone.cover[i%4],axis,0,'foliage');
+  }
+}
 
 // Grove spacing follows each flank instead of a uniform field of trees.
 // Reserve the entire radius of every crown against paths and rail clearings.
@@ -39,25 +94,36 @@ export function alpineGrowth(kit,island,clearings,at) {
       if (taken.some(p=>(x-p.x)**2+(z-p.z)**2<(.68*(radius+p.radius))**2)) continue;
       taken.push({x,z,radius});
       if (outcrop) {
-        const tilt=Math.atan2(dx,dz), h=width*Math.min(.82,.26+grade*.35);
-        kit.part('ridgeStone',x,y-h*.045,z,width,h,width*.72,pick(zone.rock),tilt,-.14,'stone');
-        kit.part('ridgeStone',x+.11*width*Math.sin(tilt),y+h*.265,z+.11*width*Math.cos(tilt),width*.78,h*.45,width*.60,pick(zone.rock),tilt+.16,-.08,'stone');
+        const tilt=Math.atan2(dx,dz), h=width*Math.min(.67,.24+grade*.21);
+        kit.part('ridgeStone',x,y-h*.09,z,width,h,width*.63,pick(zone.rock),tilt,-.14,'concrete');
+        kit.part('ridgeStone',x+.07*width*Math.sin(tilt),y+h*.234,z+.07*width*Math.cos(tilt),width*.78,h*.43,width*.52,pick(zone.rock),tilt+.11,-.08,'concrete');
       } else if (dwarf) {
-        kit.part('canopy',x,y+.07,z,width,width*.57,width*.73,pick(zone.cover),a,0,'foliage');
+        if (high) {
+          const tone=pick(zone.cover);
+          kit.part('bamboo',x,y+.14,z,width,.52*width,width*.91,tone,a,0,'foliage');
+          // Spread two shorter clumps inside the same reserved radius.
+          for(const side of [-1,1]){
+            const px=x+width*.263*side*Math.cos(a),pz=z+width*.263*side*Math.sin(a);
+            kit.part('bamboo',px,at(px,pz)+.093,pz,.618*width,.421*width,.56*width,tone,a+side*1.09,0,'foliage');
+          }
+        }
+        else kit.part('crown',x,y+.094,z,width,width*.63,width*.77,pick(zone.cover),a,0,'foliage');
       } else {
         const pine=rng()<zone.pine;
-        const h=width*(pine ? (cedar ? 2.43 : 1.83) : 1.35);
-        kit.part('column',x,y+h*.19,z,.094*width,h*.78,.094*width,'#634e39');
+        const h=width*(pine ? (cedar ? 2.76 : 2.03) : 1.46);
+        kit.part(cedar&&pine?'cedarBase':'trunk',x,y,z,width,h,width,'#674736',a);
+        const canopy=pick(zone.cover), turn=a+.16+.61*rng();
         if (pine) {
-          kit.part('pine',x,y+h*.54,z,width,h*.77,width,pick(zone.cover),a,0,'foliage');
-          kit.part('pine',x,y+h*.76,z,width*.73,h*.64,width*.73,pick(zone.cover),a+.61,0,'foliage');
+          kit.part('pine',x,y+h*.645,z,width,h*.83,width,canopy,turn,0,'foliage');
         } else {
-          kit.part('canopy',x,y+h*.60,z,width,h*.62,width*.83,pick(zone.cover),a,0,'foliage');
-          kit.part('canopy',x+width*.11,y+h*.82,z-.13,width*.83,h*.54,width*.72,pick(zone.cover),a+.36,0,'foliage');
+          kit.part('crown',x,y+h*.692,z,width,h*.786,width*.93,canopy,turn,0,'foliage');
         }
       }
     }
   }
+  if(cedar)railGroves(kit,at,taken,clearings,zone);
+
+  weatheredBanks(kit,island,at,taken,clearings,zone);
 }
 
 // A low bank of mist, cut by the actual ridge silhouette. Reuse the cloud

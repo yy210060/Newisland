@@ -1,3 +1,5 @@
+import { crossingSites, roadPaint } from './street-markings.js';
+import { busStops, roadPosition } from './okinawa.js';
 import {streetCastings, castingShader} from './street-castings.js';
 import { memorialId } from './memorial.js';
 import { streetSun } from './atmosphere.js';
@@ -77,7 +79,8 @@ function paintMask(island, extent, plan) {
     });
   }
   if (island.biome !== 'beach' && island.biome !== 'village') {
-    const { vehicle } = streetLayout(island);
+    const layout = streetLayout(island);
+    const { vehicle } = layout;
     for (const place of places) {
       if (place.island !== island.id) continue;
       const [px, pz] = place.local, [width, depth] = place.size;
@@ -130,6 +133,8 @@ function paintMask(island, extent, plan) {
           stroke([marks], .078, 'tracks');
         }
       }
+      const paintRoad = roadPaint(vehicle,crossingSites(layout),busStops.map(([turn]) => roadPosition(turn)));
+      for (const key of ['tracks','stripe']) plots.get(key).push(() => paintRoad(ctx));
     }
     if (vehicle) {
       stroke([vehicle.line], vehicle.width + .25, 'edging');
@@ -441,6 +446,14 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
             bevel *= 1.-lanes.r;
             planted *= 1.-lanes.r;
             marking = max(marking,lanes.g);
+            // White pedestrian bars and corner studs occupy both paint
+            // channels. This keeps all lane paint flush with the road mesh.
+            float crossing = min(lanes.g,lanes.b);
+            lanes.b -= crossing;
+            // Restore crisp paint when magnified without sharpening mipmaps.
+            float closePaint=1.-smoothstep(.024,.077,footprint);
+            lanes.g=mix(lanes.g,smoothstep(.16,.80,lanes.g),
+              closePaint*smoothstep(.015,.16,crossing));
             float asphaltGrain = grain(texture2D(asphaltColor, uv / 2.55).rgb);
             vec3 asphalt = vec3(.059,.069,.075) * (.68 + asphaltGrain * .91 - lanes.b * .28);
             asphalt *= .68 + .32*lanes.a;
@@ -448,7 +461,8 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
             // within its existing mask. Crossings retain their contrast.
             streetRoughness = mix(streetRoughness, .87-.145*lanes.b, lanes.r);
             lanes.g *= 1. - .25*pavementDetails*smoothstep(.47,.77,asphaltGrain+mineralGrain.g*.16);
-            asphalt = mix(asphalt, vec3(.94,.72,.32), lanes.g * .94);
+            vec3 paintColor = mix(vec3(.94,.72,.32),vec3(.96,.92,.82),smoothstep(.02,.4,crossing));
+            asphalt = mix(asphalt, paintColor, lanes.g * .94);
             groundPaint = mix(groundPaint, asphalt, lanes.r);
             groundNormal = mix(groundNormal, texture2D(asphaltNormal, uv / 2.55).xyz, lanes.r);
           }

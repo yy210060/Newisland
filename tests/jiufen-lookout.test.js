@@ -11,6 +11,7 @@ const {group}=buildMountainScenery({part:(...args)=>parts.push(args),lamp(){}},r
 test('the Jiufen tea gallery leaves the Shuqi staircase and ticket queue open',()=>{
   // The landing between the buildings stays open up to head height.
   for(const [x,y,z] of [[5.36,7.68,-6.5],[5.36,7.68,-7.72],[5.36,7.68,-8.54],
+    ...[5.9,6.4,6.9,7.4,7.9].map(x=>[x,7.68,-5.95]),
     [3.0,7.5883,-5.91],[3.74,7.5883,-5.91],[3.74,7.889,-7.24]]) {
     for(const [shape,a,b,c,w,h,d] of parts){
       if(shape!=='box'||Math.abs(x-a)>=w/2+.12||Math.abs(z-c)>=d/2+.12)continue;

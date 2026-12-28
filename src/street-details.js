@@ -7,6 +7,7 @@ import { memorialId } from './memorial.js';
 
 const iron = new Color('#5a6669'), recess = new Color('#273339');
 const ochre = new Color('#dda242');
+const brass = new Color('#c39a58'), reflector = new Color('#fbd992');
 const mix = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
 
 // Replace a portion of the stone itself. The slots have a recessed floor
@@ -17,18 +18,35 @@ export function drainCover([a,b,c,d], tone, face) {
   const from=.26, to=.84, lip=.16;
   face(quad(0,from,0,1),tone);
   face(quad(to,1,0,1),tone);
-  face(quad(from,to,0,lip),.84,iron);
-  face(quad(from,to,1-lip,1),.84,iron);
+  // Two brass end fasteners hold the shoulders of the removable grid.
+  for(const edge of [0,1-lip]){
+    const stop=edge+lip, block=.037;
+    face(quad(from,from+block,edge,stop),.91,brass);
+    face(quad(from+block,to-block,edge,stop),.83,iron);
+    face(quad(to-block,to,edge,stop),.91,brass);
+  }
   const low = p=>[p[0],1.658,p[2]];
   face(quad(from,to,lip,1-lip).map(low),.68,recess);
   const step=(to-from)/13;
   for(let i=0;i<13;i++){
     const bar=quad(from+i*step,from+(i+1)*step,lip,1-lip);
-    if(i%2===0) face(bar,1.04,iron);
+    if(i%2===0) face(bar,i%4===0?1.19:.92,iron);
     else for(let j=0;j<4;j++){
       const p=bar[j], q=bar[(j+1)%4];
       face([p,q,low(q),low(p)],.65,iron);
     }
+  }
+}
+
+// Set two iron-seated lenses into a turning stone. The subdivision
+// replaces the top face and shares its perimeter, including the taper.
+export function cornerStone([a,b,c,d], tone, face) {
+  const stops = [0,.31,.36,.46,.54,.64,.69,1];
+  const strip = [null,iron,reflector,iron,reflector,iron,null];
+  for(let i=0;i<strip.length;i++) {
+    const from=stops[i], to=stops[i+1];
+    face([mix(a,b,from),mix(a,b,to),mix(d,c,to),mix(d,c,from)],
+      strip[i]?1:tone,strip[i]??undefined);
   }
 }
 

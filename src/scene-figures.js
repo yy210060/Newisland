@@ -320,7 +320,7 @@ export function makeSceneFigures(group, actors) {
     const optical=tool==='binoculars'||tool==='camera';
     const heldY=optical ? .383+.35*use : .389+.065*use;
     const heldZ=optical ? .197+.036*use : tool==='vase' ? .219 : .194;
-    base.copy(local(point.x,point.y,point.z,scale,scale,scale,0,angle,0));
+    base.copy(local(point.x,point.y,point.z,scale,scale,scale,activity?.grade??0,angle,0));
     joint(0,0,0);
     const hands=activity && art.pose(activity,actors[index]);
     joint(0,rise,hipZ,0,shoulderTurn);
@@ -339,7 +339,7 @@ export function makeSceneFigures(group, actors) {
     } else joint(0,.763+rise,.008,gaze+.03*bob,glance,.025*bob);
     head(index,role,skin,shirt,trim,hat,tool,time,activity?.speech);
     for(const side of sides) {
-      const {reach,lift,pitch}=humanStep(phase,side,motion,.72);
+      const {reach,lift,pitch}=activity?.pedals?.[side] ?? humanStep(phase,side,motion,.72);
       const footY=.047+Math.abs(pitch)*.064;
       const leg=humanLeg(reach-hipZ,lift,rise,footY);
       const kneeY=leg.kneeY, kneeZ=hipZ+leg.kneeZ*(.37+.63*Math.max(motion,sit));

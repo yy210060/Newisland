@@ -8,11 +8,12 @@ export function setupPhotoMode(map, with3D, announce) {
   const shot=$('#photo-shot'), yaw=$('#photo-yaw'), toggle=$('#photo-toggle');
   const settings=$('#photo-settings'), message=$('#photo-status');
   const adjustments=$('#photo-adjustments'), exit=$('#photo-exit');
-  let active, previousTime, compact=false, quickLens=false, returnFocus;
+  const tour=$('#tour-map'), pause=$('#tour-pause');
+  let active, previousTime, compact=false, quickLens=false, returnFocus, touring;
   const finish=(focus=true)=>{
     if(!active)return;
     tray.hidden=true;
-    map.classList.remove('taking-photo');
+    map.classList.remove('taking-photo','touring');
     active.endPhoto();
     active=null;
     if(focus){
@@ -24,6 +25,7 @@ export function setupPhotoMode(map, with3D, announce) {
     // Keep the camera selector in reach while the phone shows the whole scene.
     settings.hidden=!show&&!quickLens;
     adjustments.hidden=!show;
+    save.hidden=touring&&!show;
     toggle.setAttribute('aria-controls',quickLens?'photo-adjustments':'photo-settings');
     toggle.setAttribute('aria-expanded',String(show));
     toggle.textContent=compact && english ? (show?'Hide':'Adjust') : t(show?'收合設定':'展開設定');
@@ -38,9 +40,9 @@ export function setupPhotoMode(map, with3D, announce) {
   }
   function changeShot(){
     const free=shot.value==='free';
-    if(shot.value==='sunset'){
+    if(['sunset','cloudbank','sunrise'].includes(shot.value)){
       previousTime??=time.value;
-      time.value='dusk';
+      time.value=shot.value==='sunrise'?'dawn':'dusk';
     }else if(previousTime!==undefined){
       time.value=previousTime;
       previousTime=undefined;
@@ -49,6 +51,12 @@ export function setupPhotoMode(map, with3D, announce) {
     $('#photo-yaw-field').hidden=free;
     adjust();
     settings.scrollTop=tray.scrollTop=0;
+    if(shot.value==='cable'||shot.value==='forest'){
+      message.textContent=t(shot.value==='cable'
+        ? '坐在纜車側窗旁，看瀑布和溪谷。纜車在兩端各停四秒。按 Escape 離開。'
+        : '從車頭看向前方，列車沿林間鐵路繞行一圈約 58 秒。按 Escape 離開。');
+      return;
+    }
     if(shot.value==='yanbaru'){
       message.textContent=t('從北丘向南望去，山坡下是潮港街區，遠處是機場跑道與大海。用左右轉頭滑桿調整方向。按 Escape 結束取景。');
       return;
@@ -57,12 +65,20 @@ export function setupPhotoMode(map, with3D, announce) {
       ? '拖曳或用方向鍵取景，滾輪或雙指縮放。景深以畫面中心的地形為焦點。按 Escape 結束取景。'
       : '用左右轉頭滑桿調整方向。按 Escape 結束取景。');
   }
-  function begin(scene, initialShot='free', trigger=open){
+  function begin(scene, initialShot='free', trigger=open, ride=false){
+    if(ride && scene.scenicPhotos===false){
+      announce(t('請先回到大地圖，再開啟沉浸觀光。'));
+      return;
+    }
     if(!scene.beginPhoto()){
       announce(t('請先離開紀念展區，再開啟取景。'));
       return;
     }
     active=scene;
+    touring=ride;
+    pause.hidden=!ride;
+    map.classList.toggle('touring',ride);
+    tray.setAttribute('aria-label',t(ride?'沉浸觀光':'取景與拍照'));
     returnFocus=trigger;
     previousTime=undefined;
     sky.value=time.value='auto';
@@ -70,12 +86,13 @@ export function setupPhotoMode(map, with3D, announce) {
     shot.value=scene.scenicPhotos===false?'free':initialShot;
     $('#photo-shot-field').hidden=scene.scenicPhotos===false;
     compact=map.clientWidth<=560;
-    quickLens=compact && scene.scenicPhotos!==false;
+    quickLens=(ride||compact) && scene.scenicPhotos!==false;
+    exit.textContent=t(ride?'離開觀光':'結束取景');
     if(english){
       save.textContent=compact?'Save':'Save photo';
-      exit.textContent=compact?'Exit':'Exit photo mode';
+      if(compact)exit.textContent='Exit';
       save.setAttribute('aria-label','Save photo');
-      exit.setAttribute('aria-label','Exit photo mode');
+      exit.setAttribute('aria-label',ride?'Exit tour':'Exit photo mode');
     }
     expand(!quickLens);
     tray.hidden=false;
@@ -84,6 +101,7 @@ export function setupPhotoMode(map, with3D, announce) {
     changeShot();
     (scene.scenicPhotos===false?time:shot).focus({preventScroll:true});
   }
+  tour.addEventListener('click',()=>with3D(scene=>begin(scene,'aerial',tour,true)));
   open.addEventListener('click',()=>with3D(scene=>begin(scene)));
   shot.addEventListener('change',changeShot);
   for(const field of [time,sky,depth,yaw])field.addEventListener('input',adjust);

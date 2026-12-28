@@ -5,7 +5,7 @@ import { modeLabels } from './trips.js';
 import { escapeHtml as esc } from './ui.js';
 
 const activities = {
-  work:'工作時段', shop:'到店購物', hobby:'休閒活動', friend:'與好友碰面',
+  excursion:'與鄰居出遊', work:'工作時段', shop:'到店購物', hobby:'休閒活動', friend:'與好友碰面',
   visit:'到家拜訪', ride:'搭乘交通工具', trip:'外出走訪'
 };
 
@@ -23,7 +23,7 @@ export function journalMarkup(events, residentName, formatter, t) {
     if (['shop','work','hobby','trip'].includes(e.kind) && placesById.has(e.place)) count(visits,e.place);
     if (e.kind === 'visit' && residentsById.has(e.friend)) count(guests,e.friend);
     if (e.kind === 'ride' && Object.hasOwn(modeLabels,e.mode)) count(rides,e.mode);
-    if (e.kind === 'friend' && residentsById.has(e.friend)) count(encounters,e.friend);
+    if ((e.kind === 'friend' || e.kind === 'excursion') && residentsById.has(e.friend)) count(encounters,e.friend);
   }
   const times = n => esc(t(n + ' 次'));
   const row = (name,n) => '<div><dt><bdi>' + esc(name) + '</bdi></dt><dd>' + times(n) + '</dd></div>';
@@ -33,6 +33,7 @@ export function journalMarkup(events, residentName, formatter, t) {
   };
   const entries = events.slice(0,8).map(e=>{
     const parts = e.kind==='ride' && Object.hasOwn(modeLabels,e.mode) ? [] : [t(activities[e.kind])];
+    if (e.kind==='excursion') parts.push(t(e.site==='qixing'?'九份茶席':'阿里山觀景木台'));
     if (placesById.has(e.place)) parts.push(placeName(e.place));
     if (Object.hasOwn(modeLabels,e.mode)) parts.push(rideName(e.mode));
     if (residentsById.has(e.friend)) parts.push(friendName(e.friend));

@@ -61,7 +61,13 @@ const surfaceMaterial = new THREE.MeshStandardMaterial({
 const moss = new THREE.Color('#799347');
 const scree = new THREE.Color('#b8ab86');
 const mountainRock = new THREE.Color('#8b8d7a');
-const summitGrass = new THREE.Color('#9eaa72');
+const summitGrass = new THREE.Color('#9da45c');
+const alpinePalettes = {
+  qixing: ['#567352','#748951','#3c6551'],
+  shamao: ['#356649','#558140','#214f4a'],
+  hehuan: ['#86994f','#b7a465','#627f43'],
+  tashan: ['#315940','#517955','#34544c']
+};
 
 export function elevation(x, z, island) {
   let lift = relief(island.id,x,z);
@@ -153,7 +159,7 @@ function terrainData(island) {
 }
 
 function buildGeometry(island) {
-  const palette = (groundColors[island.biome] ?? groundColors.campus).map(code => new THREE.Color(code));
+  const palette = (alpinePalettes[island.profile] ?? groundColors[island.biome] ?? groundColors.campus).map(code => new THREE.Color(code));
   const outline = topRing(island);
   const fine = hasRelief(island.id) || island.id === 'environment' || uplands.has(island.id) || island.biome === 'beach';
   const cell = island.biome === 'mountain' ? .84 : fine ? .5 : 1;
@@ -180,7 +186,16 @@ function buildGeometry(island) {
     for (const [row, ring] of shoreRings.entries()) {
       for (const [i, [x, y, z]] of ring.entries()) {
         tint.set(tones[row]).multiplyScalar(1 + .08 * Math.sin(x * .44 + z * .25));
-        normal.set(x, 5, z / island.along).normalize();
+        if (island.biome === 'mountain') {
+          // The flared shore is shallow, especially along the longer axis.
+          // Take the normal from its actual neighbours to avoid a dark band.
+          const prev=ring[(i+ringCount-1)%ringCount], next=ring[(i+1)%ringCount];
+          const a=shoreRings[Math.max(0,row-1)][i], b=shoreRings[Math.min(3,row+1)][i];
+          const dx=next[0]-prev[0], dy=next[1]-prev[1], dz=next[2]-prev[2];
+          const nx=b[0]-a[0], ny=b[1]-a[1], nz=b[2]-a[2];
+          normal.set(ny*dz-nz*dy,nz*dx-nx*dz,nx*dy-ny*dx).normalize();
+          if (row===3) normal.set(0,1,0);
+        } else normal.set(x, 5, z / island.along).normalize();
         vertex(x, y, z, tint, normal, i * Math.PI * 2 / ringCount * island.radius / 8, y / 2);
       }
     }
@@ -194,7 +209,7 @@ function buildGeometry(island) {
     }
   }
   const tidalStart = indices.length;
-  appendTidalShelves(island.id,foot,tide,random(island.seed+1061),vertex,indices);
+  appendTidalShelves(island.id ?? island.profile,foot,tide,random(island.seed+1061),vertex,indices);
   const shoreCount = indices.length;
   const vertices = new Map();
   function topVertex([x, z]) {
@@ -203,9 +218,10 @@ function buildGeometry(island) {
     if (cached !== undefined) return cached;
     const wave = .5 + .5 * Math.sin(x * .21 + island.seed) * Math.cos(z * .31);
     tint.copy(palette[0]).lerp(palette[1], wave * .60).lerp(palette[2], (1 - wave) * .55);
-    const y = elevation(x, z, island), r = .04;
-    normal.set(elevation(x - r, z, island) - elevation(x + r, z, island),
-      r * 2, elevation(x, z - r, island) - elevation(x, z + r, island)).normalize();
+    const y = elevation(x, z, island), r = island.biome === 'mountain' ? .23 : .04;
+    const left=elevation(x-r,z,island), right=elevation(x+r,z,island);
+    const back=elevation(x,z-r,island), front=elevation(x,z+r,island);
+    normal.set(left-right,r*2,back-front).normalize();
     if (island.biome === 'mountain') {
       const relativeHeight = (y - island.height) / island.peak;
       const slope = 1 - normal.y;
@@ -216,10 +232,12 @@ function buildGeometry(island) {
         tint.lerp(summitGrass, .43 + .48 * THREE.MathUtils.smoothstep(relativeHeight, .22, .78));
         tint.lerp(mountainRock, .42 * THREE.MathUtils.smoothstep(slope, .12, .53));
       } else {
-        const strata = .45 + .55 * Math.sin(y * 2.8 + x * .16 + z * .07) ** 2;
-        const band = island.profile === 'tashan' ? strata : .32;
+        const band = island.profile === 'tashan' ? .62 : .32;
         tint.lerp(mountainRock, band * THREE.MathUtils.smoothstep(slope, .11, .36));
       }
+      // Shade concave cuts with the same samples used to derive the normal.
+      const hollow = (left+right+back+front-4*y)*normal.y;
+      tint.multiplyScalar(1-THREE.MathUtils.clamp(hollow*1.85, -.106,.27));
     }
     if(hasRelief(island.id) && y>1.65){
       tint.lerp(moss,Math.min(.52,(y-1.65)*.62)).lerp(scree,Math.min(.75,(1-normal.y)*2));

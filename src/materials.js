@@ -104,7 +104,13 @@ export function materialFor(name = 'paint') {
           float visible = 1. - smoothstep(.055, .22, length(fwidth(vMapUv)));
           float glint = pow(max(0., dot(normalize(vec3(windowSun.x, .33, windowSun.y)), ray)), 14.);
           vec3 skyColor = mix(vec3(.68, .89, 1.), vec3(1., .52, .24), windowSun.z);
-          outgoingLight += skyColor * (.04 + glint*.71) * windowSun.w * visible;
+          // A dark reflected skyline under the warm band at the horizon.
+          // Fresnel fades out as a pane gets too small to resolve.
+          float edge = smoothstep(-.075,.17,ray.y+.041*sin(ray.z*21.)+.027*sin(ray.x*34.));
+          vec3 reflection = mix(vec3(.08,.16,.21),skyColor,edge);
+          float sunset = windowSun.z*exp(-abs(ray.y-.14)*6.);
+          reflection += vec3(1.,.47,.22)*sunset;
+          outgoingLight += (reflection*(.076 + grazing*.18) + skyColor * glint*.71) * windowSun.w * visible;
           outgoingLight += skyColor * visible * envMapIntensity * envMapIntensity
             * (.036 * gleam + .21 * grazing * grazing);
         #endif

@@ -5,7 +5,7 @@ import {products} from './life-data.js';
 const prefix='scu-atlas-journal-v1:';
 const limit=48;
 const calendar=new Set(['春季花展','夏日風箏','秋收市集','冬季燈節','世界人權日']);
-const kinds=new Set(['work','shop','hobby','friend','ride','visit','trip']);
+const kinds=new Set(['work','shop','hobby','friend','ride','visit','trip','excursion']);
 const vehicles=new Set(['rail','west-bus','motorcycle','bike','plane','shuttle','duck']);
 const keyOf=e=>[e.kind,e.token,e.mode,e.place,e.friend].join('/');
 const validTime=v=>Number.isSafeInteger(v) && Math.abs(v)<8.64e15;
@@ -19,6 +19,10 @@ function clean(e){
   if(event.place && calendar.has(e.festival))event.festival=e.festival;
   if(vehicles.has(e.mode))event.mode=e.mode;
   if(residentsById.has(e.friend))event.friend=e.friend;
+  if(e.kind==='excursion'){
+    if(!event.friend || !['qixing','tashan'].includes(e.site))return;
+    return {at:e.at,kind:e.kind,token:e.token,site:e.site,friend:event.friend};
+  }
   if(Number.isInteger(e.product) && products[e.product])event.product=e.product;
   if((e.kind==='ride' && !event.mode) || (e.kind==='friend' && !event.friend))return;
   return event;

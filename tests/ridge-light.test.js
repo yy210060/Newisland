@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Group,Mesh,MeshStandardMaterial,Vector3} from 'three';
+import {ridgeLight} from '../src/ridge-light.js';
+import {atmosphere} from '../src/atmosphere.js';
+import {ranges} from '../src/islands.js';
+
+test('low sunlight is local to the near ridge, and rain leaves no stale shine after a preview',()=>{
+  const scene=new Group(),street=new Mesh(undefined,new MeshStandardMaterial({roughness:.87,color:'#ab9861'}));
+  street.name='jiufen-qingbian';
+  scene.add(street);
+  const ridge=ridgeLight(scene);
+  const focus=ranges.find(r=>r.profile==='tashan');
+  const sun=new Vector3(1,.2,.2);
+  const dawn={twilight:.6,altitude:.14,night:false,phase:.04};
+  ridge.sky(atmosphere(dawn,{cloud:3,code:0}),sun);
+  ridge.frame(focus,3,'standard');
+  assert.equal(ridge.group.visible,true);
+  assert.deepEqual(ridge.group.children.filter(m=>m.visible).map(m=>m.name),['canopy-sunbeams-tashan']);
+  ridge.frame(focus,3,'eco');
+  assert.equal(ridge.group.visible,false);
+  ridge.frame(focus,1,'ultra');
+  assert.equal(ridge.group.visible,false);
+  ridge.sky(atmosphere(dawn,{cloud:98,code:63,rain:3}),sun);
+  ridge.frame(focus,3,'standard');
+  assert.equal(ridge.group.visible,false);
+  assert.ok(street.material.roughness<.4);
+  ridge.sky(atmosphere({...dawn,night:true,twilight:0},{cloud:3,code:0}),sun);
+  ridge.frame(focus,3,'standard');
+  assert.equal(ridge.group.visible,false);
+  assert.equal(street.material.roughness,.87);
+  assert.equal(street.material.color.getHex(),0xab9861);
+});

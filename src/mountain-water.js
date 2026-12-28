@@ -1,3 +1,4 @@
+import { wulaiGorge } from './wulai-gorge.js';
 import * as THREE from 'three';
 import { mineral } from './land-materials.js';
 import { random } from './terrain.js';
@@ -100,4 +101,5 @@ export function mountainWater(kit,group,at,clear) {
   group.userData.waterfall=uniforms;
   channel(group,kit,at,clear,uniforms,false);
   channel(group,kit,at,clear,uniforms,true);
+  wulaiGorge(kit,group,at,clear,uniforms);
 }

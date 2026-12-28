@@ -21,6 +21,11 @@ export function residentObservation(person, state, now, mode, meeting) {
     // Hosts prepare ahead of the guest. Only count the shared part of the visit.
     const friend = meeting?.partner?.id;
     if (!residentsById.has(friend) || resident.id === friend) return null;
+    if (meeting.excursion) {
+      if (!meeting.arrived || !['qixing','tashan'].includes(meeting.excursion) ||
+          !Number.isSafeInteger(meeting.token) || meeting.token<startsAt || meeting.token>now) return null;
+      return {kind:'excursion',site:meeting.excursion,friend,token:meeting.token};
+    }
     if (meeting.action !== 'meal' && meeting.action !== 'read' && !meeting.playing) return null;
     if (meeting.action === 'meal') {
       const visiting = meeting.guest && meeting.location === friend;
