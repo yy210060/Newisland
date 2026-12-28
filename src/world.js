@@ -17,6 +17,7 @@ import { focusArtLight, setArtLight } from './art-light.js';
 import { makeWindFlags } from './wind-flags.js';
 import { makeStreetLights } from './street-lights.js';
 import { atmosphere, applySunlight } from './atmosphere.js';
+import { alignShadow, shadowDue } from './shadow-frame.js';
 import { skyState } from './sky-clock.js';
 import { activeTrip } from './travel-schedule.js';
 import { residents, originalResidents } from './citizens.js';
@@ -117,8 +118,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   sun.shadow.mapSize.setScalar(budget.shadow || 1024);
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 45, far: 205 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = .054;
+  sun.shadow.normalBias = .031;
   sun.shadow.bias = -.00012;
+  let lastShadow = -Infinity;
   const shadowCenter = new THREE.Vector3(Infinity, 0, 0);
 
   const ocean = createOcean(), sky = createSky(invalidate);
@@ -1315,11 +1317,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     const shadow = close && budget.shadow > 0;
     if (labelsDirty || shadowDirty) streetLights.focus(controls.target, nightActive, close && !interior);
-    if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(controls.target) > 4)) {
+    if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(controls.target) > 4 ||
+        shadowDue(activitySeconds,lastShadow,compact,running && !still))) {
       sun.castShadow = shadow;
       renderer.shadowMap.enabled = shadow;
       if (shadow) {
-        shadowCenter.copy(controls.target);
+        lastShadow = activitySeconds;
+        alignShadow(shadowCenter,controls.target,daylightDirection,budget.shadow);
         sun.target.position.copy(shadowCenter);
         sun.position.copy(shadowCenter).add(daylightDirection);
         renderer.shadowMap.needsUpdate = true;

@@ -285,9 +285,7 @@ export function createSky(invalidate) {
       horizon.copy(air.horizon);
       zenith.copy(air.zenith);
       sky.material.uniforms.glow.value = air.warmth;
-      const orbit = -.226 + (state.phase - .5) * 1.55;
-      // Keep dusk in the west after the visible body switches to the moon.
-      const azimuth = state.night ? THREE.MathUtils.lerp(orbit, air.morning ? -1.001 : .549, state.twilight) : orbit;
+      const azimuth = state.azimuth ?? (-.226 + (state.phase - .5) * 1.55);
       // A compressed elevation arc keeps the scene-scale sky visible at a low map angle.
       const angle = .069 + state.altitude * .214;
       direction.set(Math.sin(azimuth) * Math.cos(angle), Math.sin(angle), -Math.cos(azimuth) * Math.cos(angle));

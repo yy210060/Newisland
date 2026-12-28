@@ -25,8 +25,10 @@ export function atmosphere(state, weather) {
     ambient: blend('#e4f3ff', '#98baff', dark).lerp(new Color('#b5a4dc'), warmth * .72),
     intensity: (3.05 - dark * 2.35 + warmth * .55) * (1 - cloud * .52),
     fill: 1.34 - dark * .18 + cloud * .52,
-    // The visible sky uses a compressed orbit. Use a steeper sun for map shadows.
-    slope: .43 + state.altitude * 1.12,
+    // The visible body has a shallow orbit. Project real solar elevation
+    // onto the same XZ radius with a low sun limit for the miniature city.
+    slope: state.night || state.elevation == null ? .30 + state.altitude * 1.12 :
+      Math.cos(.069 + state.altitude*.214) * Math.tan(MathUtils.clamp(state.elevation,.29,1.515)),
     fogNear: 42 - mist * 53,
     fogRange: 465 - mist * 263
   };
@@ -45,5 +47,5 @@ export function applySunlight(air, direction, hemisphere, sun) {
   hemisphere.groundColor.set('#9f9384').lerp(new Color('#6b718c'), air.dark)
     .lerp(new Color('#dc966e'), air.warmth * .7);
   sun.shadow.radius = 1.45 + (1 - clarity) * 2.1;
-  sun.shadow.intensity = .87 - .2 * air.dark;
+  sun.shadow.intensity = (.54 + .37 * clarity) * (1 - .28 * air.dark);
 }

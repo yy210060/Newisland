@@ -20,5 +20,28 @@ export function skyState(now, weather, manual = null) {
   const night = manual ?? supplied ?? naturalNight;
   const twilight = manual === null ? clamp(1 - Math.min(Math.abs(time - dawn), Math.abs(time - dusk)) / 42) : 0;
   const phase = manual !== null && night !== naturalNight ? .52 : night ? clamp(((time - dusk + 1440) % 1440) / (1440 - dusk + dawn)) : clamp((time - dawn) / (dusk - dawn));
-  return { night, twilight, phase, altitude: Math.sin(phase * Math.PI) };
+  return { night, twilight, phase, altitude: Math.sin(phase * Math.PI), ...taipeiBearing(date,phase,night,twilight) };
+}
+
+// North is -Z. Anchor the astronomical day to observed local sunrise and
+// sunset, so the almanac, photo presets and weather clock share one horizon.
+export function taipeiBearing(date, phase, night, twilight) {
+  const lat = 25.04 * Math.PI / 180;
+  const day = 1 + (Date.parse(date) - Date.parse(date.slice(0,4) + '-01-01')) / 86400000;
+  const gamma = 2 * Math.PI * (day - 1) / 365.2422;
+  const dec = .006918 - .399912*Math.cos(gamma) + .070257*Math.sin(gamma)
+    - .006758*Math.cos(2*gamma) + .000907*Math.sin(2*gamma)
+    - .002697*Math.cos(3*gamma) + .00148*Math.sin(3*gamma);
+  const edge = Math.acos(-Math.tan(lat)*Math.tan(dec));
+  const hour = (night ? (phase < .5 ? 1 : -1) : 2*phase - 1) * edge;
+  const x = -Math.cos(dec) * Math.sin(hour);
+  const z = Math.sin(lat)*Math.cos(dec)*Math.cos(hour) - Math.cos(lat)*Math.sin(dec);
+  const elevation = Math.asin(clamp(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(hour),-1,1));
+  let azimuth = Math.atan2(x, -z);
+  // The illustrated moon retains its own orbit. Blend over the shortest arc.
+  if (night) {
+    const moon = -.226 + (phase-.5)*1.55;
+    azimuth = moon + twilight * Math.atan2(Math.sin(azimuth-moon),Math.cos(azimuth-moon));
+  }
+  return {azimuth,elevation};
 }

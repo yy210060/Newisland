@@ -55,6 +55,9 @@ export function buildCozyPerson(template, person, look, appearance) {
         material = palette.get(key);
       }
       const mesh = new SkinnedMesh(part.geometry, material);
+      // Use the moving silhouette, skipping tiny facial and clothing details.
+      mesh.castShadow = role === 'skin' || role === 'hair' || role === 'primary';
+      mesh.receiveShadow = true;
       mesh.position.copy(source.position);
       mesh.quaternion.copy(source.quaternion);
       mesh.scale.copy(source.scale);

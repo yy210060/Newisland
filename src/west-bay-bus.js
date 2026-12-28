@@ -32,6 +32,8 @@ function parts() {
   function mesh(name, parent, material = paint) {
     const object = new T.Mesh(geometry(), material);
     object.name = name;
+    object.castShadow = name === 'west-bus-body' || name === 'west-bus-shelters';
+    object.receiveShadow = true;
     parent.add(object);
     return object;
   }
