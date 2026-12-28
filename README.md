@@ -126,3 +126,9 @@ node scripts/check-journeys.mjs
 啟動本機預覽後，使用環境變數 `ATLAS_QA_URL` 指定網址，依序執行 `node scripts/check-accessibility.mjs`、`node scripts/check-reading-preferences.mjs`、`node scripts/check-contrast-and-headings.mjs`、`node scripts/check-text-selection.mjs`。上線前仍需以實體螢幕閱讀器人工驗證焦點、朗讀和略過流程。
 
 執行 `npm run build:pages` 後，使用 `node scripts/check-english.mjs desktop mobile --all --strict` 檢查頁面、鍵盤閱讀內容、介面標籤和版面。可透過 `CHROMIUM_EXECUTABLE` 指定 Chromium 路徑。腳本使用本機建置與測試資料，會略過 WebGL 繪圖。名牌、招牌與場景動作另以實機畫面檢查。
+
+## 公車與機車道規劃圖
+
+執行 `node scripts/plan-transport.mjs` 會依目前地形、步行轉乘路線及接駁時刻，在 `artifacts/transport/` 產生可離線閱讀與列印的 `Newisland-transport.html` 和座標檔 `Newisland-transport.json`。可用方向鍵調整行程，或選站名定位。圖面採遊戲世界的 X、Z 平面，北方為負 Z。試乘位置以路線長度及遊戲秒數估算。
+
+B1 西岸生活線、B2 潮港接駁增站及 M1 潮弧機車道改善都是規劃草案，正式站不載入這些資料。地形、站點或班次調整後，請先執行 `node --test tests/transport-plan.test.js`，再重新產圖。測試檢查中心線與岸線間距、月台銜接、候車亭位置、步道坡度、轉機時間與人車分流。實作時仍需檢查車身轉彎範圍、上下車淨空、棧道坡度及海上通行空間。
