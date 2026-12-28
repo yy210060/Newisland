@@ -1,3 +1,4 @@
+import {approaches} from './west-bay.js';
 import { deckApproaches } from './waterfront.js';
 import { scooterReserve } from './scooter-reserve.js';
 import { westExit } from './scooter-bridge.js';
@@ -40,6 +41,13 @@ export function streetLayout(island) {
   const walks = coastal
     ? [{ lines: harborWalks, width: 1.23 }]
     : [{ lines: islandFootways(island.id).map(line => line.map(({ x, z }) => local([x, z]))), width: footwayWidth }];
+  if (['care-island','learning-island','leisure-island'].includes(island.id)) {
+    for (const item of approaches()) {
+      if(item.island!==island.id)continue;
+      const line=item.path.map(({x,z})=>local([x,z]));
+      walks.push({lines:[line],width:item.path.length===2?1.95:1.62});
+    }
+  }
   if (island.id === 'soochow') {
     const { door, approach, width } = campusEntrance;
     walks.push({ lines: [[[door[0], door[2]], [approach[0], approach[2]]]], width });

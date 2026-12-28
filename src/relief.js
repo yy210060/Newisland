@@ -53,6 +53,11 @@ export function relief(id,x,z){
     const profile=.38*Math.max(0,1-peak)**2+.29*Math.max(0,1-spur)**2;
     height=Math.hypot(height,crown*(1+profile));
   }
+  if((id==='learning-island'||id==='care-island')&&x<-10){
+    // Level the western curb for the station path, feather back into the mound.
+    const edge=Math.min(1,Math.max(0,(Math.abs(z)-1.68)/1.04));
+    height*=edge*edge*(3-2*edge);
+  }
   if(id==='civic-services-island'){
     // Cut the south face back at the public stair and ramp.
     const edge=Math.max(-1.95-x,x-4.42,z+4.25,-6.05-z);

@@ -104,7 +104,11 @@ export function westBayDeck(){
       for(const side of [-1,1])pile(a.x+span*.42,a.z+side*1.55);
       block(a.x+.18,deckY+.012,a.z,.16,.022,4.65,'#dea337');
     }else{
-      add(bridgeRibbon(path,1.95,land,{thickness:.26}),'#dcbd91');
+      // A short square first segment meets the entire edge of the concourse,
+      // including the acute corner at the north entrance.
+      const first=path[0].clone();
+      first.z+=i===0?-1:1;
+      add(bridgeRibbon([path[0],first,path[1]],1.95,land,{thickness:.26}),'#dcbd91');
       const [a,b]=path,direction=b.clone().sub(a).normalize();
       const angle=Math.atan2(direction.x,direction.z);
       const length=i===0?8.4:3.55;

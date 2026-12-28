@@ -63,7 +63,8 @@ function body(vehicle) {
     cowl(windows,.738,end*1.09,1.18,.5,1.18,'#37627a',.106);
     cowl(shell,.91,end*1.669,.7,.137,.037,navy,.018);
     box(0,.292,end*1.697,.26,.072,.018,cream);
-    box(0,.558,end*1.684,.65,.022,.01,navy);
+    box(0,.558,end*1.685,.782,.027,.018,navy);
+    box(0,.39,end*1.698,.907,.106,.029,navy,.014);
     // Inward facing seats and handles are exposed when the doors part.
     box(0,.398,end*.507,.79,.1,.126,'#d07546',.035);
     for (const side of signs) {
@@ -71,6 +72,8 @@ function body(vehicle) {
       tire(.551,.194,.14,'#172935');
       tire(.622,.118,.016,'#d9e6e4');
       tire(.634,.068,.012,navy);
+      add(new T.BoxGeometry(.305,.022,.014).rotateZ(end*.197),navy,side*.18,.609,end*1.69);
+      box(side*.211,.583,end*1.687,.018,.068,.011,navy);
       box(side*.59,.744,end*.956,.022,.485,.048,navy);
       box(side*.576,.744,end*.512,.05,.572,.045,cream);
       box(side*.594,.41,end*.83,.011,.04,.674,gold);
@@ -203,7 +206,7 @@ export function westBayBus() {
   lens.name = 'west-bus-lights';
   const matrix = new T.Matrix4();
   for (const [i,end] of signs.entries()) for(const [j,side] of signs.entries())
-    lens.setMatrixAt(i*2+j,matrix.makeTranslation(.345*side,.392,1.695*end));
+    lens.setMatrixAt(i*2+j,matrix.makeTranslation(.345*side,.392,1.709*end));
   vehicle.add(lens);
   group.traverse(object=>{object.userData.transport = 'west-bus';});
   const white = new T.Color('#fff6d3'), red = new T.Color('#d82829'), brake = new T.Color('#ff674d');

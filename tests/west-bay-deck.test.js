@@ -36,3 +36,28 @@ test('Y junction is a single simple deck and docks line up with all four stops',
   assert.ok(deck.children[0].geometry.attributes.position.array.every(Number.isFinite));
   for(const {path} of approaches()) assert.ok(path.every(pt=>pt.y===1.65));
 });
+
+import {Raycaster} from 'three';
+import {makeTerrain} from '../src/terrain.js';
+import {streetLayout} from '../src/street-layout.js';
+test('five passenger paths meet real, paved island surfaces without a lip or an open seam',()=>{
+  const deck=westBayDeck(),cast=new Raycaster();
+  const down=new Vector3(0,-1,0);
+  deck.updateMatrixWorld(true);
+  cast.far=.46;
+  for(const {island,path} of approaches()){
+    const ground=groundById.get(island),terrain=makeTerrain(ground);
+    terrain.updateMatrixWorld(true);
+    const a=path[0],b=path.at(-1),dir=b.clone().sub(a).normalize();
+    assert.ok(streetLayout(ground).walks.some(w=>w.lines.some(line=>{
+      const [x,z]=line.at(-1);
+      return Math.hypot(x+ground.x-b.x,z+ground.z-b.z)<.001;
+    })));
+    for(const x of [-.32,0,.32])for(let n=0;n<=60;n++){
+      const at=a.clone().lerp(b,n/60).add(new Vector3(dir.z*x,.35,-dir.x*x));
+      cast.set(at,down);
+      const hit=cast.intersectObjects([terrain,deck])[0];
+      assert.ok(hit&&Math.abs(hit.point.y-1.65)<.038,island+' at '+at.toArray());
+    }
+  }
+});
