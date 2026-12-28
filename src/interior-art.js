@@ -1,3 +1,5 @@
+import { readJournal } from './resident-journal.js';
+import { journalWall } from './interior-journal.js';
 import { good } from './home-goods.js';
 import { homeItem, bedX, homeStyle } from './resident-home.js';
 import { schoolSeating, seatsFor } from './seat-layout.js';
@@ -243,6 +245,10 @@ export function interiorWall(k, place, y, side) {
     at(.09,.11,.07,.085,walnut,'timber');
     if (lateral) for(let i=0;i<4;i++)
       p.box(x-direction*.094,.255,d*(i-1.5)*.234,.025,.309,.034,cream,'timber');
+  }
+  if (back && place.occupant) {
+    const {wood,trim}=homeStyle(place.occupant);
+    journalWall(k,y,z,readJournal(place.occupant.id),wood,trim,accent);
   }
   if (back) for (const s of [-1,1]) {
     const px = (place.occupant ? 1.92 : w*.26) * s, f = z + .069;

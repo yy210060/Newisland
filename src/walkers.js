@@ -1,3 +1,5 @@
+import {residentObservation} from './resident-observation.js';
+import {addEntry} from './resident-journal.js';
 import {passingSpace,walkingGrade} from './foot-traffic.js';
 import {residentBus} from './resident-west-bay.js';
 import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
@@ -696,6 +698,14 @@ export function createWalkers(transit, invalidate, signals) {
       const peopleChanged = peopleArt.show(peopleAt, view, followed);
       return petArt.show(target, close || !!cutaway?.occupant, petsAt, followed,
         id => cutaway?.occupant ? companions.get(id) === cutaway.occupant.id : true) || peopleChanged;
+    },
+    recordDay(now,exhibit) {
+      for(const person of residents){
+        const id=person.id, state=present.get(id);
+        if(!state || transfers.has(id))continue;
+        const event=residentObservation(person,state,now,modes.get(id),encounters.get(id));
+        if(event)addEntry(id,event,Math.trunc(now),exhibit);
+      }
     },
     social(id) { return encounters.get(id); },
     atHome(id, now) {

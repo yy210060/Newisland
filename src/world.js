@@ -138,7 +138,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let nightActive = null, shadowDirty = true;
   let photo = null;
   let weatherNow, followsClock = true, clockMinute = NaN;
-  let lifeStates = new Map();
+  let lifeStates = new Map(), lastObserved = -Infinity;
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
   let memorial = false, westView = false;
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
@@ -1211,6 +1211,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
       if(shot)shot.aim(activitySeconds,aspect,sky.direction);
       walkers.update(activitySeconds, now, isReduced);
+      // Only sample an active, synchronised simulation. Never infer the
+      // time while the app was closed, a tab was hidden or a photo staged.
+      if (residentClock && !photo && !document.hidden && (!paused || isReduced) &&
+          (now-lastObserved>=1500 || now<lastObserved)) {
+        walkers.recordDay(now,seasons.group);
+        lastObserved=now;
+      }
       if (running || dutySeconds === undefined) dutySeconds = railSeconds;
       if(plazaBoard.sequence!==noticeSequence){
         noticeSequence=plazaBoard.sequence;noticeAt=activitySeconds;

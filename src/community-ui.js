@@ -1,4 +1,7 @@
 import { networkGuide, bindNetwork } from './network-guide.js';
+import { readJournal, clearJournal } from './resident-journal.js';
+import { journalMarkup } from './journal-view.js';
+import './journal-view.css';
 import { english, t } from './language.js';
 import { westTimetable } from './west-bay-timetable.js';
 import { westNames } from './west-bay-service.js';
@@ -315,11 +318,25 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
         ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
-        ${representative ? '' : button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
+        ${representative ? '' : button(t('生活手記'), 'journal', item.id) + button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
         ${claim?.mine ? button('布置我的家','home-goods',item.id)+button('機車行','garage',item.id) : ''}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}
       </div>`, 'person', Boolean(nameFor(claim)));
+  }
+
+  function journal(id) {
+    const resident = residentsById.get(id);
+    if (!resident) return;
+    const events = readJournal(id);
+    present(t('生活手記') + ' · ' + residentName(resident), `
+      <div class="action-row">
+        ${button(t('返回居民資料'),'person',id)}
+        ${button(t('查看房間'),'resident-room',id)}
+        ${button(t('跟著走'),'follow',id,'primary')}
+      </div>
+      ${journalMarkup(events, residentName, formatter, t)}
+      ${events.length ? button(t('清除此居民在這台裝置的手記'),'journal-clear',id) : ''}`, 'journal', true);
   }
 
   function animal(id) {
@@ -1060,6 +1077,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'claim-animal': claimForm('animal', id); break;
       case 'confirm-release': confirmRelease(id); break;
       case 'release': void release(id, item); break;
+      case 'journal': journal(id); break;
+      case 'journal-clear':
+        if (view === 'journal' && residentsById.has(id)) {
+          clearJournal(id);
+          journal(id);
+          announce(t('已清除此居民在這台裝置的手記。'));
+        }
+        break;
       case 'ledger': void ledger(id); break;
       case 'garage': showroom(id||residents.find(p=>eligible(p)&&profiles.get(p.id)?.mine)?.id||residents.find(p=>profiles.get(p.id)?.mine)?.id); break;
       case 'ride-check': confirmRide(id); break;
