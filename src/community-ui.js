@@ -1,4 +1,6 @@
 import { english, t } from './language.js';
+import { westTimetable } from './west-bay-timetable.js';
+import { westNames } from './west-bay-service.js';
 import { routeSummary } from './rail-data.js';
 import { motorcycles, motorcycle, eligible, currentMotor } from './garage.js';
 import { shops, slots, goods, good, favorite } from './home-goods.js';
@@ -153,7 +155,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <label class="search community-search">${icon('search', 18)}<input id="directory-search" type="search" aria-label="${chapters ? '搜尋居民、設施及人權篇章' : '搜尋島民、設施及島嶼'}" placeholder="搜尋名字、設施或人權議題"></label>
       <p class="form-status" id="directory-status" role="status"></p>
       <div id="directory-list" class="directory-list"></div>
-      <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
+      <div class="action-row">${button('人權海岸線', 'transport', 'rail')} ${button('西灣轉運中心', 'transport', 'west-bay')} ${button('重新整理共享資料', 'refresh')}</div>`, 'people');
     $('#directory-search').addEventListener('input', event => { query = event.target.value.trim().toLocaleLowerCase(); renderDirectory(); });
     renderDirectory();
   }
@@ -208,7 +210,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'places':
         list = places.map(item => ({ id: item.id, title: item.name, caption: `${item.type} · ${groundById.get(item.island)?.name ?? '外島'}`, action: 'place', color: item.color })).concat(
           ['紀念庭院', '檔案閱覽館'].map(title => ({ id: memorialId, title, caption: topicLabel(memorialId), action: 'island', color: '#b9c6bd' })),
-          [{ id: 'promo', title: '宣傳看板', caption: '島上展品', action: 'place', color: '#b9c6bd' },
+          [{ id: 'west-bay', title: '西灣轉運中心', caption: 'B1 西岸生活線', action: 'transport', keywords: [...westNames, '童年站','公車','bus'], color:'#74c1b5' },
+            { id: 'promo', title: '宣傳看板', caption: '島上展品', action: 'place', color: '#b9c6bd' },
             { id: 'magician', title: '黑魔導士雕像', caption: '島上展品', action: 'place', color: '#b9c6bd' }],
           Object.entries(bridgeDesigns).map(([id, item]) => ({
             id, title: item.name, caption: `${item.form} · ${groundById.get(id).name}`, action: 'bridge', color: item.color
@@ -825,14 +828,80 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     </details>`;
   }
 
+  function updateWest(read = false) {
+    const panel = root.querySelector('#west-times');
+    if (view !== 'west-bay' || !root.open || !panel) return;
+    const data = westTimetable(isInkMap() ? null : world()?.westBus);
+    const waiting = t('切換到 3D 地圖後可查詢即時班次。');
+    panel.hidden = !data;
+    const replace = (key, text) => {
+      const node = root.querySelector('#west-' + key);
+      if (node.textContent !== text) node.textContent = text;
+    };
+    replace('next', data?.next ?? waiting);
+    if (data) {
+      replace('current', data.current);
+      replace('transfer', data.transfer);
+      for (const row of data.rows) replace(row.id, row.time);
+    }
+    if (read) {
+      const message = data ? [data.next, data.current, data.transfer].join(english ? '. ' : '。') : waiting;
+      // Replacing the node makes repeat requests work even on a paused map.
+      $('#dialog-announcement').replaceChildren(document.createTextNode(message));
+    }
+  }
+
+  function showWestBay() {
+    const names = westNames.map(name => esc(t(name)));
+    const service = (from, to) => `<li><span>${names[from]} → ${names[to]}</span><strong id="west-${from}-${to}"></strong></li>`;
+    present('西灣轉運中心', `<p class="detail-meta">B1 西岸生活線</p>
+      <ol class="west-line" translate="no">${names.map(name => '<li>'+name+'</li>').join('')}</ol>
+      <section class="west-status">
+        <h3>下一班公車</h3>
+        <p id="west-next" translate="no"></p>
+        <div id="west-times" hidden>
+          <p id="west-current" translate="no"></p><p id="west-transfer" translate="no"></p>
+          ${button('螢幕閱讀器報站', 'west-read')}
+          <details><summary>各站發車倒數</summary><ul class="west-times" translate="no">
+            ${[0,1,2].map(i => service(i,3)).join('')}${[3,2,1].map(i => service(i,0)).join('')}
+          </ul></details>
+        </div>
+      </section>
+      <div class="action-row">${button('查看站內', 'west-view', 'open', 'primary')}
+        ${button('查看站外', 'west-view', 'closed')}${button('跟隨西岸公車', 'follow', 'west-bus')}</div>
+      <h3>轉乘人權海岸線</h3>
+      <p>從西灣下車後，沿黃色引導線往東搭電梯，通過有頂廊橋，再搭另一座電梯下到童年站月台。公車停穩後會伸出踏板，方便輪椅上下車。</p>
+      <p>站內有低檯服務處、商店、無障礙洗手間及親子閱讀區。北出口通往社區醫院，南出口通往共學學校。</p>
+      <details><summary>轉乘機車與潮港接駁車</summary>
+        <p>M1 機車道接到 101 購物中心。從商場走到自由廣場站，搭四站到童年站，就能轉乘 B1。</p>
+        <p>B2 在潮港當地接駁。請從港灣站步行到候機室，搭機抵達潮港後再換車。</p>
+        ${departureLine()}
+      </details>
+      <div class="action-row">${button('人權海岸線', 'transport', 'rail')}${button('查看航班', 'transport', 'plane')}</div>`, 'west-bay');
+    updateWest();
+  }
+
+  function viewWestBay(open) {
+    root.close();
+    goToMap();
+    with3D(scene => {
+      showMapContext('西灣轉運中心', 'B1 西岸生活線',
+        `<button class="map-button" data-action="west-roof" data-open="${open}">${t(open ? '查看站外' : '查看站內')}</button>
+         <button class="map-button" data-action="west-bay">查班次</button>`);
+      scene.focusWestBay(open);
+      $('#model-controls [data-action="west-roof"]').focus({ preventScroll:true });
+    });
+  }
+
   function showTransport(id = 'rail', railFacility) {
+    if (id === 'west-bus' || id === 'west-bay') return showWestBay();
     if (id === 'rail') {
       const ink = isInkMap();
       const facilityName = stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail', false, ink)}
         <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" translate="no" class="profile-note"></p></div>
-        <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary') + button('查看車廂', 'rail-car')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
+        <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary') + button('查看車廂', 'rail-car')}${button('西灣轉運中心', 'transport', 'west-bay')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
         ${travelGuide(facilityName)}
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
           const key = 'station-' + item.island;
@@ -1004,6 +1073,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         if (id === 'rail' && isInkMap()) break;
         root.close(); goToMap(); with3D(scene => scene.follow(id));
         break;
+      case 'west-read': updateWest(true); break;
+      case 'west-view': viewWestBay(id === 'open'); break;
       case 'rail-car':
         root.close();
         goToMap();
@@ -1048,12 +1119,13 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     }
   });
   root.addEventListener('close', () => { view = ''; });
+  const westTimer = setInterval(() => { if (root.open && view === 'west-bay') updateWest(); }, 500);
   const railTimer = setInterval(() => { updateRail(); updateServices(); }, 1500);
-  root.addEventListener('atlas-dispose', () => { clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
+  root.addEventListener('atlas-dispose', () => { clearInterval(westTimer); clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
-    shopButton, directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    viewWestBay, shopButton, directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();

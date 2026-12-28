@@ -1,5 +1,6 @@
 // Simulated seconds relative to the shared railway epoch. B1 runs both
 // ways with the same vehicle, including a change of cab at the pier.
+export const westNames=['社區醫院','西灣轉運中心','共學學校','海風摩天輪'];
 export const westPeriod=266;
 export const calls=[
   {stop:0,arrive:-12,leave:0,next:1,leg:0},

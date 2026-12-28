@@ -752,6 +752,7 @@ function openPlace(id, floor = null) {
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
     <div class="action-row"><button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+    ${['hospital','school','wheel'].includes(id) ? '<button class="button secondary" data-action="west-bay">B1 西岸生活線</button>' : ''}
     ${place.island === 'okinawa' ? '<button class="button secondary" data-action="village">前往紅瓦村</button>' : ''}
     ${id === 'shureimon' ? '<button class="button secondary" data-action="magician">觀看黑魔導士</button>' : ''}
     ${place.island === 'red-tile-village' ? '<button class="button secondary" data-action="village-region">查看潮港一帶</button>' : ''}
@@ -1031,6 +1032,8 @@ document.addEventListener('click', event => {
     case 'promo-question': openPlace('promo'); break;
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
+    case 'west-bay': community.transport('west-bay'); break;
+    case 'west-roof': community.viewWestBay(button.dataset.open !== 'true'); break;
     case 'rail': community.transport('rail'); break;
     case 'map-access':
     case 'access': accessDialog(); break;

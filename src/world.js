@@ -136,7 +136,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let weatherNow, followsClock = true, clockMinute = NaN;
   let lifeStates = new Map();
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
-  let memorial = false;
+  let memorial = false, westView = false;
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
   // A new camera angle or a late model can require a redraw while paused.
   // Keep the shared rail, pedestrians and services at their last visible time.
@@ -193,20 +193,21 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
   const bridgeAnchors = new Map();
   const placeLabels = [...places.filter(place => place.id !== 'campus' && place.id !== inset.id),
+    { id: 'west-bay', name: '西灣轉運中心', local: [0, 0] },
     { id: 'promo', name: '宣傳看板', local: [0, -.05] },
     { id: 'red-tile-village', island: village.id, name: village.name, local: [0, 8.7] }];
   for (const place of placeLabels) {
-    const island = place.id === 'promo' ? promoIsland : groundById.get(place.island);
+    const island = place.id === 'west-bay' ? {x:-62.75, z:25.25} : place.id === 'promo' ? promoIsland : groundById.get(place.island);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'place-pin';
     button.dataset.placePin = place.id;
     button.textContent = t(place.name);
-    button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
+    button.addEventListener('click', () => place.id === 'west-bay' ? onTransport?.(place.id) : onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
     const pinHeight = recreationPins[place.id];
     if (pinHeight) label.center.y = 1;
-    const height = levelFor(place.id) + (pinHeight ?? { tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1);
+    const height = levelFor(place.id) + (pinHeight ?? { 'west-bay': 6.7, tower: 5.2, promo: promoDisplay.top + .90, airport: 4.3 }[place.id] ?? 3.1);
     if (place.interior && place.id !== 'tower') {
       label.userData.normalHeight = island.id === okinawa.id ? groundHeight(...place.local) + 2.4 : height;
       label.userData.roofHeight = island.id === okinawa.id ? label.userData.normalHeight + 2.1 :
@@ -551,7 +552,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     focusScale = baseSize / legacyMapSize(aspect);
     controls.minZoom = h < 450 && aspect > 1.4 ? .83 : .74;
     controls.maxZoom = (interior ? interior.userData.room ? 34 : 26 :
-      followed && walkers.lookup(followed) ? 8.6 : 4.8) * focusScale;
+      westView ? 12 : followed && walkers.lookup(followed) ? 8.6 : 4.8) * focusScale;
     camera.zoom = Math.max(controls.minZoom, camera.zoom);
     if (camera.zoom > 1.01 && oldScale !== focusScale) camera.zoom = Math.min(controls.maxZoom, camera.zoom * focusScale / oldScale);
     islandLabelLayout.clear();
@@ -772,6 +773,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   function clearInterior(keepFrame = false) {
+    if (westView) {
+      westView = false;
+      transit.bay.setOpen(false);
+      if (!keepFrame) onInterior?.(false);
+      shadowDirty = labelsDirty = true;
+      invalidateView();
+    }
     controls.maxZoom = 4.8 * focusScale;
     if (!interior) return;
     walkers.setCutaway(null);
@@ -931,7 +939,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   }
 
   function beginManualZoom() {
-    if (photo || (!interior && !model && !memorial)) return;
+    if (photo || (!interior && !model && !memorial && !westView)) return;
     // A gesture is an explicit interruption of the room's camera animation.
     animation = null;
     outwardZoom ??= camera.zoom;
@@ -940,7 +948,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function finishManualZoom() {
     const before = outwardZoom;
     outwardZoom = null;
-    if ((!interior && !model && !memorial) || before === null || camera.zoom > overviewZoomStart ||
+    if ((!interior && !model && !memorial && !westView) || before === null || camera.zoom > overviewZoomStart ||
         (camera.zoom >= before && camera.zoom > controls.minZoom + .0001)) return;
     const direction = camera.position.clone().sub(controls.target);
     reset(true, controls.minZoom, direction);
@@ -1343,10 +1351,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         const local = label.userData.villageName ? camera.zoom >= 1.16 && distance < 64 :
           label.userData.villageHouse ? camera.zoom / focusScale >= (label.visible ? 4.6 : 4.8) && distance < 10 :
             camera.zoom >= (label.visible ? 1.4 : 1.5) && distance <= (label.visible ? 30 : 26);
-        label.visible = labelVisible && !interior && (label.userData.permanent || local);
+        label.visible = labelVisible && !interior && !westView && (label.userData.permanent || local);
       }
       labelRenderer.render(scene, camera);
-      if (labelVisible && !model && !interior) islandLabelLayout.position(camera, labelGroup.children, camera.zoom, labelLayoutDue);
+      if (labelVisible && !model && !interior && !westView) islandLabelLayout.position(camera, labelGroup.children, camera.zoom, labelLayoutDue);
       else islandLabelLayout.clear();
       labelLayoutDue = false;
       labelsDirty = false;
@@ -1437,6 +1445,27 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     get zoomLevel() { return Math.round(camera.zoom * 100); },
     setPromotion(item, options) { screen.show(item, options); },
     setPlazaPosts(entries) { plazaBoard.show(entries); },
+    get westBus() {
+      return { ...transit.bay.state, paused: paused || isReduced || memorial };
+    },
+    focusWestBay(open) {
+      followed = null;
+      exitModel(false);
+      setMemorial(false);
+      clearInterior(true);
+      westView = true;
+      onInterior?.(true);
+      transit.bay.setOpen(open);
+      primeLife = shadowDirty = labelsDirty = true;
+      controls.maxZoom = 12 * focusScale;
+      measureOverview();
+      const view = overviewViewport ?? { width: root.clientWidth, height: root.clientHeight, top: 0, bottom: 0 };
+      const direction = open ? new THREE.Vector3(9, 98, 48) : new THREE.Vector3(18, 47, 77);
+      const center = new THREE.Vector3(-62.75, open ? 2.3 : 3.5, 25.25);
+      const zoom = THREE.MathUtils.clamp(interiorZoom([18, 15], direction, view, baseSize), 1.65 * focusScale, controls.maxZoom);
+      move(readingTarget(center, zoom, view, direction), zoom, true, direction);
+      invalidateView();
+    },
     focusPromo() {
       followed = null;
       exitModel(false);

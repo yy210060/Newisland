@@ -1,15 +1,16 @@
 // World X/Z coordinates. The B1 branches share the last 12.8 units of
 // roadway, with a single reversible vehicle and a continuous platform edge.
 import {Vector3, CubicBezierCurve3, MathUtils} from 'three';
+import {westNames} from './west-bay-service.js';
 import {walkLoop} from './routes.js';
 
 export const roadY=1.53, deckY=1.65, halfWidth=.82;
 export const bayBounds={ west:-71, east:-54.5, north:19.5, south:31 };
 export const stops=[
-  {id:'hospital',name:'社區醫院',x:-89.75,z:1,island:'care-island'},
-  {id:'west-bay',name:'西灣轉運中心',x:-62,z:24},
-  {id:'school',name:'共學學校',x:-89.75,z:48,island:'learning-island'},
-  {id:'wheel',name:'海風摩天輪',x:-63.5,z:84,island:'leisure-island'}
+  {id:'hospital',name:westNames[0],x:-89.75,z:1,island:'care-island'},
+  {id:'west-bay',name:westNames[1],x:-62,z:24},
+  {id:'school',name:westNames[2],x:-89.75,z:48,island:'learning-island'},
+  {id:'wheel',name:westNames[3],x:-63.5,z:84,island:'leisure-island'}
 ];
 const p=(x,z,y=roadY)=>new Vector3(x,y,z);
 const [hospital,hub,school,wheel]=stops.map(({x,z})=>p(x,z));
