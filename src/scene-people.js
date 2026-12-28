@@ -71,38 +71,54 @@ export function makeScenePeople() {
     return {ground,sphere,job,position:new Vector3(),active:false,profile:null};
   });
 
-  let interior=null;
+  let interior=null,dirty=true,staticFrame=false,afterDark=false;
+  const activeIndices=[];
   function showDetails(view,focus,near,onlyIsland=null,room=null) {
-    if(interior!==room){interior=room;group.visible=!near;}
-    let changed=group.visible!==near;
+    let changed=group.visible!==near || interior!==room;
+    interior=room;
     group.visible=near;
-    if(!near){positions.length=0;return changed;}
-    for(const state of states) {
-      const active=(onlyIsland ? state.ground.id===onlyIsland :
+    if(!near){positions.length=0;dirty=true;return changed;}
+    activeIndices.length=0;
+    for(let i=0;i<states.length;i++) {
+      const state=states[i];
+      const inRoom=state.job?.room===room || (!state.job?.room && (!room ||
+        room==='school' && cast[i].island==='learning-island'));
+      const active=inRoom && (onlyIsland ? state.ground.id===onlyIsland :
         state.sphere.center.distanceToSquared(focus)<(34+state.sphere.radius)**2)
         && view.intersectsSphere(state.sphere);
       if(active!==state.active)changed=true;
       state.active=active;
+      if(active)activeIndices.push(i);
     }
+    dirty ||= changed;
     return changed;
   }
 
   const pose={};
   function update(seconds,still,trip=null,signals=null) {
     if(!group.visible)return;
+    const night=Boolean(signals?.night);
+    // Skip all rig math and GPU uploads for a frozen, unchanged view.
+    if(!dirty && still && staticFrame && night===afterDark)return;
+    dirty=false;
+    staticFrame=still;
+    afterDark=night;
     figures.begin();
     positions.length=0;
     shade.count=0;
-    for(let i=0;i<states.length;i++){
+    for(const i of activeIndices){
       const state=states[i];
-      if(!state.active)continue;
       const actor=cast[i],ground=state.ground;
-      if(state.job?.room && state.job.room!==interior)continue;
       const staged=activity(actor,state.job,seconds,still,trip);
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
+        staged.night=night;
+        if(night && staged.inside && actor.island==='learning-island'){
+          if(staged.action==='teach'||staged.action==='board')staged.action='teach';
+          if(staged.action==='hand'||staged.action==='answer'||staged.action==='stretch')staged.action='read';
+        }
         if(!still && signals){
-          if(staged.action==="flag")staged.railTime=signals.railTime;
+          if(staged.action==='flag')staged.railTime=signals.railTime;
           if(staged.action==='scroll')staged.notice=signals.notice;
           if(staged.action==='operator')staged.arrival=signals.wheel();
         }
@@ -119,14 +135,14 @@ export function makeScenePeople() {
           still?0:seconds+i,null,staged);
         if(staged.motion>0)positions.push(state.position.copy(point));
       }else{
-      if(interior)continue;
-      state.profile??=routeProfile(actor,ground);
-      dutyPose(actor,seconds,still,pose);
-      const line=state.profile[pose.segment],u=pose.progress*(line.length-1);
-      const j=Math.min(line.length-2,Math.floor(u));
-      const height=line[j]+(line[j+1]-line[j])*(u-j);
-      point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
-      figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
+        if(interior)continue;
+        state.profile??=routeProfile(actor,ground);
+        dutyPose(actor,seconds,still,pose);
+        const line=state.profile[pose.segment],u=pose.progress*(line.length-1);
+        const j=Math.min(line.length-2,Math.floor(u));
+        const height=line[j]+(line[j+1]-line[j])*(u-j);
+        point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
+        figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
       }
       if(staged?.lift)point.y-=staged.lift;
       const radius=.34*actor.scale;

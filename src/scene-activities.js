@@ -38,7 +38,6 @@ export function activity(actor,job,time,still,trip=null){
   if(gate){
     p.hidden=!still && trip!==null && trip>=60 && trip<425;
     p.time=still?0:time;p.beat=still?0:((time%480)+480)%480;
-
   }
   p.boarding=boarding;
   if(job.carry)p.work=1;

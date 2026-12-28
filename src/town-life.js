@@ -70,6 +70,9 @@ function grill(g,p){
   const {B,D,O}=g;
   g.desk(.425,.661,.321,.282);
   B(ink,0,.454,.322,.575,.05,.263);
+  if(p.night){
+    for(let i=-2;i<=2;i++)O('#ff8a2d',i*.093,.476,.319,.074,.028,.113);
+  }
   for(let n=-4;n<=4;n++)B('#88939d',n*.058,.479,.32,.014,.018,.24);
   for(let i=-1;i<=1;i++){
     const f=cycle(p.beat+i*2,9),turn=blend(f,2,3);

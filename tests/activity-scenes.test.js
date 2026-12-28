@@ -131,3 +131,37 @@ test('terrace figures keep above the hillside, while the signal follows the pass
     if(distance>14)assert.equal(flagRaised(time),0);
   }
 });
+
+test('all visible duties share four batches, static motion caches uploads and indoor changes invalidate the cache',()=>{
+  const all=[...extras,...additions];
+  assert.equal(new Set(all.map(a=>a.id)).size,all.length);
+  assert.equal(new Set(all.map(a=>a.island)).size,27);
+  const crowd=makeScenePeople(),eye={intersectsSphere:()=>true},origin=new Vector3();
+  const meshes=crowd.group.children;
+  assert.equal(meshes.length,5);
+  const show=(id,room=null)=>crowd.showDetails(eye,origin,true,id,room);
+  const versions=()=>meshes.map(mesh=>mesh.instanceMatrix.version);
+  for(const id of new Set(all.map(a=>a.island))){
+    show(id);
+    crowd.update(56,true);
+    const first=versions();
+    show(id);
+    crowd.update(101,true);
+    assert.deepEqual(versions(),first);
+    crowd.update(101,true,null,{night:true});
+    assert.notDeepEqual(versions(),first);
+    for(const t of [0,11.8,15,24,51.6,83.5,119,220,239]){
+      crowd.update(t,false,t,{night:true,wheel:()=>.34});
+      for(const mesh of meshes){
+        assert(mesh.count<=mesh.instanceMatrix.count,id);
+        assert(mesh.instanceMatrix.array.subarray(0,mesh.count*16).every(Number.isFinite),id);
+      }
+    }
+  }
+  for(const room of new Set(additions.map(a=>a.job.room).filter(Boolean))){
+    const roster=additions.filter(a=>a.job.room===room);
+    show(roster[0].island,room);
+    crowd.update(3,true);
+    assert.equal(crowd.group.getObjectByName('local-foot-shadows').count,roster.length,room);
+  }
+});

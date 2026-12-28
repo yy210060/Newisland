@@ -1163,6 +1163,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if(plazaBoard.sequence!==noticeSequence){
         noticeSequence=plazaBoard.sequence;noticeAt=activitySeconds;
       }
+      activitySignals.night=nightActive;
       activitySignals.railTime=activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras.update(dutySeconds, isReduced, tripSeconds,activitySignals);
