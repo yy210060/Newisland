@@ -48,11 +48,16 @@ export const swash = `
   float tide = sin(phase + .29*sin(phase));
   float front = .245 - .30*tideHeight - .069*tide*windForce + .016*sin(dot(p,vec2(2.,1.6)) - time);
   float gap = bedProfile.x - front + .014*sin(8.1*p.x+4.5*p.y-time);
-  float breakUp = .60+.40*sin(p.x*6.1-time*1.2)*cos(p.y*4.05+time*.91);
-  float foamEdge = 1. - smoothstep(.007,.045,abs(gap));
-  float trace = (1. - smoothstep(.006,.033,abs(gap+.061))) * smoothstep(.1,.8,-cos(phase));
-  float wash = (foamEdge + .41*trace) * smoothstep(-.3,.72,sin(1.19*p.x+.71*p.y+phase+2.*waves.z));
-  color = mix(color, vec3(.62,.84,.79),.40*wash*breakUp*closeWater*(1.-.87*dark));
+  float breakUp = .68+.32*sin(p.x*6.1-time*1.2)*cos(p.y*4.05+time*.91);
+  // Match the edge to the projected shelf. The backwash sits seaward of
+  // the crest, breaking sooner over rocks and spreading on sandy shelves.
+  float feather = .5*fwidth(gap);
+  float foamEdge = (1.-smoothstep(.005,.054+feather,abs(gap))) * (.054/(.054+feather));
+  float trailing = gap - mix(.095,.062,bedProfile.z) + .19*waves.z;
+  float trace = (1.-smoothstep(.004,.049+feather,abs(trailing))) * smoothstep(-.28,.78,-cos(phase));
+  float wash = (foamEdge + .48*trace) * smoothstep(-.56,.78,sin(1.19*p.x+.71*p.y+phase+2.*waves.z));
+  vec3 spindrift = mix(vec3(.58,.77,.76),vec3(.74,.90,.85),sunlight);
+  color = mix(color, spindrift,.40*wash*breakUp*closeWater*(1.-.94*dark));
 `;
 
 // Sample the drip line under the modelled canopies and fabric valances.

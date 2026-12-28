@@ -77,10 +77,12 @@ const oceanFragment = `
     #endif
     vec2 p = seaPoint.xz;
     // Detail is filtered in world units per pixel, including phone overview scales.
-    float closeWater = 1. - smoothstep(.055, .32, length(fwidth(p)));
+    float footprint = length(fwidth(p));
+    float closeWater = 1. - smoothstep(.055, .32, footprint);
     vec2 across = vec2(-wind.y, wind.x);
     vec2 warped = p + vec2(sin(p.y * .111 + p.x * .051), cos(p.x * .088 - p.y * .064)) * 6.1;
-    vec3 waves = wave(warped, wind, .27, .57, .057, 0.);
+    vec3 swell = wave(warped, wind, .27, .57, .057, 0.);
+    vec3 waves = swell;
     waves += wave(warped, normalize(wind + across * 1.24), .73, .93, .044, 2.39);
     waves += wave(warped, normalize(wind - across * .89), 1.63, 1.72, .017, 4.2);
     if (highWaves) waves += wave(p, normalize(wind + across * 1.90), 3.74, 2.35, .0075, .8);
@@ -111,12 +113,16 @@ const oceanFragment = `
     // narrowing the bright flecks toward the direction of the setting sun.
     float along = dot(p, sunBearing);
     float side = dot(p, vec2(sunBearing.y, -sunBearing.x));
-    float lane = (side + 43. * waves.z + 9. * waves.x) / (24. + .12 * abs(along));
+    // A wide view resolves the swell but not individual streaks. Filter
+    // their warped phase too, or a camera turn leaves horizontal dashes.
+    float glitterPhase = along * 2.6 + 18. * waves.z - time * 1.32;
+    float detail = (1. - smoothstep(.09, .48, footprint)) * (1. - smoothstep(.58, 2.3, fwidth(glitterPhase)));
+    vec3 glitterWave = mix(swell, waves, detail);
+    float lane = (side + 43. * glitterWave.z + 9. * glitterWave.x) / (24. + .12 * abs(along));
     float path = exp(-lane * lane) * smoothstep(-110., 58., along);
-    float facets = smoothstep(.018, .085, waves.z + dot(waves.xy, sunBearing) * .63);
-    float streak = .5 + .5 * sin(along * 2.6 + 18. * waves.z - time * 1.32);
-    float detail = 1. - smoothstep(.32, 1.3, fwidth(along));
-    float sparkle = facets * mix(.24, streak * streak, detail);
+    float facets = smoothstep(.018, .085, glitterWave.z + dot(glitterWave.xy, sunBearing) * .63);
+    float streak = .5 + .5 * sin(glitterPhase);
+    float sparkle = mix(.055 + facets * .075, facets * streak * streak, detail);
     color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     #ifdef COAST
@@ -144,8 +150,10 @@ const oceanFragment = `
       vec2 seed = fract(sin(vec2(dot(cell,vec2(19.2,75.1)),dot(cell,vec2(46.3,9.7))))*1853.5);
       float age = fract(time*.75 + seed.y);
       float radius = length(fract(p*.77) - .28 - seed*.44);
-      float ring = 1.-smoothstep(.004,.032,abs(radius - age*.25));
-      color += skyReflection * ring * rain * closeWater * .21 * (1.-age) * step(.52,seed.x);
+      float width = .030 + .32 * footprint;
+      float ring = 1.-smoothstep(.004,width,abs(radius - age*.25));
+      float ripple = smoothstep(.04,.19,age) * (1.-smoothstep(.42,1.,age));
+      color += skyReflection * ring * rain * closeWater * (.0063/width) * ripple * step(.52,seed.x);
     }
     float depthFromEye = dot(cameraPosition - seaPoint, eye);
     float veil = smoothstep(hazeDepth.x, hazeDepth.y, depthFromEye);

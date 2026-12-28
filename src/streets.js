@@ -444,13 +444,20 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       float puddle = 0.;
       if (rainFilm > .001 && pavingPattern != 11) {
         // Stable depressions in island coordinates, softened when zooming out.
-        vec2 poolUV = uv + groundNormal.xy * .12;
+        vec2 poolUV = uv + .38 * sin(uv.yx * vec2(1.04,.87)) + mineralGrain.gb * .055;
         float basin = sin(poolUV.x*1.63 + sin(poolUV.y*2.1)) * cos(poolUV.y*2.94 + .65*sin(poolUV.x*3.8));
         basin += .22 * sin(dot(poolUV, vec2(5.8, 7.4)));
-        puddle = smoothstep(.62, .80, basin) * pavementDetails * (1. - contact) * (1. - planted);
+        // Only deeper pockets retain a reflection as the ground dries.
+        // Reuse the stone grain so pools follow the pavement, not a grid.
+        basin += mineralGrain.r * .46;
+        float rim = mix(1.23, .60, rainFilm);
+        float feather = min(.32, .14 + footprint * 1.7);
+        puddle = smoothstep(rim-feather, rim+feather, basin) * pavementDetails * (1. - contact) * (1. - planted);
         groundPaint *= 1. - rainFilm*(.18 + .21*puddle);
         groundNormal = mix(groundNormal, neutralNormal, rainFilm*(.28 + .68*puddle));
-        streetRoughness = mix(streetRoughness,.49 - .32*puddle,rainFilm*(1.-planted));
+        // Water bridges small joints. Keep relief on dry, raised edges.
+        bevel *= 1. - .93*rainFilm*puddle;
+        streetRoughness = mix(streetRoughness,.51 - .20*puddle,rainFilm*(1.-planted));
       }
       float shade = clamp(contact*.86 + broad*.38 + projection, 0., .80) * contactStrength;
       diffuseColor.rgb = groundPaint * (1. - shade * vec3(1.,.94,.83));
