@@ -1023,3 +1023,52 @@ body.full-map-open { overflow: hidden; }
   border: 2px solid var(--ink);
 }
 .high-contrast .weekly-issue :is(.source-link, .news-edition, .news-byline, summary) { color: var(--ink) }
+
+/* Keep navigation and place names legible when English phrases run longer. */
+.language-switch { font-weight: 700; text-decoration: underline; text-underline-offset: .22em; }
+.text-header > div { margin-inline-end: auto; }
+.header-inner { grid-template-columns: minmax(0,auto) auto minmax(0,auto); justify-content: space-between; }
+html:lang(en) body { font-family: var(--latin); }
+html:lang(en) .brand strong { letter-spacing: 0; max-width: 10em; text-wrap: balance; }
+html:lang(en) .brand small { display: none; }
+html:lang(en) .kicker { letter-spacing: .06em; }
+html:lang(en) .island-pin [data-island-name] { white-space: normal; max-width: 9.6em; text-wrap: balance; }
+html:lang(en) .tight-pin [data-island-name] { max-width: 7.8em; }
+html:lang(en) :is(.place-pin,.satellite-pin,.ink-pin) { white-space: normal; max-width: 12em; text-wrap: balance; line-height: 1.15; }
+html:lang(en) :is(.tab,.plain) { padding-inline: 8px; }
+html:lang(en) :is(.intro-actions, .intro-buttons, .map-footer) { flex-wrap: wrap; }
+html:lang(en) .tool-panel .map-button { white-space: normal; }
+html:lang(en) .tool-panel { inline-size: min(calc(9rem * var(--reading-scale)), 52cqw); }
+html:lang(en) .tool-dock { grid-template-columns: 44px; }
+html:lang(en) .intro h1 { text-wrap: balance; }
+html:lang(en) .intro-actions { gap: 14px; }
+html:lang(en) .intro-actions p { max-width: 39em; white-space: normal; }
+html:lang(en) .intro-actions p br { display: none; }
+@media (min-width: 881px) {
+  html:lang(en) .intro-actions { flex-direction: column; align-items: flex-start; max-width: 36%; }
+}
+@media (max-width: 880px) {
+  html:lang(en) .intro-actions { gap: 9px; }
+}
+@media (max-width: 650px) {
+  html:lang(en) .intro-actions p { flex-basis: 100%; }
+  html:lang(en) .intro-buttons { width: 100%; }
+  html:lang(en) .intro-buttons .button { flex: auto; }
+  html:lang(en) .header-actions { margin-inline: 0; gap: 4px; }
+  html:lang(en) .header-inner { align-items: center; }
+  html:lang(en) .brand strong { max-width: none; }
+  html:lang(en) .header-actions .plain { min-height: 40px; }
+  html:lang(en) .intro h1 { font-size: calc(clamp(1.42rem, 7vw, 2.5rem) * var(--reading-scale)); }
+}
+@media (min-width: 651px) and (max-width: 1180px) {
+  .header-inner { grid-template-columns: minmax(0,1fr) auto; row-gap: 0; padding-block: 8px; }
+  .header-actions { grid-column: 2; grid-row: 1; }
+  .main-nav { grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; }
+}
+@media (max-width: 650px) {
+  html:lang(en) .main-nav .tab { flex: 1 1 20%; padding-inline: 3px; line-height: 1.2; }
+  html:lang(en) .main-nav .tab svg { display: none; }
+  html:lang(en) .map-overview { white-space: normal; max-width: 7em; }
+  .header-actions .language-switch { padding-inline: 6px; }
+  .header-inner .header-actions { flex-wrap: wrap; }
+}

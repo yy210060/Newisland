@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import { animals, residents } from './citizens.js';
 import { $, escapeHtml as esc } from './ui.js';
 import { icon } from './icons.js';
@@ -67,12 +68,13 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       kind = type.value;
       filter = state.value;
       query = search.value;
+      const term = query.trim().toLowerCase();
       const matching = catalog.filter(item => {
         if (kind && item.kind !== kind) return false;
         const record = claims.get(item.id);
         if (filter === 'manual' && !record?.manual) return false;
         if ((filter === 'free' && record) || (filter === 'claimed' && !record)) return false;
-        return [item.name, item.id, record?.nickname].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()));
+        return [item.name, t(item.name), item.id, record?.nickname].some(value => value?.toLowerCase().includes(term));
       });
       $('.form-status', area).textContent = `${notice} 全部 ${catalog.length} 位中已認領 ${claims.size} 位，符合篩選 ${matching.length} 位。`;
       rows.innerHTML = matching.map(item => {
@@ -80,7 +82,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
         const status = !record ? '未認領' : record.manual ? '管理員登記' : '已認領';
         return `<button type="button" class="directory-row" data-claim="${item.id}">
           <span class="avatar-chip" aria-hidden="true" style="--avatar:${item.color ?? '#9eb2a0'}">${item.kind === 'resident'
-            ? residentPortrait(item, record?.outfit) : category[item.kind][0]}</span>
+            ? residentPortrait(item, record?.outfit) : t(category[item.kind])[0]}</span>
           <span><strong>${esc(item.name)}${record ? ' · ' + esc(record.nickname) : ''}</strong>
           <small>${category[item.kind]} · ${status} · ${item.id}</small></span>${icon('chevron', 16)}</button>`;
       }).join('') || '<p class="empty">找不到符合的角色。</p>';
@@ -141,7 +143,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       const target = data.get('target');
       if (target && target !== item.id) {
         const next = targets.find(other => other.id === target);
-        if (!window.confirm(`將認領資料移到「${next.name}」，並開放「${item.name}」重新認領。角色的帳本和行程不會移轉。確定更換？`)) return;
+        if (!window.confirm(t(`將認領資料移到「${next.name}」，並開放「${item.name}」重新認領。角色的帳本和行程不會移轉。確定更換？`))) return;
       }
       void save(form, record ? 'PUT' : 'POST', { ...Object.fromEntries(data), id: item.id, interests, version: record?.version }, '已儲存認領資料。');
     };

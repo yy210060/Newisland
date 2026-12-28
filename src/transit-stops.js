@@ -1,3 +1,4 @@
+import { t, english } from './language.js';
 import {boardingDoor} from './passengers.js';
 import * as THREE from 'three';
 import { dwell, lap, stations } from './rail-data.js';
@@ -47,7 +48,7 @@ export function createPlatformDisplays(infrastructure) {
     // the platform's centre does not coincide with the car's midpoint.
     const localZ = carCenter.clone().applyMatrix4(stop.matrix.clone().invert()).z;
     const door = boardingDoor(localZ);
-    displays.push({ station, transform: stop.matrix.clone(), door });
+    displays.push({ station, name: t(station.name), transform: stop.matrix.clone(), door });
     if (!ctx) return;
     const face = new THREE.PlaneGeometry(1.6, .32);
     const uv = face.attributes.uv;
@@ -80,12 +81,19 @@ export function createPlatformDisplays(infrastructure) {
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fffbea';
-      ctx.font = 'bold 34px sans-serif';
-      ctx.fillText(station.name, 10, i * h + 32, 162);
+      // Fit the full station name on English signs without squeezing it into one line.
+      if (english && display.name.endsWith(' Station')) {
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText(display.name.slice(0, -8), 10, i * h + 20, 162);
+        ctx.fillText('Station', 10, i * h + 45, 162);
+      } else {
+        ctx.font = 'bold 34px sans-serif';
+        ctx.fillText(display.name, 10, i * h + 32, 162);
+      }
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffda69';
       ctx.font = 'bold 30px sans-serif';
-      ctx.fillText(message, 310, i * h + 32, 126);
+      ctx.fillText(t(message), 310, i * h + 32, 126);
       texture.needsUpdate = true;
     });
   }

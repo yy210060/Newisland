@@ -3,11 +3,14 @@ import { Vector3 } from 'three';
 const projected = new Vector3();
 const controlsSelector = '.map-overview, .map-header-actions, .promo-strip, .map-footer > *, .tool-dock, .map-context-bar, #index:not([hidden])';
 const clearance = 3;
-const offsets = [];
-for (let dy = -42; dy <= 42; dy += 3) {
-  for (let dx = -42; dx <= 42; dx += 3) offsets.push([dx, dy]);
+function displacementGrid(xLimit, yLimit, dx, dy) {
+  const grid = [];
+  for (let y = -yLimit; y <= yLimit; y += dy) {
+    for (let x = -xLimit; x <= xLimit; x += dx) grid.push([x, y]);
+  }
+  return grid.sort(([ax, ay], [bx, by]) => ax ** 2 + ay ** 2 - bx ** 2 - by ** 2);
 }
-offsets.sort(([ax, ay], [bx, by]) => ax ** 2 + ay ** 2 - bx ** 2 - by ** 2);
+const offsets = displacementGrid(42, 42, 3, 3);
 
 function overlaps(a, b) {
   return a.x < b.x + b.w + clearance && a.x + a.w + clearance > b.x &&
@@ -89,15 +92,50 @@ function setPinSize(button, mode) {
   button.classList.toggle('tight-pin', mode === 'tight');
 }
 
-export function makeIslandLabelLayout(viewport, outlineGroups) {
+// Fit longer English place and bridge names around permanent labels.
+// Measure only when the camera has settled, never during a drag.
+function positionPlaces(labels, project, width, height, occupied) {
+  const places = [];
+  for (const label of labels) {
+    if (label.userData.permanent || !label.visible) continue;
+    const p = project(label.position), button = label.element;
+    if (!onScreen(p, width, height)) continue;
+    const { width: w, height: h } = button.getBoundingClientRect();
+    if (w && h) places.push({ label, button, p, w, h });
+  }
+  // Buildings take precedence over connecting bridges. The destination
+  // remains clickable in the scenery even if its name will not fit yet.
+  places.sort((a, b) => Number(a.button.classList.contains('bridge-pin')) -
+    Number(b.button.classList.contains('bridge-pin')));
+  for (const { label, button, p, w, h } of places) {
+    const x = p.x - label.center.x * w, y = p.y - label.center.y * h;
+    const found = offsets.find(([dx, dy]) => {
+      const box = { x: x + dx, y: y + dy, w, h };
+      if (box.x < 2 || box.y < 2 || box.x + w > width - 2 || box.y + h > height - 2) return false;
+      if (occupied.some(other => overlaps(box, other))) return false;
+      occupied.push(box);
+      return true;
+    });
+    button.style.visibility = found ? '' : 'hidden';
+    if (found) {
+      button.style.left = found[0] + 'px';
+      button.style.top = found[1] + 'px';
+    }
+  }
+}
+
+export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false) {
   const map = viewport.parentElement;
+  // Explore wider offsets only in a crowded view with full English names.
+  const extended = fitPlaces && displacementGrid(176, 132, 8, 6);
+  const leaderLimit = (width, height) => fitPlaces ? (width > height ? 102 : 84) : (width < 480 ? 24 : 28);
   const shores = new Map(outlineGroups.filter(({ id }) => id).map(({ id, land }) => [id, land]));
   let placements = new Map();
   let initialized = false, far = false;
 
-  function solve(entries, project, rect, compact) {
+  function solve(entries, project, rect, compact, labels) {
     const { width, height, left, top } = rect;
-    const limit = width < 480 ? 24 : 28;
+    const limit = leaderLimit(width, height);
     const controls = Array.from(map.querySelectorAll(controlsSelector), element => {
       const bounds = element.getBoundingClientRect();
       return { x: bounds.left - left, y: bounds.top - top, w: bounds.width, h: bounds.height };
@@ -132,7 +170,8 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
       const { islandId, source, label, hull } = entry;
       const { w, h } = dimensions(entry, mode);
       const previous = placements.get(islandId);
-      const positions = reuse && previous?.mode === mode ? [[previous.dx, previous.dy], ...offsets] : offsets;
+      const moves = fitPlaces && mode === 'tight' ? extended : offsets;
+      const positions = reuse && previous?.mode === mode ? [[previous.dx, previous.dy], ...moves] : moves;
       for (const onIsland of [true, false]) {
         for (const [dx, dy] of positions) {
           const box = labelBox(source, { dx, dy, w, h });
@@ -148,9 +187,9 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
       }
     }
 
-    function pack(modes, { reuse = true, allowMissing = false } = {}) {
+    function pack(modes, { reuse = true, allowMissing = false, order = islands } = {}) {
       const next = new Map(), occupied = [];
-      for (const entry of islands) {
+      for (const entry of order) {
         let placement;
         for (const mode of modes) {
           for (const option of candidates(entry, mode, reuse)) {
@@ -171,6 +210,13 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
     }
 
     function packCrowded() {
+      if (fitPlaces) {
+        // The zoom controls occupy the upper left. Fill that corner first
+        // when enlarged text has used up the space around the hub.
+        const order = [...islands].sort((a, b) => a.source.x + a.source.y - b.source.x - b.source.y);
+        const packed = pack(['tight'], { reuse: false, order });
+        if (packed) return packed;
+      }
       const options = islands.map(entry => ({ id: entry.islandId, list: [...candidates(entry, 'tight', false)] }));
       const next = new Map();
       let visits = 360;
@@ -191,6 +237,13 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
 
     placements = pack(compact ? ['compact'] : ['full', 'compact']) ??
       pack(['tight'], { reuse: false }) ?? packCrowded() ?? pack(['tight'], { allowMissing: true });
+    if (fitPlaces) {
+      for (const entry of islands) {
+        const placed = placements.get(entry.islandId);
+        if (placed) controls.push(labelBox(entry.source, placed));
+      }
+      positionPlaces(labels, project, width, height, controls);
+    }
   }
 
   return {
@@ -211,7 +264,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
       }));
       if (!initialized || settled) {
         far = far ? zoom < 1.18 : zoom <= 1.10;
-        solve(entries, project, rect, far && (width < 480 || height < 450 || zoom < .92));
+        solve(entries, project, rect, far && (width < 480 || height < 450 || zoom < .92), labels);
         initialized = true;
       }
 
@@ -229,7 +282,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups) {
         const left = placement.dx + 'px', top = placement.dy + 'px';
         if (button.style.left !== left) button.style.left = left;
         if (button.style.top !== top) button.style.top = top;
-        if (placement.anchor) drawLeader(button, labelBox(source, placement), project(placement.anchor), width < 480 ? 24 : 28);
+        if (placement.anchor) drawLeader(button, labelBox(source, placement), project(placement.anchor), leaderLimit(width, height));
         else button.style.setProperty('--leader-length', '0px');
       }
     }

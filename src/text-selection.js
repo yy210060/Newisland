@@ -58,7 +58,9 @@ export function addTextSelection(article) {
   }
   article.ownerDocument.addEventListener('weekly-issues-updated', () => {
     contents = undefined;
-    if (controls.open) populate();
+    // Dynamic article headings and copy are localized in the same DOM batch.
+    // Let the translated text settle before refreshing an open selection.
+    if (controls.open) queueMicrotask(populate);
   });
   controls.addEventListener('toggle', () => { if (controls.open) populate(); });
   text.addEventListener('focus', populate);

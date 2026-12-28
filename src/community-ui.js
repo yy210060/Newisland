@@ -1,3 +1,4 @@
+import { english, t } from './language.js';
 import { routeSummary } from './rail-data.js';
 import { motorcycles, motorcycle, eligible, currentMotor } from './garage.js';
 import { shops, slots, goods, good, favorite } from './home-goods.js';
@@ -26,13 +27,23 @@ import { $, announce, escapeHtml as esc, externalLink, readLocal, storeLocal } f
 import { icon } from './icons.js';
 
 const nameFor = record => record?.nickname;
+// Translate the program's labels before inserting any visitor-supplied name.
+// A callback preserves literal replacement strings such as "$&" in a nickname.
+const named = (template, name) => t(template).replace('{name}', () => name);
+const nameSeparator = english ? ', ' : '、';
+function announceLiteral(text) {
+  const span = document.createElement('span');
+  span.translate = false;
+  span.textContent = text;
+  $('#announcement').replaceChildren(span);
+}
 const option = (value, label, selected = false) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
 const button = (text, action, value = '', kind = 'secondary') =>
   `<button class="button ${kind}" type="button" data-community="${action}" data-value="${esc(value)}">${text}</button>`;
 const replyCard = entry => `<li data-reply="${entry.id}"><strong>${esc(entry.nickname)}</strong>
   <time>${formatter.format(entry.created)}</time><p>${esc(entry.message)}</p>
   ${entry.canDelete ? button('刪除回覆', 'delete-plaza', '', 'secondary plaza-delete') : ''}</li>`;
-const formatter = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
+const formatter = new Intl.DateTimeFormat(english ? 'en-US' : 'zh-TW', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' });
 const lifeCacheKey = 'scu-atlas-resident-snapshot-v1';
 const lifeRefreshMs = 120_000;
 const settlementLate = (snapshot, now) => Number.isFinite(snapshot.accountedThrough) && now - snapshot.accountedThrough > 600_000;
@@ -48,6 +59,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   let timer = null, weatherTimer = null;
   let retryAt = 0, nextLifeAt = 0;
   const root = $('#dialog');
+  const residentName = person => nameFor(profiles.get(person.id)) ?? t(person.name);
   const topicLabel = id => topicName(islandById.get(id), isInkMap());
 
   async function api(path, method = 'GET', data = null) {
@@ -122,10 +134,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     updateServices();
   }
 
-  function present(name, body, mode) {
+  function present(name, body, mode, literalTitle = false) {
     if (view === 'claim' && mode !== 'claim') world()?.previewOutfit(null);
     view = mode;
-    dialog(name, body);
+    dialog(name, body, literalTitle);
   }
 
   function directory(next = tab) {
@@ -147,14 +159,24 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   }
 
   function rows(list) {
-    const terms = item => [item.title, item.caption, item.keywords].filter(Boolean).join(' ').toLocaleLowerCase();
-    const filtered = list.filter(item => !query || terms(item).includes(query));
-    return filtered.length ? filtered.map(item => `
+    const rendered = list.map(item => {
+      const records = item.action === 'animal' ? pets : profiles;
+      const title = nameFor(records.get(item.id)) ?? t(item.title);
+      const caption = tab === 'wishes' || item.action === 'animal' ? item.caption : t(item.caption);
+      return {item, title, caption};
+    });
+    const filtered = rendered.filter(({item, title, caption}) => {
+      if (!query) return true;
+      const keywords = item.keywords ?? [];
+      return [title, caption, item.title, item.caption, t(item.title), ...keywords,
+        ...keywords.map(word => t(word))].filter(Boolean).join(' ').toLocaleLowerCase().includes(query);
+    });
+    return filtered.length ? filtered.map(({item, title, caption}) => `
       <button class="directory-row" type="button" data-community="${item.action}" data-value="${esc(item.id)}">
-        <span class="avatar-chip" style="--avatar:${esc(item.color ?? '#9eb2a0')}">${item.photo
+        <span aria-hidden="true" class="avatar-chip" style="--avatar:${esc(item.color ?? '#9eb2a0')}">${item.photo
           ? `<img src="${esc(item.photo.src)}" alt="" loading="lazy" width="42" height="42">`
-          : item.person ? residentPortrait(item.person, item.outfit) : esc(item.symbol ?? item.title.slice(0, 1))}</span>
-        <span><strong>${esc(item.title)}</strong><small>${esc(item.caption)}</small></span>${icon('chevron', 16)}
+          : item.person ? residentPortrait(item.person, item.outfit) : esc((t(item.symbol) ?? title).slice(0, 1))}</span>
+        <span translate="no"><strong>${esc(title)}</strong><small>${esc(caption)}</small></span>${icon('chevron', 16)}
       </button>`).join('') : '<p class="empty">這個分類目前沒有符合的資料。</p>';
   }
 
@@ -168,19 +190,19 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     let list;
     switch (tab) {
       case 'representatives':
-        list = representatives.map(item => ({ id: item.id, title: item.name, caption: item.role, keywords: [item.bio, ...biographyArchive[item.id].flat(2)].join(' '), action: 'person', photo: directoryFigurePhoto(item.id), color: outfits[item.outfit].color })); break;
+        list = representatives.map(item => ({ id: item.id, title: item.name, caption: item.role, keywords: [item.bio, ...biographyArchive[item.id].flat(2)], action: 'person', photo: directoryFigurePhoto(item.id), color: outfits[item.outfit].color })); break;
       case 'unclaimed':
       case 'claimed':
         list = residents.filter(item => tab === 'claimed' ? profiles.has(item.id) : !profiles.has(item.id)).map(item => ({
-          id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name,
+          id: item.id, title: item.name,
           caption: profiles.get(item.id)?.mine ? '由你認領' : life.get(item.id)?.phaseLabel ?? item.role,
-          keywords: item.interest + ' ' + (groundById.get(item.island)?.name ?? ''), action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[profiles.get(item.id)?.outfit ?? item.outfit].color
+          keywords: [item.interest, groundById.get(item.island)?.name], action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[profiles.get(item.id)?.outfit ?? item.outfit].color
         })); break;
       case 'islands':
         list = mainMapIslands.map(island => ({
           id: island.id, title: topicName(island, isInkMap()),
           caption: isInkMap() && island.id === 'soochow' ? '學程導讀' : island.category, symbol: island.symbol, color: island.color,
-          keywords: island.id === inset.id ? '公共交流 討論 黃色小鴨船' : `${island.name} ${island.summary} ${content[island.id].keywords}`,
+          keywords: island.id === inset.id ? ['公共交流', '討論', '黃色小鴨船'] : [island.name, island.summary, content[island.id].keywords],
           action: island.id === inset.id ? 'open-plaza' : 'island'
         })); break;
       case 'places':
@@ -195,18 +217,20 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'animals':
         list = animals.map(item => {
           const claim = pets.get(item.id);
-          const companion = nameFor(profiles.get(claim?.companion)) ?? residentsById.get(claim?.companion)?.name;
+          const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
           const species = item.kind === 'dog' ? '狗' : '貓';
-          return { id: item.id, title: nameFor(claim) ?? item.name, caption: `${species} · ${claim?.mine ? '由你認領' : claim ? '已認領' : '等待認領'}${companion ? ` · 與${companion}同住` : ''}`, action: 'animal', color: item.color, symbol: species };
+          const status = claim?.mine ? '由你認領' : claim ? '已認領' : '等待認領';
+          const caption = companion ? named(`${species} · ${status} · 與{name}同住`, companion) : t(`${species} · ${status}`);
+          return { id: item.id, title: item.name, caption, action: 'animal', color: item.color, symbol: species };
         }); break;
       case 'economy':
         list = residents.map(item => {
           const current = life.get(item.id);
           const balance = Number.isFinite(current?.balance) ? `${current.balance} 島幣` : '餘額待同步';
-          return { id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: `${current?.phaseLabel ?? '居民活動'} · ${balance}`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color };
+          return { id: item.id, title: item.name, caption: `${current?.phaseLabel ?? '居民活動'} · ${balance}`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color };
         }); break;
       case 'wishes':
-        list = residents.filter(item => profiles.get(item.id)?.wishes).map(item => ({ id: item.id, title: nameFor(profiles.get(item.id)) ?? item.name, caption: profiles.get(item.id).wishes, action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
+        list = residents.filter(item => profiles.get(item.id)?.wishes).map(item => ({ id: item.id, title: item.name, caption: profiles.get(item.id).wishes, action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
       default: list = [];
     }
     $('#directory-list').innerHTML = rows(list);
@@ -215,14 +239,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   function servicePanel(id) {
     if (id !== 'tower' && !civicServices.includes(id)) return '';
     const agent = servicePeople.find(person => person.facility === id);
-    return `<p class="profile-note" data-live-service="${id}">${esc(serviceSummary(id))}</p>
+    return `<p class="profile-note" translate="no" data-live-service="${id}">${esc(serviceSummary(id))}</p>
       ${agent ? button('查看值勤居民', 'person', agent.id) : ''}`;
   }
 
   function serviceSummary(id) {
-    if (!lastLife) return '正在連接島上活動…';
+    if (!lastLife) return t('正在連接島上活動…');
     const now = Date.now() + lifeSkew;
-    if (id !== 'tower') return serviceState(id, lastLife.epoch, now)?.label ?? '';
+    if (id !== 'tower') return t(serviceState(id, lastLife.epoch, now)?.label ?? '');
     const group = new Map();
     for (const [index, resident] of residents.entries()) {
       const state = residentPhase(resident, index, lastLife.epoch, now, lastLife.travelEpoch);
@@ -230,10 +254,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const step = shopState(state, now);
       if (!step) continue;
       const entry = group.get(step.label) ?? [];
-      entry.push(nameFor(profiles.get(resident.id)) ?? resident.name);
+      entry.push(residentName(resident));
       group.set(step.label, entry);
     }
-    return [...group].map(([label, names]) => `${label}　${names.join('、')}`).join(' · ') || '商場開放，等候居民來店。';
+    return [...group].map(([label, names]) => [t(label), names.join(nameSeparator)].join(english ? ' · ' : '　')).join(' · ') || t('商場開放，等候居民來店。');
   }
 
   function updateServices() {
@@ -253,7 +277,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (!item) return;
     if (item.kind === 'service') {
       present(item.name, `<div class="resident-card-art">${residentPortrait(item, item.outfit)}</div><p class="detail-meta">${esc(item.role)}</p><p>${esc(item.bio)}</p>
-        <p class="profile-note" data-live-service="${item.facility}">${esc(serviceSummary(item.facility))}</p>
+        <p class="profile-note" translate="no" data-live-service="${item.facility}">${esc(serviceSummary(item.facility))}</p>
         <div class="action-row">${button('跟著走', 'follow', item.id, 'primary')}${button('查看服務設施', 'place', item.facility)}</div>`, 'person');
       return;
     }
@@ -275,13 +299,13 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
       <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
-      <p>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
+      <p${claim?.message ? ' translate="no"' : ''}>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(transfer ? '已停妥機車，步行前往休閒設施' : meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動')}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       ${parked?`<div><dt>機車位置</dt><dd>${esc(parked)}</dd></div>`:''}
       <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
       <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
-      ${meeting ? `<p>同行鄰居　${esc(nameFor(profiles.get(meeting.partner.id)) ?? meeting.partner.name)}</p>
+      ${meeting ? `<p translate="no">${esc(named('同行鄰居　{name}', residentName(meeting.partner)))}</p>
         ${meeting.guest && !meeting.point ? button('到用餐的家看看','resident-room',meeting.host.id) : ''}` : ''}
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
@@ -291,23 +315,23 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         ${claim?.mine ? button('布置我的家','home-goods',item.id)+button('機車行','garage',item.id) : ''}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}
-      </div>`, 'person');
+      </div>`, 'person', Boolean(nameFor(claim)));
   }
 
   function animal(id) {
     const item = animalsById.get(id);
     if (!item) return;
     const claim = pets.get(id);
-    const companion = nameFor(profiles.get(claim?.companion)) ?? residentsById.get(claim?.companion)?.name;
+    const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
     present(nameFor(claim) ?? item.name, `
       <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(item.island))}</p>
-      <p>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
-      <p>${companion ? `與${esc(companion)}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。` : '同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。'}</p>
+      <p${claim?.note ? ' translate="no"' : ''}>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
+      <p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>
       <div class="action-row">
         ${button('去看看', 'follow', id, 'primary')}
         ${!claim || claim.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
         ${button('返回名冊', 'directory', 'animals')}
-      </div>`, 'animal');
+      </div>`, 'animal', Boolean(nameFor(claim)));
   }
 
   function claimFields(item, previous) {
@@ -397,6 +421,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   let storeFilter = '', activeShopper = '', savingHome = false;
 
+  function balanceLabel(id, state, pending) {
+    const name = residentName(residentsById.get(id));
+    return `<span translate="no">${esc(name)} · ${esc(t(state ? state.balance + ' 島幣' : pending))}</span>`;
+  }
+
   let rider='', savingRide=false;
   function bikeArt({id,color}) {
     const scooter=id==='scooter', sport=id==='sport';
@@ -423,7 +452,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       return `<li>${bikeArt(bike)}<div><strong>${bike.name}</strong><small>${bike.detail}</small>
         <small>${owned?'已購入':bike.price+' 島幣'}</small></div>${state&&slot>=0?control:''}</li>`;
     }).join('');
-    present('群島機車行',`<p>${rider?esc(nameFor(profiles.get(rider))??residentsById.get(rider).name)+' · '+(state?state.balance+' 島幣':'帳本同步中'):'認領居民後，就能用這位居民的島幣買車。'}</p>
+    present('群島機車行',`<p>${rider?balanceLabel(rider, state, '帳本同步中'):'認領居民後，就能用這位居民的島幣買車。'}</p>
       <p>${slot>=0?'潮弧大橋兩端 · 固定車位 '+String(slot+1).padStart(2,'0')+' 號。選用從下次上班生效，車會停在商業島，離開商圈時再取車騎回住宅島。雨天出門改步行。':'僅供走潮弧大橋通勤且能騎車的居民購買。'}</p>
       ${slot >= 0 ? `<p>原交通方式為${defaultMode}。恢復後從下次上班生效，已購車輛仍可免費選用。</p>` : ''}
       <p class="form-status" role="status">${esc(message)}</p>
@@ -470,7 +499,6 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     activeShopper = mine ? id : '';
     const owned = state?.decor?.owned ?? [];
     const applied = state?.decor?.selected ?? {};
-    const name = mine ? nameFor(profiles.get(id)) ?? person.name : '';
     const filters = [['','全部'],...Object.entries(shops),['owned','我的收藏']];
     const tabs = filters.map(([key,title])=>`<button type="button" class="button secondary" data-community="home-tab"
       data-value="${key}" aria-pressed="${storeFilter===key}">${title}</button>`).join('');
@@ -485,10 +513,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <small>${used?'使用中':has?'已收藏':g.price+' 島幣'}${mine&&favorite(person,g)?' · 喜愛款':''}</small></div>
         ${mine&&state?control:''}</li>`;
     }).join('');
-    present('家居選物',`<p>${mine?`${esc(name)} · ${state?state.balance+' 島幣':'帳本同步中，請稍後再開啟'}`:'認領居民後，就能用他的島幣購買與布置。'}</p>
+    present('家居選物',`<p>${mine?balanceLabel(id, state, '帳本同步中，請稍後再開啟'):'認領居民後，就能用他的島幣購買與布置。'}</p>
       <p class="profile-note">商品留在居民家中，解除認領後仍會保留。買過的款式可免費換用。</p>
       <div class="action-row goods-tabs">${tabs}</div>
-      <p class="form-status" role="status">${esc(message)}</p>
+      <p class="form-status" role="status"${message ? ' translate="no"' : ''}>${esc(message)}</p>
       <ul class="home-goods">${cards || '<li>還沒有收藏，先逛逛三間店吧。</li>'}</ul>
       <div class="action-row">${mine?button('查看房間','resident-room',id,'primary')+button('島幣帳本','ledger',id):button('等待認領','directory','unclaimed')}</div>`,'home-store');
   }
@@ -518,10 +546,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       publishWorld();
       const person = residentsById.get(id);
       const reaction = !item ? '已換回原款。' : favorite(person,item) ?
-        `${nameFor(profiles.get(id)) ?? person.name}笑著說「這款${item.name}正是我喜歡的！」` : `已換上${item.name}。`;
-      const message = (result.paid?'已扣除 '+result.paid+' 島幣。':'')+reaction;
+        `{name}笑著說「這款${item.name}正是我喜歡的！」` : `已換上${item.name}。`;
+      const message = named((result.paid?'已扣除 '+result.paid+' 島幣。':'')+reaction, residentName(person));
       if (root.open && view==='home-store' && activeShopper===id) store(id,message);
-      announce(message);
+      announceLiteral(message);
     } catch (error) {
       if (trigger.isConnected) root.querySelector('.form-status').textContent = error.message;
     } finally { savingHome=false; trigger.disabled=false; }
@@ -535,7 +563,6 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function openHome(home, selected) {
     const tenants = residents.filter(p => p.home === home);
-    const name = p => nameFor(profiles.get(p.id)) ?? p.name;
     // A building visit opens an occupied suite when possible. Explicit visits always win.
     if (!selected && lastLife) {
       const now = Date.now() + lifeSkew;
@@ -547,14 +574,14 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       }).filter(entry => entry.activity);
       selected = (present.find(entry => entry.activity.action !== 'sleep') ?? present[0])?.person;
     }
-    const choices = tenants.map(p => `<option value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${p.floor + 1} 樓 ${p.room} 室 · ${esc(name(p))}</option>`);
+    const choices = tenants.map(p => `<option translate="no" value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${esc(named(`${p.floor + 1} 樓 ${p.room} 室 · {name}`, residentName(p)))}</option>`);
     showMapContext(placesById.get(home).name, '', `<label class="floor-control">住戶<select id="floor-picker">${choices.join('')}</select></label>`);
     const picker = document.getElementById('floor-picker');
     function visit() {
       const p = residentsById.get(picker.value);
       document.getElementById('map-subheading').textContent = homeStyle(p).name + ' · ' + homeItem(p);
       with3D(scene => scene.focusPlace(home, p.floor, p.room));
-      announce(`${name(p)}的房間，第 ${p.floor + 1} 樓 ${p.room} 室，陳列著${homeItem(p)}`);
+      announceLiteral(named(`{name}的房間，第 ${p.floor + 1} 樓 ${p.room} 室，陳列著${homeItem(p)}`, residentName(p)));
     }
     picker.onchange = visit;
     visit();
@@ -572,7 +599,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const item = residentsById.get(id);
     if (!item) return;
     const version = ++economyRequest;
-    present(`${nameFor(profiles.get(id)) ?? item.name}的島幣帳本`, `<p id="ledger-content" class="form-status" role="status">正在讀取島上日常…</p><div class="action-row">${button('跟著走', 'follow', id, 'primary')}${button('查看房間', 'resident-room', id)}${button('查看其他居民', 'directory', 'economy')}</div>`, 'ledger');
+    present(named('{name}的島幣帳本', residentName(item)), `<p id="ledger-content" class="form-status" role="status">正在讀取島上日常…</p><div class="action-row">${button('跟著走', 'follow', id, 'primary')}${button('查看房間', 'resident-room', id)}${button('查看其他居民', 'directory', 'economy')}</div>`, 'ledger', true);
     try {
       const data = await api(`life?resident=${encodeURIComponent(id)}`);
       if (view !== 'ledger' || version !== economyRequest || !root.open) return;
@@ -715,7 +742,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const reply = trigger.closest('[data-reply]');
     const thread = reply?.closest('.plaza-thread');
     const status = thread ? $('.thread-status', thread) : $('#plaza-status');
-    if (!window.confirm(reply ? '確定要刪除這則回覆？' : '確定要刪除這則留言及其所有回覆？')) return;
+    if (!window.confirm(t(reply ? '確定要刪除這則回覆？' : '確定要刪除這則留言及其所有回覆？'))) return;
     trigger.disabled = true;
     try {
       await api(`${plazaEndpoint()}/${id}${reply ? '/replies/' + reply.dataset.reply : ''}`, 'DELETE');
@@ -804,7 +831,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const facilityName = stations.find(station => 'station-' + station.island === railFacility)?.name;
       present('人權海岸線', `<p>人權海岸線使用台北捷運 Matra VAL 256 車廂模型，三節編組沿外海環線停靠九座議題島。車站以棧橋接回島上步行路線。</p>
         ${facilityName ? `<h3>${esc(facilityName)}</h3>` : ''}${facilityLearning(railFacility ?? 'rail', false, ink)}
-        <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" class="profile-note"></p></div>
+        <div class="rail-now"><p id="rail-now" role="status"></p><p id="rail-riders" translate="no" class="profile-note"></p></div>
         <div class="action-row">${ink ? '' : button('跟隨小火車', 'follow', 'rail', 'primary') + button('查看車廂', 'rail-car')}${button(ink ? '以 3D 查看穿山隧道' : '看看穿山隧道', 'tunnel')}${button(ink ? '以 3D 查看環線全貌' : '查看環線全貌', 'overview')}</div>
         ${travelGuide(facilityName)}
         <details><summary>沿線停靠站</summary><ol>${stations.map(item => {
@@ -841,11 +868,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function departureLabel() {
     const trip = lastLife && nextTrip(lastLife.epoch, lastLife.travelEpoch, originalResidents.length, Date.now() + lifeSkew);
-    return trip ? `下一班航班　${formatter.format(trip.start + 60_000)} ・ ${nameFor(profiles.get(residents[trip.index].id)) ?? residents[trip.index].name}` : '正在等候航班時間。';
+    return trip ? named(`下一班航班　${formatter.format(trip.start + 60_000)} ・ {name}`, residentName(residents[trip.index]))
+      : t('正在等候航班時間。');
   }
 
   function departureLine() {
-    return `<p class="profile-note" data-departure>${esc(departureLabel())}</p>`;
+    return `<p class="profile-note" translate="no" data-departure>${esc(departureLabel())}</p>`;
   }
 
   function travelPanel() {
@@ -856,13 +884,15 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (view !== 'rail' || !root.open) return;
     const ink = isInkMap();
     const rail = ink ? null : world()?.rail;
-    const text = rail ? (rail.stopped ? `停靠 ${rail.station.name}` : `行駛中 · 下一站 ${rail.next.name}`) : '環線共九站';
+    const text = t(rail ? (rail.stopped ? `停靠 ${rail.station.name}` : `行駛中 · 下一站 ${rail.next.name}`) : '環線共九站');
     if ($('#rail-now').textContent !== text) $('#rail-now').textContent = text;
     const riders = $('#rail-riders');
     riders.hidden = ink;
-    riders.textContent = rail?.passengers.length
-      ? `同行島民　${rail.passengers.map(id => profiles.get(id)?.nickname ?? residentsById.get(id)?.name ?? figuresById.get(id)?.name).filter(Boolean).join('、')}`
-      : '這一段目前未觀察到同行島民。';
+    const passengers = rail?.passengers.map(id => nameFor(profiles.get(id)) ??
+      t(residentsById.get(id)?.name ?? figuresById.get(id)?.name)).filter(Boolean) ?? [];
+    const label = passengers.length ? named('同行島民　{name}', passengers.join(nameSeparator))
+      : t('這一段目前未觀察到同行島民。');
+    if (riders.textContent !== label) riders.textContent = label;
   }
 
   function renderWeather() {

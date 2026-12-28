@@ -1,3 +1,4 @@
+import { t } from './language.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundById } from './islands.js';
@@ -125,9 +126,9 @@ function rightsDay({group,line}) {
     g.fillStyle='#123956'; g.fillRect(0,0,1024,162);
     g.textAlign='center'; g.textBaseline='middle';
     g.font='bold 96px "Noto Sans TC",sans-serif'; g.fillStyle='#ffffff';
-    g.fillText('12.10　世界人權日',512,80);
+    g.fillText(t('12.10　世界人權日'),512,80,972);
     g.font='bold 64px "Noto Sans TC",sans-serif'; g.fillStyle='#123956';
-    g.fillText('每個人都有平等的尊嚴與權利',512,225);
+    g.fillText(t('每個人都有平等的尊嚴與權利'),512,225,972);
     material.color.set('#ffffff');
     material.map = new THREE.CanvasTexture(canvas);
     material.map.colorSpace = THREE.SRGBColorSpace;

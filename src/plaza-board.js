@@ -1,3 +1,4 @@
+import { t, english } from './language.js';
 import * as THREE from 'three';
 import { mountSceneModel } from './close-models.js';
 import { inset, islandById } from './islands.js';
@@ -11,7 +12,6 @@ const messageWidth = 1320;
 const segmenter = new Intl.Segmenter('zh-TW', { granularity: 'grapheme' });
 const speed = 175;
 const messageGap = 140;
-const welcome = { message: '歡迎留下你的想法', byline: '' };
 
 function clip(text, count) {
   const clean = String(text ?? '').trim().replace(/\s+/gu, ' ');
@@ -37,6 +37,7 @@ function frameFallback() {
 }
 
 export function createPlazaBoard(invalidate) {
+  const welcome = { message: t('歡迎留下你的想法'), byline: '' };
   const group = new THREE.Group();
   group.name = 'plaza-led-board';
   group.userData.area = group.userData.place = inset.id;
@@ -74,12 +75,12 @@ export function createPlazaBoard(invalidate) {
   frame.fillRect(52, 314, 1336, 2);
   frame.fillStyle = '#ffd381';
   frame.font = '800 83px ' + font;
-  frame.fillText('想法廣場', 53, 101);
+  frame.fillText(t('想法廣場'), 53, 101, english ? 515 : 360);
   frame.font = '650 37px ' + font;
-  frame.fillText('島民留言', 435, 96);
+  frame.fillText(t('島民留言'), english ? 612 : 435, 96, 652);
   frame.fillStyle = '#aaccc5';
   frame.font = '570 36px ' + font;
-  frame.fillText('點選看板閱讀與回應', 53, 365);
+  frame.fillText(t('點選看板閱讀與回應'), 53, 365, english ? 630 : 470);
   frame.fillStyle = '#f0b255';
   for (let i = 0; i < 3; i++) {
     frame.beginPath();
@@ -115,7 +116,7 @@ export function createPlazaBoard(invalidate) {
     pen.font = '650 37px ' + font;
     if (byline) {
       pen.textAlign = 'right';
-      pen.fillText(byline, 1387, 363, 835);
+      pen.fillText(byline, 1387, 363, english ? 660 : 835);
       pen.textAlign = 'left';
     }
     pen.save();
@@ -153,7 +154,7 @@ export function createPlazaBoard(invalidate) {
     show(entries) {
       const next = entries.filter(entry => typeof entry.message === 'string' && entry.message.trim()).map(entry => ({
         id: entry.id, message: clip(entry.message, 120),
-        byline: [clip(entry.nickname, 18), islandById.get(entry.island)?.name].filter(Boolean).join(' · ')
+        byline: [clip(entry.nickname, 18), t(islandById.get(entry.island)?.name ?? '')].filter(Boolean).join(' · ')
       }));
       if (next.length === posts.length && next.every((post, i) =>
         post.id === posts[i].id && post.message === posts[i].message && post.byline === posts[i].byline)) return;

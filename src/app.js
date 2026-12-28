@@ -1,3 +1,4 @@
+import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
 import { qualityName } from './render-quality.js';
@@ -418,14 +419,29 @@ function issueContent(id) {
   return mapStyle === 'ink' && id === 'soochow' ? chapterIntroduction : content[id];
 }
 
+// Keep Chinese search terms alongside their English equivalents. Translate each
+// authored field separately so a paragraph can be searched by any of its words.
+const issueSearchTerms = new Map();
+function issueMatches(item, chapters, query) {
+  if (!query) return true;
+  const key = (chapters ? 'ink:' : 'map:') + item.id;
+  if (!issueSearchTerms.has(key)) {
+    const data = issueContent(item.id);
+    const fields = [item.name, topicName(item, true), item.category, item.summary,
+      data.keywords, data.nodes, eventArchive[item.id], historicalNews[item.id]?.slice(0, 5)]
+      .flat(Infinity).filter(value => typeof value === 'string');
+    const terms = english ? [...fields, ...fields.map(value => t(value))] : fields;
+    issueSearchTerms.set(key, terms.join(' ').toLowerCase());
+  }
+  return issueSearchTerms.get(key).includes(query);
+}
+
 function renderList() {
   const chapters = mapStyle === 'ink';
   const query = $('#search').value.trim().toLowerCase();
   const list = islands.filter(item => {
-    const data = issueContent(item.id);
     return (filter === 'all' || (eligibleForProgress(item.id) && (filter === 'saved' ? saved.has(item.id) : !visited.has(item.id)))) &&
-      [item.name, topicName(item, true), item.category, item.summary, data.keywords, data.nodes.flat().filter(part => typeof part === 'string').join(' '),
-        eventArchive[item.id]?.flat(2).join(' ') ?? '', historicalNews[item.id]?.slice(0, 5).join(' ') ?? ''].some(value => value.toLowerCase().includes(query));
+      issueMatches(item, chapters, query);
   });
   const count = `${list.length} ${chapters ? '項' : '座島嶼'}`;
   if ($('#island-count').textContent !== count) $('#island-count').textContent = count;
@@ -673,10 +689,12 @@ function moveTour(direction) {
   openIsland(activeTour[tourIndex], { guided: true });
 }
 
-export function showDialog(title, body) {
+export function showDialog(title, body, literalTitle = false) {
   const dialog = $('#dialog');
   pausePortraitAudio(dialog);
-  $('#dialog-title').textContent = title;
+  const heading = $('#dialog-title');
+  heading.translate = !literalTitle;
+  heading.textContent = literalTitle ? title : t(title);
   $('#dialog-body').innerHTML = body;
   if (!dialog.open) {
     dialogFocus = document.activeElement;
@@ -736,7 +754,7 @@ function showText(id = null) {
   if (!view.childElementCount) {
     view.innerHTML = `
       <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
-      <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html">靜態文字版</a></div>
+      <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html${english ? '?lang=en' : ''}">靜態文字版</a></div>
       <article id="text-content">${textArticle()}</article>`;
     addTextSelection($('#text-content'));
   }
@@ -947,7 +965,7 @@ document.addEventListener('click', event => {
         ? `<label class="floor-control">樓層 <select id="floor-picker">${Array.from({ length: place.floors }, (_, i) => `<option value="${i}">${i + 1} 樓${floorNames[i] ? ` · ${floorNames[i]}` : ''}</option>`).join('')}</select></label>` : '';
       showMapContext(place.name, inside ? '室內剖面' : '設施現場', floors +
         (service ? `<button class="map-button" data-action="pause"></button>
-          <p class="service-hud" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));
+          <p class="service-hud" translate="no" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));
       const picker = $('#floor-picker');
       if (picker) picker.onchange = event => world?.focusPlace(id, Number(event.target.value));
       (picker ?? $('#model-controls button')).focus();
@@ -1037,7 +1055,12 @@ document.addEventListener('click', event => {
       announce(saved.has(selected) ? '已加入收藏。' : '已取消收藏。');
       break;
     }
-    case 'share': void copy(location.href, '分享網址已複製'); break;
+    case 'share': {
+      const link = new URL(location.href);
+      if (english) link.searchParams.set('lang', 'en');
+      void copy(link.href, '分享網址已複製');
+      break;
+    }
     case 'lesson': editLesson(); break;
     case 'tour': startTour(tour); break;
     case 'tour-prev': moveTour(-1); break;
@@ -1045,7 +1068,7 @@ document.addEventListener('click', event => {
     case 'text': showText(); break;
     case 'copy-text': void copy(readableText($('#text-content')), '全文已複製'); break;
     case 'return-map': returnMap(); break;
-    case 'about': showDialog('關於東吳人權島', `<p>這座群島是自主製作的人權教育網站。從學程主島出發，可以走訪十一座議題島。橋梁表示可以一起討論的問題，地標經過微縮與重新設計。</p><p>可用鍵盤、議題索引或純文字頁探索。事件檔案附日期、地區及資料來源，生活情境為教學練習。</p><p>${externalLink(officialProgram, 'source-link')}　${externalLink(['3D 素材來源', '/art/character-attribution.html'], 'source-link')}</p>`); break;
+    case 'about': showDialog('關於東吳人權島', `<p>這座群島是自主製作的人權教育網站。從學程主島出發，可以走訪十一座議題島。橋梁表示可以一起討論的問題，地標經過微縮與重新設計。</p><p>可用鍵盤、議題索引或純文字頁探索。事件檔案附日期、地區及資料來源，生活情境為教學練習。</p><p>${externalLink(officialProgram, 'source-link')}　${externalLink(['3D 素材來源', '/art/character-attribution.html' + (english ? '?lang=en' : '')], 'source-link')}</p>`); break;
   }
 });
 window.addEventListener('hashchange', handleLocation);

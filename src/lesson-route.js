@@ -12,7 +12,8 @@ export function lessonTopics(input) {
 
 export function lessonLink(location, ids) {
   const url = new URL(location);
-  url.search = '';
+  // Carry the reading language only. Unrelated parameters can be private.
+  url.search = url.searchParams.get('lang') === 'en' ? '?lang=en' : '';
   url.hash = 'lesson=' + lessonTopics(ids).join(',');
   return url.href;
 }
@@ -63,7 +64,11 @@ export function lessonEditor({ dialog, ink, copy, start, shared }) {
     const target = remove !== undefined ? Math.min(ids.length - 1, i) : i - 1;
     ($(`[data-up="${target}"]:enabled`, list) ?? $(`[data-remove="${target}"]`, list) ?? picker).focus();
   };
-  $('[data-link]', editor).onclick = () => copy(lessonLink(location.href, ids), '課堂路線網址已複製');
+  $('[data-link]', editor).onclick = () => {
+    const page = new URL(location.href);
+    if (document.documentElement.lang === 'en') page.searchParams.set('lang', 'en');
+    copy(lessonLink(page, ids), '課堂路線網址已複製');
+  };
   $('[data-begin]', editor).onclick = () => start([tour[0], ...ids]);
   draw();
 }

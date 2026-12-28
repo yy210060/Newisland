@@ -1,3 +1,4 @@
+import { t, english } from './language.js';
 import * as THREE from 'three';
 import { districtDesigns, waterCourt } from './district-designs.js';
 import { districtPlots } from './district-layout.js';
@@ -402,7 +403,21 @@ export function addDistrictSigns(group, labels) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 29px sans-serif';
-    for (let i = 0; i < text.length; i++) ctx.fillText(text[i], 96, text.length === 1 ? 50 : 29 + i * 38, 180);
+    const lines = text.map(line => t(line));
+    // Balance a long single-line English storefront name across the available board.
+    if (english && lines.length === 1 && ctx.measureText(lines[0]).width > 180) {
+      const words = lines[0].split(' ');
+      let widthNeeded = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+        const w = Math.max(...pair.map(line => ctx.measureText(line).width));
+        if (w < widthNeeded) {
+          lines.splice(0, lines.length, ...pair);
+          widthNeeded = w;
+        }
+      }
+    }
+    for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], 96, lines.length === 1 ? 50 : 29 + i * 38, 180);
     const map = new THREE.CanvasTexture(paper);
     map.colorSpace = THREE.SRGBColorSpace;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(width * .96, height * .90),

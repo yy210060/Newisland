@@ -1,3 +1,4 @@
+import { t, english } from './language.js';
 import { photoLens } from './photo-lens.js';
 import { exposure } from './photo-light.js';
 import { makeScenePeople } from './scene-people.js';
@@ -71,7 +72,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.domElement.tabIndex = 0;
-  renderer.domElement.setAttribute('aria-label', '三維群島地圖');
+  renderer.domElement.setAttribute('aria-label', t('三維群島地圖'));
   renderer.domElement.setAttribute('aria-describedby', 'map-keyboard-help');
   root.append(renderer.domElement);
   const labelRenderer = new CSS2DRenderer();
@@ -193,7 +194,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.type = 'button';
     button.className = 'place-pin';
     button.dataset.placePin = place.id;
-    button.textContent = place.name;
+    button.textContent = t(place.name);
     button.addEventListener('click', () => onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
     const pinHeight = recreationPins[place.id];
@@ -226,7 +227,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     const button = document.createElement('button');
     button.className = 'place-pin bridge-pin';
     button.type = 'button';
-    button.textContent = bridgeDesigns[to].name;
+    button.textContent = t(bridgeDesigns[to].name);
     button.addEventListener('click', () => onBridge?.(to));
     const label = pinLabel(button);
     label.position.copy(mid);
@@ -372,7 +373,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     return { id: island.id, land, points };
   });
-  const islandLabelLayout = makeIslandLabelLayout(root, landLayout);
+  const islandLabelLayout = makeIslandLabelLayout(root, landLayout, english);
   const fullOutline = landLayout.flatMap(({ points }) => points);
   const localOutline = landLayout.filter(({ id }) => id && !overseasIslands.some(island => island.id === id) && id !== promoIsland.id)
     .flatMap(({ points }) => points);
@@ -388,9 +389,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     button.className = 'island-pin' + (island.id === 'soochow' ? ' hub-pin' : '');
     button.style.setProperty('--pin', island.color);
     button.dataset.islandId = island.id;
-    button.setAttribute('aria-label', island.name);
-    button.title = island.name;
-    button.innerHTML = `<span class="pin-dot"></span><span data-island-name>${island.name}</span>`;
+    // Place labels in their final language before measuring for collision avoidance.
+    const name = t(island.name);
+    button.setAttribute('aria-label', name);
+    button.title = name;
+    button.innerHTML = '<span class="pin-dot"></span><span data-island-name></span>';
+    button.lastElementChild.textContent = name;
     button.addEventListener('click', () => island.id === inset.id ? onPlace?.(inset.id) : onSelect(island.id));
     const label = pinLabel(button);
     label.position.set(island.x + (island.labelX ?? 0), 3.7, island.z + (island.labelZ ?? island.radius * .18));
@@ -707,8 +711,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       button.className = 'island-pin satellite-pin';
       button.style.setProperty('--pin', nodeColors[i]);
       const [name] = satellitesByIsland[id][i];
-      button.textContent = name;
-      button.setAttribute('aria-label', nodes[i][0] + '・' + name);
+      button.textContent = t(name);
+      button.setAttribute('aria-label', t(nodes[i][0]) + (english ? ' · ' : '・') + t(name));
       button.addEventListener('click', () => onNode?.(i));
       const label = pinLabel(button);
       label.position.set(0, 5.18, 0);

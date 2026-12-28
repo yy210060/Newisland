@@ -1,3 +1,4 @@
+import './language.js';
 import { watchWeeklyIssues } from './weekly-issue.js';
 import { $, storeLocal } from './ui.js';
 import { accessSettingsKey, applyReadingPreferences, readAccessSettings, readingPreferenceFields, watchReadingPreferences } from './reading-preferences.js';
