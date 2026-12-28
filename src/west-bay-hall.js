@@ -1,0 +1,326 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { deckY } from './west-bay.js';
+import { materialFor } from './materials.js';
+import { reflectMaterial } from './art-light.js';
+import { nightBatch, setNightLights } from './night-lighting.js';
+
+const graphite='#234657', steel='#537c81', brass='#e7a852', cream='#f7e7c7';
+const cedar='#b67442', oak='#deaa6f', ink='#224455', jade='#19877f', coral='#cd5843';
+const box=new T.BoxGeometry(), cushion=new RoundedBoxGeometry(1,1,1,1,.16);
+const leaf=new T.IcosahedronGeometry(.5,1), drum=new T.CylinderGeometry(.5,.5,1,20);
+
+const glass=reflectMaterial(new T.MeshStandardMaterial({
+  color:'#98d6dc',roughness:.21,metalness:.11,transparent:true,opacity:.47,
+  depthWrite:false,side:T.DoubleSide,forceSinglePass:true
+}),.65);
+
+// Keep the roof and the occupied level in separate batches. The cutaway can
+// then reveal all amenities without replacing the building or its pick target.
+function fittings(parent) {
+  const rows=new Map(), lamps=[], part=new T.Object3D();
+  function add(x,y,z,w,h,d,paint,finish='paint',shape=box,pitch=0,roll=0,yaw=0) {
+    const key=shape.id+'/'+finish;
+    if (!rows.has(key)) rows.set(key,{shape,finish,items:[]});
+    part.position.set(x,y,z);
+    part.scale.set(w,h,d);
+    part.rotation.set(pitch,yaw,roll);
+    part.updateMatrix();
+    rows.get(key).items.push([part.matrix.clone(),paint]);
+  }
+  function lamp(x,y,z,w,h,d,paint='#ffdf99') {
+    lamps.push({x,y,z,w,h,d,paint});
+  }
+  function planter(x,y,z,w,depth=.38) {
+    add(x,y+.146,z,w,.292,depth,'#a35c42');
+    add(x,y+.284,z,w+.041,.059,depth+.04,oak,'timber');
+    add(x,y+.326,z,w-.08,.04,depth-.08,'#533832');
+    const count=Math.ceil(w/.22);
+    for(let i=0;i<count;i++) {
+      const u=x+w*((i+.5)/count-.5),h=.27+.12*Math.sin(5*i+x);
+      add(u,y+.334+h*.25,z,.34,h*1.51,depth*.87,['#387261','#87ac58','#4d995f'][i%3],'paint',leaf);
+      if(i%3!==1)add(u,y+.34+h,z+.076,.114,.123,.14,i%2?'#ffd279':'#e66c50','paint',leaf);
+    }
+  }
+  function finish() {
+    const color=new T.Color();
+    for(const {shape,finish,items} of rows.values()) {
+      const mat=finish==='clear'?glass:materialFor(finish);
+      const mesh=new T.InstancedMesh(shape,mat,items.length);
+      items.forEach(([matrix,paint],i)=>{
+        mesh.setMatrixAt(i,matrix);
+        mesh.setColorAt(i,color.set(paint));
+      });
+      mesh.castShadow=mesh.receiveShadow=mat!==glass;
+      parent.add(mesh);
+    }
+    if(lamps.length)parent.add(nightBatch(lamps));
+  }
+  return {add,lamp,planter,finish};
+}
+
+// Two rising bays, with the lower seam draining towards the garden. All
+// trims, rafters and glazing sample the same continuous profile.
+const eave=x=>5.135-.57*Math.cos((x+70.82)*Math.PI/3.29);
+const shellMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.16});
+function canopy(group,roof) {
+  const {add,lamp}=roof;
+  const solid=[],windows=[];
+  function strip(x0,x1,z0,z1,level,thickness,paint) {
+    const segments=Math.max(1,Math.ceil((x1-x0)*4));
+    const g=new T.BoxGeometry(x1-x0,thickness,z1-z0,segments,1,1);
+    g.translate((x0+x1)*.5,level,(z0+z1)*.5);
+    const points=g.attributes.position;
+    for(let i=0;i<points.count;i++) points.setY(i,points.getY(i)+eave(points.getX(i)));
+    g.computeVertexNormals();
+    if(!paint) { windows.push(g); return; }
+    const color=new T.Color(paint), colors=new Float32Array(points.count*3);
+    for(let i=0;i<points.count;i++) color.toArray(colors,i*3);
+    g.setAttribute('color',new T.BufferAttribute(colors,3));
+    solid.push(g);
+  }
+  const west=-70.82,east=-57.89,notch=-62.48;
+  // Clerestories let the bus and the transfer path show through the roof.
+  for(const [a,b] of [[19.65,20.94],[22.32,23.13],[25.14,26.98]]) {
+    strip(west,east,a,b,0,.128,'#c9dcd1');
+    for(let z=a+.245;z<b;z+=.28) strip(west,east,z,z+.039,.074,.038,'#7ea4a0');
+  }
+  for(const [a,b] of [[20.94,22.32],[23.13,25.14]]) {
+    strip(west,east,a,b,-.019,.056);
+    for(const z of [a,b])strip(west,east,z-.055,z+.055,.023,.157,steel);
+    strip(west,east,(a+b)/2-.035,(a+b)/2+.035,.018,.055,cream);
+  }
+  strip(west,notch,26.98,27.59,0,.128,'#d4dbc7');
+  strip(west,notch,27.59,29.31,-.019,.056);
+  strip(west,notch,29.31,30.36,0,.128,'#d4dbc7');
+  for (const z of [27.59,29.31])strip(west,notch,z-.058,z+.058,.028,.132,steel);
+  for(const [z,end] of [[19.65,east],[26.98,east],[30.36,notch]]) {
+    strip(west,end,z-.067,z+.067,-.114,.282,graphite);
+    strip(west,end,z-.089,z+.089,.028,.061,brass);
+    strip(west,end,z-.086,z+.086,-.28,.105,cedar);
+  }
+  for(const x of [-70.50,-69.24,-68.01,-66.79,-65.56,-64.33,-63.11,notch,-61.45,-60.42,-59.39,-58.36]) {
+    const end=x<=notch?30.39:26.98, d=end-19.64, z=(end+19.64)/2, y=eave(x);
+    add(x,y-.174,z,.124,.244,d,oak,'timber');
+    add(x,y+.053,z,.071,.113,d,cream,'metal');
+    add(x,y-.301,z,.092,.04,d-.04,cedar,'timber');
+    for (const v of [21.62,24.11]) lamp(x,y-.334,v,.055,.028,1.27);
+  }
+  for(const x of [west,east]) {
+    const d=x===east?7.38:10.84;
+    add(x,eave(x)-.066,19.63+d/2,.147,.359,d,graphite,'metal');
+    add(x,eave(x)+.105,19.63+d/2,.185,.06,d+.038,brass,'metal');
+  }
+  for(const [pieces,mat,name] of [[solid,shellMaterial,'west-bay-twin-wave'],[windows,glass,'west-bay-skylights']]) {
+    const mesh=new T.Mesh(mergeGeometries(pieces),mat);
+    mesh.name=name;
+    mesh.castShadow=mesh.receiveShadow=mat!==glass;
+    group.add(mesh);
+  }
+}
+
+// Split each column at the cutaway line. The lower stubs stay in place so
+// the interior still describes the real platform footprint.
+function structure(roof,level) {
+  for(const [x,z] of [[-70.30,20.13],[-65.56,20.13],[-62.48,20.13],[-58.26,20.13],
+    [-70.22,30.60],[-65.68,30.60],[-62.59,30.33],[-58.23,26.87]]) {
+    const y=eave(x)-.188;
+    level.add(x,deckY+.173,z,.36,.346,.36,steel,'metal');
+    level.add(x,deckY+.346,z,.35,.055,.352,brass,'metal');
+    level.add(x,2.286,z,.192,.612,.192,graphite,'metal');
+    roof.add(x,(2.567+y)*.5,z,.19,y-2.567,.19,graphite,'metal');
+    for(const s of [-1,1]) {
+      roof.add(x+s*.108,(2.59+y)*.5,z,.045,y-2.59,.129,oak,'timber');
+      if(x+s*.55<-70.82||x+s*.55>-57.92)continue;
+      const target=x+s*.55,h=eave(target)-.177,foot=y-.97;
+      const span=Math.hypot(.55,h-foot);
+      roof.add(x+s*.275,(foot+h)/2,z>30?30.28:z,.092,span,.116,cedar,'timber',box,0,-Math.atan2(s*.55,h-foot));
+    }
+    if(z>30)roof.add(x,y-.136,30.36,.213,.245,.74,steel,'metal');
+    roof.lamp(x,y-.41,z,.242,.083,.241);
+  }
+  // Back the independently updated timetable, which sits at z=30.77.
+  level.add(-67.95,3.51,30.597,4.63,1.086,.129,graphite,'metal');
+  for(const x of [-70.22,-65.68])level.add(x,3.34,30.599,.166,1.502,.166,graphite,'metal');
+}
+
+function seatBank(level,cx,z,count,tone) {
+  const {add}=level;
+  add(cx,1.886,z,count*.592,.084,.107,ink,'metal');
+  for(const s of [-1,1]) {
+    const x=cx+s*(count-.72)*.297;
+    add(x,1.787,z,.088,.291,.113,steel,'metal');
+    add(x,1.682,z,.123,.065,.449,graphite,'metal');
+  }
+  for(let i=0;i<count;i++) {
+    const x=cx+(i-(count-1)/2)*.596;
+    add(x,1.995,z,.549,.134,.503,tone,'paint',cushion);
+    add(x,2.252,z+.226,.545,.471,.116,tone,'paint',cushion,.13);
+    add(x,2.363,z+.172,.286,.043,.028,cream);
+  }
+  for(let i=0;i<=count;i++) {
+    const x=cx+(i-count/2)*.596;
+    add(x,2.027,z+.102,.044,.356,.059,steel,'metal');
+    add(x,2.204,z,.057,.07,.42,oak,'timber');
+  }
+}
+function waiting(level) {
+  const {add,lamp,planter}=level;
+  seatBank(level,-69.15,28.71,3,jade);
+  seatBank(level,-60.91,20.28,4,'#497c98');
+  planter(-65.91,deckY,20.018,5.17,.49);
+  planter(-69.87,deckY,20.018,1.67,.51);
+  // Quiet bay. The 1.30-wide gap at the end is kept free for a chair.
+  add(-60.81,2.107,19.807,3.36,.948,.049,'#a1d7db','clear');
+  for(const x of [-62.49,-60.81,-59.13])add(x,2.14,19.81,.061,1.01,.096,graphite,'metal');
+  add(-60.81,2.645,19.81,3.44,.069,.103,oak,'timber');
+  // Low play and reading corner alongside the accessible waiting seats.
+  for(const [i,c] of [coral,brass,jade].entries()){
+    const x=-66.24+.51*Math.cos(i*2.3),z=28.96+.54*Math.sin(i*2.3);
+    add(x,1.778,z,.374,.259,.37,c,'paint',drum);
+  }
+  add(-66.24,1.841,28.96,.127,.39,.127,steel,'metal',drum);
+  add(-66.24,2.059,28.96,.717,.098,.717,oak,'timber',drum);
+  for (const [i,c] of [coral,cream,jade].entries()) add(-66.21+i*.045,2.133+i*.045,28.96,.248,.041,.174,c,'paint',box,0,0,i*.41);
+  planter(-69.6,deckY,30.03,1.52);
+  for(const side of [-1,1])add(-70.497,2.16,28.503+side*1.12,.094,1.03,.096,steel,'metal');
+  add(-70.495,2.104,28.504,.041,.902,2.246,cream,'clear');
+  add(-70.495,2.66,28.504,.13,.078,2.37,oak,'timber');
+  lamp(-67.95,2.94,30.55,4.29,.056,.076);
+}
+
+// Retail and the low service counter face north, leaving the entire cross
+// aisle, the waiting apron and both mouths of the accessible route open.
+function kiosk(level,roof) {
+  const {add,lamp}=level;
+  add(-59.32,2.676,30.286,2.19,2.071,.126,jade);
+  for(const [i,h] of [2.17,2.78,3.32].entries()) {
+    add(-59.32,h,30.07,2.135,.068,.392,oak,'timber');
+    for(let j=0;j<9;j++) {
+      const x=-60.19+j*.217;
+      add(x,h+.149,30.054,.165,.211,.169,[cream,coral,'#8bb991',brass][(j+2*i)%4]);
+      add(x,h+.161,29.967,.114,.052,.026,ink);
+    }
+    lamp(-59.32,h-.05,29.897,2.075,.026,.063);
+  }
+  // The lowered reception wing leaves open knee space below the worktop.
+  add(-61.47,2.016,27.915,1.636,.082,.493,oak,'timber');
+  for(const sign of [-1,1])add(-61.47+sign*.728,1.826,27.91,.092,.362,.421,graphite,'metal');
+  add(-61.14,2.212,27.973,.122,.304,.11,steel,'metal');
+  add(-61.14,2.346,27.937,.461,.267,.063,ink);
+  add(-61.14,2.356,27.899,.405,.207,.026,'#96d6cf','glass');
+  // Cafe bar, pastry vitrine, espresso maker and cups.
+  add(-59.35,1.981,28.113,2.168,.681,.668,'#8c5437','timber');
+  for(let i=0;i<21;i++)add(-60.369+.102*i,1.993,27.775,.054,.605,.054,oak,'timber');
+  add(-59.35,2.328,28.113,2.281,.081,.758,cream,'terrazzo');
+  add(-59.948,2.549,28.07,.874,.366,.443,'#d8f2ef','clear');
+  for(const h of [2.394,2.709])add(-59.948,h,28.07,.885,.038,.455,brass,'metal');
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++)add(-60.214+.269*i,2.478,27.976+j*.18,.224,.123,.157,i%2?cedar:oak,'paint',leaf);
+  add(-58.781,2.572,28.178,.668,.397,.388,coral,'paint',cushion);
+  add(-58.781,2.61,27.972,.605,.174,.046,steel,'metal');
+  for(const x of [-58.95,-58.62]) {
+    add(x,2.506,27.925,.066,.114,.065,graphite,'metal',drum);
+    add(x,2.411,27.9,.104,.087,.109,cream,'paint',drum);
+    add(x,2.824,28.11,.116,.134,.112,cream,'paint',drum);
+  }
+  // Sliding frontage, grab rails and a turning bay inside the washroom.
+  add(-62.457,2.596,29.65,.108,1.905,1.773,cream);
+  add(-60.568,2.596,29.65,.108,1.905,1.773,cream);
+  add(-61.51,2.594,30.454,1.898,1.91,.102,'#82a9a1');
+  add(-61.177,2.59,28.808,1.23,1.90,.078,jade);
+  add(-62.121,2.586,28.816,.581,1.896,.068,'#427676');
+  add(-61.775,2.451,28.75,.037,.381,.058,brass,'metal');
+  add(-61.503,2.151,30.29,1.415,.068,.057,cream,'metal');
+  add(-61.917,1.914,30.02,.51,.519,.649,cream,'paint',cushion);
+  // The planted mezzanine is carried by the rear wall and corner posts.
+  roof.add(-60.289,3.817,29.155,4.695,.225,3.028,graphite,'metal');
+  roof.add(-60.289,3.956,29.155,4.731,.09,3.041,oak,'timber');
+  for (const x of [-62.42,-60.563,-58.192]) {
+    add(x,2.711,28.578,.119,2.135,.139,graphite,'metal');
+    add(x,2.711,30.38,.118,2.135,.128,graphite,'metal');
+  }
+  for(const z of [27.768,30.556]) {
+    roof.planter(-60.283,4,z,4.414,.346);
+    roof.add(-60.28,4.59,z,4.522,.06,.067,brass,'metal');
+    for(const x of [-62.44,-61.35,-60.26,-59.17,-58.08])roof.add(x,4.308,z,.055,.594,.058,steel,'metal');
+    roof.lamp(-60.28,3.791,z+(z>29?.122:-.122),4.557,.036,.053);
+  }
+  for(const x of [-62.5,-58.087]) {
+    roof.add(x,4.319,29.147,.037,.632,2.71,'#99dacf','clear');
+    roof.add(x,4.653,29.147,.078,.076,2.83,brass,'metal');
+  }
+  for(const [i,x] of [-61.605,-60.247,-58.924].entries()) {
+    roof.add(x,4.177,29.17,.67,.361,.708,'#c66e4b','paint',drum);
+    roof.add(x,4.569,29.17,.097,.792,.13,cedar,'timber');
+    roof.add(x,4.90,29.17,.922,1.041,.915,['#337a5a','#78a247','#3e8967'][i],'paint',leaf);
+    roof.add(x+.279,4.799,29.296,.647,.602,.686,'#8db555','paint',leaf);
+  }
+}
+
+function stationClock(group,level) {
+  const {add}=level;
+  const x=-62.37,y=4.37,z=30.677;
+  for(const [dz,size,c] of [[-.074,1.377,graphite],[.008,1.287,brass],[.073,1.176,'#fff4ce']]) {
+    add(x,y,z+dz,size,.105,size,c,'paint',drum,Math.PI/2);
+  }
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6;
+    add(x+.48*Math.sin(a),y+.48*Math.cos(a),z+.139,.049,i%3?.093:.155,.039,ink,'paint',box,0,-a);
+  }
+  add(x,y,z+.224,.129,.091,.129,coral,'paint',drum,Math.PI/2);
+  add(x,3.195,30.606,.189,3.091,.142,graphite,'metal');
+  const hands=new T.InstancedMesh(box,materialFor('metal'),2);
+  hands.name='west-bay-clock-hands';
+  hands.setColorAt(0,new T.Color(ink));
+  hands.setColorAt(1,new T.Color(coral));
+  hands.frustumCulled=false;
+  group.add(hands);
+  let minute=-1;
+  const t=new T.Object3D();
+  return seconds=>{
+    const at=Math.floor(seconds/60);
+    if(minute===at)return;
+    minute=at;
+    for(const i of [0,1]) {
+      const a=(minute%(i?60:720))*2*Math.PI/(i?60:720);
+      const length=i?.452:.328;
+      t.position.set(x+Math.sin(a)*length*.5,y+Math.cos(a)*length*.5,z+.174+.037*i);
+      t.rotation.z=-a;
+      t.scale.set(i?.037:.065,length,.032);
+      t.updateMatrix();
+      hands.setMatrixAt(i,t.matrix);
+    }
+    hands.instanceMatrix.needsUpdate=true;
+  };
+}
+
+export function westBayHall() {
+  const group=new T.Group(), top=new T.Group(), room=new T.Group();
+  group.name='west-bay-hall';
+  group.userData.transport='west-bay';
+  top.name='west-bay-roof';
+  room.name='west-bay-concourse';
+  group.add(top,room);
+  const roof=fittings(top), level=fittings(room);
+  canopy(top,roof);
+  structure(roof,level);
+  waiting(level);
+  kiosk(level,roof);
+  const clock=stationClock(room,level);
+  level.finish();
+  roof.finish();
+  function setOpen(open) { top.visible=!open; }
+  let lit=false;
+  function update(seconds,reduced,night) {
+    if(night!==lit) {
+      setNightLights(group,Boolean(night));
+      lit=night;
+    }
+    // The clock moves by whole minutes only, without a sweeping second hand.
+    const now=seconds>1e9?seconds:Date.now()/1000;
+    clock(now+8*3600);
+  }
+  update(0,true,false);
+  return {group,setOpen,update};
+}

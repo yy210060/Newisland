@@ -1,3 +1,4 @@
+import { westBayCenter } from './west-bay-center.js';
 import * as THREE from 'three';
 import { makeInshoreBoat, makeInshoreWake, poseInshoreBoat } from './boat-art.js';
 import { civicIslandId, groundById } from './islands.js';
@@ -476,6 +477,8 @@ function civicVehicles(parent, infrastructure, invalidate) {
 export function createTransit(invalidate) {
   const group = new THREE.Group();
   const infrastructure = new THREE.Group();
+  const bay = westBayCenter();
+  infrastructure.add(bay.group);
   const displays = createPlatformDisplays(infrastructure);
   const railwayReady = track(infrastructure, invalidate, displays);
   addBusStops(infrastructure, box);
@@ -533,6 +536,7 @@ export function createTransit(invalidate) {
     services.update(railSeconds * 1000);
     seconds = time;
     current = trainState(railSeconds);
+    bay.update(railSeconds,reduced,afterDark);
     displays.update(railSeconds, reduced);
     for (const [i, car] of trains.entries()) {
       const turn = coastalCarTurn(current.turn, i);
@@ -582,7 +586,7 @@ export function createTransit(invalidate) {
   }
   update(0);
   return {
-    group, infrastructure, update, moving,
+    group, infrastructure, update, moving, bay,
     ready: Promise.all([...trainCars.map(({ ready }) => ready), railwayReady, planeReady, duckReady, shuttleReady, drift.ready, wheel.ready, services.ready]),
     light(on) {
       afterDark = on;
