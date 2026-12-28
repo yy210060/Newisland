@@ -88,6 +88,18 @@ export function westBayDeck(){
   add(solid([[l,n+.65],[l+.65,n],[r-.65,n],[r,n+.65],[r,s-.65],[r-.65,s],[l+.65,s],[l,s-.65],
     [l,24+W],[-59.65,24+W],[-59.65,24-W],[l,24-W]],deckY,.35),'#e7d8bf');
   block(-60.825,roadY-.12,24,2.35,.24,2*W,'#506272');
+  // Reserve a second bay as a flush apron. Four inlaid corners, without
+  // another approach road or queue, keep its future footprint visible.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    block(-65.22+sx*4.49,deckY+.009,21.93+sz*.829,.72,.015,.046,'#608889');
+    block(-65.22+sx*4.827,deckY+.009,21.93+sz*.613,.046,.015,.384,'#608889');
+  }
+  // Amber edge markers at the bumper, and low white studs along the kerb.
+  for(const side of [-1,1]){
+    block(-59.54,deckY+.095,24+side*.44,.19,.19,.52,'#24565b');
+    lights.push({x:-59.643,y:deckY+.104,z:24+side*.44,w:.024,h:.052,d:.38,paint:'#ffb345'});
+    for(let i=0;i<9;i++)lights.push({x:-70.45+i*1.23,y:deckY+.012,z:24+side*.88,w:.27,h:.018,d:.042,paint:'#ffe5ac'});
+  }
   for(const x of [-69.5,-65.5,-61.5,-56])for(const z of [20.5,25.2,30])pile(x,z,.28);
   for(const z of [19.52,30.98])for(const x of [-69,-66,-62,-59,-56]){
     if(z>30 && x===-62||z<20 && x===-56)continue;
@@ -101,7 +113,15 @@ export function westBayDeck(){
       // A short taper avoids laying a wide square slab into the island.
       add(bridgeRibbon([a,b],4.8,land,{thickness:.29}),'#e2cfaf');
       if(c.x>b.x)add(bridgeRibbon([b,c],1.62,land,{thickness:.29}),'#d8c5a3');
-      for(const side of [-1,1])pile(a.x+span*.42,a.z+side*1.55);
+      for(const side of [-1,1]){
+        pile(a.x+span*.42,a.z+side*1.55);
+        const z=a.z+side*2.34;
+        for(const x of [a.x+.48,b.x-.13]){
+          block(x,deckY+.236,z,.065,.472,.07,'#215064');
+          lights.push({x,y:deckY+.506,z,w:.085,h:.061,d:.094});
+        }
+        block(a.x+span*.5+.175,deckY+.432,z,span-.58,.064,.066,'#b78752');
+      }
       block(a.x+.18,deckY+.012,a.z,.16,.022,4.65,'#dea337');
     }else{
       // A short square first segment meets the entire edge of the concourse,
@@ -109,18 +129,32 @@ export function westBayDeck(){
       const first=path[0].clone();
       first.z+=i===0?-1:1;
       add(bridgeRibbon([path[0],first,path[1]],1.95,land,{thickness:.26}),'#dcbd91');
-      const [a,b]=path,direction=b.clone().sub(a).normalize();
-      const angle=Math.atan2(direction.x,direction.z);
-      const length=i===0?8.4:3.55;
+      // Mitre the two handrails at the same corner as the deck, so
+      // neither end cuts across the clear opening at the hospital ramp.
+      const [a,b]=path,dir=first.clone().sub(a).normalize();
+      const next=b.clone().sub(first).normalize(), length=i===0?7.4:2.55;
+      const left=v=>new T.Vector3(v.z,0,-v.x);
+      const miter=left(dir).add(left(next)).multiplyScalar(1/(1+dir.dot(next)));
       for(const side of [-.92,.92]){
-        for(let j=0;j<=6;j++){
-          const t=length*j/6, x=a.x+t*direction.x+side*direction.z,z=a.z+t*direction.z-side*direction.x;
-          block(x,deckY+.22,z,.056,.46,.056,'#286174');
-          if(j%3===0)lights.push({x,y:deckY+.46,z,w:.085,h:.08,d:.085});
+        const rail=[a.clone().addScaledVector(left(dir),side),first.clone().addScaledVector(miter,side),
+          first.clone().addScaledVector(next,length).addScaledVector(left(next),side)];
+        for(let k=1;k<rail.length;k++){
+          const start=rail[k-1],end=rail[k],span=start.distanceTo(end);
+          const yaw=Math.atan2(end.x-start.x,end.z-start.z),mid=start.clone().lerp(end,.5);
+          const count=Math.ceil(span/1.3);
+          for(let j=k===1?0:1;j<=count;j++){
+            const {x,z}=start.clone().lerp(end,j/count);
+            block(x,deckY+.22,z,.056,.46,.056,'#286174');
+            if(j===0 || j===count || j%3===0)lights.push({x,y:deckY+.487,z,w:.085,h:.058,d:.085});
+          }
+          add(new T.BoxGeometry(.066,.06,span+.014).rotateY(yaw).translate(mid.x,deckY+.43,mid.z),'#996236');
+          lights.push({x:mid.x,y:deckY+.39,z:mid.z,w:.048,h:.02,d:span,angle:yaw,paint:'#f6c88e'});
         }
-        add(new T.BoxGeometry(.066,.06,length).rotateY(angle).translate(a.x+direction.x*length/2+side*direction.z,deckY+.43,a.z+direction.z*length/2-side*direction.x),'#996236');
       }
-      if(!i)pile(a.x+direction.x*4,a.z+direction.z*4);
+      if(!i){
+        const p=first.clone().addScaledVector(next,3);
+        pile(p.x,p.z);
+      }
     }
   }
   const surface=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,roughness:.83}));

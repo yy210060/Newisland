@@ -228,9 +228,9 @@ function kiosk(level,roof) {
   add(-62.457,2.596,29.65,.108,1.905,1.773,cream);
   add(-60.568,2.596,29.65,.108,1.905,1.773,cream);
   add(-61.51,2.594,30.454,1.898,1.91,.102,'#82a9a1');
-  add(-61.177,2.59,28.808,1.23,1.90,.078,jade);
-  add(-62.121,2.586,28.816,.581,1.896,.068,'#427676');
-  add(-61.775,2.451,28.75,.037,.381,.058,brass,'metal');
+  // Lift the upper partition with the roof, leaving a readable desk in plan.
+  add(-61.51,1.981,28.808,1.84,.67,.078,jade);
+  roof.add(-61.51,2.925,28.808,1.84,1.226,.078,jade);
   add(-61.503,2.151,30.29,1.415,.068,.057,cream,'metal');
   add(-61.917,1.914,30.02,.51,.519,.649,cream,'paint',cushion);
   // The planted mezzanine is carried by the rear wall and corner posts.
@@ -258,6 +258,126 @@ function kiosk(level,roof) {
   }
 }
 
+// Flush recessed joints, interrupted at the reserve berth, station entrances,
+// passenger queue and tactile paths. Stop the vertical joints short of each
+// horizontal run so no coplanar faces touch at the corners.
+function paving({add}) {
+  function course(left,right,top,bottom,count) {
+    const width=right-left, step=(bottom-top)/count;
+    for(let i=0;i<=count;i++) {
+      const z=top+i*step;
+      add((left+right)/2,deckY+.0035,z,width,.009,.024,'#beaf9b');
+      if(i===count)break;
+      for(let x=left+(i%2?.61:1.22);x<right-.12;x+=1.22)
+        add(x,deckY+.0035,z+step*.5,.023,.009,step-.028,'#c8b9a4');
+    }
+    for(const x of [left,right])add(x,deckY+.004,(top+bottom)/2,.05,.009,bottom-top-.03,'#ba9c76');
+  }
+  course(-70.71,-65.13,26.59,27.57,1);
+  course(-70.71,-68.25,27.72,30.56,4);
+  course(-66.78,-65.13,27.72,30.56,4);
+  course(-62.90,-58.03,27.50,30.68,4);
+  course(-70.41,-58.05,19.83,20.84,1);
+}
+
+const trimRing=new T.TorusGeometry(.5,.08,6,20);
+function frontage(level) {
+  const {add,lamp}=level;
+  const brassLamp=(x,z)=>{
+    add(x,3.003,z,.159,.364,.148,cream,'paint',drum);
+    for(const y of [2.813,3.192])add(x,y,z,.187,.053,.169,brass,'metal',drum);
+    lamp(x,3.002,z+.066,.097,.303,.062,'#ffe8ac');
+  };
+  // Privacy screen and a recessed row of clerestory vents. The accessible
+  // entrance faces the wide west approach, away from the service queue.
+  for(let i=0;i<13;i++)add(-62.251+i*.124,2.565,30.539,.077,1.779,.075,i%3?cedar:oak,'timber');
+  add(-61.507,3.336,30.589,1.623,.345,.087,ink);
+  for(let i=0;i<4;i++)add(-61.507,3.21+i*.085,30.658,1.663,.049,.127,oak,'timber',box,-.29);
+  add(-61.528,2.537,30.62,1.055,1.083,.119,'#23526a','paint',cushion);
+  // Raised international access pictogram with a real opening in the wheel.
+  add(-61.625,2.403,30.722,.443,.443,.341,cream,'paint',trimRing);
+  add(-61.668,2.87,30.717,.171,.086,.171,cream,'paint',drum,Math.PI/2);
+  add(-61.619,2.645,30.725,.083,.369,.071,cream,'paint',box,0,.14);
+  add(-61.494,2.692,30.733,.238,.063,.074,cream);
+  add(-61.467,2.513,30.738,.369,.074,.065,cream);
+  add(-61.243,2.384,30.72,.082,.344,.072,cream,'paint',box,0,.403);
+  add(-61.148,2.225,30.719,.151,.064,.061,cream);
+  add(-61.461,1.791,30.693,1.38,.282,.261,cedar,'timber');
+  for(let i=0;i<9;i++)add(-62.04+i*.145,1.96,30.707,.227,.169,.242,i%2?'#91bb68':'#5d924f','paint',leaf);
+  for(const x of [-62.12,-60.86])brassLamp(x,30.662);
+  add(-62.547,2.459,29.545,.084,1.604,1.113,jade);
+  add(-62.588,3.31,29.543,.13,.117,1.62,oak,'timber');
+  add(-62.616,2.463,29.104,.065,.522,.064,brass,'metal');
+  add(-62.602,2.294,30.229,.078,.213,.213,'#47939a');
+  lamp(-62.645,2.295,30.23,.028,.097,.094,'#b3eecc');
+
+  // Shelves visible from the south through a brass-framed cafe window.
+  const x=-59.345;
+  add(x,2.519,30.397,2.158,1.718,.077,'#673f30','timber');
+  add(x,2.432,30.453,1.951,.986,.069,'#325862');
+  for(let i=0;i<3;i++) {
+    const h=2.012+i*.443;
+    add(x,h,30.573,2.094,.056,.293,oak,'timber');
+    if(i===2)break;
+    for(let j=0;j<7;j++) {
+      const u=x+(j-3)*.258;
+      if(!i) {
+        add(u,h+.113,30.586,.227,.158,.18,j%2?'#df8b3d':'#ffd385','paint',leaf);
+        add(u,h+.041,30.59,.235,.031,.214,cream);
+      } else {
+        add(u,h+.151,30.582,.163,.229,.16,[coral,'#66afa8',cream][j%3]);
+        add(u,h+.182,30.666,.099,.074,.018,brass);
+      }
+    }
+    lamp(x,h+.379,30.65,1.89,.035,.062);
+  }
+  add(x,2.447,30.72,2.023,.913,.024,'#b3d7d6','clear');
+  for (const side of [-1,0,1])add(x+side*1.017,2.46,30.74,.059,1.012,.071,brass,'metal');
+  add(x,1.944,30.623,2.204,.106,.387,cream,'terrazzo');
+  add(x,3.214,30.487,2.198,.535,.163,'#7d402e','timber');
+  // Enamel coffee cup, handle, saucer and a two-tone canvas valance.
+  add(x,2.643,30.803,.774,.078,.774,brass,'metal',drum,Math.PI/2);
+  add(x,2.643,30.849,.707,.06,.707,'#86432c','paint',drum,Math.PI/2);
+  add(x-.03,2.608,30.903,.364,.188,.059,cream,'paint',cushion);
+  add(x+.155,2.634,30.911,.145,.135,.161,cream,'paint',trimRing);
+  add(x,2.456,30.914,.479,.046,.038,brass,'metal');
+  for(const s of [-1,1])add(x+s*.068,2.798,30.899,.034,.111,.041,cream,'paint',box,0,-.21);
+  lamp(x,2.451,30.939,.473,.039,.019);
+  for(let i=-5;i<=5;i++) {
+    const u=x+i*.2,c=i%2?cream:coral;
+    add(u,3.479,30.642,.198,.069,.504,c,'paint',box,.25);
+    add(u,3.373,30.881,.198,.136,.066,c);
+  }
+  for(const u of [x-.79,x+.79])brassLamp(u,30.63);
+  lamp(x,3.246,30.777,1.739,.039,.049);
+}
+
+function attendant({add,lamp}) {
+  // Small non-interactive agent behind the desk, facing the platform.
+  const x=-61.657,z=28.441,skin='#dc956c',cap='#173c50';
+  for(const s of [-1,1]) {
+    add(x+s*.079,1.834,z,.115,.356,.132,cap);
+    add(x+s*.079,1.696,z-.04,.127,.094,.201,'#2c303d');
+    add(x+s*.173,2.159,z-.065,.119,.214,.118,jade,'paint',leaf,.66);
+    add(x+s*.169,2.093,z-.196,.087,.114,.236,skin,'paint',leaf,.17);
+  }
+  add(x,2.099,z,.299,.372,.22,jade,'paint',cushion);
+  add(x,2.234,z-.113,.117,.101,.032,cream,'paint',box,0,.79);
+  add(x+.087,2.168,z-.122,.093,.055,.018,brass);
+  add(x,2.442,z-.022,.369,.394,.356,skin,'paint',leaf);
+  add(x,2.491,z+.029,.401,.363,.345,'#4d332d','paint',leaf);
+  for(const s of [-1,1])add(x+s*.073,2.432,z-.181,.034,.049,.026,cap,'paint',leaf);
+  add(x,2.626,z-.005,.407,.132,.409,cap,'paint',drum);
+  add(x,2.577,z-.167,.387,.038,.261,brass,'paint',drum);
+  add(x,2.63,z-.21,.067,.016,.067,cream,'paint',drum,Math.PI/2);
+  // Printed ticket and an illuminated call button.
+  add(x-.19,2.067,27.865,.179,.021,.219,cream,'paint',box,0,0,-.235);
+  add(-62.119,2.096,27.90,.157,.079,.157,graphite,'metal',drum);
+  add(-62.119,2.154,27.90,.115,.067,.115,brass,'paint',drum);
+  lamp(-61.478,1.984,27.668,1.479,.031,.023);
+  lamp(-59.355,2.312,27.727,2.089,.033,.048);
+}
+
 function stationClock(group,level) {
   const {add}=level;
   const x=-62.37,y=4.37,z=30.677;
@@ -269,6 +389,8 @@ function stationClock(group,level) {
     add(x+.48*Math.sin(a),y+.48*Math.cos(a),z+.139,.049,i%3?.093:.155,.039,ink,'paint',box,0,-a);
   }
   add(x,y,z+.224,.129,.091,.129,coral,'paint',drum,Math.PI/2);
+  for(let i=0;i<4;i++)level.lamp(x+.583*Math.sin(i*Math.PI/2),y+.583*Math.cos(i*Math.PI/2),
+    z+.153,.06,.059,.037,'#ffdd91');
   add(x,3.195,30.606,.189,3.091,.142,graphite,'metal');
   const hands=new T.InstancedMesh(box,materialFor('metal'),2);
   hands.name='west-bay-clock-hands';
@@ -307,6 +429,9 @@ export function westBayHall() {
   structure(roof,level);
   waiting(level);
   kiosk(level,roof);
+  paving(level);
+  frontage(level);
+  attendant(level);
   const clock=stationClock(room,level);
   level.finish();
   roof.finish();

@@ -60,6 +60,9 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
       frame(wx,(top+bottom)/2,wz,.063,top-bottom,.082,navy,a);
       frame(wx,(top+bottom)/2,wz,.385,top-bottom,.025,ivory,a,'glass');
     }
+    if(i%4===0&&!front(lowDoor)&&!front(highDoor)){
+      lights.push({x:x+1.09*Math.sin(a),y:(top+bottom)/2,z:z+1.09*Math.cos(a),w:.038,h:top-bottom-.21,d:.032,angle:a,paint:'#ffd987'});
+    }
     if(i%2===0)lights.push({x:wx,y:top-.105,z:wz,w:.28,h:.05,d:.084,angle:a});
   }
   const cabin=new T.Group(), car=fixtures(cabin);
@@ -177,22 +180,35 @@ export function westTransfer(){
     piece(edge.x,1.55,a.z+length/2,.057,.06,length,teal);
     piece(edge.x,1.37,edge.z,.055,.4,.055,navy);
   }
+  // Use the same mitred cross-sections as the footway. Two rectangular
+  // sheets would overlap on the inside and leave a hole on the outside.
+  const canopy=new T.Mesh(bridgeRibbon(upper,1.76,[],{rise:1.725,thickness:.044}),clear);
+  canopy.name='west-bay-bridge-canopy';
+  group.add(canopy);
+  const bend=Math.tan((Math.PI/2-angle)/2);
   for(let i=1;i<upper.length;i++){
     const a=upper[i-1],b=upper[i],axis=b.clone().sub(a).normalize();
-    const len=a.distanceTo(b),yaw=Math.atan2(axis.x,axis.z),steps=Math.ceil(len/1.45);
-    const center=a.clone().lerp(b,.5);
-    piece(center.x,6.3,center.z,1.76,.064,len+.02,ivory,yaw,'glass');
+    const yaw=Math.atan2(axis.x,axis.z),steps=Math.ceil(a.distanceTo(b)/1.45);
+    for(let j=i===1?0:1;j<=steps;j++){
+      const {x,z}=a.clone().lerp(b,j/steps);
+      const joint=i===1&&j===steps;
+      piece(x,6.346,z,joint?1.91:1.75,.061,.069,ivory,joint?(angle+Math.PI/2)/2:yaw);
+    }
     for(const side of [-1,1]){
-      const dx=side*.746*axis.z,dz=-side*.746*axis.x;
+      const offset=new T.Vector3(axis.z,0,-axis.x).multiplyScalar(side*.746);
+      const start=a.clone().add(offset),end=b.clone().add(offset);
+      if(i===1)end.addScaledVector(axis,-side*.746*bend);
+      else start.addScaledVector(axis,side*.746*bend);
+      const center=start.clone().lerp(end,.5),len=start.distanceTo(end);
       for(const [h,w,c] of [[4.49,.13,navy],[5.09,.05,amber],[6.32,.08,teal]]){
-        piece(center.x+dx,h,center.z+dz,.085,w,len+.04,c,yaw);
+        piece(center.x,h,center.z,.085,w,len+.032,c,yaw);
       }
-      piece(center.x+dx,4.83,center.z+dz,.035,.45,len,ivory,yaw,'glass');
-      for(let j=0;j<=steps;j++){
-        const {x,z}=a.clone().lerp(b,j/steps);
-        piece(x+dx,5.45,z+dz,.048,1.72,.058,navy,yaw);
-        if(side===1)piece(x,6.335,z,1.75,.063,.072,ivory,yaw);
-        lights.push({x:x+dx,y:5.13,z:z+dz,w:.07,h:.068,d:.075,paint:'#ffce87'});
+      lights.push({x:center.x,y:6.271,z:center.z,w:.064,h:.025,d:len-.04,angle:yaw,paint:'#fbe9b8'});
+      piece(center.x,4.83,center.z,.035,.45,len,ivory,yaw,'glass');
+      for(let j=i===1?0:1;j<=steps;j++){
+        const {x,z}=start.clone().lerp(end,j/steps);
+        piece(x,5.45,z,.048,1.72,.058,navy,yaw);
+        lights.push({x,y:5.13,z,w:.07,h:.068,d:.075,paint:'#ffce87'});
       }
     }
   }
