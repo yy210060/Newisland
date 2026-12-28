@@ -2,7 +2,7 @@ export const textBlockAttributes = 'tabindex="0" data-text-block';
 
 export function readableText(article) {
   const content = article.cloneNode(true);
-  for (const element of content.querySelectorAll('nav, [aria-hidden="true"]')) element.remove();
+  for (const element of content.querySelectorAll('nav, .portrait-listen, [aria-hidden="true"]')) element.remove();
   for (const element of content.querySelectorAll('br, hr')) element.replaceWith('\n');
   for (const block of content.querySelectorAll('section, h2, h3, h4, p, li, dt, dd, figcaption, summary')) {
     block.before('\n');
@@ -18,6 +18,14 @@ export function addTextSelection(article) {
   const status = document.createElement('span');
   status.className = 'visually-hidden';
   status.setAttribute('role', 'status');
+  let announcement;
+  function announce(message) {
+    // Empty the live region before repeating the same confirmation on a
+    // different paragraph. Preserve the selection and the keyboard focus.
+    clearTimeout(announcement);
+    status.textContent = '';
+    announcement = setTimeout(() => { status.textContent = message; }, 80);
+  }
   article.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         !event.target.matches('[data-text-block]')) return;
@@ -29,7 +37,7 @@ export function addTextSelection(article) {
     selection.removeAllRanges();
     selection.addRange(range);
     event.target.scrollIntoView({ block: 'nearest' });
-    status.textContent = '已選取目前段落。';
+    announce('已選取目前段落。');
   });
   const controls = document.createElement('details');
   controls.className = 'text-access text-selection';
@@ -72,5 +80,6 @@ export function addTextSelection(article) {
   controls.querySelector('button').addEventListener('click', () => {
     text.focus();
     text.select();
+    announce('已選取全文。');
   });
 }

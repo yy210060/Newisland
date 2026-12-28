@@ -1,3 +1,4 @@
+import { sceneParagraphs } from './scene-descriptions.js';
 import { weeklyIssueArticle } from './weekly-issue.js';
 import { newsArticle } from './historical-news.js';
 import { figurePortrait } from './figure-photos.js';
@@ -30,7 +31,7 @@ export function textArticle() {
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>
       ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { topic: island.id, selectable: true, subheading: 'h4' })}${nodeNotes(notes, true)}</div>`).join('')}
   </section>`).join('');
-  return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li><li><a href="#text-transport">島上交通</a></li></ul></nav>
+  return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li><li><a href="#text-transport">島上交通</a></li><li><a href="#text-scenes">場景描述</a></li></ul></nav>
     ${sections}
     <section id="text-people" tabindex="-1"><h2 ${textBlock}>代表人物</h2>
       ${representatives.map((person, index) => `<h3 id="text-${person.id}" ${textBlock}>${esc(person.name)}</h3>
@@ -62,5 +63,9 @@ export function textArticle() {
         const note = facilityLearning(id, true);
         return note ? `<h3 ${textBlock}>${esc(label)}</h3>${note}` : '';
       }).join('')}
+    </section>
+    <section id="text-scenes" tabindex="-1"><h2 ${textBlock}>場景描述</h2>
+      <p ${textBlock}>以下依地點描述循環出現的動作，可用標題逐段閱讀。</p>
+      ${sceneParagraphs('', true)}
     </section>`;
 }

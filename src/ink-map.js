@@ -122,17 +122,17 @@ export function createInkMap(view, { onReset, onPlaza }) {
   }
   paint();
 
-  let target = 'soochow', padding = 0;
+  let target = 'soochow', padding = 0, reduced = false;
   function align(smooth = false) {
     if (!view.clientWidth || !points[target]) return;
     const x = points[target][0] / artWidth * stage.clientWidth;
     const available = Math.max(view.clientWidth / 2, view.clientWidth - padding);
-    view.scrollTo({ left: x - available / 2, behavior: smooth ? 'smooth' : 'instant' });
+    view.scrollTo({ left: x - available / 2, behavior: smooth && !reduced ? 'smooth' : 'instant' });
   }
   new ResizeObserver(() => align()).observe(view);
 
   function pan(direction, smooth) {
-    view.scrollBy({ left: direction * view.clientWidth * .66, behavior: smooth ? 'smooth' : 'instant' });
+    view.scrollBy({ left: direction * view.clientWidth * .66, behavior: smooth && !reduced ? 'smooth' : 'instant' });
   }
   view.addEventListener('keydown', event => {
     if (event.target !== view || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -182,7 +182,12 @@ export function createInkMap(view, { onReset, onPlaza }) {
     pinKeyboard(enabled) {
       for (const pin of pins.values()) pin.tabIndex = enabled ? 0 : -1;
     },
-    animate(running) {
+    animate(running, reduce = false) {
+      // 'scroll-behavior: auto' does not interrupt a smooth scroll that was
+      // already sent to the browser before the device preference changed.
+      if (reduce && !reduced) view.scrollTo({ left: view.scrollLeft, behavior: 'instant' });
+      reduced = reduce;
+      running = running && !reduced;
       if (running && !frame) frame = requestAnimationFrame(tick);
       else if (!running && frame) {
         cancelAnimationFrame(frame);

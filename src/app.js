@@ -1,3 +1,4 @@
+import { sceneParagraphs } from './scene-descriptions.js';
 import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
@@ -34,7 +35,7 @@ const reduceMotion = () => settings.reduceMotion ?? motion.matches;
 const mapStyleKey = 'scu-atlas-map-style-v1';
 let mapStyle = readLocal(mapStyleKey, '3d') === 'ink' ? 'ink' : '3d';
 let inkMap, inkPaused = false, worldRequest, sceneIntent = 0;
-let activityPaused = reduceMotion(), labelsOn = true, orbiting = false;
+let mapVisible = false, activityPaused = false, labelsOn = true, orbiting = false;
 const progressKey = 'scu-atlas-progress-v1';
 const oldProgress = readLocal('hr-issue-islands-v1', {});
 const stored = readLocal(progressKey, oldProgress) ?? {};
@@ -51,13 +52,13 @@ const community = communityApp({ dialog: showDialog, world: () => world, openPla
   applyWeather(data, synced = true) { sceneWeather = data; skySynced = synced; world?.setWeather(data, synced); }, toast: showToast });
 
 const promo = promoApp({ scene: () => world, dialog: showDialog, openPlazaManagement: community.managePlaza, openClaimManagement: community.manageClaims,
-  autoplay: () => mapStyle === '3d' && !reduceMotion() && !activityPaused && settings.autoMedia !== false &&
+  autoplay: () => mapVisible && !document.hidden && mapStyle === '3d' && !reduceMotion() && !activityPaused && settings.autoMedia !== false &&
     !$('#main').hidden && !$('#dialog').open && (selected !== memorialId || indexPanel.hidden || $('#issue-detail').hidden),
   goToScreen() {
     if ($('#dialog').open) $('#dialog').close();
     goToMap();
     showMapContext('宣傳看板', '島上螢幕',
-      `<button class="map-button" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button>
+      `<button class="map-button" data-action="promo-watch"${promo.hasVideo ? '' : ' hidden'}>放大看影片</button>
        <button class="map-button" data-action="promo-question">人權提問</button>`);
     with3D(scene => scene.focusPromo());
   }
@@ -87,7 +88,7 @@ async function loadWorld() {
       onFirstFrame() { status.hidden = true; },
       onZoom: level => { $('#zoom-level').textContent = level + '%'; } });
     world.night(night);
-    world.pause(activityPaused);
+    world.pause(activityPaused || reduceMotion());
     world.labels(labelsOn);
     world.pinKeyboard(indexPanel.hidden);
     world.setWeather(sceneWeather, skySynced);
@@ -115,6 +116,9 @@ async function loadWorld() {
 installIcons();
 installPortraitAudio();
 setupMapDock();
+$('#collapse-tools').addEventListener('click', () => {
+  if (portraitPanel.matches && !$('#tool-panel').hidden && !indexPanel.hidden) closePanel(false);
+});
 const mapReadingSize = $('#map-reading-size');
 mapReadingSize.innerHTML = readingSizeOptions(settings.size);
 mapReadingSize.addEventListener('change', () => {
@@ -125,9 +129,7 @@ mapReadingSize.addEventListener('change', () => {
 });
 applyAccess();
 watchReadingPreferences(({ size, contrast, reduceMotion: preference, autoMedia }) => {
-  const wasReduced = reduceMotion();
   Object.assign(settings, { size, contrast, reduceMotion: preference, autoMedia });
-  if (reduceMotion() !== wasReduced) activityPaused = reduceMotion();
   applyAccess();
 });
 updatePressed($('[data-action="night"]'), night);
@@ -153,8 +155,7 @@ qualityPicker.addEventListener('change', () => {
 const inkView = $('#ink-view');
 const soundButton = $('[data-action="sound"]');
 const audioKey = 'scu-atlas-muted';
-let audioMuted = readLocal(audioKey, false) === true;
-let mapVisible = false;
+let audioMuted = readLocal(audioKey, true) === true;
 
 function updateSoundButton() {
   const label = audioMuted ? '取消靜音' : '靜音';
@@ -169,22 +170,33 @@ new IntersectionObserver(([entry]) => {
   syncMapVisibility();
 }).observe(map);
 for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) map.addEventListener(type, event => {
+  if (audioMuted || event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
   if (mapStyle === '3d' && !event.target.closest?.('[data-action="sound"]')) world?.audio.start();
 }, true);
 const indexPanel = $('#index');
 const fullscreenButton = $('[data-action="full-map"]');
 const fullscreenElements = [$('#dialog'), $('#announcement')];
-const outsideMap = document.querySelectorAll('.skip, .site-header, #main > .intro, .site-footer');
+const outsideMap = document.querySelectorAll('#skip-links, .skip, .site-header, #main > .intro, .site-footer');
 let nativeFullscreen = false, fullscreenScroll = 0;
+
+function playbackControl(button, paused, reduced, text) {
+  const label = t(text);
+  button.disabled = reduced;
+  if (button.classList.contains('icon-only')) {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.innerHTML = icon(paused && !reduced ? 'play' : 'pause', 17);
+  } else button.textContent = label;
+}
 
 function syncInkMotion() {
   if (!inkMap) return;
   const reduced = reduceMotion();
   const button = $('[data-action="ink-pause"]');
-  button.disabled = reduced;
-  button.textContent = reduced ? '已減少行人動態' : inkPaused ? '播放畫中行人' : '暫停畫中行人';
+  playbackControl(button, inkPaused, reduced,
+    reduced ? '已減少行人動態' : inkPaused ? '播放畫中行人' : '暫停畫中行人');
   inkMap.animate(mapStyle === 'ink' && mapVisible && !$('#main').hidden && !document.hidden
-    && !$('#dialog').open && !reduced && !inkPaused && !(selected === memorialId && !$('#issue-detail').hidden && !indexPanel.hidden));
+    && !$('#dialog').open && !reduced && !inkPaused && !(selected === memorialId && !$('#issue-detail').hidden && !indexPanel.hidden), reduced);
 }
 
 function syncMapVisibility() {
@@ -192,8 +204,9 @@ function syncMapVisibility() {
   const visible = showWorld && mapVisible && !document.hidden;
   world?.setVisible(visible);
   world?.audio.setVisible(visible);
-  if (visible) world?.audio.start();
+  if (visible && !audioMuted) world?.audio.start();
   syncInkMotion();
+  promo.updateMotion();
 }
 
 function restoreWorldFocus() {
@@ -341,7 +354,9 @@ document.addEventListener('fullscreenchange', () => {
   const isMap = document.fullscreenElement === map;
   if (!isMap && !nativeFullscreen) return;
   nativeFullscreen = isMap;
-  setFullMap(isMap, !$('#dialog').open);
+  const textOpen = !$('#text-view').hidden;
+  setFullMap(isMap, !textOpen && !$('#dialog').open);
+  if (textOpen) document.activeElement?.scrollIntoView({ block: 'nearest' });
 });
 
 const portraitPanel = matchMedia('(max-width: 650px) and (orientation: portrait)');
@@ -374,6 +389,7 @@ function showIndex() {
   $('#issue-detail').hidden = true;
   world?.setMemorial(false);
   promo.updateMotion();
+  $('#index-home').scrollTop = 0;
   $('.index-content').scrollTop = 0;
   (portraitPanel.matches ? $('.index-header') : $('#search')).focus({ preventScroll: true });
 }
@@ -407,7 +423,7 @@ function showMapContext(title, description, actions = '') {
   syncActivity();
   measureMapPanels();
   if (document.activeElement === $('.map-overview')) {
-    $('#model-controls button').focus({ preventScroll: true });
+    $('#model-controls button:not([hidden]):not(:disabled)').focus({ preventScroll: true });
   }
 }
 
@@ -535,6 +551,7 @@ function renderDetail() {
   $('#index-home').hidden = true;
   setIndexOpen(true);
   const region = $('#issue-detail');
+  region.scrollTop = 0;
   region.hidden = false;
   region.innerHTML = `
     <div class="detail-top"><button class="plain" data-action="${activeNode ? 'back-node' : 'index'}">${icon('chevron', 15)} ${activeNode
@@ -695,6 +712,7 @@ export function showDialog(title, body, literalTitle = false) {
   const heading = $('#dialog-title');
   heading.translate = !literalTitle;
   heading.textContent = literalTitle ? title : t(title);
+  $('#dialog-announcement').textContent = '';
   $('#dialog-body').innerHTML = body;
   if (!dialog.open) {
     dialogFocus = document.activeElement;
@@ -718,7 +736,7 @@ function openPlace(id, floor = null) {
   if (id === 'promo') {
     showDialog('宣傳看板', `${facilityLearning(id, false, mapStyle === 'ink')}<div class="action-row">
       <button class="button primary" data-action="promo">前往宣傳看板</button>
-      <button class="button secondary" data-action="promo-watch"${promo.hasYouTube ? '' : ' hidden'}>放大看影片</button></div>`);
+      <button class="button secondary" data-action="promo-watch"${promo.hasVideo ? '' : ' hidden'}>放大看影片</button></div>`);
     return;
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
@@ -761,6 +779,7 @@ function showText(id = null) {
   void weeklyNews.refresh();
   $('#skip-main').href = '#text-title';
   $('#skip-index').hidden = true;
+  $('#skip-text').hidden = true;
   syncMapVisibility();
   syncActivity();
   currentHash(id ? `#text-${id}` : '#text');
@@ -783,6 +802,7 @@ function returnMap() {
   $('#main').hidden = false;
   $('#skip-main').href = '#page-title';
   $('#skip-index').hidden = false;
+  $('#skip-text').hidden = false;
   currentHash(modelId ? '#model-' + modelId : selected ? '#' + selected : '');
   syncActivity();
   selectMapStyle(mapStyle);
@@ -795,14 +815,16 @@ function returnMap() {
 }
 
 function syncActivity() {
+  const reduced = reduceMotion();
+  const paused = reduced || activityPaused || mapStyle !== '3d' || !$('#text-view').hidden;
   for (const pauseButton of document.querySelectorAll('[data-action="pause"]')) {
-    pauseButton.textContent = activityPaused ? '繼續活動' : '暫停活動';
+    playbackControl(pauseButton, activityPaused, reduced,
+      reduced ? '已減少地圖動態' : activityPaused ? '繼續活動' : '暫停活動');
   }
   for (const button of document.querySelectorAll('[data-action="orbit"]')) {
-    button.disabled = reduceMotion();
-    updatePressed(button, orbiting);
+    button.disabled = paused;
+    updatePressed(button, orbiting && !paused);
   }
-  const paused = activityPaused || mapStyle !== '3d' || !$('#text-view').hidden;
   world?.pause(paused);
   world?.orbit(orbiting && !paused);
   syncInkMotion();
@@ -820,6 +842,13 @@ function applyAccess() {
   syncActivity();
 }
 
+function sceneReading() {
+  const location = $('#map-heading').textContent;
+  const place = !$('.map-context-bar').hidden && [...placesById.values()].find(p => t(p.name) === location);
+  return `<p>以下依地點描述循環出現的動作，可用標題逐段閱讀。</p>
+    ${sceneParagraphs(place?.island || modelId || selected)}`;
+}
+
 function accessDialog() {
   showDialog('無障礙與閱讀設定', `<form class="stack-form" id="access-form">
     <label class="checkbox"><input name="textMode" type="checkbox" ${!$('#text-view').hidden ? 'checked' : ''}> 開啟純文字探索</label>
@@ -829,6 +858,7 @@ function accessDialog() {
     <label class="checkbox"><input name="autoMedia" type="checkbox" ${settings.autoMedia !== false ? 'checked' : ''}> 允許宣傳素材自動播放</label>
     <p class="profile-note">減少動態效果會暫停自動運鏡、畫中行人、輪播和影片。可用箭頭切換圖片。</p>
     ${readingPreferenceFields(settings)}
+    ${mapStyle === '3d' && $('#text-view').hidden ? `<details class="scene-reading"><summary>場景描述</summary>${sceneReading()}</details>` : ''}
     <p class="profile-note">按 Tab 移動、Enter 使用按鈕、Esc 關閉內容。3D 地圖可用方向鍵旋轉、＋／－縮放；山水長卷可用左右方向鍵展卷。</p>
     <div class="action-row"><button class="button primary" type="submit">套用設定</button><button class="button secondary" data-action="about" type="button">關於本站</button></div>
     </form>`);
@@ -837,7 +867,6 @@ function accessDialog() {
   form.onsubmit = event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const wasReduced = reduceMotion();
     const wasText = !$('#text-view').hidden;
     settings.textMode = form.elements.textMode.checked;
     const motionMode = form.elements.motion.value;
@@ -846,7 +875,6 @@ function accessDialog() {
     settings.autoMedia = form.elements.autoMedia.checked;
     settings.contrast = form.elements.contrast.checked;
     settings.size = form.elements.size.value;
-    if (wasReduced !== reduceMotion()) activityPaused = reduceMotion();
     storeLocal(accessSettingsKey, settings);
     $('#dialog').close();
     applyAccess();
@@ -858,7 +886,6 @@ function accessDialog() {
 
 motion.addEventListener('change', () => {
   if (typeof settings.reduceMotion === 'boolean') return;
-  activityPaused = reduceMotion();
   applyAccess();
 });
 
@@ -928,7 +955,11 @@ $('#dialog').addEventListener('close', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || $('#dialog').open || event.defaultPrevented) return;
-  if (!indexPanel.hidden && map.contains(event.target)) {
+  if (!$('#tool-panel').hidden && $('#tool-dock').contains(event.target)) {
+    event.preventDefault();
+    $('#collapse-tools').click();
+    $('#collapse-tools').focus();
+  } else if (!indexPanel.hidden && map.contains(event.target)) {
     event.preventDefault();
     if (!$('#issue-detail').hidden && nodeIndex !== undefined) {
       backToIsland();
@@ -968,7 +999,7 @@ document.addEventListener('click', event => {
           <p class="service-hud" translate="no" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));
       const picker = $('#floor-picker');
       if (picker) picker.onchange = event => world?.focusPlace(id, Number(event.target.value));
-      (picker ?? $('#model-controls button')).focus();
+      (picker ?? $('#model-controls button:not([hidden]):not(:disabled)')).focus();
     } else {
       renderModelBar();
       $('.map-overview').focus();
@@ -996,7 +1027,9 @@ document.addEventListener('click', event => {
     case 'promo-manage': void promo.openManagement(); break;
     case 'weather': community.weather(); break;
     case 'rail': community.transport('rail'); break;
+    case 'map-access':
     case 'access': accessDialog(); break;
+    case 'describe-scenes': showDialog('地圖上的人物與動作', sceneReading()); break;
     case 'magician': goToMagician(); break;
     case 'village':
     case 'village-region': {

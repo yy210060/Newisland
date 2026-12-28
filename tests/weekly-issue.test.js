@@ -51,6 +51,7 @@ test('the real selection is linked and dated across the 11 non-memorial chapters
         assert(html.includes(story.publisher));
         assert(html.includes('datetime="'+story.published+'"'));
         assert.equal(html.includes('data-text-block'),selectable);
+        assert.equal(html.includes('<details open>'), Boolean(selectable && entry.related));
         assert.doesNotMatch(html,/模擬情境|動手做|想一想|undefined/);
       }
     }

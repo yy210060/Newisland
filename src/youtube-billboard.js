@@ -75,10 +75,13 @@ export function createYouTubeBillboard(root) {
     const active = ++generation;
     frame = document.createElement('iframe');
     frame.title = `看板上的 YouTube 影片：${item.title}`;
+    // The map's small moving projection is duplicated by the full-size viewer.
+    // Keep keyboard navigation in the map; the viewer exposes player controls.
+    frame.tabIndex = -1;
     frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
     frame.allowFullscreen = true;
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    const params = new URLSearchParams({ enablejsapi: '1', origin: location.origin, playsinline: '1', hl: 'zh-TW' });
+    const params = new URLSearchParams({ enablejsapi: '1', origin: location.origin, playsinline: '1', hl: document.documentElement.lang === 'en' ? 'en' : 'zh-TW' });
     frame.src = `https://www.youtube-nocookie.com/embed/${item.youtubeId}?${params}`;
     plane.append(frame);
     timer = setTimeout(() => { if (active === generation) fail(); }, 25_000);

@@ -117,6 +117,12 @@ node scripts/check-journeys.mjs
 
 首頁、地圖工具和純文字頁都有語言切換連結。英文網址為 `/?lang=en` 和 `/text.html?lang=en`。可用 `?lang=zh-TW` 切回繁體中文。瀏覽器會記住選擇，網址有指定語言時優先使用網址。
 
-英文版才載入 `src/english-ui.json` 與 `src/english-education.json`。新增或編輯教材、新聞選讀及介面文字時，將中文原句與英文對照放入對應的檔案，動態欄位以 `{0}`、`{1}` 標記。新內容未翻譯時保留原文。留言、署名及自訂素材標題需保留原文，請用 `translate="no"` 標示。口述影像提供英文文字描述，原始錄音為華語。
+英文版才載入 `src/english-ui.json` 與 `src/english-education.json`。新增或編輯教材、新聞選讀及介面文字時，將中文原句與英文對照放入對應的檔案，動態欄位以 `{0}`、`{1}` 標記。新內容未翻譯時保留原文。留言、署名及自訂素材標題需保留原文，請用 `translate="no"` 標示。有肖像的 26 位人物提供中英文文字描述及華語口述，英文頁另提供英文合成語音（Kokoro 82M，af_heart）。播放器按需載入。
+
+## 無障礙操作與檢查
+
+按 Tab 可跳到主要內容、議題索引或獨立純文字頁。純文字版可按 Enter 選取聚焦段落。地圖工具在全螢幕也能開啟無障礙設定與場景描述，字級可設為 100%、125%、150%、200%。減少動態效果會停用自動運鏡、地圖動畫、輪播和自動播放。聲音預設關閉，保留使用者主動設定。
+
+啟動本機預覽後，使用環境變數 `ATLAS_QA_URL` 指定網址，依序執行 `node scripts/check-accessibility.mjs`、`node scripts/check-reading-preferences.mjs`、`node scripts/check-contrast-and-headings.mjs`、`node scripts/check-text-selection.mjs`。上線前仍需以實體螢幕閱讀器人工驗證焦點、朗讀和略過流程。
 
 執行 `npm run build:pages` 後，使用 `node scripts/check-english.mjs desktop mobile --all --strict` 檢查頁面、鍵盤閱讀內容、介面標籤和版面。可透過 `CHROMIUM_EXECUTABLE` 指定 Chromium 路徑。腳本使用本機建置與測試資料，會略過 WebGL 繪圖。名牌、招牌與場景動作另以實機畫面檢查。

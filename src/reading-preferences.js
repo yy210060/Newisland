@@ -2,7 +2,7 @@ import { readLocal } from './ui.js';
 
 export const accessSettingsKey = 'scu-atlas-access-v1';
 const legacySettingsKey = 'hr-a11y-v1';
-const readingSizes = new Map([['normal', 1], ['large', 1.25], ['extra', 1.5]]);
+const readingSizes = new Map([['normal', 1], ['large', 1.25], ['extra', 1.5], ['max', 2]]);
 
 export function readAccessSettings() {
   return { ...readLocal(legacySettingsKey, {}), ...readLocal(accessSettingsKey, {}) };

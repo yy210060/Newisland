@@ -1,3 +1,4 @@
+import { english, t } from './language.js';
 import { escapeHtml as esc, externalLink } from './ui.js';
 import { textBlockAttributes } from './text-selection.js';
 import { portraitDescriptions } from './portrait-descriptions.js';
@@ -183,6 +184,17 @@ const photos = {
 export function figurePhoto(id) { return photos[id]; }
 export function directoryFigurePhoto(id) { return id === 'figure-22' ? undefined : figurePhoto(id); }
 
+// English narration is generated offline from the published transcript using
+// Kokoro 82M v1.0 (af_heart). Native players also work without a system voice.
+function englishTrack(id, name, descriptionId) {
+  if (!english || !Object.hasOwn(portraitDescriptions, id)) return '';
+  const subject = esc(t(name));
+  return `<details class="portrait-listen" lang="en">
+      <summary>Audio description (English)<span class="visually-hidden">, ${subject}</span></summary>
+      <audio src="/portraits/audio/en/${id}.mp3" controls preload="none" aria-label="Audio description of ${subject} (English)" aria-details="${esc(descriptionId)}"></audio>
+    </details>`;
+}
+
 export function figurePortrait(person, { selectable = false } = {}) {
   const photo = figurePhoto(person.id);
   if (!photo) return `<p class="profile-note">${externalLink(['查看歷史影像與人物資料', person.source], 'source-link')}</p>`;
@@ -192,13 +204,14 @@ export function figurePortrait(person, { selectable = false } = {}) {
   const textBlock = selectable ? ' ' + textBlockAttributes : '';
   const childhood = person.id === 'figure-22';
   const portrait = `<figure class="figure-photo">
-    <img src="${esc(photo.src)}" alt="${name}${childhood ? '初中時期的照片' : '的照片'}"${description ? ` aria-details="${descriptionId}"` : ''} width="360" height="360" loading="lazy">
+    <img src="${esc(photo.src)}" alt="${name}${childhood ? '初中時期的照片' : '的照片'}"${description ? ` aria-details="${descriptionId}" aria-describedby="${descriptionId}"` : ''} width="360" height="360" loading="lazy">
     <figcaption${textBlock}>${externalLink([photo.credit, photo.source], 'source-link')}
       · ${photo.licenseUrl ? externalLink([photo.license, photo.licenseUrl], 'source-link') : esc(photo.license)} · 展示尺寸已調整</figcaption>
   </figure>${description ? `<div class="portrait-description">
-    <details class="portrait-listen">
+    ${englishTrack(person.id, person.name, descriptionId)}
+    <details class="portrait-listen" data-portrait="${person.id}" data-portrait-name="${name}">
       <summary>口述影像<span class="visually-hidden">，${name}</span></summary>
-      <audio src="/portraits/audio/${person.id}.mp3" controls preload="none" aria-label="${name}的口述影像"></audio>
+      <audio src="/portraits/audio/${person.id}.mp3" controls preload="none" aria-label="${name}的口述影像" aria-details="${descriptionId}"></audio>
     </details>
     <p id="${descriptionId}"${textBlock}>${esc(description)}</p>
   </div>` : ''}`;
@@ -213,6 +226,17 @@ export function pausePortraitAudio(root) {
 }
 
 export function installPortraitAudio() {
+  // The static atlas is rendered at build time in Chinese. Dynamic profiles
+  // already include the localized player when figurePortrait runs.
+  if (english) {
+    for (const entry of document.querySelectorAll('.portrait-listen[data-portrait]')) {
+      if (entry.previousElementSibling?.matches('.portrait-listen[lang="en"]')) continue;
+      const { portrait, portraitName } = entry.dataset;
+      const descriptionId = entry.querySelector('audio').getAttribute('aria-details');
+      entry.insertAdjacentHTML('beforebegin', englishTrack(portrait, portraitName, descriptionId));
+    }
+  }
+  window.addEventListener('pagehide', () => pausePortraitAudio(document));
   document.addEventListener('play', ({ target }) => {
     if (!target.matches('.portrait-listen audio')) return;
     for (const audio of document.querySelectorAll('.portrait-listen audio')) {
@@ -220,6 +244,7 @@ export function installPortraitAudio() {
     }
   }, true);
   document.addEventListener('toggle', ({ target }) => {
-    if (target.matches('.portrait-listen:not([open])')) pausePortraitAudio(target);
+    // Also handle the outer disclosure around the supplementary school photo.
+    if (target.matches('details:not([open])')) pausePortraitAudio(target);
   }, true);
 }

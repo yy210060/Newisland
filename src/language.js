@@ -39,7 +39,7 @@ if(typeof document!=='undefined'){
   // The lesson editor may change the hash via replaceState.
   for(const link of switches)link.addEventListener('click',refresh);
   if(english){
-    for(const link of document.querySelectorAll('.brand,.return-home,.text-header a[href="/#map"]')){
+    for(const link of document.querySelectorAll('.brand,#skip-text,.return-home,.site-footer a[href^="/art/"],.text-header a[href="/#map"]')){
       const url=new URL(link.href);
       url.searchParams.set('lang','en');
       link.href=url.href;

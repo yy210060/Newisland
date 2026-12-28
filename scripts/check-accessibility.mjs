@@ -160,6 +160,17 @@ async function fullscreenReadingSize(page) {
   await page.locator('html[data-enlarged-text]').waitFor();
   assert.equal(await size.evaluate(() => document.documentElement.style.getPropertyValue('--reading-scale')), '1.5');
   assert.equal(await size.evaluate(() => JSON.parse(localStorage.getItem('scu-atlas-access-v1')).size), 'extra');
+  await size.selectOption('max');
+  assert.equal(await size.evaluate(() => document.documentElement.style.getPropertyValue('--reading-scale')), '2');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await map.locator('[data-action="map-access"]').press('Enter');
+  await focused(page, '#dialog-title');
+  const form = page.locator('#access-form');
+  assert.equal(await form.locator('[name="size"]').inputValue(), 'max');
+  await form.locator('.scene-reading summary').press('Enter');
+  assert.equal(await form.locator('.scene-reading[open] h3').count(), 27);
+  await page.keyboard.press('Escape');
+  await focused(page, '[data-action="map-access"]');
   await size.selectOption(previous);
   if (!open) await tools.press('Enter');
 }
@@ -229,7 +240,11 @@ try {
   await focused(page, '#search');
   await page.keyboard.type('同性婚姻');
   assert.equal(await page.locator('#island-count').textContent(), '1 座島嶼');
-  for (let step = 0; step < 4; step++) await page.keyboard.press('Tab');
+  for (const target of ['[data-filter="all"]', '[data-filter="saved"]', '[data-filter="unread"]', '.lesson-link']) {
+    await page.keyboard.press('Tab');
+    await focused(page, target);
+  }
+  await page.keyboard.press('Tab');
   await focused(page, '.issue-row[data-island="gender"]');
   await page.keyboard.press('Enter');
   await focused(page, '#issue-title');
@@ -278,10 +293,24 @@ try {
   const motion = page.getByLabel('動態效果', { exact: true });
   assert.equal(await motion.inputValue(), 'system');
   await audit(page);
+  const pause = page.locator('.map-header-actions [data-action="pause"]');
+  assert.equal(await pause.isDisabled(), true);
+  assert.equal(await page.locator('[data-action="orbit"]').first().isDisabled(), true);
   await page.getByLabel('允許宣傳素材自動播放').uncheck();
   await page.getByRole('button', { name: '套用設定' }).press('Enter');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForFunction(() => !document.body.classList.contains('reduce-motion'));
+  assert.equal(await pause.isDisabled(), false);
+  await pause.press('Enter');
+  assert.equal(await pause.getAttribute('aria-label'), '繼續活動');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.body.classList.contains('reduce-motion'));
+  assert.equal(await pause.isDisabled(), true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => !document.body.classList.contains('reduce-motion'));
+  assert.equal(await pause.getAttribute('aria-label'), '繼續活動');
+  await pause.press('Enter');
+  assert.equal(await pause.getAttribute('aria-label'), '暫停活動');
   const title = await page.locator('#promo-thumb').getAttribute('alt');
   await page.waitForTimeout(1300);
   assert.equal(await page.locator('#promo-thumb').getAttribute('alt'), title);

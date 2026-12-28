@@ -3,6 +3,7 @@ const paths = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8"/><circle cx="9" cy="7" r="4"/>',
   message: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h.01m4 0h.01m4 0h.01"/>',
   access: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="7" r="1"/><path d="m7 10 5 2 5-2m-5 2v3m-3 3 3-3 3 3"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
   play: '<path d="m8 5 12 7-12 7V5Z" fill="currentColor" stroke-width="0"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
   moon: '<path d="M20.8 14.1A8.8 8.8 0 1 1 9.9 3.2a7 7 0 0 0 10.9 10.9Z"/>',

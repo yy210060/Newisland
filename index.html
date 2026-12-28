@@ -19,8 +19,11 @@
   <title>東吳人權島｜台灣人權探索圖冊</title>
 </head>
 <body>
-  <a id="skip-main" class="skip" href="#page-title">跳到主要內容</a>
-  <a id="skip-index" class="skip" href="#index">跳到議題索引</a>
+  <nav aria-label="快速導覽" id="skip-links">
+    <a id="skip-main" class="skip" href="#page-title">跳到主要內容</a>
+    <a id="skip-index" class="skip" href="#index">跳到議題索引</a>
+    <a class="skip" id="skip-text" href="/text.html">跳到純文字版</a>
+  </nav>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="./">
@@ -78,8 +81,9 @@
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
                 <button class="map-button" type="button" data-map-3d id="take-photo" aria-controls="photo-tray">拍照模式</button>
-                <button class="map-button" data-map-3d data-action="pause">暫停活動</button>
-                <button class="map-button" data-map-ink data-action="ink-pause">暫停畫中行人</button>
+                <button type="button" class="map-button" data-action="map-access" aria-haspopup="dialog">無障礙與閱讀設定</button>
+                <button type="button" class="map-button" data-action="describe-scenes" data-map-3d aria-haspopup="dialog">場景描述</button>
+                <div class="compass" data-map-3d aria-hidden="true"><b>N</b><span data-icon="navigation"></span></div>
                 <button class="map-button" data-map-3d data-action="orbit" aria-pressed="false">環繞</button>
                 <button class="map-button" data-map-3d data-action="labels" aria-pressed="true">島名</button>
                 <button class="map-button" data-action="people" data-residents-label>島民</button>
@@ -104,7 +108,10 @@
             </div>
             <div class="map-quick-actions" data-map-3d>
               <button class="map-button icon-only" type="button" data-action="sound" aria-label="靜音" aria-pressed="false" title="靜音"><span data-icon="speaker"></span></button>
-              <div class="compass" aria-hidden="true"><b>N</b><span data-icon="navigation"></span></div>
+              <button type="button" class="map-button icon-only" data-action="pause" aria-label="暫停活動" title="暫停活動"><span data-icon="pause"></span></button>
+            </div>
+            <div class="map-quick-actions" data-map-ink>
+              <button type="button" class="map-button icon-only" data-action="ink-pause" aria-label="暫停畫中行人" title="暫停畫中行人"><span data-icon="pause"></span></button>
             </div>
           </div>
           <div class="map-context-bar" hidden>
@@ -128,8 +135,8 @@
         </div>
       <aside id="index" class="index" aria-label="議題目錄" hidden>
         <div id="index-home" class="index-home">
-        <div class="index-header" tabindex="-1">
-          <h2><span data-icon="book"></span> <span data-index-label>議題索引</span></h2>
+        <div class="index-header" tabindex="-1" role="group" aria-labelledby="index-heading">
+          <h2 id="index-heading"><span data-icon="book"></span> <span data-index-label>議題索引</span></h2>
           <span id="island-count" role="status">12 座島嶼</span>
           <button class="icon-button" type="button" data-action="close-detail" aria-label="關閉議題索引"><span data-icon="close"></span></button>
         </div>
@@ -185,8 +192,9 @@
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-heading"><h2 id="dialog-title" tabindex="-1" autofocus></h2><button class="icon-button" data-action="close-dialog" aria-label="關閉"><span data-icon="close"></span></button></div>
     <div id="dialog-body" class="dialog-body"></div>
+    <div class="visually-hidden" id="dialog-announcement" role="status" aria-atomic="true"></div>
   </dialog>
-  <div id="announcement" class="visually-hidden" role="status"></div>
+  <div id="announcement" class="visually-hidden" role="status" aria-atomic="true"></div>
   <noscript><p class="no-js">請開啟 JavaScript 操作 3D 地圖。亦可前往 <a href="/text.html">完整純文字圖冊</a>。</p></noscript>
   <script type="module" src="/src/app.js"></script>
 </body>

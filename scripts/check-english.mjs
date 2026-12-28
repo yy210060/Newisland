@@ -255,6 +255,12 @@ try {
       await take('home','body',true);
       await click('#collapse-tools');
       await take('map-tools');
+      await modal('scenes',act('describe-scenes'));
+      await close();
+      await modal('map-access',act('map-access'));
+      await click('.scene-reading summary');
+      await take('reading-scenes','#access-form');
+      await close();
       await click('#take-photo');
       await loc('#photo-focus').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
       await take('photo');
@@ -282,6 +288,27 @@ try {
       await loc('#access-form input[name=contrast]').check();
       await click('#access-form [type=submit]');
       await take('contrast-large');
+      await click(act('access'));
+      await loc('#access-form select[name=size]').selectOption('max');
+      await click('#access-form [type=submit]');
+      await take('contrast-max');
+      await click('#promo-close');
+      await click('.index-jump');
+      await click('#issue-list [data-island="gender"]');
+      await click('#issue-detail '+act('model'));
+      await settle();
+      await take('model-max');
+      const readingPane = await loc('#issue-detail').boundingBox();
+      if (!readingPane || readingPane.height < 44) error('The model toolbar obscures the reading pane');
+      if (width <= 650 && height > width) {
+        await click('#collapse-tools');
+        if (await loc('#index').isVisible()) error('Tools overlap the topic index');
+        await click('#collapse-tools');
+      }
+      await click('.map-overview');
+      await click('#collapse-tools');
+      await click('#promo-reopen');
+      await click('#collapse-tools');
       await click(act('access'));
       await loc('#access-form select[name=size]').selectOption('normal');
       await loc('#access-form input[name=contrast]').uncheck();

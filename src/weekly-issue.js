@@ -37,7 +37,7 @@ export function weeklyIssueArticle(id, {now = Date.now(), selectable = false} = 
     <p class="news-edition"${attr}><strong>新聞選讀</strong> <span>${range(item.week)}</span></p>
     <h3${attr}>${esc(item.title)}</h3>
     ${report(item,attr,false)}
-    <details${item.related ? '' : ' hidden'}><summary>延伸閱讀</summary>
+    <details${!item.related ? ' hidden' : selectable ? ' open' : ''}><summary>延伸閱讀</summary>
       ${item.related ? '<h4'+attr+'>'+esc(item.related.title)+'</h4>'+report(item.related,attr,true) : ''}
     </details>
   </article>`;
@@ -72,6 +72,9 @@ function refreshArticle(article, item) {
   const details = article.querySelector('details');
   if (item.related) {
     if (!details.querySelector('h4')) details.insertAdjacentHTML('beforeend','<h4'+attr+'></h4>'+report(item.related,attr,true));
+    // Make new material reachable with Tab in the text atlas while respecting
+    // a reader who explicitly collapsed a previously available story.
+    if (details.hidden && heading.hasAttribute('data-text-block')) details.open = true;
     details.hidden = false;
     apply(details,item.related,true);
   } else if (!details.hidden) {

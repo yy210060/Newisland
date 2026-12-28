@@ -1,3 +1,4 @@
+import { english, t } from './language.js';
 import { $, announce, escapeHtml as esc, readLocal, storeLocal } from './ui.js';
 import { youtubeWatchUrl } from './youtube.js';
 
@@ -83,7 +84,7 @@ function rotation(render, canAdvance, timed = entry => entry.kind !== 'video') {
 export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagement, openClaimManagement }) {
   let canSignIn = false, canManage = false, channel = 'carousel';
   let deviceAuthorized;
-  let youtubeItems = [], youtubeInView = false, screenKey;
+  let videos = [], youtubeInView = false, screenKey;
   let held = false, hovered = false, focused = false;
   let thumbnailRevision = 0;
   let retryAt = 0;
@@ -164,35 +165,62 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
     deviceAuthorized = data.deviceAuthorized;
     carousel.load(data.items?.length ? data.items : defaultPromos);
     const screenItems = data.screenItems ?? [];
-    youtubeItems = screenItems.filter(item => item.youtubeId);
-    for (const button of document.querySelectorAll('[data-action="promo-watch"]')) button.hidden = !youtubeItems.length;
+    videos = screenItems.filter(item => item.youtubeId || item.kind === 'video');
+    for (const button of document.querySelectorAll('[data-action="promo-watch"]')) button.hidden = !videos.length;
     screen.load(screenItems);
   }
 
+  function clearViewer() {
+    const player = $('#promo-youtube-player', root);
+    if (player instanceof HTMLVideoElement) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    player?.remove();
+  }
+
   function watch() {
-    if (!youtubeItems.length) return;
-    const videos = youtubeItems;
-    const current = screen.item();
-    const start = Math.max(0, videos.findIndex(item => item === current));
+    if (!videos.length) return;
+    // Keep the list stable if the administrator updates it during playback.
+    const playlist = videos;
+    const start = Math.max(0, playlist.indexOf(screen.item()));
     dialog('宣傳看板影片', `<div class="promo-youtube">
-      ${videos.length > 1 ? `<label>選擇影片 <select id="promo-youtube-select">${videos.map((item, index) =>
+      ${playlist.length > 1 ? `<label>選擇影片 <select id="promo-youtube-select">${playlist.map((item, index) =>
         `<option value="${index}">${esc(item.title)}</option>`).join('')}</select></label>` : ''}
-      <iframe id="promo-youtube-player" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen
-        referrerpolicy="strict-origin-when-cross-origin"></iframe>
       <a id="promo-youtube-link" target="_blank" rel="noopener noreferrer">在 YouTube 開啟影片</a>
     </div>`);
-    const frame = $('#promo-youtube-player', root), link = $('#promo-youtube-link', root);
-    function select({ title, youtubeId }) {
-      frame.title = `YouTube 影片：${title}`;
-      frame.src = `https://www.youtube-nocookie.com/embed/${youtubeId}?playsinline=1&hl=zh-TW`;
-      link.href = youtubeWatchUrl(youtubeId);
+    const link = $('#promo-youtube-link', root);
+    function select({ title, youtubeId, src }) {
+      clearViewer();
+      // This viewer is also available when the billboard cannot autoplay.
+      // Only an explicit play command on the native controls starts playback.
+      const player = document.createElement(youtubeId ? 'iframe' : 'video');
+      player.id = 'promo-youtube-player';
+      player.translate = false;
+      link.hidden = !youtubeId;
+      if (youtubeId) {
+        player.allow = 'encrypted-media; fullscreen; picture-in-picture';
+        player.allowFullscreen = true;
+        player.referrerPolicy = 'strict-origin-when-cross-origin';
+        player.title = t('YouTube 影片：') + title;
+        player.src = `https://www.youtube-nocookie.com/embed/${youtubeId}?playsinline=1&hl=${english ? 'en' : 'zh-TW'}`;
+        link.href = youtubeWatchUrl(youtubeId);
+      } else {
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = 'metadata';
+        player.setAttribute('aria-label', title || t('宣傳看板影片'));
+        player.src = src;
+      }
+      link.before(player);
     }
     const picker = $('#promo-youtube-select', root);
     if (picker) {
       picker.value = String(start);
-      picker.addEventListener('change', () => select(videos[Number(picker.value)]));
+      picker.addEventListener('change', () => select(playlist[Number(picker.value)]));
     }
-    select(videos[start]);
+    select(playlist[start]);
   }
 
   const sectionTitles = { promo: '宣傳素材管理', plaza: '想法廣場留言管理', claims: '認領名單管理' };
@@ -507,7 +535,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
   }
   root.addEventListener('click', handleControl);
   root.addEventListener('close', () => {
-    if (!root.open) $('#promo-youtube-player', root)?.remove();
+    if (!root.open) clearViewer();
   });
   close.addEventListener('click', () => {
     setCarouselClosed(true);
@@ -551,7 +579,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
   document.addEventListener('visibilitychange', () => { screen.paint(); schedule(); });
   return {
     goToScreen, openManagement, paint, watch,
-    get hasYouTube() { return youtubeItems.length > 0; },
+    get hasVideo() { return videos.length > 0; },
     start() {
       void reload().catch(() => {
         if (thumbnailRevision === 0) carousel.load(defaultPromos);

@@ -18,7 +18,9 @@ export function externalLink([label, url], className = '') {
 }
 
 export function announce(message) {
-  $('#announcement').textContent = message;
+  // A modal dialog makes the background, including its live region, inert.
+  const live = $('#dialog[open] #dialog-announcement') ?? $('#announcement');
+  live.textContent = message;
 }
 
 export function updatePressed(button, on) {

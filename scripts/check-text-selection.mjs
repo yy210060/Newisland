@@ -86,8 +86,10 @@ async function check(path, viewport, mobile) {
     assert.deepEqual(selections.map(([i, text, focus]) => [i, normalize(text), focus]), expected,
       'Enter must select every complete block and keep focus on it');
 
-    // Copy the selected bridge description with the real browser shortcut.
-    await page.keyboard.press('Shift+Tab');
+    // Select the last reading block. Earlier editions ended in a source
+    // link, while the scene descriptions end in a selectable paragraph.
+    const [lastIndex] = expected.at(-1);
+    for (let i = entries.length - 1; i > lastIndex; i--) await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Control+c');
     const clipboard = await page.evaluate(() => navigator.clipboard.readText());

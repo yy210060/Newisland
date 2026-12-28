@@ -129,7 +129,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   const markers = new Map();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = reduced, isReduced = reduced;
+  let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = false, isReduced = reduced;
   let labelLayoutDue = false, labelLayoutTimer, controllingCamera = false;
   let nightActive = null, shadowDirty = true;
   let photo = null;
@@ -138,6 +138,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let active = null, interior = null, model = null, satellites = null, overview = null, bloomStart = null;
   let memorial = false;
   let followed, lastFrame = 0, activitySeconds = 0, primeLife = true, residentClock;
+  // A new camera angle or a late model can require a redraw while paused.
+  // Keep the shared rail, pedestrians and services at their last visible time.
+  let sceneTime, pendingLife;
+  function useLife(data, skew) {
+    residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew };
+    walkers.setLife(data);
+  }
   let lastActivityUpdate = -Infinity;
   const followTarget = new THREE.Vector3(), delta = new THREE.Vector3();
   let baseSize = 72;
@@ -1135,7 +1142,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     const frame = Math.min(.08, Math.max(0, (time - (lastFrame || time)) * .001));
     lastFrame = time;
-    const clockNow = Date.now(), minute = Math.floor(clockNow / 60_000);
+    const running = !paused && !isReduced && !document.hidden;
+    if (running || sceneTime === undefined) sceneTime = Date.now();
+    const clockNow = sceneTime, minute = Math.floor(clockNow / 60_000);
     // Give close models a separate exit threshold during pinch and wheel zoom.
     nearArt = !model && !interior && camera.zoom / focusScale >= (nearArt ? 2.2 : 2.4);
     camera.updateMatrixWorld();
@@ -1152,12 +1161,18 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       clockMinute = minute;
       updateSky(clockNow);
     }
-    const running = !paused && !document.hidden;
-    if (running) activitySeconds += frame;
+    if (running) {
+      activitySeconds += frame;
+      if (pendingLife) {
+        useLife(pendingLife.data, pendingLife.skew);
+        pendingLife = undefined;
+        primeLife = true;
+      }
+    }
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
       const liftFrame = activitySeconds - lastActivityUpdate;
       lastActivityUpdate = activitySeconds;
-      const now = residentClock ? Date.now() + residentClock.skew : Date.now();
+      const now = clockNow + (residentClock?.skew ?? 0);
       const trip = residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
       const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
       const tripSeconds = trip ? (now - trip.start) / 1000 : null;
@@ -1171,8 +1186,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       activitySignals.railTime=activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras.update(dutySeconds, isReduced, tripSeconds,activitySignals);
-      updateDoors(extras.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, frame, isReduced || !nearArt);
-      syncCivicLift(walkers.positions, frame, isReduced || !nearArt);
+      updateDoors(extras.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, running ? frame : 0, isReduced || !nearArt);
+      syncCivicLift(walkers.positions, running ? frame : 0, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
         updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);
@@ -1203,7 +1218,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       primeLife = false;
       invalidate();
     }
-    if (followed && !animation) {
+    if (followed && !animation && running) {
       const point = transit.followPoint(followed) ?? walkers.lookup(followed);
       if (point) {
         followTarget.copy(point);
@@ -1432,8 +1447,13 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     },
     setLife(data) {
       lifeStates = new Map(data.states.map(state => [state.id, state]));
-      residentClock = { epoch: data.epoch, travelEpoch: data.travelEpoch, skew: data.now - Date.now() };
-      walkers.setLife(data);
+      const skew = data.now - Date.now();
+      if (residentClock && (paused || isReduced)) pendingLife = { data, skew };
+      else {
+        pendingLife = undefined;
+        if (!residentClock) sceneTime = Date.now();
+        useLife(data, skew);
+      }
       primeLife ||= activitySeconds === 0 || !!interior?.userData.occupant;
       refreshHomeDisplay();
       invalidate();
@@ -1472,7 +1492,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       previous.save?.(null);
       previous.lens?.dispose();
       followed = previous.followed;
-      controls.autoRotate = previous.rotating && !isReduced;
+      controls.autoRotate = previous.rotating && !isReduced && !paused;
       followsClock = previous.synced;
       if (!followsClock) applyNight(previous.night);
       configureWeather(previous.forecast);
@@ -1513,9 +1533,15 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       applyNight(on);
       updateSky(Date.now());
     },
-    pause(on) { paused = on; invalidate(); },
+    pause(on) {
+      if (paused === on) return;
+      paused = on;
+      if (on) controls.autoRotate = false;
+      primeLife = true;
+      invalidate();
+    },
     orbit(on) {
-      const next = on && !isReduced;
+      const next = on && !isReduced && !paused;
       if (controls.autoRotate === next) return;
       controls.autoRotate = next;
       scheduleLabelLayout();

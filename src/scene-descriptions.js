@@ -1,0 +1,44 @@
+import {groundById} from './islands.js';
+import {escapeHtml} from './ui.js';
+import {textBlockAttributes} from './text-selection.js';
+
+// Authored descriptions of the repeating scenes. Their reading order stays
+// stable even if a train, a passer-by, or the camera moves during reading.
+const descriptions = {
+  soochow:'學程前，一位讀者坐在桌邊翻書。另一張桌旁，兩名學生輪流看筆記和筆電，將螢幕轉向對方。',
+  gender:'倡議者在桌前攤開說明單，向推著嬰兒車的家長介紹內容。',
+  justice:'兩人隔桌而坐，一人提筆簽署文件，再把資料移向對面，讓另一人逐頁核對。',
+  migration:'口譯員與旅人坐在地圖兩側，一人指向路線，另一人對照手上的資料。',
+  disability:'一人彎身測量通道，使用輪椅的設計師拿著平板，沿通道往返確認空間。',
+  children:'孩子在桌前作畫，老師俯身看作品，再將畫移到旁邊的展示板。',
+  expression:'記者拿起攝影機，受訪者對著麥克風說話。兩人輪流回應。',
+  labor:'工程師與工人在工作桌兩側，查看機件，伸手調整零件。',
+  indigenous:'測量員在架設的儀器旁觀測，另一人指向圖上的土地界線。',
+  housing:'建築師與鄰居圍著住宅模型，指向屋舍和周圍的空間。',
+  environment:'巡護員收集水樣，把瓶子遞給桌邊的記錄員。記錄員接手檢視並寫下資料。',
+  plaza:'廣場上的兩人對坐看手機和便條。大型跑馬燈換到下一則留言時，旁邊的讀者會抬起頭。',
+  'airport-island':'旅客帶著行李坐在候機區。登機時起身前往櫃檯，地勤人員在櫃檯前核對資料。',
+  'care-island':'護理人員推著藥車，醫師低頭核對病歷。院外一名居民慢慢伸展，做復健練習。',
+  'learning-island':'教室裡有一位老師和五名學生。老師轉身寫板書，學生坐著閱讀、做筆記、舉手或起身回答。下課時，他們依序離開教室，到戶外與教練傳球。',
+  'leisure-island':'摩天輪的車廂接近乘車處，操作員扳動控制桿。附近有人在樹下讀書、吃冰，攤販在準備飲料。',
+  'civic-services-island':'員警沿街巡邏，停步使用無線電。消防員在水帶架附近展開水帶，練習瞄準。',
+  'mall-island':'商場內，收銀員將購物袋交給顧客。辦公室有人指著圖表簡報。戶外攤販用夾子翻動烤架上的食物。',
+  'housing-services-island':'住戶走到郵箱前，伸手投遞信件。花圃旁的園丁傾斜水壺，水滴落在花叢間。',
+  'beach-island':'救生員坐在高椅上用望遠鏡巡視海面，再沿階梯走下來。有人用夾子淨灘，孩子在沙堡上插了一面小旗。',
+  'harbor-island':'漁民坐在木棧台上垂釣，浮標隨浪起伏。魚線拉緊時，他提竿收線，偶爾起身查看魚籃。',
+  okinawa:'海陶工坊有人坐著拉坯，陶土在轉盤上逐漸成形。市場攤販用秤稱水果。旅人在牌樓前舉起相機。',
+  'red-tile-village':'紅瓦屋旁的兩名鄰居輪流落子。修車人員蹲在自行車旁調整輪軸，農人用小鏟整理菜畦。',
+  qixing:'茶桌上放著茶杯。泡茶的人提起茶壺，把茶水緩緩倒進杯裡。',
+  shamao:'旅人在瀑布旁的木平台上停步，把相機從胸前抬到眼前取景。',
+  hehuan:'登山者在山上的平台休息，一手扶著登山杖，一手拿起水瓶喝水。',
+  tashan:'森林列車沿山坡繞行，接近月台時，站務員舉起紅旗，列車駛過後再放下。'
+};
+const mountainNames={qixing:'九份茶樓',shamao:'烏來瀑布',hehuan:'合歡山武嶺',tashan:'阿里山車站'};
+export const sceneDescriptions=Object.entries(descriptions).map(([id,text])=>({
+  id, name:groundById.get(id)?.name ?? mountainNames[id], text
+}));
+export function sceneParagraphs(current='',selectable=false){
+  const attr=selectable?' '+textBlockAttributes:'';
+  const items=sceneDescriptions.slice().sort((a,b)=>Number(b.id===current)-Number(a.id===current));
+  return items.map(({name,text})=>`<h3${attr}>${escapeHtml(name)}</h3><p${attr}>${escapeHtml(text)}</p>`).join('');
+}
