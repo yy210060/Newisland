@@ -850,7 +850,7 @@ function applyAccess() {
 function sceneReading() {
   const location = $('#map-heading').textContent;
   const place = !$('.map-context-bar').hidden && [...placesById.values()].find(p => t(p.name) === location);
-  return `<p>以下依地點描述循環出現的動作，可用標題逐段閱讀。</p>
+  return `<p>可用標題逐處閱讀地標和人物動作。路上相遇的居民有時會彼此點頭，熟人空著手時也會揮手回禮。</p>
     ${sceneParagraphs(place?.island || modelId || selected)}`;
 }
 

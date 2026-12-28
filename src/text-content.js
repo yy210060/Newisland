@@ -65,7 +65,7 @@ export function textArticle() {
       }).join('')}
     </section>
     <section id="text-scenes" tabindex="-1"><h2 ${textBlock}>場景描述</h2>
-      <p ${textBlock}>以下依地點描述循環出現的動作，可用標題逐段閱讀。</p>
+      <p ${textBlock}>可用標題逐處閱讀地標和人物動作。路上相遇的居民有時會彼此點頭，熟人空著手時也會揮手回禮。</p>
       ${sceneParagraphs('', true)}
     </section>`;
 }

@@ -10,6 +10,7 @@ import { streetPosts } from './night-streets.js';
 import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
+import { roofSculpture } from './roof-sculptures.js';
 import { recreationFurniture, vaultedRoof, basketballNet } from './recreation-art.js';
 import { buildInterior, buildVillageShopFurniture, interiorWall, interiorShell } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
@@ -769,6 +770,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
       const mesh = kit(true, null, foliage, fabric);
       buildLandmark(mesh, island.id, building);
       const landmark = mesh.build();
+      const sculpture = roofSculpture(island.id, lot);
+      if (sculpture) landmark.add(sculpture);
       if (mesh.streetSigns) addDistrictSigns(landmark, mesh.streetSigns);
       if(terrace) landmark.position.y=terrace.rise+.02;
       if (island.id === 'soochow') landmark.userData.exterior = 'campus';
