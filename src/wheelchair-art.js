@@ -50,7 +50,7 @@ export function poseCozyWheelchair(rig, scale, gait, umbrella = false) {
   // offset from the actual surfaces by the thickness of the Cozy meshes.
   hips.position.set(0, rig.ground + (chair.seat.y + .032) * inverse, chair.seat.z * inverse);
   chest.rotation.set(.015, 0, 0);
-  head.rotation.x = .012;
+  head.rotation.x = .012 + (gait.gesture?.nod ?? 0);
   for (const [index, leg] of rig.legs.entries()) {
     const foot = chair.feet[index], arm = chair.arms[index];
     leg.solve(foot.x * inverse, rig.ground + (foot.y + .065) * inverse, (foot.z - .038) * inverse, 0);

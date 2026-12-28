@@ -30,14 +30,13 @@ import { surfaceMode } from './trips.js';
 import { bridgeLiftAt } from './bridges.js';
 
 import { residentPhase, shopState } from './life-data.js';
+import { streetGreetings } from './street-greetings.js';
 import { residentGesture, petGesture } from './life-gestures.js';
 import { serviceState } from './service-clock.js';
 import { firefighterPosition, officerPosition } from './service-routes.js';
 
 const movingRepresentatives = representatives.filter(person => !person.staticExhibit);
 const people = [...movingRepresentatives, ...residents, ...servicePeople];
-const neighbours = new Map(residents.map(person => [person.id, residents.filter(other =>
-  other !== person && (other.home === person.home || other.job.at === person.job.at))]));
 const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .86 });
 const shape = new THREE.IcosahedronGeometry(.5, 1);
 const face = new THREE.SphereGeometry(.5, 10, 7);
@@ -174,8 +173,7 @@ export function createWalkers(transit, invalidate, signals) {
   let outfitPreview = null;
   let cutaway = null;
   let encounters = new Map();
-  const greetings = new Map();
-  const pedestrians = new Set();
+  const greetings = streetGreetings();
   const passBall = ball.clone();
   group.add(passBall);
   let railRiders = [];
@@ -213,6 +211,7 @@ export function createWalkers(transit, invalidate, signals) {
       if (state && now>=state.endsAt) states.set(person.id,{...residentPhase(person,i,epoch,now,travelEpoch),garage:state.garage});
     }
     encounters = meetings(states,now,rain);
+    greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
     for (const [index, person] of people.entries()) {
@@ -314,7 +313,6 @@ export function createWalkers(transit, invalidate, signals) {
       peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);
       if (onboard || otherFloor || motor) {
-        pedestrians.delete(person.id);
         modes.set(person.id, motor?'motorcycle':onboard);
         if (motor && !otherFloor) {
           const bike=mount(person,trip.item);
@@ -338,23 +336,6 @@ export function createWalkers(transit, invalidate, signals) {
       const home = placesById.get(person.home);
       const villageHome = home?.model === 'village-home';
       gait.home = activity;
-      // Exchange a brief wave only on foot, never during a rail ride or a crossing by bike.
-      const onFoot = person.kind === 'resident' && state && travel && !entrance && !onboard && !riding && !cutaway && !rain && !person.usesWheelchair &&
-        !continuing && !trip?.plan && !trip?.bridge && trip?.mode !== 'bike' && !atSuite && point.y>=1.5 && point.y<1.95 &&
-        state.endsAt-now>9000 && now-state.startsAt>7500;
-      if (onFoot) pedestrians.add(person.id);
-      else pedestrians.delete(person.id);
-      if (onFoot && now-(greetings.get(person.id)?.start ?? -Infinity)>24000) {
-        const friend = neighbours.get(person.id).find(p=>{
-          if (!pedestrians.has(p.id) || now-(greetings.get(p.id)?.start ?? -Infinity)<=24000) return false;
-          const d=point.distanceToSquared(peopleAt.get(p.id));
-          return d>.89 && d<3.61;
-        });
-        if (friend) {
-          greetings.set(person.id,{ start:now, partner:friend.id });
-          greetings.set(friend.id,{ start:now, partner:person.id });
-        }
-      }
       gait.inBed = activity ? activity.action === 'sleep' : state?.phase === 'sleep';
       if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
@@ -412,14 +393,21 @@ export function createWalkers(transit, invalidate, signals) {
       const swing = walking ? gait.motion : 0;
       const mode = resting ? 'rest' : cycle ? 'bike' : chairSeated ? 'chair' :
         seated ? 'seat' : umbrella ? 'umbrella' : 'walk';
-      const greeting = onFoot && greetings.get(person.id);
-      const age = greeting ? (now-greeting.start)/1000 : Infinity;
-      const partner = age<1.65 ? peopleAt.get(greeting.partner) : meeting?.point ? encounters.get(meeting.partner.id)?.point : null;
+      // Sample only outdoor pedestrian stretches, after the transport,
+      // lift and shelter decisions. A gesture never changes the gait clock.
+      const passing = !reduced && !cutaway && person.kind==='resident' && state && travel &&
+        !meeting && !entrance && !sheltered && !riding && !continuing && !atSuite &&
+        !trip?.plan && !trip?.train && !trip?.bridge && trip?.mode==='ground' && point.y>=1.5 && point.y<1.95 &&
+        state.endsAt-now>9000 && now-state.startsAt>7500;
+      const greeting = passing && greetings.pass(person,point,angle);
+      const age = greeting ? (now-greeting.at)/1000 : Infinity;
+      const partner = meeting?.point ? encounters.get(meeting.partner.id)?.point : null;
       const bearing = partner ? THREE.MathUtils.clamp(((partner.x-point.x)*Math.cos(angle) -
         (partner.z-point.z)*Math.sin(angle))*1.25,-1,1) :
         meeting?.action==='meal' && atSuite ? (meeting.guest?1:-1)*roomDirection(cutaway.occupant) : 0;
       const shopping = mode==='walk' && state?.phase==='shop' ? shopState(state, now) : null;
-      const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),bearing);
+      const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
+        greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk');
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       const low = (seated ? .10 * gait.sit : cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
       const segment = (batch, leg, paint, width, depth, x, ay, az, by, bz, endX = x) => {

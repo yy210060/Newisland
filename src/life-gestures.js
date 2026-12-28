@@ -6,14 +6,20 @@ const pulse = (t,a,b,edge) => ease((t-a)/edge)*ease((b-t)/edge);
 
 // A short look and a hand gesture ride on top of each existing stride.
 // No gesture can change the character's speed, position or schedule.
-export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0) {
+export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true) {
   const p=gait.gesture ??= {};
   p.lift=p.wave=p.reach=p.yaw=p.pitch=p.lean=0;
+  p.nod=0;
   if (greeting!=null && greeting>=0 && greeting<1.65) {
-    p.lift=pulse(greeting,0,1.65,.31);
-    p.wave=Math.sin(greeting*9.6)*p.lift;
-    p.yaw=bearing*.45*p.lift;
-    p.pitch=.105*pulse(greeting,.24,.84,.3);
+    // Notice the other walker first. A short nod works with both hands
+    // occupied; only familiar neighbours with a free hand raise it.
+    p.yaw=bearing*.52*pulse(greeting,0,1.46,.28);
+    p.nod=(wave ? .11 : .17)*pulse(greeting,.2,.86,.30);
+    p.pitch=p.nod+(rain ? .07+.027*Math.cos(seconds*1.8+index) : 0);
+    if(wave){
+      p.lift=pulse(greeting,.13,1.65,.36);
+      p.wave=Math.sin((greeting-.13)*9.6)*p.lift;
+    }
   } else if (neighbour?.action==='meal') {
     const talk=.5+.5*Math.cos(seconds*1.65+(neighbour.guest?Math.PI:0));
     p.yaw=bearing*(.18+talk*.32);
