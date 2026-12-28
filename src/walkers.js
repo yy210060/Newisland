@@ -170,7 +170,7 @@ export function createWalkers(transit, invalidate, signals) {
   const temp = new THREE.Object3D();
   const color = new THREE.Color();
   const next = new THREE.Vector3(), heading = new THREE.Vector3();
-  let epoch, travelEpoch, localEpoch, rain = false, states = new Map(), profiles = new Map(), companions = new Map();
+  let epoch, travelEpoch, localEpoch, rain = false, lightRain = false, states = new Map(), profiles = new Map(), companions = new Map();
   let outfitPreview = null;
   let cutaway = null;
   let encounters = new Map();
@@ -185,15 +185,16 @@ export function createWalkers(transit, invalidate, signals) {
 
   const vehicles = new Map();
   const motorHeading = new THREE.Vector3();
-  function mount(person,item) {
+  function mount(person,item,slot) {
     let vehicle=vehicles.get(person.id);
     const jacket=outfits[profiles.get(person.id)?.outfit ?? person.outfit]?.color;
-    if(vehicle?.userData.product===item.id && vehicle.userData.jacket===jacket) return vehicle;
+    if(vehicle?.userData.product===item.id && vehicle.userData.jacket===jacket && vehicle.userData.coat===rain) return vehicle;
     if(vehicle) {
       group.remove(vehicle);
       vehicle.children.forEach(mesh=>mesh.geometry.dispose());
     }
-    vehicle=makeMotorcycle(item.id,item.color,jacket);
+    vehicle=makeMotorcycle(item.id,item.color,jacket,false,rain,slot%2===1);
+    vehicle.userData.coat=rain;
     vehicle.userData.jacket=jacket;
     vehicle.userData.person=person;
     vehicle.userData.product=item.id;
@@ -222,7 +223,7 @@ export function createWalkers(transit, invalidate, signals) {
     for (const [index, person] of people.entries()) {
       const point = peopleAt.get(person.id);
       const snapshot = states.get(person.id);
-      const bay=parking.visit(person,snapshot,epoch,travelEpoch,rain);
+      const bay=parking.visit(person,snapshot,epoch,travelEpoch,rain,lightRain);
       const west=b1.journeys.get(person.id);
       const returning=west && west.state===west.home;
       const base=west?.state??snapshot;
@@ -247,7 +248,7 @@ export function createWalkers(transit, invalidate, signals) {
         const enter=state.phase==='commute-work'?homeTime:0;
         const exit=state.phase==='commute-home'?homeTime:0;
         const item=bay?.item;
-        const plan=item && ridePlan(state.from,state.destination,duration-enter-exit,bay.slot,bay.transfer);
+        const plan=item && ridePlan(state.from,state.destination,duration-enter-exit,bay.slot,bay.transfer,bay.rainRide);
         const train = !plan && railItinerary(state,epoch,enter,exit,person.usesWheelchair);
         trip = { startsAt: state.startsAt, endsAt:state.endsAt, from:state.from, destination:state.destination,
           path, bridge:usesPromenade(path), mode:plan?'ground':mode, train, plan, item, enter, exit };
@@ -326,7 +327,7 @@ export function createWalkers(transit, invalidate, signals) {
       if (onboard || otherFloor || motor) {
         modes.set(person.id, motor?'motorcycle':onboard);
         if (motor && !otherFloor) {
-          const bike=mount(person,trip.item);
+          const bike=mount(person,trip.item,bay.slot);
           bike.visible=true;
           bike.position.copy(point);
           steerBike(bike,trip,seconds,rideStep,travelDistance,reduced);
@@ -667,7 +668,7 @@ export function createWalkers(transit, invalidate, signals) {
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
     previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
-    setRain(on) { rain = on; },
+    setRain(on,light=false) { rain = on; lightRain = light; },
     get passengers() { return railRiders; },
     get westRides() { return b1.departures; },
     residentTrip(id) { return b1.journeys.get(id)?.status; },

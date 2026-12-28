@@ -447,7 +447,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   function configureWeather(data) {
     weatherNow = data;
     weather.configure(data);
-    walkers.setRain(wetWeather(data));
+    walkers.setRain(wetWeather(data), Boolean(data && (data.rain ?? 0) < 5 && [51,53,55,61,63,80].includes(data.code)));
     weather.update(isReduced ? 0 : activitySeconds);
     ocean.weather(data, wetWeather(data));
     marine.weather(data);

@@ -4,11 +4,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // Local +Z is forward. Batch by moving assembly so each motorcycle costs
 // three draw calls, independent of the number of spokes and frame members.
 const material = new THREE.MeshStandardMaterial({roughness:.56,vertexColors:true});
+// Only powered lenses use HDR vertex colors. Give them their own light
+// at night without adding light sources, materials or meshes per rider.
+material.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+    #include <emissivemap_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * smoothstep(1., 1.8, diffuseColor.r);
+  `);
+};
 const rubber = '#202635', chrome = '#cbd3d0', graphite = '#384557', gold = '#df9c39';
 const up = new THREE.Vector3(0,1,0);
 const v = (x,y,z)=>new THREE.Vector3(x,y,z);
 function assembly() {
-  const parts = [], indicators = [];
+  const parts = [], lenses = [];
   function add(geometry,point,color) {
     geometry.translate(...point);
     const tint = new THREE.Color(color);
@@ -24,25 +32,33 @@ function assembly() {
     shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));
     add(shape,a.clone().lerp(b,.5),c);
   }
-  function indicator(side,x,y,z) {
+  function lamp(role,shape,...args) {
     const start = parts.reduce((n,g)=>n+g.attributes.position.count,0);
+    shape(...args);
+    lenses.push({role,start,count:parts.at(-1).attributes.position.count});
+  }
+  function indicator(side,x,y,z) {
     const lens = new THREE.SphereGeometry(1,8,5).scale(.031,.021,.026);
-    add(lens,[x,y,z],'#9e5623');
-    indicators.push({side,start,count:lens.attributes.position.count});
+    lamp(side,add,lens,[x,y,z],'#9e5623');
   }
   function build() {
     const mesh = new THREE.Mesh(mergeGeometries(parts),material);
     mesh.castShadow = mesh.receiveShadow = true;
-    if (indicators.length) {
+    if (lenses.some(lens=>typeof lens.role==='number')) {
       const color = mesh.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
       const off = new THREE.Color('#9e5623'), lit = new THREE.Color(4.2,1.45,.08);
-      let active = 0;
-      mesh.userData.signal = direction => {
-        if (active===direction) return;
+      const white = new THREE.Color(2.1,1.97,1.51);
+      const red = new THREE.Color(.72,.013,.007), stop = new THREE.Color(1.58,.004,.002);
+      let active = 0, brake;
+      mesh.userData.signal = (direction, braking=brake) => {
+        if (active===direction && braking===brake) return;
         active = direction;
+        brake = braking;
         color.clearUpdateRanges();
-        for (const {side,start,count} of indicators) {
-          const rgb = side===direction ? lit : off;
+        for (const {role,start,count} of lenses) {
+          if (brake===undefined && typeof role==='string') continue;
+          const rgb = role==='head' ? white : role==='tail' ? (brake ? stop : red) :
+            role===direction ? lit : off;
           for (let i=start; i<start+count; i++) color.setXYZ(i,rgb.r,rgb.g,rgb.b);
           color.addUpdateRange(start*3,count*3);
         }
@@ -51,7 +67,7 @@ function assembly() {
     }
     return mesh;
   }
-  return {add,oval,tube,indicator,build};
+  return {add,oval,tube,indicator,lamp,build};
 }
 
 function wheel(sport,rear) {
@@ -76,14 +92,28 @@ function vehicle(name,body,tires,radius) {
   group.name = name;
   group.add(body,...tires);
   if (body.userData.signal) group.userData.signal = body.userData.signal;
+  // Steer around local Y before rolling around the wheel's own X axle.
+  const front = tires[1], wheelbase = front.position.z-tires[0].position.z;
+  front.rotation.order = 'YXZ';
+  group.userData.steer = curvature=>{
+    front.rotation.y = THREE.MathUtils.clamp(Math.atan(wheelbase*curvature),-.42,.42);
+  };
   group.userData.roll = distance=>{
     for(const tire of tires) tire.rotation.x += distance/radius;
   };
   return group;
 }
 
-function scooter(paint,jacket='#fbebca',parked) {
-  const {oval,tube,indicator,build} = assembly();
+// Rain capes and reflective stripes share the rider's vertex buffer.
+function cape(oval,chest,shoulder) {
+  oval(0,chest-.105,shoulder-.044,.153,.173,.113,'#ecac29',.19);
+  oval(0,chest-.136,shoulder-.055,.158,.019,.12,'#fef4d9',.19);
+  oval(0,chest-.245,shoulder-.071,.165,.063,.159,'#d88b20');
+  oval(0,chest+.016,shoulder-.055,.132,.053,.088,'#f7c340');
+}
+function scooter(paint,jacket='#fbebca',parked,wet,touring) {
+  if(wet)jacket='#f2ac27';
+  const {oval,tube,indicator,lamp,build} = assembly();
   const tires = [wheel(false,true),wheel(false,false)];
   for (const side of [-1,1]) {
     const tire = tires[side===1?1:0];
@@ -109,8 +139,8 @@ function scooter(paint,jacket='#fbebca',parked) {
   oval(0,.335,.196,.146,.192,.057,paint,-.16);
   oval(0,.232,.263,.074,.041,.117,paint);
   oval(0,.501,.194,.12,.066,.076,paint);
-  oval(0,.503,.257,.065,.041,.023,'#ffefbb');
-  oval(0,.259,-.38,.079,.036,.02,'#cf2c29');
+  lamp('head',oval,0,.503,.257,.065,.041,.023,'#ffefbb');
+  lamp('tail',oval,0,.259,-.38,.079,.036,.02,'#cf2c29');
   tube(v(-.153,.515,.183),v(.153,.515,.183),.013,graphite);
   if(!parked) {
     tube(v(0,.416,-.098),v(0,.625,-.051),.107,jacket);
@@ -118,18 +148,26 @@ function scooter(paint,jacket='#fbebca',parked) {
     oval(0,.769,-.039,.133,.137,.136,paint);
     oval(0,.771,.032,.126,.061,.092,'#1e384b');
     oval(0,.892,-.039,.034,.02,.081,jacket);
+    if(wet)cape(oval,.623,-.051);
+  }
+  if(touring){
+    // Luggage rack and colour-matched top case, inside the bay footprint.
+    tube(v(0,.354,-.23),v(0,.407,-.328),.03,chrome);
+    oval(0,.455,-.307,.134,.071,.10,graphite);
+    oval(0,.49,-.307,.14,.053,.103,paint);
+    oval(0,.469,-.398,.091,.016,.014,'#fff6c3');
   }
   return vehicle('速克達',build(),tires,.12);
 }
 
-export function makeMotorcycle(style,paint,outfit,parked=false) {
-  if (style==='scooter') return scooter(paint,outfit,parked);
+export function makeMotorcycle(style,paint,outfit,parked=false,wet=false,touring=false) {
+  if (style==='scooter') return scooter(paint,outfit,parked,wet,touring);
   const sport = style==='sport';
 
-  const {oval,tube,indicator,build} = assembly();
+  const {oval,tube,indicator,lamp,build} = assembly();
   const axle = sport?.343:.365;
   const tires = [wheel(sport,true),wheel(sport,false)];
-  const jacket = outfit ?? (sport?'#213248':'#a65731');
+  const jacket = wet?'#f2ac27':outfit ?? (sport?'#213248':'#a65731');
   const tank = sport?.478:.454;
   const grip = sport?.525:.596;
   const shoulder = sport?.09:-.025;
@@ -171,22 +209,30 @@ export function makeMotorcycle(style,paint,outfit,parked=false) {
   oval(0,tank+.077,.09,.035,.021,.107,'#fff1c9',-.14);
   oval(0,.419,-.184,.112,.046,.188,sport?rubber:'#733e2b',.09);
   oval(0,.39,-.306,.101,.049,.113,paint,.17);
-  oval(0,.402,-.412,.068,.026,.017,'#ff3531');
+  lamp('tail',oval,0,.402,-.412,.068,.026,.017,'#ff3531');
   oval(0,.321,axle,.077,.023,.125,paint);
   if(sport) {
     oval(0,.47,.263,.127,.09,.116,paint);
     oval(0,.56,.267,.096,.087,.037,'#334b62',-.45);
-    for(const side of [-1,1]) oval(.056*side,.477,.36,.043,.019,.016,'#fff4c4');
+    for(const side of [-1,1]) lamp('head',oval,.056*side,.477,.36,.043,.019,.016,'#fff4c4');
   } else {
     tube(v(0,.485,.237),v(0,.485,.348),.083,chrome);
-    tube(v(0,.485,.348),v(0,.485,.357),.069,'#fff0af');
+    lamp('head',tube,v(0,.485,.348),v(0,.485,.357),.069,'#fff0af');
   }
   if(!parked) {
     tube(v(0,.463,-.128),v(0,chest,shoulder),.105,jacket);
     oval(0,chest,shoulder,.126,.081,.09,jacket);
+    if(wet)cape(oval,chest,shoulder);
     oval(0,chest+.13,helmet,.134,.141,.142,sport?paint:'#fff1c9');
     oval(0,chest+.15,helmet+.067,.128,.066,.099,'#172e42');
     oval(0,chest+.246,helmet,.036,.028,.087,sport?'#fff1c9':paint);
+  }
+  if(touring)for(const sign of [-1,1]){
+    // Matching panniers on sport bikes, strapped leather bags on classics.
+    const x=sign*.114, finish=sport?paint:'#985235';
+    oval(x,.343,-.285,.067,.084,.118,finish);
+    oval(x,.384,-.287,.068,.049,.118,sport?graphite:'#6a3b2d');
+    tube(v(x,.418,-.283),v(1.56*x,.37,-.283),.012,sport?chrome:gold);
   }
   return vehicle(sport?'運動檔車':'復古檔車',build(),tires,.16);
 }

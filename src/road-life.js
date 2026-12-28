@@ -43,12 +43,14 @@ export function laneMarks(beam, deckPoint) {
 // Four demand-activated crossing beacons and two sets of bay markers share
 // one unlit batch. Stationary traffic uses exactly the same batch as daytime.
 export function bridgeSignals(box,beam,deckPoint,parkingBay) {
-  const lamps=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial({toneMapped:false}),4+2*bayCount);
+  const laneLights = 4+2*bayCount;
+  const lamps=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial({toneMapped:false}),laneLights+16);
   lamps.name='潮弧大橋・行人警示燈與停車格';
   const amber=new Color('#ffb926'), dark=new Color('#463d36'), clear=new Color('#4eae9c');
-  const transform=new Matrix4();
-  function lamp(i,p,w,h,d,color) {
-    lamps.setMatrixAt(i,transform.makeScale(w,h,d).setPosition(p));
+  const red=new Color('#ff5745'), green=new Color('#68ffd2'), idle=new Color('#2c4047');
+  const transform=new Matrix4(), rotation=new Matrix4();
+  function lamp(i,p,w,h,d,color,angle=0) {
+    lamps.setMatrixAt(i,transform.makeScale(w,h,d).premultiply(rotation.makeRotationZ(angle)).setPosition(p));
     lamps.setColorAt(i,color);
   }
   const zones=crossings.map(({z,slope,post},i)=>{
@@ -59,6 +61,14 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
       box(at(0,.944,0),.274,.314,.084,'#18576f');
       box(at(0,1.137,0),.226,.091,.104,'#364150');
       lamp(2*i+(side===1?1:0),at(0,1.137,0),.186,.058,.112,dark);
+      // Double-sided vehicle signal on the existing mast. A red stop
+      // bar and a green straight arrow can be distinguished by shape.
+      const start=laneLights+8*i+(side===1?4:0);
+      box(at(0,1.355,0),.28,.348,.094,'#122833');
+      box(at(0,1.544,0),.305,.035,.165,'#245264');
+      lamp(start,at(0,1.454,0),.201,.058,.107,idle);
+      lamp(start+1,at(0,1.276,0),.048,.142,.107,green);
+      for(const arm of [-1,1])lamp(start+(arm===1?2:3),at(arm*.029,1.319,0),.046,.124,.109,green,arm*.785);
       // Walk symbol on both faces is legible even with flashing disabled.
       for(const face of [-1,1]) {
         const p=(x,y)=>at(x*face,.94+y,.046*face);
@@ -103,6 +113,16 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
         break;
       }
       if(zone.busy && !wasBusy)zone.arrival=seconds;
+      // Keep the vehicle indication steady even while the amber
+      // pedestrian beacon is in the dark half of its cycle.
+      if(zone.busy!==wasBusy) {
+        for(let side=0;side<2;side++) {
+          const start=laneLights+8*i+4*side;
+          lamps.setColorAt(start,zone.busy?red:idle);
+          for(let arm=1;arm<4;arm++) lamps.setColorAt(start+arm,zone.busy?idle:green);
+        }
+        lamps.instanceColor.needsUpdate=true;
+      }
       const lit=zone.busy && (reduced || (seconds-zone.arrival)%.86<.52);
       if(lit===zone.lit)continue;
       zone.lit=lit;

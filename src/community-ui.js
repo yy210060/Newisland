@@ -457,7 +457,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <small>${owned?'已購入':bike.price+' 島幣'}</small></div>${state&&slot>=0?control:''}</li>`;
     }).join('');
     present('群島機車行',`<p>${rider?balanceLabel(rider, state, '帳本同步中'):'認領居民後，就能用這位居民的島幣買車。'}</p>
-      <p>${slot>=0?'潮弧大橋兩端 · 固定車位 '+String(slot+1).padStart(2,'0')+' 號。選用從下次上班生效，車會停在商業島，離開商圈時再取車騎回住宅島。雨天出門改步行。':'僅供走潮弧大橋通勤且能騎車的居民購買。'}</p>
+      <p>${slot>=0?'潮弧大橋兩端 · 固定車位 '+String(slot+1).padStart(2,'0')+' 號。選用從下次上班生效，車會停在商業島，離開商圈時再取車騎回住宅島。小雨且時間足夠時穿雨衣慢行，大雨出門改步行。':'僅供走潮弧大橋通勤且能騎車的居民購買。'}</p>
       ${slot >= 0 ? `<p>原交通方式為${defaultMode}。恢復後從下次上班生效，已購車輛仍可免費選用。</p>` : ''}
       <p class="form-status" role="status">${esc(message)}</p>
       ${active?`<strong>目前選用 · ${active.name}</strong><br>${button('恢復原交通方式','ride-use')}`:''}

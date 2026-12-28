@@ -17,10 +17,10 @@ function access(place,home,slot,transfer=false){
   const gate=home?new THREE.Vector3(77.14,1.69,37):new THREE.Vector3(86.55,1.69,-9);
   return [...path,gate,aisle,end];
 }
-export function ridePlan(from,to,seconds,slot=0,transfer=false) {
+export function ridePlan(from,to,seconds,slot=0,transfer=false,wet=false) {
   const a=placesById.get(from)?.island,b=transfer?homes:placesById.get(to)?.island;
   if(!((a===homes&&b===mall)||(a===mall&&b===homes)))return null;
-  const key=[from,to,seconds,slot,transfer].join('/');
+  const key=[from,to,seconds,slot,transfer,wet].join('/');
   if(journeys.has(key))return journeys.get(key);
   const lead=access(from,a===homes,slot),exit=access(to,b===homes,slot,transfer).reverse();
   if(!lead.length||!exit.length)return null;
@@ -46,13 +46,13 @@ export function ridePlan(from,to,seconds,slot=0,transfer=false) {
   riding.unshift(...turn(lead.at(-1),riding[0],1));
   riding.push(...turn(exit[0],riding.at(-1),-1));
   const length=pathDistance(riding),before=pathDistance(lead),after=pathDistance(exit);
-  const walkLimit=2.4, rideLimit=4;
+  const walkLimit=2.4, rideLimit=wet?3.5:4;
   const minimum=(before+after)/walkLimit+length/rideLimit;
   // The final walk can form part of the outing. Reserve two seconds for
   // yielding and never compress a journey to make up a missed connection.
   const scheduled=seconds;
   if(transfer)seconds=Math.max(seconds,minimum+2);
-  if(seconds<minimum || seconds-scheduled>30)return null;
+  if(seconds<minimum+(wet?.7:0) || seconds-scheduled>30)return null;
   const walkSpeed=Math.min(walkLimit,(before+after+length*walkLimit/rideLimit)/Math.max(minimum,seconds-2));
   const board=before/walkSpeed,park=seconds-after/walkSpeed;
   if(park>scheduled)return null;
@@ -95,6 +95,9 @@ export function steerBike(bike,trip,seconds,dt,travel,reduced) {
   const target=Math.max(-.165,Math.min(.165,bend*speed*speed*.043));
   trip.lean=reduced||!speed?0:(trip.lean??0)+(target-(trip.lean??0))*(1-Math.exp(-dt*10));
   bike.rotateZ(-trip.lean);
+  // Signed curvature of the arc through the sampled tyre tracks.
+  const chord=Math.hypot(after.x-before.x,after.z-before.z);
+  bike.userData.steer(!reduced && speed && chord>.01 ? 2*Math.sin(bend)/chord : 0);
   // Both aisles turn left onto the span, right off it. Keep indicators
   // off across the rolling curves, which have no junctions.
   const side=distance<.7 || distance>plan.length-.7 || point.z>=-6 && point.z<=34 ? 0 :
@@ -103,5 +106,6 @@ export function steerBike(bike,trip,seconds,dt,travel,reduced) {
     trip.side=side;
     trip.startSignal=seconds;
   }
-  bike.userData.signal(reduced || (seconds-trip.startSignal)%.82<.49 ? side:0);
+  const braking=(dt>0 && dt<.35 && speed<.025) || plan.length-distance<.84;
+  bike.userData.signal(reduced || (seconds-trip.startSignal)%.82<.49 ? side:0, braking);
 }

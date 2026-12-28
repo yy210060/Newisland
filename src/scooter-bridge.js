@@ -97,7 +97,7 @@ export function parkingBay(home,index) {
   const {island,z,sign}=bridgeHeads[home?1:0];
   const row=index<7?-1:1;
   const x=island.x+(home?-1.49:4.54)+(index%7+.5)*pitch;
-  return {point:new THREE.Vector3(x,streetY,z+sign*row*.72),row,heading:sign*row>0?Math.PI:0};
+  return {point:new THREE.Vector3(x,streetY,z+sign*row*.73),row,heading:sign*row>0?Math.PI:0};
 }
 function addJunction(group,material,head,beam,box) {
   const {island,z,sign,start,end}=head;
@@ -161,10 +161,15 @@ function addJunction(group,material,head,beam,box) {
   // Recessed scooter bays, a stop line at the incoming lane and a pair
   // of slotted drains at the low edge of the crossing.
   // Two short rows face a common aisle, clear of the bridge throat.
-  for(let i=0;i<bayCount;i++){
+  // The last recess on the second row is a visitor space.
+  for(let i=0;i<=bayCount;i++){
     const {point,row}=parkingBay(island===homes,i);
     const x=point.x-island.x;
-    bayNumber(box,at,x,row,i,sign);
+    if(i<bayCount)bayNumber(box,at,x,row,i,sign);
+    else {
+      box(at(x,row*.265,.007),.26,.012,.13,'#197c76');
+      box(at(x,row*.265,.017),.17,.01,.033,ivory);
+    }
     for(const side of i%7===0?[-1,1]:[1]) {
       const u=x+side*pitch/2;
       beam(at(u,row*1.05,.006),at(u,row*.35,.006),.026,.009,ivory);
