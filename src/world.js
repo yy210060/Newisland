@@ -1,3 +1,4 @@
+import {photoSession} from './photo-session.js';
 import { t, english } from './language.js';
 import { photoLens } from './photo-lens.js';
 import { exposure } from './photo-light.js';
@@ -1105,7 +1106,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   });
 
   renderer.domElement.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (photo?.session.active || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Home' || ['+', '=', '-'].includes(event.key)) {
       event.preventDefault();
       if (event.key === 'Home') {
@@ -1171,18 +1172,23 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     if (running || sceneTime === undefined) sceneTime = Date.now();
     const clockNow = sceneTime, minute = Math.floor(clockNow / 60_000);
+    const shot = photo?.session.active ? photo.session : null;
+    if(shot)shot.aim(activitySeconds,aspect,sky.direction);
+    const frameFocus = shot?.focus ?? controls.target;
+    const eye = shot?.view ?? camera;
+    const detailScale = shot?.scale ?? camera.zoom / focusScale;
     // Give close models a separate exit threshold during pinch and wheel zoom.
-    nearArt = !model && !interior && camera.zoom / focusScale >= (nearArt ? 2.2 : 2.4);
-    camera.updateMatrixWorld();
-    peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (walkers.showDetails(controls.target, nearArt, followed, peopleView)) primeLife = true;
-    const localRoles = !model && !interior && camera.zoom / focusScale >= (extras.group.visible ? 1.55 : 1.72);
+    nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
+    eye.updateMatrixWorld();
+    peopleView.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
+    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView)) primeLife = true;
+    const localRoles = !model && !interior && detailScale >= (extras.group.visible ? 1.55 : 1.72);
     const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
     const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
       placesById.get(cutaway)?.island;
     const showCast = Boolean(!memorial && (roomCast || localRoles || model));
     schoolView(!interior && !model && nearArt);
-    if (extras.showDetails(peopleView, controls.target, showCast, model || roomCast,cutaway)) primeLife = true;
+    if (extras.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && clockMinute !== minute) {
       clockMinute = minute;
       updateSky(clockNow);
@@ -1203,6 +1209,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
       const tripSeconds = trip ? (now - trip.start) / 1000 : null;
       transit.update(activitySeconds, railSeconds, tripSeconds, isReduced);
+      if(shot)shot.aim(activitySeconds,aspect,sky.direction);
       walkers.update(activitySeconds, now, isReduced);
       if (running || dutySeconds === undefined) dutySeconds = railSeconds;
       if(plazaBoard.sequence!==noticeSequence){
@@ -1236,7 +1243,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         }
       }
       if (scenery.visible) {
-        commuters.update(localRoles, peopleView, controls.target, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides);
+        commuters.update(localRoles, peopleView, frameFocus, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
@@ -1297,20 +1304,20 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
         wall.group.visible = wall.x * dx + wall.z * dz < 0 || wall.group.name === 'cutaway-front';
       }
     }
-    const close = camera.zoom / focusScale >= 2.55;
+    const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
-    daylight.frame(activitySeconds, still, close, controls.target);
-    weather.precipitation(activitySeconds, controls.target, camera.zoom/focusScale, still);
+    daylight.frame(activitySeconds, still, close, frameFocus);
+    weather.precipitation(activitySeconds, frameFocus, detailScale, still);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
-    if (scenery.visible) trade.update(clockNow,activitySeconds,still,camera,controls.target,camera.zoom/focusScale);
-    if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, controls.target,
-      camera.zoom / focusScale, nightActive, air.wet);
-    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(camera.zoom / focusScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
+    if (scenery.visible) trade.update(clockNow,activitySeconds,still,eye,frameFocus,detailScale);
+    if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
+      detailScale, nightActive, air.wet);
+    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
     streetLights.wetness(wetness);
     for (const item of streetEdges) {
       const { island } = item;
-      const distance = Math.hypot(island.x - controls.target.x, island.z - controls.target.z);
+      const distance = Math.hypot(island.x - frameFocus.x, island.z - frameFocus.z);
       const active = close && !interior && !model && (!memorial || island.id === memorialId) && distance < island.radius + 27;
       if (active && item.create) {
         item.edges = item.create();
@@ -1319,38 +1326,39 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       }
       if (item.edges) item.edges.visible = active;
     }
-    focusArtLight(controls.target, close && !model && !interior);
+    focusArtLight(frameFocus, close && !model && !interior);
     const compact = smallViewport.matches;
     const ratio = resolution(quality, compact, close, Boolean(interior), devicePixelRatio, area);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     const shadow = close && budget.shadow > 0;
-    if (labelsDirty || shadowDirty) streetLights.focus(controls.target, nightActive, close && !interior);
-    if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(controls.target) > 4 ||
+    if (shot || labelsDirty || shadowDirty) streetLights.focus(frameFocus, nightActive, close && !interior);
+    if (sun.castShadow !== shadow || shadow && (shadowDirty || shadowCenter.distanceToSquared(frameFocus) > 4 ||
         shadowDue(activitySeconds,lastShadow,compact,running && !still))) {
       sun.castShadow = shadow;
       renderer.shadowMap.enabled = shadow;
       if (shadow) {
         lastShadow = activitySeconds;
-        alignShadow(shadowCenter,controls.target,daylightDirection,budget.shadow);
+        alignShadow(shadowCenter,frameFocus,daylightDirection,budget.shadow);
         sun.target.position.copy(shadowCenter);
         sun.position.copy(shadowCenter).add(daylightDirection);
         renderer.shadowMap.needsUpdate = true;
         shadowDirty = false;
       }
     }
-    sky.group.position.set(controls.target.x, 0, controls.target.z);
-    frameCamera();
-    scene.fog.near = camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
+    sky.group.position.set(frameFocus.x, 0, frameFocus.z);
+    if (!shot) frameCamera();
+    scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
-    ocean.frame(isReduced || memorial ? 0 : activitySeconds, camera, close && !interior, scene.fog);
-    if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
+    ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog);
+    if(shot)shot.paint(()=>photo.depth ? photo.lens.render(scene,eye,frameFocus,photo.depth) : renderer.render(scene,eye));
+    else if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
     else renderer.render(scene, camera);
     if (photo?.save) {
       const done = photo.save;
       photo.save = null;
       canvas.toBlob(done, 'image/png');
     }
-    screen.project(camera, overviewViewport, !memorial && !interior && !model, (x, y) => {
+    screen.project(camera, overviewViewport, !photo && !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
       return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
     });
@@ -1518,9 +1526,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     },
     setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
     setCompanions(records) { walkers.setCompanions(records); primeLife = true; invalidate(); },
+    get scenicPhotos(){return !interior && !model && !westView && !memorial;},
     beginPhoto() {
       if (memorial || photo) return false;
-      photo = {forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
+      photo = {session:photoSession(scene,transit),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
         center:controls.target.clone(), zoom:camera.zoom, direction:camera.position.clone().sub(controls.target),
         followed, rotating:controls.autoRotate};
       followed = animation = null;
@@ -1528,12 +1537,17 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       invalidateView();
       return true;
     },
-    composePhoto(time, sky, depth) {
+    composePhoto(time, sky, depth, shot='free', yaw=0) {
       if (!photo) return;
       measureOverview();
+      photo.session.set(this.scenicPhotos ? shot : 'free',yaw,activitySeconds);
+      controls.enabled=photo.controlsEnabled && !photo.session.active;
+      const lightingChanged=photo.time!==time || photo.sky!==sky;
       Object.assign(photo, {time, sky, depth});
+      primeLife=shadowDirty=true;
+      invalidateView();
       if (depth > 0) photo.lens ??= photoLens(renderer);
-      refreshExposure();
+      if(lightingChanged)refreshExposure();
     },
     takePhoto() {
       return new Promise(resolve => {
@@ -1548,6 +1562,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       photo = null;
       measureOverview();
       previous.save?.(null);
+      controls.enabled=previous.controlsEnabled;
+      previous.session.dispose();
       previous.lens?.dispose();
       followed = previous.followed;
       controls.autoRotate = previous.rotating && !isReduced && !paused;

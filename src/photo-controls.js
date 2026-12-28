@@ -1,11 +1,13 @@
 import { $ } from './ui.js';
+import { t } from './language.js';
 import './photo.css';
 
 export function setupPhotoMode(map, with3D, announce) {
   const open=$('#take-photo'), tray=$('#photo-tray'), time=$('#photo-time');
   const sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
-  const message=$('#photo-status');
-  let active;
+  const shot=$('#photo-shot'), yaw=$('#photo-yaw'), toggle=$('#photo-toggle');
+  const settings=$('#photo-settings'), message=$('#photo-status');
+  let active, previousTime;
   const finish=(focus=true)=>{
     if(!active)return;
     tray.hidden=true;
@@ -14,26 +16,63 @@ export function setupPhotoMode(map, with3D, announce) {
     active=null;
     if(focus)open.focus({preventScroll:true});
   };
+  function expand(show){
+    settings.hidden=!show;
+    toggle.setAttribute('aria-expanded',String(show));
+    toggle.textContent=t(show?'收合設定':'展開設定');
+  }
   function adjust(){
-    depth.setAttribute('aria-valuetext',depth.valueAsNumber ? '背景柔焦 '+depth.value+' 級' : '全景清晰');
-    active?.composePhoto(time.value,sky.value,depth.valueAsNumber);
+    const level=depth.valueAsNumber, angle=yaw.valueAsNumber;
+    $('#photo-level').textContent=depth.value;
+    $('#photo-angle').textContent=(angle>0?'+':'')+angle+'°';
+    depth.setAttribute('aria-valuetext',t(level===7?'移軸攝影':level?'背景柔焦 '+level+' 級':'全景清晰'));
+    yaw.setAttribute('aria-valuetext',t(!angle?'正前方':(angle<0?'向左 ':'向右 ')+Math.abs(angle)+' 度'));
+    active?.composePhoto(time.value,sky.value,level,shot.value,angle);
+  }
+  function changeShot(){
+    const free=shot.value==='free';
+    if(shot.value==='sunset'){
+      previousTime??=time.value;
+      time.value='dusk';
+    }else if(previousTime!==undefined){
+      time.value=previousTime;
+      previousTime=undefined;
+    }
+    yaw.value=0;
+    $('#photo-yaw-field').hidden=free;
+    adjust();
+    settings.scrollTop=tray.scrollTop=0;
+    message.textContent=t(free
+      ? '拖曳或用方向鍵取景，滾輪或雙指縮放。景深以畫面中心的地形為焦點。按 Escape 結束取景。'
+      : '用左右轉頭滑桿調整方向。按 Escape 結束取景。');
   }
   open.addEventListener('click',()=>with3D(scene=>{
     if(!scene.beginPhoto()){
-      announce('請先離開紀念展區，再開啟取景。');
+      announce(t('請先離開紀念展區，再開啟取景。'));
       return;
     }
     active=scene;
+    previousTime=undefined;
     sky.value=time.value='auto';
     depth.value=0;
+    shot.value='free';
+    $('#photo-shot-field').hidden=scene.scenicPhotos===false;
+    expand(true);
     tray.hidden=false;
     map.classList.add('taking-photo');
     if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
-    adjust();
-    time.focus({preventScroll:true});
-    message.textContent='拖曳或用方向鍵取景，滾輪或雙指縮放。景深以畫面中心的地形為焦點。按 Escape 結束取景。';
+    changeShot();
+    (scene.scenicPhotos===false?time:shot).focus({preventScroll:true});
   }));
-  for(const field of [time,sky,depth]) field.addEventListener('input',adjust);
+  shot.addEventListener('change',changeShot);
+  for(const field of [time,sky,depth,yaw])field.addEventListener('input',adjust);
+  toggle.addEventListener('click',()=>{
+    expand(settings.hidden);
+    if(!settings.hidden){
+      settings.scrollTop=tray.scrollTop=0;
+      ($('#photo-shot-field').hidden?time:shot).focus({preventScroll:true});
+    }
+  });
   $('#photo-exit').addEventListener('click',()=>finish());
   save.addEventListener('click',async()=>{
     if(!active||save.disabled)return;
@@ -41,15 +80,15 @@ export function setupPhotoMode(map, with3D, announce) {
     const session=active;
     try {
       const blob=await session.takePhoto();
-      if(!blob||!active)return;
+      if(!blob||active!==session)return;
       const link=document.createElement('a');
       link.href=URL.createObjectURL(blob);
-      link.download='東吳人權島-'+Date.now()+'.png';
+      link.download=t('東吳人權島-')+Date.now()+'.png';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-      message.textContent='照片已匯出為 PNG。';
+      message.textContent=t('照片已匯出為 PNG。');
     }catch{
-      message.textContent='無法儲存照片，請重試。';
+      message.textContent=t('無法儲存照片，請重試。');
       announce(message.textContent);
     }finally{save.disabled=false;}
   });

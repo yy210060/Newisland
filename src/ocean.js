@@ -91,7 +91,7 @@ const oceanFragment = `
     if (highWaves) waves += wave(p, normalize(wind + across * 1.90), 3.74, 2.35, .0075, .8);
     float slope = windForce * mix(.25, .69, closeWater);
     vec3 normal = normalize(vec3(-waves.x * slope, 1., -waves.y * slope));
-    vec3 eye = normalize(eyeDirection);
+    vec3 eye = isOrthographic ? normalize(eyeDirection) : normalize(cameraPosition - seaPoint);
     float cosine = max(0., dot(normal, eye));
     float fresnel = .024 + .976 * pow(1. - cosine, 4.25);
     float highlight = max(0., dot(reflect(-lightDirection, normal), eye));
@@ -179,7 +179,7 @@ const oceanFragment = `
       float ripple = smoothstep(.04,.19,age) * (1.-smoothstep(.42,1.,age));
       color += skyReflection * ring * rain * closeWater * (.0063/width) * ripple * step(.52,seed.x);
     }
-    float depthFromEye = dot(cameraPosition - seaPoint, eye);
+    float depthFromEye = dot(cameraPosition - seaPoint, eyeDirection);
     float veil = smoothstep(hazeDepth.x, hazeDepth.y, depthFromEye);
     float drift = .5 + .5 * sin(p.x * .052 + p.y * .11 + waves.z + time * .048);
     color = mix(color, skyline, min(.92, veil + mist * (.028 + drift * .027)));

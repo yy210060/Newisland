@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { cameraShot } from '../src/cinema-camera.js';
+import { makeLandmarks } from '../src/models.js';
+import { railFrame } from '../src/rail-geometry.js';
+import { westPosition } from '../src/west-bay-position.js';
+import { westPeriod } from '../src/west-bay-service.js';
+import { roadY } from '../src/west-bay.js';
+import { memorialIsland } from '../src/islands.js';
+
+test('campus dolly retains a clear view of the entrance along its entire path', () => {
+  const scene = makeLandmarks(), camera = new PerspectiveCamera(), focus = new Vector3();
+  scene.updateMatrixWorld(true);
+  const area = scene.children.find(g => g.userData.area === 'soochow' && g.isGroup);
+  const ray = new Raycaster();
+  for (let i = 0; i < 120; i++) {
+    cameraShot('street', i / 2, 1.8, null, camera, focus);
+    ray.setFromCamera({ x: 0, y: 0 }, camera);
+    const [hit] = ray.intersectObject(area);
+    assert.ok(hit && hit.point.z < 1.8, String(i));
+  }
+});
+
+test('cab sights follow both driving ends of B1 and the complete gradient of the rail loop', () => {
+  const vehicle = new Group(), view = new PerspectiveCamera(), focus = new Vector3(), axis = new Vector3();
+  for (const mode of ['bus', 'train']) {
+    for (let i = 0; i < 1200; i++) {
+      if (mode === 'bus') {
+        const { x, z, yaw, forward, roll } = westPosition(westPeriod * i / 1200);
+        vehicle.position.set(x, roadY, z);
+        vehicle.rotation.set(0, yaw, roll, 'YXZ');
+        vehicle.userData.forward = forward;
+      } else {
+        const { position, forward } = railFrame(i / 1200);
+        vehicle.position.copy(position);
+        vehicle.rotation.set(-Math.asin(forward.y), Math.atan2(forward.x, forward.z), 0, 'YXZ');
+      }
+      cameraShot(mode, i, .5, vehicle, view, focus);
+      axis.set(0, 0, mode === 'bus' && !vehicle.userData.forward ? -1 : 1).applyQuaternion(vehicle.quaternion);
+      assert.ok(view.getWorldDirection(new Vector3()).dot(axis) > .94);
+      assert.ok(view.position.clone().sub(vehicle.position).dot(axis) > (mode === 'bus' ? 1.72 : 1.24));
+      assert.ok(view.position.y > 1 && focus.y > .73);
+    }
+  }
+});
+
+test('portrait and landscape shots hold focus, keep the sun in frame, and support rightward pan at rest', () => {
+  const view = new PerspectiveCamera(), focus = new Vector3(), right = new Vector3();
+  for (const mode of ['aerial', 'sunset', 'street']) for (const aspect of [.46,1.9]) {
+    for (let t = 0; t <= 180; t += 2) {
+      const sky = new Vector3(-.89, .08, .45 * Math.cos(t)).normalize();
+      cameraShot(mode, t, aspect, null, view, focus, 0, sky);
+      const target = focus.clone().project(view);
+      assert.ok(Math.hypot(target.x, target.y) < 1e-6 && target.z < 1);
+      if (mode === 'sunset') {
+        const p = sky.clone().multiplyScalar(422).project(view);
+        assert.ok(Math.abs(p.x)<1 && Math.abs(p.y)<1);
+      }
+      const eye = view.position.clone();
+      cameraShot(mode, t, aspect, null, view, focus, -35, sky);
+      assert.ok(Math.hypot(focus.x - memorialIsland.x, focus.z - memorialIsland.z) > 10);
+      cameraShot(mode, t, aspect, null, view, focus, 0, sky);
+      assert.ok(Math.hypot(eye.x - memorialIsland.x, eye.z - memorialIsland.z) > 12);
+      right.set(1,0,0).applyQuaternion(view.quaternion);
+      cameraShot(mode, t, aspect, null, view, focus, 35, sky);
+      assert.ok(eye.equals(view.position) && focus.sub(eye).dot(right)>0);
+    }
+  }
+});
