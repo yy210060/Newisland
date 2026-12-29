@@ -1,3 +1,6 @@
+import {carerPeriod,readyClock,soloClock,teaStop,parting} from './carer-walk.js';
+import {gardenCat,petHome} from './pet-home.js';
+import {gardenLoop,verandaVisit} from './cat-routine.js';
 import { benchVisit } from './pet-activities.js';
 import { MathUtils, Vector3 } from 'three';
 import { groundById } from './islands.js';
@@ -17,10 +20,13 @@ function districtAt(point) {
 }
 
 export function createPetMovement(pet, index) {
-  const loop = walkLoop(pet.island);
+  const homeIsland=petHome(pet);
+  const loop = pet.id===gardenCat?gardenLoop():walkLoop(homeIsland);
   const length = pathDistance(loop);
   const speed = pet.kind === 'cat' ? .71 : 1.02;
-  const visit = pet.island==='children' && pet.kind==='cat' && benchVisit(loop);
+  const garden=pet.id===gardenCat&&pet.kind==='cat';
+  const visit = garden?verandaVisit():pet.island==='children' && pet.kind==='cat' && benchVisit(loop);
+  const care = garden ? {clock:0,distance:null,stop:0,motion:0,waiting:false} : null;
   const actions = pet.kind==='cat' ? [['stretch',2.6],['groom',3.5],['look',1.7]]
     : [['sniff',2.6],['play',2.5],['nap',5.8],['look',1.6]];
   // Stable paw preference and tempo. Alternate the listening and shaking
@@ -30,7 +36,7 @@ export function createPetMovement(pet, index) {
   let sequence=character, looks=character;
   const ahead=new Vector3();
 
-  // The dog runs a few extra steps along the existing walk. Only the leaf
+  // A pet runs a few extra steps along the existing walk. Only the leaf
   // can drift sideways. Velocities and paw phases follow distance travelled.
   function gust(dt) {
     const leaf=update.leaf;
@@ -49,7 +55,7 @@ export function createPetMovement(pet, index) {
     target.y+=.17+.35*Math.abs(Math.cos(3.7*t))+.65*(1-leaf.weight);
   }
 
-  const initial = visit ? Math.max(0,visit.distance-2.8)/length : (index*.095)%1;
+  const initial = visit ? Math.max(0,visit.distance-(garden?.78:2.8))/length : (index*.095)%1;
   const point = walkPosition(loop, initial);
   let previous = 0, velocity = 0, travel = initial * length;
   let stopIn = 4 + index % 5, rest = 0, route = null, routeLength = 0;
@@ -63,11 +69,78 @@ export function createPetMovement(pet, index) {
     return walked;
   }
 
-  function update(seconds, owner, wait, result, sheltered=false, sun=null) {
+  // If their schedules overlap, wait beside the cushion until she is ready.
+  // The carer then leads by a few steps around the same public waterfront.
+  function planWalk(dt,owner){
+    if(care.distance!==null){
+      if(owner){
+        // A newly assigned companion takes priority. Finish the carer's
+        // walk independently without moving him across the map.
+        care.motion=1;
+        care.pat=null;
+        care.stop=0;
+        accompany(.92*dt);
+      }
+      return;
+    }
+    const atHome=update.activity?.name==='veranda' && !owner;
+    const time=care.clock%carerPeriod;
+    if(atHome && time<23 && time+dt>=23 && update.activity.elapsed<35){
+      care.waiting=true;
+      care.clock=23;
+    }
+    if(care.waiting && atHome){
+      if(update.activity.elapsed>=38.4)care.clock=Math.min(readyClock,care.clock+dt);
+      return;
+    }
+    care.waiting=false;
+    care.clock+=dt;
+  }
+  function accompany(walked){
+    care.distance+=walked;
+    if(care.distance>=parting){
+      care.clock=soloClock+(care.distance-parting)/1.02;
+      care.distance=null;
+      care.stop=0;
+    }
+  }
+
+  function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false) {
     const dt = Math.max(0, Math.min(.08, seconds - previous));
     previous = seconds;
     if(owner || sheltered)update.leaf=null;
-    if (!dt) return result.copy(point);
+    // A stationary first frame also gives the cat a place to rest.
+    if(garden && still && !owner && !following && seconds===0 && !update.activity){
+      travel=visit.distance;
+      velocity=rest=0;
+      update.activity={elapsed:18};
+      visit.sample(update.activity,point);
+    }
+    if (!dt || (garden&&still)) return result.copy(point);
+    if(care)planWalk(dt,owner);
+    if(update.activity?.name==='veranda'){
+      const a=update.activity;
+      // The longer path down the garden uses the regular walking pace.
+      let tick=dt;
+      if(a.elapsed<3.42 || a.elapsed>41.23)tick*=.36;
+      if(a.elapsed>=17 && a.elapsed<27){
+        // Rest longer in wet weather, but always get back outside even
+        // when the weather is pinned to rain for an entire session.
+        if(owner)tick=Math.min(27-a.elapsed,dt*6);
+        else if(sheltered)tick=dt*.25;
+        else if(!sun)tick=dt*.5;
+      }
+      a.elapsed=Math.min(a.duration,a.elapsed+tick);
+      visit.sample(a,point);
+      if(a.elapsed>=a.duration){
+        update.activity=null;
+        if(care.waiting){
+          care.waiting=false;
+          care.distance=care.motion=care.stop=0;
+        }
+      }
+      return result.copy(point);
+    }
     if (update.activity?.name==='bench') {
       const action=update.activity;
       // Always finish the descent when the weather or companion changes.
@@ -78,7 +151,7 @@ export function createPetMovement(pet, index) {
     }
     // Lower a raised paw before chasing a newly assigned companion.
     const action=update.activity;
-    if(action && (owner || action.release!=null || sheltered && !action.sheltered || action.bask && !sun)) {
+    if(action && (owner || !action.tea && (action.release!=null || sheltered && !action.sheltered || action.bask && !sun))) {
       action.release=Math.max(0,(action.release??1)-dt/.39);
       if(action.release>0)return result.copy(point);
       update.activity=null;
@@ -106,7 +179,7 @@ export function createPetMovement(pet, index) {
         walkPosition(route, Math.min(1, travel / routeLength), point);
       } else {
         if (!owner && following) {
-          const home = !route?.returning && joinedFootRoute(districtAt(point), point.clone(), pet.island, loop[0]);
+          const home = !route?.returning && joinedFootRoute(districtAt(point), point.clone(), homeIsland, loop[0]);
           if (home?.length > 1) {
             velocity = 0;
             route = home;
@@ -138,25 +211,58 @@ export function createPetMovement(pet, index) {
     if (rest > 0) {
       rest -= dt;
       update.activity.elapsed+=dt;
+      if(care?.distance!=null){
+        const edge=update.activity.tea?1.75:.69;
+        const t=update.activity.elapsed;
+        care.stop=MathUtils.smoothstep(Math.min(rest,t),0,edge);
+        if(care.pat){
+          // Wait for the turn to finish. Both rigs sample one local clock,
+          // so a missed frame cannot put the palm ahead of the cat's head.
+          const pat=care.pat,edgeTime=Math.min(rest,t);
+          // One small step into the hand, then back to the same mark.
+          // Keep her facing the carer on the retreat, not spinning around.
+          const step=MathUtils.smoothstep(edgeTime,1.67,2.28);
+          walkPosition(loop,((travel+.07*step)%length)/length,point);
+          pat.offer=MathUtils.smoothstep(edgeTime,1.32,2.34);
+          pat.lift=MathUtils.smoothstep(t,1.9,2.58)*MathUtils.smoothstep(rest,1.52,2.28);
+          pat.touch=MathUtils.smoothstep(edgeTime,2.32,2.61);
+          pat.stroke=.5-.5*Math.cos(4*Math.PI*MathUtils.smoothstep(t,2.47,5.33));
+          if(rest<=0)care.pat=null;
+        }
+      }
       if (rest <= 0) {
         stopIn = 5 + (index * 3 + Math.floor(seconds)) % 5;
         update.activity=null;
       }
     } else if (length > 0) {
-      const approach=visit && !sheltered && travel<visit.distance ? visit.distance-travel : Infinity;
-      const walked = along(loop, Math.min(stopIn,approach), dt, false);
+      const approach=visit && (garden||!sheltered) && travel<visit.distance ? visit.distance-travel : Infinity;
+      const tea=care?.distance!=null && care.distance<teaStop ? teaStop-care.distance : Infinity;
+      const walked = along(loop, Math.min(stopIn,approach,tea), dt, false);
+      if(care?.distance!=null){
+        care.motion=Math.min(1,velocity/speed);
+        accompany(walked);
+      }
       stopIn -= walked;
       travel = (travel + walked) % length;
       walkPosition(loop, travel / length, point);
-      if (approach-walked < .001) {
+      if(tea-walked<1e-6){
+        velocity=care.motion=0;
+        care.distance=teaStop;
+        rest=7.8;
+        care.pat={offer:0,lift:0,touch:0,stroke:0};
+        walkPosition(loop,((travel+.12)%length)/length,ahead);
+        const turn=Math.atan2(ahead.x-point.x,ahead.z-point.z);
+        update.activity={name:'look',elapsed:0,duration:rest,tea:true,pat:care.pat,paw,tempo,turn};
+      }else if (approach-walked < .001) {
         velocity = 0;
         travel=visit.distance;
         stopIn=5;
-        update.activity={name:'bench',elapsed:0,duration:visit.duration,paw,tempo};
+        update.activity={name:garden?'veranda':'bench',elapsed:0,duration:visit.duration,paw,tempo};
         visit.sample(update.activity,point);
       } else if (stopIn < .012) {
         velocity = 0;
         const [name,duration]=actions[sequence++%actions.length];
+        if(care)care.motion=0;
         const cue=sheltered ? null : name==='look' ? (looks++%2?'shake':'listen') :
           name==='stretch' ? 'knead' : name==='sniff' ? 'track' : null;
         const bask=!sheltered && name==='stretch' && sun?.y>.1;
@@ -169,11 +275,12 @@ export function createPetMovement(pet, index) {
           update.activity.bask=true;
           update.activity.sunYaw=.42*Math.sin(offset);
         }
-        if(!sheltered && name==='play')update.leaf={elapsed:0,launch:rest,point:new Vector3()};
+        if(!sheltered && (name==='play'||garden && name==='look'))update.leaf={elapsed:0,launch:rest,point:new Vector3()};
       }
     }
     gust(dt);
     return result.copy(point);
   }
+  if(care)update.care=care;
   return update;
 }

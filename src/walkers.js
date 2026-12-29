@@ -23,6 +23,7 @@ import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
 import { followLeaf, petPosture } from './pet-activities.js';
 import { driftingLeaves } from './pet-leaf.js';
+import { gardenCat } from './pet-home.js';
 import { createPetMovement } from './pet-motion.js';
 import { makeCozyPets } from './cozy-pets.js';
 import { makeCozyPeople } from './cozy-people.js';
@@ -175,6 +176,7 @@ export function createWalkers(transit, invalidate, signals) {
   const coats = animals.map(petAppearance);
   const sleepers = new Map();
   const petMovement = animals.map(createPetMovement);
+  const gardenPet = petMovement[animals.findIndex(pet => pet.id === gardenCat)];
   const leaves=driftingLeaves(group,animals.length);
   const peopleGait = people.map(person => ({ style:walkingStyle(person), skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
     feet: [{ planted: false, x: 0, z: 0, reach: 0, offset: 0 }, { planted: false, x: 0, z: 0, reach: 0, offset: 0 }] }));
@@ -689,7 +691,7 @@ export function createWalkers(transit, invalidate, signals) {
       const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
         modes.get(companion) === 'motorcycle' || modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
-      petMovement[index](seconds, owner, waiting, petNext, rain || reduced, sun);
+      petMovement[index](seconds, owner, waiting, petNext, rain || reduced, sun, reduced);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
       const outing = walk?.point && !walk.excursion && !walk.location && (walk.shore || !rain);
@@ -731,11 +733,13 @@ export function createWalkers(transit, invalidate, signals) {
       const gait = animalGait[index];
       const cat = pet.kind === 'cat';
       const size = petScale[pet.kind] ?? 1;
-      const action=indoors || outing || reduced ? null : petMovement[index].activity;
+      const activity=petMovement[index].activity;
+      const atGarden=activity?.name==='veranda';
+      const action=indoors || outing || (reduced && !atGarden) ? null : activity;
       const leaf=!hidden && !indoors && !outing && !reduced && !rain && petMovement[index].leaf;
       const turning=action?.turn!=null;
       if (gait.time!==seconds || !point.equals(petNext)) {
-        advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
+        advanceGait(gait, point, turning && !atGarden ? point : petNext, petStride[pet.kind] * size);
         gait.time=seconds;
       }
       const dx=petNext.x-point.x, dy=petNext.y-point.y, dz=petNext.z-point.z;
@@ -784,7 +788,7 @@ export function createWalkers(transit, invalidate, signals) {
       } else gait.lastPose=null;
       head.copy(temp.position);
       placePet(petTail, index, extremities ?? coat, .063, cat ? .31 : .25, .068, -.081 * Math.sin(gesture.tail+gesture.wag),
-        bodyY + .12 + hop, -.26, -.54, gesture.tail+gesture.wag);
+        bodyY + .12 + hop, -.26, -.54+.44*gesture.upright, gesture.tail+gesture.wag);
       for (let leg = 0; leg < 4; leg++) {
         const x = (leg % 2 ? 1 : -1) * (cat ? .101 : .121);
         const z = leg < 2 ? .163 : -.169;
@@ -824,6 +828,7 @@ export function createWalkers(transit, invalidate, signals) {
   update(0);
   return {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
+    gardenPet,
     preparePets(target){petArt.prepare(target,petsAt);},
     showDetails(target, close, followed, view, compact=false) {
       const light=compact && !close && !cutaway;

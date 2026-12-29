@@ -1,3 +1,4 @@
+import {gardenSurface} from './campus-garden.js';
 import {cinemaAisle} from './walk-cinema.js';
 import {Vector3} from 'three';
 import {obstructed} from './walk-buildings.js';
@@ -242,6 +243,8 @@ export function createWalkGround(trails, landmarks, blocked) {
       area=t<seg.mid ? seg.from : seg.to;
     }
     if (area) return floor(x,y,z,area);
+    const gardenY=gardenSurface(x,z,nearY);
+    if(gardenY!=null)return floor(x,gardenY,z,'soochow');
     const candidates=lands.get(id);
     if (!candidates) return null;
     for (const land of candidates) {

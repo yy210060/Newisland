@@ -22,6 +22,7 @@ import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
 import { archiveDetails, biographyArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
+import {petHome} from './pet-home.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { rangeViews } from './scenic-views.js';
@@ -351,7 +352,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const claim = pets.get(id);
     const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
     present(nameFor(claim) ?? item.name, `
-      <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(item.island))}</p>
+      <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(petHome(item)))}</p>
       <p${claim?.note ? ' translate="no"' : ''}>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
       <p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>
       <div class="action-row">

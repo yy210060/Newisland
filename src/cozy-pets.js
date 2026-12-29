@@ -129,7 +129,7 @@ export function petFace(model, cat, rest) {
     const flap=p.flap??0;
     left?.pose(p.ear+.5*flap,0,p.ear*.61+flap);
     right?.pose(-p.ear-.5*flap,0,-p.ear*.61+flap);
-    tail?.pose((p.bow??0)*.31-sleep*.25,p.tail*(1-sleep)+(p.wag??0),p.tail*.34*calm);
+    tail?.pose((p.bow??0)*.31-sleep*.25+(p.upright??0)*.46,p.tail*(1-sleep)+(p.wag??0),p.tail*.34*calm);
   };
 }
 

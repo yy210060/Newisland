@@ -66,7 +66,8 @@ export function petPosture(p, action, cat) {
   const wake=sleep*smooth((beat-3.85)/.82);
   // A face wash follows two short licks. Keep the wrist high during
   // the wipe. The other front paw continues to support the body.
-  const washTime=action?.name==='bench'?t-action.duration/2:beat-1.55;
+  const washTime=action?.name==='bench'?t-action.duration/2:
+    action?.name==='veranda'?t-12.68:beat-1.55;
   const wipe=groom*(pulse(washTime,0,.95,.40)+.82*pulse(washTime,1.01,1.77,.34));
   const lick=(groom-wipe)*Math.cos(10*beat);
   const cue=action?.cue;
@@ -100,6 +101,37 @@ export function petPosture(p, action, cat) {
   p.wag=.36*bow*Math.sin(t*11)+shake*.32*Math.sin(beat*19-1.7)+.16*tilt*Math.sin(beat*9)
     +.18*bask*Math.sin(beat*2.5)+.16*wake*Math.sin(beat*6);
   p.reach=bow*(cat ? .071 : .096)+sleep*.121+nose*.055+bask*.022;
+  p.upright=0;
+  if(cat && action?.pat){
+    // Lift the forehead to meet the palm, then rub from cheek to cheek.
+    // The eyes soften after contact and reopen more slowly than the hand.
+    const {offer,lift,touch,stroke}=action.pat,fade=smooth(action.release??1);
+    const lean=lift*fade,contact=touch*fade;
+    p.focus=offer*fade;
+    p.closed=contact*(.87+.13*stroke)+.1*(1-touch)*lean;
+    p.nod=-.30*lean+.085*stroke*contact;
+    p.roll=(.11-.22*stroke)*contact;
+    p.turn=.06*lean-.096*stroke*contact;
+    p.flap=.08*lean*Math.sin(t*4.9);
+    p.lean=-.054*lean;
+    p.reach=.025*lean;
+    p.upright=lean;
+    p.wag=.32*lean*Math.sin((t-1.95)*3.48);
+  }
+  if(action?.name==='veranda'){
+    const {drink,kneading,doze,play}=action;
+    const sip=.5+.5*Math.sin(t*13);
+    p.focus=Math.max(p.focus,drink,kneading,doze,play);
+    p.lower+=drink*(.015+.009*sip)+.025*play+.024*kneading+doze*(.073+.004*Math.sin(t*2.16));
+    p.lean+=drink*.16+play*.17+kneading*.13+doze*.07;
+    p.nod+=drink*(.46+.06*sip)+kneading*.13+doze*.36+play*.56;
+    p.closed=doze+.86*kneading*smooth(Math.cos(t*2.38));
+    p.sleep=.75*doze;
+    p.knead=kneading*Math.sin(t*8.8)+play*Math.max(0,Math.cos(t*6));
+    p.reach+=.047*kneading+.090*doze+.06*play;
+    p.flap+=doze*.10*Math.sin(t*3.2);
+    p.wag+=.23*kneading*Math.sin(t*2.6)+.06*doze;
+  }
   return p;
 }
 

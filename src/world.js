@@ -60,6 +60,10 @@ import { createPromoScreen, promoDisplay, promoIsland } from './promo-screen.js'
 import { createPlazaBoard } from './plaza-board.js';
 import { makeMapAudio } from './map-audio.js';
 import { createTransit } from './transport.js';
+import {cottageOutline} from './cat-cottage.js';
+import {createCampusGarden} from './campus-garden.js';
+import { gardenCat } from './pet-home.js';
+import { gardenDisplay } from './cat-routine.js';
 import { createWalkers } from './walkers.js';
 import { createWeather } from './weather-effects.js';
 import { createWeatherLight } from './weather-light.js';
@@ -341,6 +345,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const flags = makeWindFlags();
   scenery.add(flags.group);
   scene.add(walkers.group);
+  const campusGarden=createCampusGarden();
+  campusGarden.userData.area='soochow';
+  const cottage=cottageOutline();
+  campusGarden.add(cottage);
+  islandGroup.add(campusGarden);
+  const garden=gardenDisplay(walkers.group,invalidate,cottage);
   let walkProfile;
   function refreshWalkAvatar(){
     const session=photo?.session;
@@ -658,7 +668,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     focusScale = baseSize / legacyMapSize(aspect);
     controls.minZoom = h < 450 && aspect > 1.4 ? .83 : .74;
     controls.maxZoom = (interior ? interior.userData.room ? 34 : 26 :
-      westView ? 12 : followed && walkers.lookup(followed) ? 8.6 : 4.8) * focusScale;
+      westView ? 12 : followed && walkers.lookup(followed) ? followLimit(followed) : 4.8) * focusScale;
     camera.zoom = Math.max(controls.minZoom, camera.zoom);
     if (camera.zoom > 1.01 && oldScale !== focusScale) camera.zoom = Math.min(controls.maxZoom, camera.zoom * focusScale / oldScale);
     islandLabelLayout.clear();
@@ -1136,9 +1146,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     return mat && mat.colorWrite && mat.depthWrite && (!mat.transparent || mat.opacity > .8);
   }
 
-  function animalFraming(position) {
-    const preferred = new THREE.Vector3(15, 80, 130);
-    const aim = position.clone().add(new THREE.Vector3(0, .39, 0));
+  function animalFraming(position,id) {
+    // A slightly raised, front-facing view keeps the bed and patio together.
+    const gardenView=id===gardenCat;
+    const preferred = gardenView ? new THREE.Vector3(9,101,117) : new THREE.Vector3(15,80,130);
+    const aim = position.clone();
+    if(!gardenView)aim.y+=.39;
     const up = new THREE.Vector3(0, 1, 0);
     const sight = new THREE.Raycaster();
     for (const yaw of [0, .66, -.66, 1.32, -1.32, 1.98, -1.98, Math.PI]) {
@@ -1264,7 +1277,14 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     forestTrain?.(stillStart ? 51 : activitySeconds);
   }
 
+  const gardenTarget=new THREE.Vector3();
+  function followLimit(id){return id===gardenCat?32:8.6;}
   function trackingPoint(id) {
+    if(id===gardenCat){
+      gardenTarget.copy(walkers.lookup(id));
+      gardenTarget.y+=.47;
+      return gardenTarget;
+    }
     return transit.followPoint(id) ?? walkers.social(id)?.focus ?? walkers.lookup(id);
   }
 
@@ -1417,6 +1437,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       primeLife = false;
       invalidate();
     }
+    garden.frame(eye,frameFocus,nearArt && !memorial && !walker?.openBuilding,activitySeconds,isReduced,nightActive,walkers.gardenPet,weatherNow?.temp);
     walker?.tickNeighbours?.(time*.001);
     if(walker && sceneDirty){
       bridges.syncLifts(walkers.positions,frame,walker.feet);
@@ -1815,6 +1836,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     resetLens() {
       if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
     },
+    refillBowl(){garden.refill();},
     get walkLandmarks(){return landmarks;},
     get walkResidents(){return walkers.targets;},
     get walkStaff(){return extras?.neighbours;},
@@ -1902,10 +1924,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (!position) return;
       followed = id;
       const animal = id.startsWith('pet-');
-      const framing = animal ? animalFraming(position) : offset.clone();
+      const framing = animal ? animalFraming(position,id) : offset.clone();
       const character = Boolean(walkers.lookup(id));
-      const zoom = (animal ? 8.6 : character ? 7.7 : id === 'west-bus' ? 4.8 : 3.8) * focusScale;
-      if (character) controls.maxZoom = 8.6 * focusScale;
+      const zoom = (id===gardenCat ? 19 : animal ? 8.6 : character ? 7.7 : id === 'west-bus' ? 4.8 : 3.8) * focusScale;
+      if (character) controls.maxZoom = followLimit(id) * focusScale;
       move(position.clone(), zoom, true, framing);
     },
     tunnel() {

@@ -17,6 +17,8 @@ import {createWalkCamera} from './walk-camera.js';
 import {createWalkAvatar} from './walk-avatar.js';
 import {groundById} from './islands.js';
 import {placesById} from './places.js';
+import {yardBlocked} from './cat-yard.js';
+import {byBowl,verandaBlocks,verandaSite} from './cat-routine.js';
 import {english,t} from './language.js';
 import {readLocal,storeLocal} from './ui.js';
 import {bindNeighbours} from './walk-neighbours.js';
@@ -96,8 +98,11 @@ export function openStreet(map,scene,overview,finish,routeId){
   let item,exhibits;
   const markers=scene.walkLandmarks?.isGroup?createFishingMarkers(scene.walkLandmarks):null;
   const railing=createWalkRailings(scene.walkSolids);
+  const garden=verandaSite().center;
   const street=createWalkGround(trails,scene.walkLandmarks,(x,y,z,area)=>
-    railing(x,y,z) || exhibits?.blocked(x,y,z,area) || ((area==='justice'||area==='expression')&&memorialBlocked(x,z)));
+    railing(x,y,z) || verandaBlocks(x,y,z,area) ||
+    (area==='soochow' && Math.abs(y-garden.y)<.4 && yardBlocked(x-garden.x,z-garden.z)) ||
+    exhibits?.blocked(x,y,z,area) || ((area==='justice'||area==='expression')&&memorialBlocked(x,z)));
   const hall=campusOnApproach(scene.walkLandmarks,street,english);
   const rooms=createWalkRooms(scene.walkLandmarks,hall.ground);
   const ground=rooms.ground;
@@ -132,8 +137,16 @@ export function openStreet(map,scene,overview,finish,routeId){
   function location(){
     return t(groundById.get(walker.area)?.name??(walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路'));
   }
+  const bowl={
+    id:'garden-bowl', label:english?'Refresh the water':'換一碗清水',
+    activate(){
+      scene.refillBowl();
+      return english?'Fresh water is ready. Give the cat room to come over.':'清水換好了，留點空間讓貓咪自己過來。';
+    }
+  };
   function visitHere(){
     if(rooms.inside)return visits.action(rooms.inside.id);
+    if(byBowl(walker.feet,walker.area))return bowl;
     if(byCinema(walker.feet,walker.area))return visits.action('cinema');
     if(walker.area==='leisure-island'&&nearbyDoor(walker.feet,walker.area)?.id==='garden')return visits.action('garden');
   }
