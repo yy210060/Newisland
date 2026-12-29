@@ -2,6 +2,7 @@ import {BufferAttribute,Color,CylinderGeometry,Mesh,MeshStandardMaterial,SphereG
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {seaLevel} from './ocean.js';
 import {fishingSites} from './fishing-sites.js';
+import {createFishingShore} from './fishing-shore.js';
 
 // A single buoy follows the active shoreline, never taking up space on
 // paths. The off-centre placement keeps the fish emblem beside the avatar.
@@ -38,29 +39,36 @@ function buoy(){
 }
 
 export function createFishingMarkers(landmarks){
-  let marker,active;
+  let marker,active,wildlife;
   function update(feet,area){
     const shore=feet&&fishingSites.find(site=>site.area===area);
     const site=shore&&(feet.x-shore.x)**2+(feet.z-shore.z)**2<21**2?shore:null;
-    if(active===site)return;
+    if(active===site)return site?wildlife:null;
     active=site;
-    if(!site){if(marker)marker.visible=false;return;}
+    if(!site){if(marker)marker.visible=false;return null;}
     if(!marker){
       marker=buoy();
+      wildlife=createFishingShore(marker);
       landmarks.add(marker);
     }
-    const depth=site.habitat==='offshore'?8.6:site.habitat==='reef'?6.3:4.95;
+    // Keep the whole wake afloat, including the extended shallows
+    // at West Sands and the opposite bank of the narrow south channel.
+    const depth=site.area==='harbor-island'?3.68:
+      site.habitat==='sand'?7.27:site.habitat==='offshore'?8.6:site.habitat==='reef'?6.3:4.95;
     const dx=Math.sin(site.heading),dz=-Math.cos(site.heading);
     marker.position.set(site.x+dx*depth+dz*1.22,seaLevel,site.z+dz*depth-dx*1.22);
     marker.rotation.y=-site.heading;
     marker.visible=true;
+    wildlife.place(site,depth);
+    return wildlife;
   }
   function dispose(){
     if(!marker)return;
+    wildlife.dispose();
     marker.removeFromParent();
     marker.geometry.dispose();
     marker.material.dispose();
-    active=marker=null;
+    active=marker=wildlife=null;
   }
   return {update,dispose};
 }

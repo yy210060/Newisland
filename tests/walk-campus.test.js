@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,PerspectiveCamera,Vector3} from 'three';
-import {createCampusHall} from '../src/walk-campus.js';
+import {campusOnApproach,createCampusHall} from '../src/walk-campus.js';
 import {createWalkGround} from '../src/walk-ground.js';
 import {createWalkRailings} from '../src/walk-railings.js';
 import {createWalkCamera} from '../src/walk-camera.js';
@@ -97,4 +97,30 @@ test('walk through the automatic door, turn in the room and return to the same s
   assert.ok(!exterior.visible);
   dispose();
   assert.ok(exterior.visible&&!hall.parent);
+});
+
+test('the classroom allocates on approach and frees its resources after crossing the campus boundary',()=>{
+  const map=new Group(),district=new Group(),exterior=new Group();
+  district.userData.area=land.id;
+  exterior.userData.exterior='campus';
+  district.add(exterior);map.add(district);
+  const distant={x:land.x+45,z:land.z,y:floor};
+  const classroom=campusOnApproach(map,createWalkGround(trails,map),true);
+  classroom.update(distant,false);
+  assert.equal(classroom.hall,undefined);
+  const seat={x:land.x,z:land.z,y:floor};
+  for(let i=0;i<2;i++){
+    assert.equal(classroom.update(seat,false),'inside');
+    const lamp=classroom.hall.getObjectByProperty('isPointLight',true);
+    assert.equal(lamp.visible,false);
+    classroom.update(seat,true);
+    assert.ok(lamp.visible);
+    let released=false;
+    classroom.hall.getObjectByName('room-shade').geometry.addEventListener('dispose',()=>{released=true;});
+    classroom.update(distant,true);
+    assert.ok(released);
+    assert.equal(map.children.length,1);
+    assert.ok(exterior.visible);
+  }
+  classroom.dispose();
 });

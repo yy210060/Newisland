@@ -1,3 +1,4 @@
+import {cinemaAisle} from './walk-cinema.js';
 import {Vector3} from 'three';
 import {obstructed} from './walk-buildings.js';
 import {dailyLinks, groundById, links, okinawa, ranges} from './islands.js';
@@ -194,6 +195,7 @@ export function createWalkGround(trails, landmarks, blocked) {
   if (oldStreet) {
     const mountain=ranges.find(r=>r.profile==='qixing'), at=terrainSampler(mountain);
     ribbon(oldStreet.points,.29,'qixing');
+    ribbon(cinemaAisle.map(p=>localPoint(mountain,p)),.26,'qixing');
     for (const name of ['qingbian','jishan','hillside']) {
       const points=samplePath(jiufenStreets[name],.2).map(([x,z])=>{
         let y=at(x,z)+.061;

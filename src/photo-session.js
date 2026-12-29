@@ -58,8 +58,9 @@ export function photoSession(scene,transit,rides={}){
     pitch=tilt;
     rideView=ride;
     if(mode==='showcase'||!vehicle||ride==='chase'){frame=null;return;}
-    const key=mode+'-'+ride;
-    if(!frames.has(key))frames.set(key,ride==='passenger'?passengerCabin(mode):windowTrim(mode));
+    const cabin=ride==='passenger' && this?.street?.onBoard && this.street.cabin;
+    const key=mode+'-'+ride+(cabin?'-walk':'');
+    if(!frames.has(key))frames.set(key,cabin?cabin.build():ride==='passenger'?passengerCabin(mode):windowTrim(mode));
     frame=frames.get(key);
   }
   function set(shot,angle,seconds,tilt=0,ride='driver'){
@@ -70,7 +71,7 @@ export function photoSession(scene,transit,rides={}){
       vehicle=mode==='bus'?transit.bay.vehicle:(mode==='train'||mode==='showcase')?transit.group.getObjectByName('coastal-rail-car-0'):
         mode==='cable'?rides.cable:mode==='forest'?rides.forest:null;
     }
-    turn(angle,tilt,ride);
+    turn.call(this,angle,tilt,ride);
   }
   function aim(seconds,aspect,sky){
     const personal=this.street?.expressSeconds;
@@ -87,7 +88,9 @@ export function photoSession(scene,transit,rides={}){
     else if(mode==='walk')this.street.aim(view,focus,aspect);
     else if(vehicle && rideView==='chase')chaseView(mode,anchor,view,focus,aspect,yaw,pitch);
     else if(vehicle && rideView==='passenger'){
-      passengerView(mode,anchor,view,focus,aspect,yaw,pitch);
+      const cabin=this.street?.onBoard && this.street.cabin;
+      if(cabin)cabin.aim(anchor,view,focus,aspect,yaw,pitch,frame);
+      else passengerView(mode,anchor,view,focus,aspect,yaw,pitch);
       anchor.matrixWorld.decompose(frame.position,frame.quaternion,frame.scale);
     }else{
       // Attach the dashboard to the cab once per frame, before applying the
@@ -104,7 +107,12 @@ export function photoSession(scene,transit,rides={}){
     view.updateMatrixWorld();
   }
   function paint(draw){
-    if(express && Number.isFinite(this.street?.expressSeconds))return express.paint(()=>render.call(this,draw));
+    if(express && Number.isFinite(this.street?.expressSeconds)){
+      const renderRide=()=>render.call(this,draw);
+      return express.paint(mode==='train' && transit.paintPlatformAt
+        ? ()=>transit.paintPlatformAt(this.street.expressSeconds,renderRide)
+        : renderRide);
+    }
     return render.call(this,draw);
   }
   function render(draw){
@@ -126,6 +134,7 @@ export function photoSession(scene,transit,rides={}){
     this.flight?.dispose();
     for(const item of frames.values())item.traverse(mesh=>{
       if(!mesh.isMesh)return;
+      if(mesh.isInstancedMesh)mesh.dispose();
       mesh.geometry.dispose();
       mesh.material.dispose();
     });

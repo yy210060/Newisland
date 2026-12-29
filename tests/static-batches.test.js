@@ -69,6 +69,14 @@ test('the same opaque geometry, transforms, paints and shadow flags are sent in 
       assert.deepEqual(Array.from(mesh[prop].array),expected);
     }
   }
+  const openArea=packed[0].userData.batchArea;
+  show(true,openArea);
+  const street=new Set(draws(landmarks,entire));
+  assert.ok(packed.some(m=>street.has(m)));
+  assert.ok(packed.every(m=>street.has(m)===(m.userData.batchArea!==openArea)));
+  assert.ok(displaced.some(m=>street.has(m)));
+  assert.equal(matrices(displaced.filter(m=>street.has(m))),matrices(packed.filter(m=>!street.has(m))));
+  show(true);
   const rails=bridges.children.filter(m=>m.name==='bridge-railings');
   assert.ok(rails.length>20);
   for(const rail of rails){

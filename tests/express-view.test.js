@@ -13,10 +13,12 @@ test('the camera and all three coaches or B1 and its doors follow the same priva
   scene.add(transit.group,transit.infrastructure);
   const car=i=>transit.group.getObjectByName('coastal-rail-car-'+i);
   const bus=transit.bay.vehicle;
+  const gates=transit.infrastructure.getObjectByName('platform-gates');
   const doors=bus.getObjectByName('west-bus-doors'),plate=bus.getObjectByName('west-bus-plate');
   const models=()=>({
     trains:[0,1,2].map(i=>position(car(i))),bus:position(bus),
-    doors:Array.from(doors.instanceMatrix.array),plate:[plate.visible,...position(plate)]
+    doors:Array.from(doors.instanceMatrix.array),plate:[plate.visible,...position(plate)],
+    gates:Array.from(gates.instanceMatrix.array)
   });
   let still=false;
   function live(seconds){
@@ -25,7 +27,7 @@ test('the camera and all three coaches or B1 and its doors follow the same priva
     return models();
   }
   const session=photoSession(scene,transit);
-  for(const [mode,seconds,reduced=false] of [['train',153.8],['train',0],['bus',-2],['bus',35],['bus',169],['bus',35,true]]){
+  for(const [mode,seconds,reduced=false] of [['train',153.8],['train',0],['train',.3],['bus',-2],['bus',35],['bus',169],['bus',35,true]]){
     still=reduced;
     const vehicle=mode==='train'?car(0):bus;
     const personal=live(seconds);
@@ -50,6 +52,7 @@ test('the camera and all three coaches or B1 and its doors follow the same priva
         assert.deepEqual(moved.bus,mode==='bus'?personal.bus:initial.bus);
         assert.deepEqual(moved.doors,mode==='bus'?personal.doors:initial.doors);
         assert.deepEqual(moved.plate,mode==='bus'?personal.plate:initial.plate);
+        assert.deepEqual(moved.gates,mode==='train'?personal.gates:initial.gates);
         return 'captured';
       };
       assert.equal(session.paint(check),'captured');

@@ -317,6 +317,15 @@ export function jiufenLookout(k, group, at, clear, house, helpers) {
     k.part('box',tx+side*.955,ty+.65,tz+.875,.72,1.3,.15,'#a28d78',0,0,'stone');
     k.part('box',tx+side*.60,ty+.62,tz+.97,.058,1.24,.11,'#993736',0,0,'timber');
   }
+  // Two small banks of velvet seats flank a clear central aisle.
+  plank(k,tx,ty+.829,tz-.752,1.85,1.01,.05,'#24212c');
+  plank(k,tx,ty+.829,tz-.72,1.69,.91,.021,'#fbedd1');
+  for(const side of [-1,1])for(const row of [-.32,.21]){
+    const x=tx+side*.75;
+    plank(k,x,ty+.132,tz+row,.51,.246,.32,'#572e36');
+    plank(k,x,ty+.268,tz+row,.55,.062,.34,'#b4423d');
+    plank(k,x,ty+.386,tz+row+.156,.54,.442,.065,'#983137');
+  }
   const facade = tz + .98;
   for (const side of [-1, 1]) {
     k.part('box', tx + side * 1.21, ty + .62, facade + .125, .13, 1.24, .21, '#b2a08c', 0, 0, 'stone');

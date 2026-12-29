@@ -50,7 +50,9 @@ export function makeScenePeople() {
   const shade=makeContacts(cast.length),matrix=new Matrix4();
   group.add(shade);
   const point=new Vector3();
-  const positions=[];
+  // Walking conversations reuse rendered poses. They are not additional
+  // raycast targets or collision obstacles, and never enter the roster.
+  const positions=[],neighbours=[];
   const states=cast.map(actor=>{
     const job=prepareActivity(actor);
     const ground=actor.ground??groundById.get(actor.island);
@@ -68,7 +70,8 @@ export function makeScenePeople() {
     if(actor.island==='learning-island'){
       sphere.center.set(ground.x-1,2.25,ground.z);sphere.radius=10;
     }
-    return {ground,sphere,job,position:new Vector3(),active:false,profile:null};
+    const position=new Vector3();
+    return {ground,sphere,job,position,contact:{actor,feet:position},active:false,profile:null};
   });
 
   // Cull a shared desk as one unit. A cropped partner still participates
@@ -90,7 +93,7 @@ export function makeScenePeople() {
     let changed=group.visible!==near || interior!==room;
     interior=room;
     group.visible=near;
-    if(!near){positions.length=0;dirty=true;return changed;}
+    if(!near){positions.length=neighbours.length=0;dirty=true;return changed;}
     activeIndices.length=0;
     for(let i=0;i<states.length;i++) {
       const state=states[i];
@@ -128,7 +131,7 @@ export function makeScenePeople() {
     staticFrame=still;
     afterDark=night;
     figures.begin();
-    positions.length=0;
+    positions.length=neighbours.length=0;
     shade.count=0;
     for(const i of activeIndices)states[i].staged=activity(cast[i],states[i].job,seconds,still,trip,day);
     for(const i of activeIndices){
@@ -163,7 +166,7 @@ export function makeScenePeople() {
         point.set(ground.x+staged.x,y+.009+(staged.lift??0),ground.z+staged.z);
         figures.pose(i,point,staged.angle,staged.phase,staged.motion,staged.work??1,
           still?0:seconds+i,null,staged);
-        if(staged.motion>0)positions.push(state.position.copy(point));
+        if(staged.motion>0)positions.push(state.position);
       }else{
         if(interior)continue;
         state.profile??=routeProfile(actor,ground);
@@ -174,6 +177,8 @@ export function makeScenePeople() {
         point.set(ground.x+pose.x,height+.012,ground.z+pose.z);
         figures.pose(i,point,pose.angle,pose.phase,pose.motion,pose.work,still?0:seconds+actor.departure,pose.fishing);
       }
+      state.position.copy(point);
+      if(!interior&&!staged?.inside&&!state.job?.room&&!staged?.boarding)neighbours.push(state.contact);
       if(staged?.lift)point.y-=staged.lift;
       const radius=.34*actor.scale;
       matrix.makeScale(radius,1,.84*radius).setPosition(point);
@@ -187,5 +192,5 @@ export function makeScenePeople() {
     figures.end();
     if(shade.count)shade.instanceMatrix.needsUpdate=true;
   }
-  return {group,showDetails,update,positions};
+  return {group,showDetails,update,positions,neighbours};
 }

@@ -6,7 +6,7 @@ import './field-activities.css';
 
 // Native focus containment keeps movement keys off the street while a
 // visitor reads or fishes. Keeping this inside the map also supports fullscreen.
-export function fieldActivities(parent,english=false,interior=false){
+export function fieldActivities(parent,english=false,interior=false,practice){
   const tr=(zh,en)=>english?en:zh;
   const panel=document.createElement('dialog');
   panel.className='walk-activity';
@@ -19,6 +19,7 @@ export function fieldActivities(parent,english=false,interior=false){
   function clear(){
     cleanup?.();
     cleanup=null;
+    panel.classList.remove('walk-dialogue');
     body.replaceChildren();
   }
   close.onclick=()=>panel.close();
@@ -31,8 +32,16 @@ export function fieldActivities(parent,english=false,interior=false){
     panel.querySelector('small').textContent=hint;
   }
   function display(){
-    panel.showModal();
-    panel.scrollTop=0;
+    if(!panel.open)panel.showModal();
+    else close.focus({preventScroll:true});
+    panel.scrollTop=body.scrollTop=0;
+  }
+  function talk({title,hint,render}){
+    start(hint,title);
+    panel.classList.add('walk-dialogue');
+    const dispose=render(body);
+    if(typeof dispose==='function')cleanup=dispose;
+    display();
   }
   function study(id){
     const page=fieldLesson(id,english);
@@ -55,6 +64,13 @@ export function fieldActivities(parent,english=false,interior=false){
     explanation.setAttribute('role','status');
     explanation.hidden=true;
     const again=add('button',tr('回到現場','Return to the scene'),'field-continue');
+    const caseId={disability:'bus',access:'bus',education:'classroom',children:'classroom',
+      soochow:'classroom',expression:'classroom',justice:'court',housing:'housing',labor:'fishing',
+      health:'hospital',privacy:'hospital',environment:'beach'}[id];
+    if(caseId&&practice){
+      const follow=add('button',tr('試試相關的生活抉擇','Try a related situation'),'field-continue');
+      follow.type='button';follow.onclick=()=>practice(caseId);
+    }
     again.type='button';again.hidden=true;again.onclick=()=>panel.close();
     page.choices.forEach(({text,why},index)=>{
       const button=document.createElement('button');
@@ -91,7 +107,7 @@ export function fieldActivities(parent,english=false,interior=false){
     clear();
     panel.remove();
   }
-  return {study,fish,book,dispose,get open(){return panel.open;}};
+  return {study,fish,book,talk,dispose,get open(){return panel.open;}};
 }
 
 

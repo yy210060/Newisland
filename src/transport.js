@@ -615,7 +615,7 @@ export function createTransit(invalidate) {
   }
   update(0);
   return {
-    group, infrastructure, update, moving, bay,
+    group, infrastructure, update, moving, bay, paintPlatformAt:displays.paintAt,
     ready: Promise.all([...trainCars.map(({ ready }) => ready), railwayReady, planeReady, duckReady, shuttleReady, drift.ready, wheel.ready, services.ready]),
     light(on) {
       afterDark = on;

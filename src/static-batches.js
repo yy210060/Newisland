@@ -15,6 +15,7 @@ function append(map,key,part){
 // in the GPU unchanged. Door leaves, windows, flags and foliage stay separate.
 function districtDrawing(district,rendering){
   const parts=new Map();
+  const area=district.userData.area;
   function add(mesh){
     if(!mesh.isInstancedMesh||!mesh.instanceColor||!mesh.boundingSphere||
       !mesh.userData.districtBatch||mesh.userData.districtBatch>.1||
@@ -52,10 +53,11 @@ function districtDrawing(district,rendering){
       delete mesh.userData.districtBatch;
       mesh.intersectsFrustum=original;
     }
+    draw.userData.batchArea=area;
     rendering.add(draw);
   }
   function original(frustum){
-    return !rendering.visible&&frustum.intersectsObject(this);
+    return (!rendering.visible||rendering.userData.openArea===area)&&frustum.intersectsObject(this);
   }
 }
 
@@ -125,5 +127,12 @@ export function staticBatches(landmarks,bridges,transit,{supports=true}={}){
   }
   // The room and island cutaways selectively hide surfaces. Use the original
   // groups in these modes, including the independent cutaway at the school.
-  return enabled=>{drawing.visible=enabled;};
+  // A walk-in replaces only a single district. Keep every other district's
+  // opaque draw calls merged and change visibility only when crossing areas.
+  return (enabled,openArea=null)=>{
+    drawing.visible=enabled;
+    if((drawing.userData.openArea??null)===openArea)return;
+    drawing.userData.openArea=openArea;
+    for(const draw of drawing.children)draw.visible=draw.userData.batchArea!==openArea;
+  };
 }

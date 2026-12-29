@@ -103,3 +103,17 @@ dialog.walk-activity{
 .walk-activity .stream-study h4{margin:0}
 .walk-activity .stream-study .field-answers{margin-top:.6em}
 .fish-plate[data-fish="salmon"]{background:linear-gradient(165deg,#e8f7ea,#9acdba 70%,#659d93)}
+.walk-activity .film-stage svg{width:100%;display:block;background:#2a434c;border-radius:.65em}
+.walk-activity .film-stage p{padding-block:.85em;min-height:5em}
+.walk-activity .film-stage div{display:flex;gap:.4em;flex-wrap:wrap}
+.walk-activity .film-stage button{flex:auto}
+.walk-activity button:disabled{cursor:default;opacity:.7}
+@media(prefers-reduced-motion:no-preference){
+  .film-stage.moving g{transition:transform 1.55s ease-in-out}
+  .film-stage.moving path[data-ramp]{transition:opacity .35s ease-in-out}
+}
+/* Keep the escape action in reach after a result scrolls into view.
+   At high magnification both sections may scroll together. */
+dialog.walk-dialogue[open]{display:flex;flex-direction:column}
+.walk-dialogue header{flex:none}
+.walk-dialogue .field-body{min-height:7em;overflow:auto;overscroll-behavior:contain;scroll-padding:8px}

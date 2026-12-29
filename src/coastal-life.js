@@ -84,12 +84,8 @@ function layer(group, name, capacity, water = false) {
   };
 }
 
-function pollinators({ at, part }, bed, t) {
-  const phase = t * 1.28 + bed.seed;
-  const height = 0.23 + 0.17 * Math.sin(phase * 1.7);
-  at(bed.x + 0.68 * Math.sin(phase), bed.y + height, bed.z + 0.35 * Math.sin(phase * 2), phase);
+function butterfly(part, color, flap) {
   part('#422e29', 0, 0, 0, 0.058, 0.056, 0.29);
-  const flap = 0.62 + 0.59 * Math.sin(t * 13 + bed.seed);
   for (const q of sides) {
     for (const j of [0, 1]) {
       const w = j ? 0.245 : 0.34,
@@ -97,9 +93,16 @@ function pollinators({ at, part }, bed, t) {
       const x = q * w * 0.49 * Math.cos(flap),
         y = w * 0.49 * Math.sin(flap);
       part('#332a42', x, y, z, w, 0.033, w * 0.72, q * flap);
-      part(bed.seed % 2 ? '#56d5ff' : '#ff9a26', x, y, z, w * 0.79, 0.047, w * 0.55, q * flap);
+      part(color, x, y, z, w * 0.79, 0.047, w * 0.55, q * flap);
     }
   }
+}
+
+function pollinators({ at, part }, bed, t) {
+  const phase = t * 1.28 + bed.seed;
+  const height = 0.23 + 0.17 * Math.sin(phase * 1.7);
+  at(bed.x + 0.68 * Math.sin(phase), bed.y + height, bed.z + 0.35 * Math.sin(phase * 2), phase);
+  butterfly(part, bed.seed % 2 ? '#56d5ff' : '#ff9a26', 0.62 + 0.59 * Math.sin(t * 13 + bed.seed));
   const buzz = t * 2.14 + bed.seed;
   at(bed.x + 0.51 * Math.cos(buzz), bed.y + 0.12 + 0.08 * Math.sin(buzz * 2), bed.z + 0.19 * Math.sin(buzz), -buzz);
   part('#452b20', 0, 0, 0, 0.12, 0.12, 0.223);
@@ -122,13 +125,17 @@ function gull({ at, part }, post, t) {
   const z = post.z + radius * (Math.sin(theta) - Math.sin(angle));
   const y = post.y + post.height + 0.33 + lift * (5.7 + 0.42 * Math.sin(turn * 3));
   at(x, y, z, Math.PI - angle, 0.19 * lift);
+  gullBody(part, t, lift);
+}
+
+function gullBody(part, t, lift, nod = 0) {
   part('#f6f5e9', 0, 0, 0, 0.29, 0.26, 0.61);
-  part('#ffffff', 0, 0.138, 0.22, 0.226, 0.235, 0.241);
-  part('#ef992a', 0, 0.119, 0.37, 0.082, 0.072, 0.19);
+  part('#ffffff', 0, 0.138 + nod, 0.22, 0.226, 0.235, 0.241);
+  part('#ef992a', 0, 0.119 + nod * 1.6, 0.37, 0.082, 0.072, 0.19);
   part('#cfdbe1', 0, 0.01, -0.32, 0.21, 0.067, 0.31);
   const flap = (0.29 + 0.55 * Math.sin(t * 6.5) * (0.5 + 0.5 * Math.cos(t * 1.4))) * lift;
   for (const side of sides) {
-    part('#182933', side * 0.087, 0.162, 0.283, 0.041, 0.041, 0.041);
+    part('#182933', side * 0.087, 0.162 + nod, 0.283, 0.041, 0.041, 0.041);
     if (lift < 0.8) part('#ed9b31', side * 0.06, -0.113, 0.018, 0.036, 0.114, 0.054);
     const span = 0.15 + 0.44 * lift;
     part(
@@ -162,26 +169,33 @@ export function createCoastalLife(posts) {
   const perches = ['environment', 'plaza', 'learning-island', 'leisure-island', 'okinawa', 'housing-services-island']
     .map((id) => posts.filter((p) => p.island === id).sort((a, b) => b.z - a.z)[0])
     .filter(Boolean);
-  const insects = layer(group, 'garden-pollinators', gardens.length * 14);
-  const birds = layer(group, 'coastal-gulls', perches.length * 12);
-  const fish = layer(group, 'inshore-shoals', shoals.length * 6 * 4, true);
+  // Reserve one local cast. Its placement and foam are loaded with the
+  // fishing marker, so the map need not import the walking controls.
+  const insects = layer(group, 'garden-pollinators', gardens.length * 14 + 9);
+  const birds = layer(group, 'coastal-gulls', perches.length * 12 + 12);
+  const fish = layer(group, 'inshore-shoals', shoals.length * 6 * 4 + 30, true);
+  const cast = { insects, birds, fish, gullBody, butterfly };
   const p = new THREE.Vector3(),
     next = new THREE.Vector3();
   return {
     group, harbor: wharf.group,
-    update(t, target, zoom, night, rain) {
+    update(t, target, zoom, night, rain, fishingShore) {
       wharf.update(t, target, zoom);
       const detail = smoothstep(zoom, 1.48, 2.65);
       group.visible = detail > 0 && !night;
-      if (!group.visible) return;
+      if (!group.visible) {
+        fishingShore?.hide();
+        return;
+      }
       const near = (obj) => Math.hypot(target.x - obj.x, target.z - obj.z) < 39;
       insects.start(detail);
       birds.start(detail);
       fish.start(0.64 * detail);
+      fishingShore?.draw(cast, t, rain);
       if (!rain) for (const garden of gardens) if (near(garden)) pollinators(insects, garden, t);
-      for (const post of perches) if (near(post)) gull(birds, post, rain ? -groundById.get(post.island).seed * 1.34 : t);
+      for (const post of perches) if (near(post) && post.island !== fishingShore?.area) gull(birds, post, rain ? -groundById.get(post.island).seed * 1.34 : t);
       for (const { g, bearing } of shoals)
-        if (near(g))
+        if (near(g) && g.id !== fishingShore?.area)
           for (let i = 0; i < 6; i++) {
             fishPosition(g, bearing, t, i, p);
             fishPosition(g, bearing, t + 0.08, i, next);

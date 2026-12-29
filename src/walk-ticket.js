@@ -1,5 +1,6 @@
 import {english,t} from './language.js';
 import {journey,planRide} from './walk-ride.js';
+import {walkCabin,seatKeys,exitDuration} from './walk-cabin.js';
 import {walkStop,walkStops,nearbyStop,stopLanding} from './walk-stops.js';
 
 export function stopId(stop){
@@ -11,13 +12,26 @@ export function stopId(stop){
 export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
   const card=get('ticket'),to=get('destination'),leg=get('leg'),action=get('board');
   const cancel=get('cancel'),status=get('status');
-  let origin,trip,seconds=0,last,leaving=false;
+  const ride=get('ride');
+  const seat=get('seat')??document.createElement('select');
+  seat.id='walk-seat';
+  seat.setAttribute('aria-label',english?'Seat or standing space':'選擇座位或站位');
+  seat.hidden=true;
+  seat.replaceChildren(...seatKeys.map(key=>{
+    if(key==='aisle')return new Option(english?'Stand in aisle':'中央走道站位',key);
+    const left=key.endsWith('A');
+    return new Option(key+' · '+(english?(left?'Left':'Right'):(left?'左窗':'右窗')),key);
+  }));
+  action.before(seat);
+  let origin,trip,seconds=0,last;
   const line=stop=>stop.kind==='bus'?'B1':t('環島列車');
   function clear(){
     trip=origin=last=null;
-    leaving=walker.onBoard=false;
+    walker.onBoard=false;
+    walker.cabin=null;
     walker.expressSeconds=null;
-    card.hidden=true;
+    card.hidden=seat.hidden=true;
+    seat.disabled=action.disabled=false;
   }
   function station(stop){
     if(origin===stop)return;
@@ -51,7 +65,7 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
     clear();
     if(exit){
       land(target,exit);
-      status.textContent=t('已抵達')+' · '+t(target.name);
+      status.textContent=(english?'Arrived at ':'已抵達 · ')+t(target.name);
     }else{
       // The walker remains anchored at the boarding platform until a
       // verified, step-free landing is available.
@@ -61,11 +75,21 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
   }
   function update(still){
     const state=trip.state;
-    if(still || state.phase==='arrived')return finish(leaving?last?.to??state.to:state.destination);
-    if(leaving && state.from!==last?.from)return finish(last.to);
-    const waiting=state.phase==='waiting';
     walker.expressSeconds=trip.expressSeconds;
+    if(still)return finish(state.destination);
+    if(state.phase==='arrived'){
+      if(!walker.onBoard || ride.value!=='passenger' || trip.exitTime>=exitDuration)return finish(state.destination);
+      if(last!==state){
+        seat.disabled=action.disabled=true;
+        leg.textContent=status.textContent=(english?'Alighting at ':'下車中 · ')+t(walkStop(state.kind,state.destination).name);
+        last=state;
+      }
+      return;
+    }
+    const waiting=state.phase==='waiting';
     if(!waiting && !walker.onBoard){
+      walker.cabin=walkCabin(trip);
+      seat.value=walker.cabin.key;
       walker.onBoard=true;
       embark(state.kind);
     }
@@ -75,13 +99,15 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
     const next=t(walkStop(state.kind,state.to).name);
     const target=t(walkStop(state.kind,state.destination).name);
     const label=t(waiting?'候車中':state.phase==='boarding'?'發車倒數':'下一站');
-    const heading=line(origin)+' → '+target+' · '+label+(state.phase==='riding'?' '+next:'');
+    const heading=line(origin)+(state.phase==='riding'&&target===next?'':' → '+target)+' · '+label+(state.phase==='riding'?' '+next:'');
     if(changed){
       to.hidden=true;
-      card.className=waiting?'waiting':'travelling';
+      card.className=waiting?'waiting':'aboard';
       cancel.hidden=!waiting;
+      seat.hidden=waiting;
       action.hidden=false;
-      action.textContent=t(waiting?'略過候車':leaving?'到站下車':'下站下車');
+      action.disabled=trip.requested;
+      action.textContent=waiting?t('略過候車'):trip.requested?(english?'Requested':'已預約下車'):(english?'Request stop':'預約下站下車');
       status.textContent=heading;
     }
     leg.textContent=heading+' '+state.remaining+(english?' s':' 秒');
@@ -95,9 +121,11 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
       walker.setStick(0,0);
       update(scene.walkStill===true);
     }else if(walker.onBoard){
-      leaving=true;
-      action.disabled=true;
-      status.textContent=action.textContent=t('到站下車');
+      if(trip.requestStop()){
+        last=null;
+        update(false);
+        status.textContent=(english?'Stop requested at ':'已預約下車 · ')+t(walkStop(trip.state.kind,trip.state.destination).name);
+      }
     }else{
       trip.skipWait(seconds);
       update(scene.walkStill===true);
@@ -113,6 +141,13 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
   }
   on(cancel,'click',cancelWait);
   on(action,'click',use);
+  on(seat,'change',()=>{
+    if(!walker.cabin || seat.disabled)return;
+    walker.cabin.select(seat.value);
+    ride.value='passenger';
+    ride.dispatchEvent(new Event('change'));
+    status.textContent=seat.selectedOptions[0].textContent;
+  });
   walker.tickTransit=(clock,still)=>{
     seconds=clock;
     if(!trip)return;

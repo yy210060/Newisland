@@ -435,7 +435,7 @@ function campusOrSchool(p, place, w, d) {
   }
 }
 
-function clinic(p,w,d) {
+function clinic(p,w,d,walk) {
   table(p, w * .26, d * .28, w * .32, .48, .73, '#97afa4');
   workstation(p,w*.30,.764,d*.27);
   plant(p,w*.39,d*.28,.764,1.12);
@@ -449,7 +449,7 @@ function clinic(p,w,d) {
   p.box(0,.88,-d*.44,.79,.79,.07,cream);
   p.box(0,.88,-d*.44+.047,.16,.56,.032,'#c45142');
   p.box(0,.88,-d*.44+.055,.56,.16,.032,'#c45142');
-  for (const z of [-d * .13, d * .16]) bench(p, -w * .28, z, w * .31, '#708e88', true, .162);
+  for (const z of [-d * .13, d * .16]) bench(p, walk ? -w*.055 : -w*.28, z, w * .31, '#708e88', true, .162);
   cabinet(p, -w * .32, -d * .37, w * .23, .32, .70, '#b5c7b0');
   const x = w * .28,z = -d * .27;
   bed(p, x, z, .57, 1.42, '#91ac9d');
@@ -508,7 +508,7 @@ function airport(p,w,d) {
   p.box(w * .42,.33,-.16,.065,.030,.032,metal);
 }
 
-function market(p,w,d) {
+function market(p,w,d,walk) {
   for (const side of [-1,1]) {
     const x = side * w * .34;
     cabinet(p,x,-d * .22,w * .21,.67,.58,side < 0 ? '#ae7d60' : '#9e8c64');
@@ -528,6 +528,7 @@ function market(p,w,d) {
       p.box(x + row*.406,.804,front+.019,.29,.105,.016,cream);
       p.box(x + row*.406,.804,front+.031,.174,.031,.013,['#b45727','#b18934','#4f8659'][row+1]);
     }
+    if(walk&&side<0)continue;
     table(p,x,d * .26,w * .19,.60,.58);
     for (const diner of [-1,1]) {
       const bx = x+diner*w*.062;
@@ -538,7 +539,7 @@ function market(p,w,d) {
     cup(p,x,.614,d*.26);
 
   }
-  for (const [x,z,facing] of seatsFor('market', w, d)) chair(p,x,z,'#8d9b76',facing,.51,.17);
+  for (const [x,z,facing] of seatsFor('market', w, d)) if(!walk||x>0)chair(p,x,z,'#8d9b76',facing,.51,.17);
   const z = -d * .39;
   cabinet(p,0,z,w * .21,.40,.58,'#a08471');
   p.round(.21,.684,z,.29,.11,'#5b6564','metal');
@@ -546,8 +547,8 @@ function market(p,w,d) {
   p.round(-.27,.699,z,.16,.16,'#736b5e','metal');
 }
 
-function office(p,w,d) {
-  for (const [x,z,facing] of seatsFor('office', w, d)) chair(p,x,z,'#688e84',facing,.51,.17);
+function office(p,w,d,walk) {
+  for (const [x,z,facing] of seatsFor('office', w, d)) if(!walk||x>0)chair(p,x,z,'#688e84',facing,.51,.17);
   for (const side of [-1,1]) {
     table(p,side * w * .26,-d * .13,w * .28,.70,.66);
     workstation(p,side*w*.26,.694,-d*.17);
@@ -561,16 +562,18 @@ function office(p,w,d) {
   plant(p,w * .40,-d * .37,0,1.4);
 }
 
-function pottery(p,w,d,keep) {
+function pottery(p,w,d,keep,walk) {
   const items = ['wind-lion','pottery','bingata'];
   for (const [i,id] of items.entries()) {
     const x = (i - 1) * w * .24;
     cabinet(p,x,-d * .30,.62,.41,.57,'#a3795a');
     keep(id,x,.642,-d*.30,1.1);
   }
-  table(p,-w * .28,d * .22,.54,.39,.53);
-  p.round(-w * .29,.59,d * .22,.35,.058,metal,'metal');
-  p.round(-w * .29,.662,d * .22,.19,.13,'#b18866','stone');
+  if(!walk){
+    table(p,-w * .28,d * .22,.54,.39,.53);
+    p.round(-w * .29,.59,d * .22,.35,.058,metal,'metal');
+    p.round(-w * .29,.662,d * .22,.19,.13,'#b18866','stone');
+  }
   cabinet(p,w * .31,d * .18,.69,.39,.62,'#a98f69');
   shelf(p,-w * .43,-d * .02,.33,.94,4,false);
 }
@@ -683,12 +686,12 @@ export function buildInterior(k, place, y, floor, collection, keepsake, shell = 
   else if (place.id === 'tower') tower(p,w,d,floor);
   else if (place.id === 'campus') campusOrSchool(p,place,...shell.size);
   else if (place.id === 'school') campusOrSchool(p,place,w,d);
-  else if (place.id === 'hospital') clinic(p,w,d);
+  else if (place.id === 'hospital') clinic(p,w,d,place.walking);
   else if (place.id === 'fire' || place.id === 'police') service(p,place,w,d);
   else if (place.id === 'airport') airport(p,w,d);
-  else if (place.id === 'market') market(p,w,d);
-  else if (place.id === 'office') office(p,w,d);
-  else if (place.id === 'souvenir-shop') pottery(p,w,d,prop);
+  else if (place.id === 'market') market(p,w,d,place.walking);
+  else if (place.id === 'office') office(p,w,d,place.walking);
+  else if (place.id === 'souvenir-shop') pottery(p,w,d,prop,place.walking);
   else if (place.model === 'village-store') {
     buildVillageShopFurniture(k, y);
     return;

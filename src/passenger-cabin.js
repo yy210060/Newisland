@@ -13,7 +13,7 @@ export const cars = {
 
 // Built once on first entry per ride. Two static draws, no image requests
 // or canvas textures. All window openings are real gaps in the shell.
-export function passengerCabin(mode){
+export function passengerCabin(mode,doors=[]){
   const {x,z,floor,roof,sill,posts,wall,frame,rail,seat,edge}=cars[mode];
   const cable=mode==='cable',wood=mode==='forest',bus=mode==='bus';
   const parts=[],lamps=[],color=new Color();
@@ -47,18 +47,39 @@ export function passengerCabin(mode){
   }
   for(const s of [-1,1]){
     const X=x*s,Z=z*s;
+    // The walk-only cabin has real gaps from sill to floor. The ordinary
+    // sightseeing cabin keeps its original uninterrupted seals and seats.
+    const portals=doors.filter(d=>d.side===s);
+    function panel(y,w,h,c){
+      let from=-z;
+      for(const d of portals){
+        const to=d.z-d.half;
+        box(X,y,(from+to)/2,w,h,to-from,c);
+        from=d.z+d.half;
+      }
+      box(X,y,(from+z)/2,w,h,z-from,c);
+    }
+    for(const door of portals){
+      for(const edge of [-1,1]){
+        box(X,(top+floor)/2,door.z+edge*door.half,.036,top-floor,.016,frame);
+      }
+      box(X*.91,floor+.004,door.z,x*.21,.006,door.half*2,'#ffbd3a');
+    }
     // Side and end panels, raised window seals, header, insulated ledge.
     for(const [lo,hi,c] of [[floor,sill,wall],[top,roof,wall],[sill-.04,sill-.018,edge],[floor,floor+.044,frame]]){
       const size=c===wall?.022:.026;
-      box(X,(lo+hi)/2,0,size,hi-lo,2*z,c);
+      if(lo>=top)box(X,(lo+hi)/2,0,size,hi-lo,2*z,c);
+      else panel((lo+hi)/2,size,hi-lo,c);
       box(0,(lo+hi)/2,Z,2*x,hi-lo,size,c);
     }
     for(const [height,width,c] of [[sill,.052,frame],[top,.04,frame],[sill+.012,.023,trim],[top-.012,.023,trim]]){
-      box(X,height,0,width,.016,2*z,c);
+      if(height>mid)box(X,height,0,width,.016,2*z,c);
+      else panel(height,width,.016,c);
       box(0,height,Z,2*x,.016,width,c);
     }
     for(let i=0;i<=posts;i++){
       const pos=z*(2*i/posts-1);
+      if(portals.some(door=>Math.abs(pos-door.z)<door.half))continue;
       box(X,mid,pos,.031,top-sill,.034,trim);
       box(X*.98,mid,pos,.036,top-sill,.022,frame);
     }
@@ -73,8 +94,9 @@ export function passengerCabin(mode){
     } else {
       for(const sign of [-1,1]){
         const h=roof-floor;
-        add(new CylinderGeometry(.009,.009,h,10),s*.166,(roof+floor)/2,sign*z*.52,rail);
-        box(s*.166,roof-.052,sign*z*.52,.032,.026,.033,trim);
+        const pole=portals.length&&!bus ? .43 : z*.52;
+        add(new CylinderGeometry(.009,.009,h,10),s*.166,(roof+floor)/2,sign*pole,rail);
+        box(s*.166,roof-.052,sign*pole,.032,.026,.033,trim);
         if(bus){
           box(s*.166,sill+.029,sign*z*.52,.031,.062,.031,trim);
           box(s*.166,sill+.029,sign*z*.52,.034,.024,.033,'#ec4932');
@@ -105,8 +127,9 @@ export function passengerCabin(mode){
     }else{
       // Inward-facing benches and a coloured priority seat.
       const n=cable?2:6,step=z*1.84/n,depth=cable?.173:.159;
-      box(X*.8,floor+.078,0,depth*.92,.158,n*step,frame);
-      for(let i=0;i<n;i++){
+      const count=portals.length?2:n;
+      box(X*.8,floor+.078,0,depth*.92,.158,count*step,frame);
+      for(let i=(n-count)/2;i<(n+count)/2;i++){
         const pos=(i-(n-1)/2)*step,paint=i===0&&!cable?'#365284':seat;
         add(new RoundedBoxGeometry(depth,.043,step-.01,1,.014),X*.76,floor+.166,pos,paint);
         box(X*.94,floor+.228,pos,.038,.11,step-.008,paint);

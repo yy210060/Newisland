@@ -65,7 +65,7 @@ export function journey(startStop,destinationIndex,seconds) {
   const first=planRide(startStop,seconds);
   if (!first) return null;
   const {from,kind}=first;
-  const destination=destinationIndex??first.to;
+  let destination=destinationIndex??first.to;
   const count=kind==='bus' ? westNames.length : stations.length;
   if (!Number.isInteger(destination) || destination<0 || destination>=count || destination===from) return null;
   const terminal=kind==='bus' ? (destination>from ? count-1 : 0) : null;
@@ -80,13 +80,35 @@ export function journey(startStop,destinationIndex,seconds) {
   let scheduledAt=seconds, previous=seconds, personal=null;
   let legs=timetable(seconds), state={...legs[0],destination};
 
+  // Ringing the bell changes only this visitor's destination. Truncate
+  // the itinerary now so a skipped frame or "go straight there" still
+  // uses that same stop, even if several other calls have passed.
+  let requested=false,exitTime=0;
+  function requestStop(){
+    if(requested||state.phase==='waiting'||state.phase==='arrived')return false;
+    requested=true;
+    destination=state.to;
+    legs.length=legs.findIndex(leg=>leg.to===destination)+1;
+    state={...state,destination};
+    return true;
+  }
   function step(now,instant=false) {
-    if (state.phase==='arrived' || !Number.isFinite(now)) return state;
+    if (!Number.isFinite(now)) return state;
+    const dt=Math.max(0,now-previous);
+    if(state.phase==='arrived'){
+      exitTime+=dt;
+      previous=now;
+      return state;
+    }
+    // A clock correction while seated must never put the rider back
+    // on the platform or move a stop request to a different call.
+    if(personal===null && now<previous && state.phase!=='waiting')personal=state.seconds;
     if (personal!==null) {
       // A private express ride advances only by forward clock deltas.
       // Rebase a backwards correction without replaying crossed stops.
       const end=legs.at(-1).arrive;
-      personal=instant ? end : Math.min(end,personal+Math.max(0,now-previous));
+      exitTime=Math.max(0,personal+dt-end);
+      personal=instant ? end : Math.min(end,personal+dt);
     } else if (now<scheduledAt) {
       scheduledAt=now;
       legs=timetable(now);
@@ -95,6 +117,7 @@ export function journey(startStop,destinationIndex,seconds) {
     const at=personal??now;
     const leg=(!instant && legs.find(item=>item.arrive>at)) || legs.at(-1);
     state={...rideState(leg,at,instant),destination};
+    if(personal===null)exitTime=Math.max(0,at-leg.arrive);
     return state;
   }
 
@@ -104,5 +127,7 @@ export function journey(startStop,destinationIndex,seconds) {
     return step(now);
   }
 
-  return {step,skipWait,get state(){return state;},get expressSeconds(){return personal;}};
+  return {step,skipWait,requestStop,get requested(){return requested;},
+    get state(){return state;},get expressSeconds(){return personal;},
+    get exitTime(){return exitTime;}};
 }

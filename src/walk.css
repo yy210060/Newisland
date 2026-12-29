@@ -91,3 +91,6 @@
 #walk-interact:hover{background:#fff0c4}
 #walk-tray #walk-feedback{border-inline-start:3px solid currentColor;text-wrap:pretty}
 :root.high-contrast #walk-interact{color:#081e32;background:white;border-color:currentColor}
+#walk-tray .walk-room-tools{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}
+#walk-tray .walk-room-tools:not(:has(button:not([hidden]))){display:none}
+#walk-tray .walk-room-tools button{flex:auto;white-space:normal;overflow-wrap:anywhere}

@@ -1,5 +1,6 @@
 // Usage: ATLAS_QA_DIST=artifacts/cloudflare-pages ATLAS_QA_ARTIFACTS=artifacts/qa/perf node scripts/check-mobile-performance.mjs mobile desktop
 // 'walk-place' checks that reading a facility keeps the visitor in the street.
+// 'walk-room' additionally walks into a clinic, checks in, sits, and leaves on foot.
 // 'nearby' tests scenic actions, the selected trail and keyboard focus.
 // 'camera' checks the 360° seam and photo downloads in the real WebGL scene.
 // 'motion' samples animated frames. 'lifecycle' tests page visibility and
@@ -147,11 +148,36 @@ try {
       await page.close();
       continue;
     }
-    if(device==='walk-place'){
+    if(device==='walk-place'||device==='walk-room'){
       await page.click('#explore-map');
       await page.click('#walk-map');
       await page.selectOption('#walk-route','hospital');
       await page.waitForSelector('#walk-place:visible');
+      if(device==='walk-room'){
+        await page.focus('#viewport canvas');
+        for(let n=0;n<7&&await page.isHidden('#walk-rest');n++)await page.keyboard.press('w');
+        await page.waitForSelector('#walk-rest:visible');
+        assert.equal(await page.textContent('#walk-interact'),'模擬掛號');
+        await page.keyboard.press('e');
+        await page.locator('.walk-activity .field-answers button').first().click();
+        await page.locator('.walk-activity .field-answers button').last().click();
+        assert.match(await page.textContent('.walk-activity [role=status]'),/A01/);
+        await page.keyboard.press('Escape');
+        await page.focus('#viewport canvas');
+        await page.keyboard.press('c');
+        assert.equal(await page.textContent('#walk-rest'),'起身');
+        await page.screenshot({path:resolve(output,'mobile-walk-room.png')});
+        await page.keyboard.press('c');
+        await page.selectOption('#walk-route','scenarios');
+        assert.equal(await page.locator('.walk-activity .field-answers button').count(),7);
+        await page.keyboard.press('Escape');
+        await page.focus('#viewport canvas');
+        for(let n=0;n<8&&await page.isVisible('#walk-rest');n++)await page.keyboard.press('s');
+        assert.ok(await page.isHidden('#walk-rest'));
+        assert.equal(await page.inputValue('#walk-route'),'hospital');
+        await page.keyboard.press('Home');
+        console.log('Passed room approach, clinic, seating, scenarios and return.');
+      }
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('v');
       const view=await page.textContent('#walk-view');

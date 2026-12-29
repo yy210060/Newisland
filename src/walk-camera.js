@@ -140,7 +140,7 @@ function occluders(roots) {
   };
 }
 
-export function createWalkCamera(solids=[],floor,indoors) {
+export function createWalkCamera(solids=[],floor,indoors,roomClip) {
   const anchor=new Vector3(),direction=new Vector3(),end=new Vector3();
   let clip,reach,hidden=false;
   function reset(){reach=undefined;hidden=false;}
@@ -165,7 +165,7 @@ export function createWalkCamera(solids=[],floor,indoors) {
         const length=Math.sqrt(1-y*y);
         direction.set(-dx*length,y,-dz*length);
       }
-      const available=clip(anchor,direction,arm,heading,.12);
+      const available=clip(anchor,direction,roomClip?.(anchor,direction,arm)??arm,heading,.12);
       // Retract immediately, ease back only when the entire view is clear.
       // One extra handspan on release avoids flashing in and out at corners.
       reach=reduced||dt<=0||reach===undefined||available<reach?available:

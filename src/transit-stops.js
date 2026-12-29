@@ -58,7 +58,9 @@ export function createPlatformDisplays(infrastructure) {
     board.position.z = .025;
     sign.add(board);
   }
-  function update(seconds, reduced) {
+  let publicTime,publicReduced;
+  function update(seconds, reduced, gatesOnly=false) {
+    if(!gatesOnly){publicTime=seconds;publicReduced=reduced;}
     displays.forEach((display, i) => {
       const { station, transform } = display;
       const { aperture, message } = platformStatus(seconds, station, reduced);
@@ -75,7 +77,7 @@ export function createPlatformDisplays(infrastructure) {
         panels.instanceMatrix.needsUpdate = true;
         display.aperture = aperture;
       }
-      if (!ctx || display.message === message) return;
+      if (gatesOnly || !ctx || display.message === message) return;
       display.message = message;
       ctx.fillStyle = '#102c36';
       ctx.fillRect(0, i * h, 320, h);
@@ -98,7 +100,14 @@ export function createPlatformDisplays(infrastructure) {
       texture.needsUpdate = true;
     });
   }
-  return { attach, update };
+  // Express passengers see the gates open with their coach. Leave the
+  // shared departure boards and their canvas texture on the public clock.
+  function paintAt(seconds,draw){
+    if(publicTime==null || publicTime===seconds)return draw();
+    try{update(seconds,publicReduced,true);return draw();}
+    finally{update(publicTime,publicReduced,true);}
+  }
+  return { attach, update, paintAt };
 }
 
 export function addBusStops(parent, box) {

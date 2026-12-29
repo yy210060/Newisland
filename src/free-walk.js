@@ -52,17 +52,40 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
   const feet=new Vector3(),held=new Set();
   let area,yaw=0,pitch=0,body=0,anchor,ride=null,travel=0;
   let stickX=0,stickZ=0,frame=0,reduced=false,actor;
+  // The drive vector controls travel. The model can finish turning without
+  // steering the player's camera or sending momentum through a closed door.
+  let speed=0,direction=0,settle=0;
+  const seatedEye=new Vector3();
+  const motion={speed:0,pose:null,sit:0,seatHeight:.234,
+    sample:(x,z)=>ground.sample(x,z,feet.y,area)?.y};
+  function stop(){
+    held.clear();
+    stickX=stickZ=speed=travel=motion.speed=0;
+  }
+  // Seat height is measured above the floor at the visitor's feet. A
+  // sightline can turn independently of a seated visitor or fishing rod.
+  function setPose(mode,seatHeight=.234,facing=yaw){
+    if(ride || (mode!==null&&mode!=='sit'&&mode!=='fish'))return;
+    stop();
+    motion.pose=mode;
+    if(mode){
+      motion.seatHeight=seatHeight;
+      direction=wrap(facing);
+      if(reduced)body=direction;
+    }
+    if(reduced)motion.sit=settle=mode==='sit'?1:0;
+  }
   function setAt(p){
     feet.set(p.x,p.y,p.z);
     area=p.area;
   }
   function reset(){
-    held.clear();
-    stickX=stickZ=0;
+    stop();
+    motion.pose=null;
+    motion.sit=settle=0;
     ride=null;
-    travel=0;
     setAt(anchor.point);
-    yaw=body=anchor.heading;
+    yaw=body=direction=anchor.heading;
     pitch=anchor.pitch;
     camera.reset();
     changed();
@@ -97,7 +120,9 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     const from=lift.from??{...feet,area};
     ride={from,to:lift,u:0,seconds:MathUtils.clamp(feet.distanceTo(lift)/2.2,1,5)};
     setAt({...from,area:from.area??area});
-    travel=0;
+    stop();
+    motion.pose=null;
+    motion.sit=settle=0;
     if(reduced)advanceLift(ride.seconds);
     else changed();
     return true;
@@ -123,11 +148,27 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     if(pan||tilt)turn(pan*dt*1.85,tilt*dt*1.33);
     const f=axis('forward','back')+stickZ,s=axis('right','left')+stickX;
     const magnitude=Math.hypot(f,s);
-    if(!magnitude)return !!(pan||tilt);
-    const distance=dt*(held.has('fast')?2.46:1.42)/Math.max(1,magnitude);
-    const count=Math.ceil(distance*magnitude/.055)||1;
-    const dx=(Math.sin(yaw)*f+Math.cos(yaw)*s)*distance/count;
-    const dz=(-Math.cos(yaw)*f+Math.sin(yaw)*s)*distance/count;
+    const instant=still||dt>=.25;
+    const seating=motion.pose==='sit'&&!magnitude?1:0;
+    const settling=settle!==seating;
+    if(settling){
+      settle=instant?seating:settle+MathUtils.clamp(seating-settle,-dt*6,dt*3.7);
+      motion.sit=MathUtils.smoothstep(settle,0,1);
+    }
+    if(magnitude)motion.pose=null;
+    const target=(held.has('fast')?2.46:1.42)*Math.min(1,magnitude);
+    const angle=magnitude?yaw+Math.atan2(s,f):direction;
+    // Start at a fraction of walking pace so a short press still moves the
+    // visitor. Integrate the braking stroke only up to the stop, even at low FPS.
+    if(!speed&&target)speed=.42*target;
+    const rate=speed<target?10:24;
+    const ramp=instant?0:Math.min(dt,Math.abs(target-speed)/rate);
+    const next=instant?target:speed+MathUtils.clamp(target-speed,-rate*dt,rate*dt);
+    const distance=next*dt+(speed-next)*ramp*.5;
+    speed=next;
+    const count=Math.ceil(distance/.055);
+    const dx=count?Math.sin(angle)*distance/count:0;
+    const dz=count?-Math.cos(angle)*distance/count:0;
     const ox=feet.x,oz=feet.z;
     for(let i=0;i<count;i++){
       if(move(dx,dz))continue;
@@ -138,15 +179,19 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
       break;
     }
     const moved=Math.hypot(feet.x-ox,feet.z-oz);
+    motion.speed=dt>0?moved/dt:0;
     if(moved>1e-6){
       travel+=moved;
-      body=Math.atan2(feet.x-ox,oz-feet.z);
+      direction=Math.atan2(feet.x-ox,oz-feet.z);
       changed();
-    }
-    return !!(moved||pan||tilt);
+    }else if(distance)speed=0;
+    const delta=wrap(direction-body);
+    if(Math.abs(delta)>1e-5)body=instant?direction:wrap(body+MathUtils.clamp(delta,-dt*10,dt*10));
+    return !!(moved||pan||tilt||settling||Math.abs(delta)>1e-5);
   }
   return {
-    held,feet,step,select,arrive,reset,turn,takeLift,
+    held,feet,step,select,arrive,reset,turn,takeLift,stop,setPose,
+    get pose(){return motion.pose;},
     get third(){return third;},
     get area(){return area;},
     get heading(){return yaw;},
@@ -166,8 +211,10 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     setThird(value){third=value;camera.reset();},
     resetLook(){yaw=body;pitch=0;camera.reset();},
     aim(view,focus,aspect){
-      const visible=camera.aim(view,focus,aspect,feet,yaw,pitch,third,frame,reduced);
-      actor?.update(feet,body,travel,frame,visible&&third,reduced);
+      const eye=motion.sit?seatedEye.copy(feet):feet;
+      if(motion.sit)eye.y-=Math.max(0,.37-motion.seatHeight)*motion.sit;
+      const visible=camera.aim(view,focus,aspect,eye,yaw,pitch,third,frame,reduced);
+      actor?.update(feet,body,travel,frame,visible&&third,reduced,motion);
       travel=0;
     }
   };

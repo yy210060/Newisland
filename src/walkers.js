@@ -163,8 +163,8 @@ export function createWalkers(transit, invalidate, signals) {
   const petTail = makeBatch(group, footShape, animals.length, null);
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(.15, 1), new THREE.MeshStandardMaterial({ color: '#bb633e' }));
   group.add(ball);
-  const targets = [...people, ...animals].map(person => ({ person, point: new THREE.Vector3() }));
   const peopleAt = new Map(people.map(person => [person.id, new THREE.Vector3()]));
+  const targets = [...people, ...animals].map(person => ({ person, point: new THREE.Vector3(), feet: peopleAt.get(person.id) }));
   const petsAt = new Map(animals.map(animal => [animal.id, new THREE.Vector3()]));
   const petArt = makeCozyPets(group, animals, invalidate);
   const setUmbrella = createUmbrellas(group);
@@ -380,6 +380,8 @@ export function createWalkers(transit, invalidate, signals) {
       peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);
       if (onboard || otherFloor || motor) {
+        targets[index].canTalk=false;
+        targets[index].visitor=null;
         modes.set(person.id, motor?'motorcycle':onboard);
         if (motor && !otherFloor) {
           const bike=mount(person,trip.item,bay.slot);
@@ -476,7 +478,22 @@ export function createWalkers(transit, invalidate, signals) {
         !meeting && !entrance && !sheltered && !riding && !continuing && !atSuite &&
         !trip?.plan && !trip?.train && !trip?.bridge && trip?.mode==='ground' && point.y>=1.5 && point.y<1.95 &&
         state.endsAt-now>9000 && now-state.startsAt>7500;
-      const greeting = passing && greetings.pass(person,point,angle);
+      const target = targets[index];
+      target.canTalk = !resting && !cycle && !atSuite && !meeting && !atLift && !riding &&
+        !sharedBike && pose!=='row' && service?.phase!=='respond';
+      let greeting = passing && greetings.pass(person,point,angle);
+      // A visitor may be greeted without altering anyone's timetable,
+      // stride or route. Hands stay on wheel rims and umbrellas.
+      const visitor = target.visitor;
+      if(visitor){
+        visitor.at??=now;
+        if(reduced || cutaway || !target.canTalk || now<visitor.at || now-visitor.at>=1650)target.visitor=null;
+        else if(!greeting && mode!=='seat' && !entrance && !stairs && !service){
+          const dx=visitor.x-point.x,dz=visitor.z-point.z;
+          visitor.bearing=(dx*Math.cos(angle)-dz*Math.sin(angle))/Math.max(.35,Math.hypot(dx,dz));
+          greeting=visitor;
+        }
+      }
       const age = greeting ? (now-greeting.at)/1000 : Infinity;
       const partner = meeting?.point ? encounters.get(meeting.partner.id)?.point : null;
       const bearing = partner ? THREE.MathUtils.clamp(((partner.x-point.x)*Math.cos(angle) -

@@ -885,7 +885,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     lessonRoom.visible=show;
     landmarks.traverse(o=>{
       if(o.userData.exterior==='school' && !o.isMesh)
-        o.visible=!show && interior?.userData.cutaway!=='school';
+        o.visible=!show && interior?.userData.cutaway!=='school' && photo?.session.walking?.openBuilding!=='school';
     });
     shadowDirty=true; invalidate();
   }
@@ -1353,10 +1353,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const predictedScale=animation?animation.zoomTo/focusScale:detailScale;
     anticipate(time,frameFocus,predictedScale,animation?.targetTo,
       !onFirstFrame && !model && !interior && !photo && !memorial && predictedScale>=1.52 && !navigator.connection?.saveData);
-    schoolView(!interior && !model && nearArt);
+    schoolView(!walker && !interior && !model && nearArt);
     const wholeCity = !memorial && !interior && !model && !lessonRoom?.visible;
-    showBatches(wholeCity);
-    rooms.update(interior,frameFocus,detailScale,activitySeconds,nightActive,!running,handset.matches,!model&&!memorial&&!westView);
+    showBatches(wholeCity,walker?.openBuilding==='campus'?'soochow':walker?.openBuilding?walker.area:null);
+    rooms.update(interior,frameFocus,detailScale,activitySeconds,nightActive,!running,handset.matches,!model&&!memorial&&!westView&&!walker?.openBuilding);
     if (extras?.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
       const liftFrame = activitySeconds - lastActivityUpdate;
@@ -1417,6 +1417,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       primeLife = false;
       invalidate();
     }
+    walker?.tickNeighbours?.(time*.001);
     if(walker && sceneDirty){
       bridges.syncLifts(walkers.positions,frame,walker.feet);
       transit.bay.setWalkViewer(walker.area==='west-bay'?walker.feet:null);
@@ -1499,10 +1500,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     windowTime.value = still ? 0 : activitySeconds;
     if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
-      detailScale, nightActive, air.wet);
+      detailScale, nightActive, air.wet, walker?.fishingShore);
     if (scenery.visible) ridgeSun.frame(frameFocus,detailScale,quality);
     if (scenery.visible) ridgeLife?.update(activitySeconds,frameFocus,detailScale,nightActive,air.wet,still);
-    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
+    const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo && !walker), activitySeconds, still);
     streetLights.wetness(wetness);
     if (!shot) frameCamera();
     paving.beforeDraw(eye);
@@ -1547,14 +1548,20 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       panorama.show(eye.position,air,sky.direction);
     } else if(panorama) panorama.mesh.visible=false;
     if(onFirstFrame)prelink(scene);
-    if (photo?.save) {
-      const done = photo.save;
-      photo.save = null;
-      const draw=lens=>photo.depth ? photo.lens.render(scene,lens,frameFocus,photo.depth) : renderer.render(scene,lens);
-      printPhoto(renderer,eye,lens=>shot ? shot.paint(()=>draw(lens)) : draw(lens),photo.print,done);
-    } else if(shot)shot.paint(()=>photo.depth ? photo.lens.render(scene,eye,frameFocus,photo.depth) : renderer.render(scene,eye));
-    else if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
-    else renderer.render(scene, camera);
+    const light=walker?.lighting;
+    try {
+      light?.begin(renderer,hemisphere,air,wetness,walker,frame,still||paused);
+      if (photo?.save) {
+        const done = photo.save;
+        photo.save = null;
+        const draw=lens=>photo.depth ? photo.lens.render(scene,lens,frameFocus,photo.depth) : renderer.render(scene,lens);
+        printPhoto(renderer,eye,lens=>shot ? shot.paint(()=>draw(lens)) : draw(lens),photo.print,done);
+      } else if(shot)shot.paint(()=>photo.depth ? photo.lens.render(scene,eye,frameFocus,photo.depth) : renderer.render(scene,eye));
+      else if (photo?.depth) photo.lens.render(scene, camera, controls.target, photo.depth);
+      else renderer.render(scene, camera);
+    } finally {
+      light?.end();
+    }
     screen.project(camera, overviewViewport, !photo && !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
       return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
@@ -1809,6 +1816,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
     },
     get walkLandmarks(){return landmarks;},
+    get walkResidents(){return walkers.targets;},
+    get walkStaff(){return extras?.neighbours;},
     get walkSolids(){return [islandGroup,terrain,streetLights.group];},
     get walkReduced(){return isReduced;},
     setStreet(controller,createAvatar) {

@@ -1,4 +1,5 @@
-import {CanvasTexture,DoubleSide,Group,MathUtils,Mesh,MeshBasicMaterial,PlaneGeometry,SRGBColorSpace} from 'three';
+import {Group,MathUtils} from 'three';
+import {inscription,glassPane,releaseRoomPart} from './walk-sign.js';
 import {groundById} from './islands.js';
 import {placesById,buildingAccess} from './places.js';
 import {buildingKit,campusStoreys,makeInterior} from './models.js';
@@ -13,27 +14,6 @@ const [,floor,doorZ]=buildingAccess(campus).door;
 const x0=land.x+cx,z0=land.z+cz,front=doorZ-cz;
 const halfDoor=1.07, radius=.245;
 const cream='#f2dfba',oak='#845339',dark='#533a32',brass='#dbaa5a',green='#225356';
-
-// Artwork is only rasterised on opening the walking controls. Its texel
-// density is independent of the overview and of the user's UI font size.
-function inscription(parent,x,y,z,width,height,first,second){
-  if(typeof document==='undefined')return;
-  const c=document.createElement('canvas');
-  c.width=1024;c.height=Math.round(c.width*height/width);
-  const ctx=c.getContext('2d');
-  ctx.fillStyle='#154447';ctx.fillRect(0,0,c.width,c.height);
-  ctx.strokeStyle='#eac989';ctx.lineWidth=3;ctx.strokeRect(10,10,c.width-20,c.height-20);
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold '+Math.round(c.height*.35)+'px "Noto Serif TC",serif';
-  ctx.fillStyle='#fff1cc';ctx.fillText(first,512,c.height*.40,935);
-  ctx.font='bold '+Math.round(c.height*.14)+'px system-ui,sans-serif';
-  ctx.fillStyle='#efcd86';ctx.fillText(second,512,c.height*.74,954);
-  const map=new CanvasTexture(c);
-  map.colorSpace=SRGBColorSpace;
-  map.anisotropy=4;
-  const label=new Mesh(new PlaneGeometry(width,height),new MeshBasicMaterial({map,toneMapped:false}));
-  label.position.set(x,y,z);label.userData.walkSign=true;parent.add(label);
-}
 
 // The shell is built in floor coordinates. Wooden rails and glass lights
 // frame real openings, so the view through the doorway is the live street.
@@ -132,13 +112,7 @@ function doorLeaf(side){
   // The pane moves with the frame. Keep the moving frame out of the
   // static chase-camera index; its open recesses have their own jambs.
   leaf.userData.walkLeaf=true;
-  if(typeof document!=='undefined'){
-    const pane=new Mesh(new PlaneGeometry(w,1.614),new MeshBasicMaterial({
-      color:'#92d2d2',transparent:true,opacity:.19,depthWrite:false,side:DoubleSide
-    }));
-    pane.userData.walkPane=true;
-    leaf.add(pane);
-  }
+  glassPane(leaf,w,1.614,.82);
   leaf.position.set(side*w/2,0,front);
   return leaf;
 }
@@ -187,7 +161,7 @@ export function createCampusHall(landmarks,street,en=english){
   hall.visible=false;
   landmarks.add(hall);
   const ground=campusFloor(street,fixtures);
-  let active=false;
+  let active=false,lit;
   function indoors(feet){
     // The lens and shoulder should both clear the projecting canopy as the
     // visitor crosses the threshold in either direction.
@@ -200,9 +174,9 @@ export function createCampusHall(landmarks,street,en=english){
     if(active!==show){
       active=hall.visible=show;
       exterior.visible=!show;
-      if(show)setNightLights(hall,!!night);
     }
     if(!show)return;
+    if(lit!==night){lit=night;setNightLights(hall,!!night);}
     // Movement drives the leaves, so they never stop half-closed when
     // motion is reduced. Keep the approach clear of the chase camera.
     const amount=1-MathUtils.smoothstep(Math.hypot(u,(v-front)*(v<front ? .52 : 1)),1.26,2.15);
@@ -220,14 +194,33 @@ export function createCampusHall(landmarks,street,en=english){
     if(active)exterior.visible=true;
     hall.removeFromParent();
     room.getObjectByName('room-shade')?.removeFromParent();
-    hall.traverse(node=>{
-      if(node.isInstancedMesh)node.dispose();
-      if(node.userData.walkSign||node.userData.walkPane){
-        node.material.map?.dispose();
-        node.geometry.dispose();
-        node.material.dispose();
-      }
-    });
+    hall.traverse(releaseRoomPart);
   }
   return {ground,update,dispose,hall,indoors,interaction};
+}
+
+// A trip starting elsewhere shouldn't build the classroom, notebooks and
+// lamp meshes. Keep a small hysteresis band at the campus perimeter.
+export function campusOnApproach(landmarks,street,en){
+  let local;
+  function dispose(){
+    local?.dispose();
+    local=null;
+  }
+  return {
+    ground:{...street,sample(x,z,y,area){
+      return (local?.ground??street).sample(x,z,y,area);
+    }},
+    update(feet,night){
+      if(!feet){dispose();return;}
+      const distance=Math.max(Math.abs(feet.x-x0),Math.abs(feet.z-z0));
+      if(distance>19){dispose();return;}
+      if(distance<17&&!local)local=createCampusHall(landmarks,street,en);
+      return local?.update(feet,night);
+    },
+    get hall(){return local?.hall;},
+    indoors:feet=>local?.indoors?.(feet)??0,
+    interaction:feet=>local?.interaction(feet),
+    dispose
+  };
 }
