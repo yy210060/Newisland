@@ -2,6 +2,11 @@ import {BoxGeometry,Color,InstancedMesh,Matrix4,MathUtils,MeshBasicMaterial,Sphe
 import {shuttleTimes} from './travel-schedule.js';
 
 const {board,shop,leaveShop,airport}=shuttleTimes;
+// Keep the scheduled stops unchanged. Board just before the doors begin to
+// close, and do not show a passenger outside before the step is extended.
+export const shuttleCrossing = {
+  board: board-.72, shop: shop+.72, leaveShop: leaveShop-.72, airport: airport+.72
+};
 export function shuttleOpening(time){
   // Close before the turnaround in the shop layover and before moving.
   const margin=Math.max(Math.min(time-(board-5),board-time),Math.min(time-shop,shop+6-time),

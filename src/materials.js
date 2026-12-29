@@ -1,4 +1,4 @@
-import { windowSun } from './atmosphere.js';
+import { windowSun, windowHorizon, windowZenith } from './atmosphere.js';
 import * as THREE from 'three';
 import { reflectMaterial } from './art-light.js';
 
@@ -94,25 +94,29 @@ export function materialFor(name = 'paint') {
     // map's orthographic projection. Fade it before the pane becomes subpixel.
     material.onBeforeCompile = shader => {
       shader.uniforms.windowSun = windowSun;
-      shader.fragmentShader = 'uniform vec4 windowSun;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      shader.uniforms.windowHorizon = windowHorizon;
+      shader.uniforms.windowZenith = windowZenith;
+      shader.fragmentShader = 'uniform vec4 windowSun; uniform vec3 windowHorizon, windowZenith;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
         #if defined(USE_MAP) && defined(USE_ENVMAP)
-          vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
-          vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
-          float grazing = 1. - clamp(dot(eye, normal), 0., 1.);
-          float span = vMapUv.y + .31 * (vMapUv.x - .5) + ray.x * .16;
-          float gleam = 1. - smoothstep(.0, .13, abs(span - .72));
           float visible = 1. - smoothstep(.055, .22, length(fwidth(vMapUv)));
-          float glint = pow(max(0., dot(normalize(vec3(windowSun.x, .33, windowSun.y)), ray)), 14.);
-          vec3 skyColor = mix(vec3(.68, .89, 1.), vec3(1., .52, .24), windowSun.z);
-          // A dark reflected skyline under the warm band at the horizon.
-          // Fresnel fades out as a pane gets too small to resolve.
-          float edge = smoothstep(-.075,.17,ray.y+.041*sin(ray.z*21.)+.027*sin(ray.x*34.));
-          vec3 reflection = mix(vec3(.08,.16,.21),skyColor,edge);
-          float sunset = windowSun.z*exp(-abs(ray.y-.14)*6.);
-          reflection += vec3(1.,.47,.22)*sunset;
-          outgoingLight += (reflection*(.076 + grazing*.18) + skyColor * glint*.71) * windowSun.w * visible;
-          outgoingLight += skyColor * visible * envMapIntensity * envMapIntensity
-            * (.036 * gleam + .21 * grazing * grazing);
+          if (visible > .001) {
+            vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
+            vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+            float grazing = 1. - clamp(dot(eye, normal), 0., 1.);
+            // A continuous strip across neighbouring panes, even when a flat
+            // façade is viewed with a parallel camera. No per-window UV reset.
+            vec3 positionWS = cameraPosition - vViewPosition * mat3(viewMatrix);
+            float span = dot(positionWS,vec3(.13,.19,-.08)) + .72*ray.x - .44*ray.y;
+            float gleam = 1. - smoothstep(.012,.126,abs(fract(span)-.5));
+            float glint = pow(max(0., dot(normalize(vec3(windowSun.x, .33, windowSun.y)), ray)), 14.);
+            vec3 skyColor = mix(windowHorizon,windowZenith,smoothstep(.015,.82,ray.y));
+            float edge = smoothstep(-.075,.17,ray.y+.041*sin(ray.z*21.)+.027*sin(ray.x*34.));
+            vec3 reflection = mix(windowHorizon*vec3(.15,.22,.24),skyColor,edge);
+            float sunset = windowSun.z*exp(-abs(ray.y-.14)*6.);
+            reflection += vec3(1.,.47,.22)*sunset;
+            outgoingLight += (reflection*(.076 + grazing*.18) + skyColor * glint*.71) * windowSun.w * visible;
+            outgoingLight += skyColor * visible * envMapIntensity * (.091 * gleam + .25 * grazing * grazing);
+          }
         #endif
         #include <opaque_fragment>
       `);

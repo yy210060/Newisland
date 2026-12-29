@@ -1,4 +1,4 @@
-import {deskReach} from './resident-manner.js';
+import {deskReach, supperReach} from './resident-manner.js';
 import { gestureHand } from './life-gestures.js';
 import { Vector3, MathUtils } from 'three';
 
@@ -45,7 +45,10 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     const chair = mode === 'chair';
     const settle = chair ? 1 : gait.sit ?? 1;
     leg.solve(hip, chair ? .275 : .389 - .139 * settle, 0, hip, chair ? .111 : .05, .177 * settle);
-    if(gait.home?.action==='computer'||gait.home?.action==='plant'){
+    if(!chair && side===1 && gait.gesture?.dining){
+      const wrist=supperReach(gait.gesture);
+      arm.solve(shoulder,.675-.10*settle,0,wrist.x/1.45,wrist.y/1.45,wrist.z/1.45);
+    }else if(gait.home?.action==='computer'||gait.home?.action==='plant'){
       const wrist=deskReach(gait.home,side);
       arm.solve(shoulder,.675-.10*settle,0,wrist.x/1.45,wrist.y/1.45,wrist.z/1.45);
     }else arm.solve(shoulder, chair ? .535 : .675 - .10 * settle, 0, reading ? side * .138 : shoulder,

@@ -1,5 +1,5 @@
 import {Group,Vector3} from 'three';
-import {cycle,pulse} from './activity-clock.js';
+import {cycle,pulse,blend} from './activity-clock.js';
 import {turnResident} from './resident-manner.js';
 import {handsets} from './handset.js';
 import {lap} from './rail-data.js';
@@ -22,6 +22,41 @@ export function platformGesture(rider,post,railTime,reduced){
   g.pitch=.383*g.phone-.34*board;
   g.yaw=.151*g.phone+(post.slot ? .21 : -.21)*board;
 }
+
+// Use the scheduled wait rather than a looping idle clip. The final greeting
+// finishes before the first step, and hands stay free through the doorway.
+export function busGesture(rider,post,step,departure,time,reduced){
+  const g=rider.gesture??={};
+  g.wave=g.lift=g.phone=g.watch=g.reach=g.pitch=g.yaw=g.crouch=g.lean=0;
+  if(reduced || time==null)return;
+  const shuttle=post?.bus!=null;
+  const start=shuttle?post.waitAt:step.start;
+  const end=shuttle?post.boardAt:step.end;
+  if((shuttle||step.type==='wait') && time>=start && time<end){
+    const remaining=end-time, elapsed=time-start;
+    const read=pulse(elapsed,.3,Math.min(4.1,end-start-1.55),.48);
+    const check=pulse(remaining,.1,1.43,.43)*blend(elapsed,.07,.42);
+    const display=pulse(elapsed,4.85,Math.min(7.5,end-start-1.58),.5);
+    g.yaw=.13*read+.38*check-.33*display;
+    g.pitch=.37*read-.09*check-.29*display;
+    if(rider.usesWheelchair)return;
+    if(end-start>5)g.phone=read;
+    else g.watch=read;
+    g.reach=read;
+    g.lift=check*.93;
+    g.lean=.024*read;
+    return;
+  }
+  // Dip the head slightly at the sill, returning upright on the platform.
+  const boarding=shuttle?post.enterAt-time:step.type==='board'?departure-1-time:-1;
+  const leaving=shuttle?time-post.exitAt:step.type==='alight'?time-step.start:-1;
+  const offset=boarding>=0?boarding:leaving;
+  if(offset<0 || offset>.5 || rider.usesWheelchair)return;
+  const stepDown=1-blend(offset,0,.5);
+  g.crouch=stepDown;
+  g.pitch=.24*stepDown;
+}
+
 export function makeCommuters(invalidate) {
   const group = new Group();
   group.userData.sceneryStaff = true;
@@ -61,7 +96,9 @@ export function makeCommuters(invalidate) {
         r.point.y=-10000;
         return;
       }
-      const line=post?.line??station.face??station.b;
+      if(!post?.station)busGesture(r,post,station,plan?.busDeparture,post?tripTime:railTime,reduced);
+      const line=post?.bus!=null && tripTime>=post.exitAt
+        ?post.exit.path[2]:post?.line??station.face??station.b;
       const reset=reduced || r.point.y<0 || r.point.distanceToSquared(next)>1;
       r.wet=Boolean(wet && station && outsideBay(station,next));
       if(r.usesWheelchair)rollWheelchair(r,Math.hypot(r.point.x-next.x,r.point.z-next.z),next.y-r.point.y,!reset);

@@ -10,7 +10,7 @@ import {issueScenes} from './issue-life.js';
 import {publicScenes} from './shared-work.js';
 import {serviceScenes,serviceStaff} from './service-life.js';
 import {stationPose,prepareStation,blend,pulse} from './activity-clock.js';
-import {campus} from './campus-life.js';
+import {campus, campusStudents} from './campus-life.js';
 import {courtDrill} from './court-drill.js';
 import {classroom} from './classroom.js';
 
@@ -23,7 +23,7 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff,...everydayStaff];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff,...everydayStaff,...campusStudents];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;

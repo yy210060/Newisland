@@ -116,7 +116,8 @@ function buildPlot(kit, island, plot, labels) {
   switch(kind) {
     case 'campus-court':
       for(let i=0;i<8;i++) for(const v of [-.39,.39]) box((i-3.5)*.110,.065,v,.094,.021,.13,i%2?'#e5ce9d':'#dbc19b','brick',Math.PI / 4);
-      tree(-.35,-.23,1.58); tree(.33,.17,1.54,'#9da76b');
+      // Keep the path from the south walk to the two gate signs visible.
+      tree(-.35,-.23,1.58); flowers(.33,.17,.25,.21,'#d9637b',true);
       bench(-.12,.23,.39); flowers(.17,-.25,.36,.27,'#b68071',true); spot(.43,.36);
       break;
     case 'campus-rain':

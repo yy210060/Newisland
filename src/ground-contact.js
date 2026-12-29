@@ -4,6 +4,7 @@ import { buildPocketDetails } from './pocket-details.js';
 import { places } from './places.js';
 import { recreationFurniture } from './recreation-art.js';
 import { elevation } from './terrain.js';
+import { campusBed } from './campus-approach.js';
 import { gatePiers } from './entrances.js';
 
 // Project only the low parts of a fixture, never its whole reserved lot.
@@ -21,7 +22,7 @@ export function groundContacts(island, draw) {
     }
   };
   if (island.id === 'soochow') {
-    for (const {local:[x,z], size:[w,d]} of gatePiers) draw(x,z,w,d,0,false);
+    for (const {local:[x,z], size:[w,d]} of [campusBed, ...gatePiers]) draw(x,z,w,d,0,false);
   }
   buildDistrictFeature(kit, island);
   buildCityBeautification(kit, island);

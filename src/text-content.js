@@ -1,3 +1,4 @@
+import {fieldTrip} from './field-trip.js';
 import {cityObservations} from './city-observations.js';
 import { sceneParagraphs } from './scene-descriptions.js';
 import { weeklyIssueArticle } from './weekly-issue.js';
@@ -34,7 +35,7 @@ export function textArticle(english=false) {
       ${date ? `<p class="detail-meta" ${textBlock}>${esc(date)}</p>` : ''}<p ${textBlock}>${esc(body)}</p>
       ${archiveDetails(type === '事件檔案' ? eventArchive[island.id] : null, source, { topic: island.id, selectable: true, subheading: 'h4' })}${nodeNotes(notes, true)}</div>`).join('')}
   </section>`).join('');
-  return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li><li><a href="#text-transport">島上交通</a></li><li><a href="#text-scenes">場景描述</a></li></ul></nav>
+  return `<nav aria-label="純文字議題目錄"><ul>${topics}<li><a href="#text-people">代表人物</a></li><li><a href="#text-places">公共設施</a></li><li><a href="#text-bridges">特色橋梁</a></li><li><a href="#text-transport">島上交通</a></li><li><a href="#text-trip">從校門出發</a></li><li><a href="#text-scenes">場景描述</a></li></ul></nav>
     ${sections}
     <section id="text-people" tabindex="-1"><h2 ${textBlock}>代表人物</h2>
       ${representatives.map((person, index) => `<h3 id="text-${person.id}" ${textBlock}>${esc(person.name)}</h3>
@@ -66,6 +67,11 @@ export function textArticle(english=false) {
         const note = facilityLearning(id, true);
         return note ? `<h3 ${textBlock}>${esc(label)}</h3>${note}` : '';
       }).join('')}
+    </section>
+    <section id="text-trip" tabindex="-1"><h2 ${textBlock}>從校門出發</h2>
+      <p ${textBlock}>沿著校園、轉運中心和十處街景，練習辨認日常生活中的人權。每一站都可以直接前往相關議題。</p>
+      <ol>${fieldTrip.map(({title,note,topic})=>`<li><h3 ${textBlock}>${esc(title)}</h3>
+        <p ${textBlock}>${esc(note)}</p><a href="#text-${topic}">${esc(islandById.get(topic).name)}</a></li>`).join('')}</ol>
     </section>
     <section id="text-scenes" tabindex="-1"><h2 ${textBlock}>場景描述</h2>
       <p ${textBlock}>可用標題逐處閱讀地標和人物動作。路上相遇的居民有時會彼此點頭，熟人空著手時也會揮手回禮。</p>

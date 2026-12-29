@@ -29,7 +29,7 @@ export function turnResident(gait,seconds,distance,still){
 const smooth = MathUtils.smoothstep;
 // All times reference one continuous local clock. Panning back to an actor
 // does not restart a blink or a breath. Leave the arms free before boarding.
-export function expression(gait,seconds,index,mode,reduced,wait,clock=seconds) {
+export function expression(gait,seconds,index,mode,reduced,wait,clock=seconds,arrivalBearing=0) {
   const p = gait.gesture;
   p.breath=p.look=p.tilt=p.phone=p.salute=0;
   p.blink=gait.inBed ? 1 : 0;
@@ -49,10 +49,16 @@ export function expression(gait,seconds,index,mode,reduced,wait,clock=seconds) {
       p.look=(index%2?-1:1)*.225*gait.motion*smooth(glance,0,.69)*(1-smooth(glance,1.05,1.97));
     }
   }
-  if(mode!=='walk'||!wait||p.lift||p.reach||gait.home)return;
-  const elapsed=clock-wait.start;
+  if(!wait||p.lift||p.reach||gait.home)return;
+  // The final look follows the actual approaching train or the B1 bay door.
+  // Leave enough time to stow the phone before stepping forward.
+  const elapsed=clock-wait.start, remaining=wait.end-clock;
+  const arrival=smooth(elapsed,.2,.65)*smooth(remaining,.05,.35)*(1-smooth(remaining,.9,1.68));
+  p.look=arrivalBearing*.56*arrival;
+  p.pitch-=.135*arrival;
+  if(mode!=='walk')return;
   const phase=(elapsed+index%3*.42)%6.8;
-  const read=smooth(elapsed,.22,.85)*(1-smooth(clock,wait.end-.73,wait.end-.06))
+  const read=smooth(elapsed,.22,.85)*smooth(remaining,.92,1.6)
     *smooth(phase,.45,.98)*(1-smooth(phase,3.58,4.21));
   if(!read)return;
   p.phone=read;
@@ -70,6 +76,16 @@ export function seatHeight(seat,activity) {
   if(!seat)return;
   if(seat.site==='garden'||seat.site==='park')return .234;
   return seat.site==='airport'||seat.site==='hospital' ? .22 : .221;
+}
+
+// A spoon follows the active hand from the near rim to the mouth. These
+// distances are in room units, independent of the resident's body scale.
+export function supperReach({scoop,bite}) {
+  return {
+    x:.185-.066*scoop-.018*bite,
+    y:.745+.052*scoop+.214*bite,
+    z:.291+.091*scoop-.173*bite
+  };
 }
 
 // Local targets for the two desk layouts, measured from the chair cushion

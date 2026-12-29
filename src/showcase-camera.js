@@ -65,7 +65,9 @@ export function showcaseShot(index,progress,aspect,train,view,focus,sky){
   if(index===0){
     // Approach through open water south of campus, between the two bridges.
     eye.set(campus.x-4.4+6.3*t,2.21+3.93*t,campus.z+26-13.25*t+1.74*portrait);
-    focus.set(campus.x+.94-1.04*t,4.53-.17*t,campus.z+1.88);
+    // As the camera rises, lower the aim through the arch to the entrance
+    // steps. A constant upper-floor target crosses the curved lintel.
+    focus.set(campus.x+.94-1.04*t,3.83-1.10*t,campus.z+1.88);
     fov=42+5*t+24*portrait;
   }else if(index===1){
     near=coastalShot(train,t,portrait,ratio,eye,focus);

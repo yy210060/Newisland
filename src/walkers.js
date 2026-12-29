@@ -21,7 +21,8 @@ import { bikeProgress, bikeTopSpeed } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
 import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
-import { petPosture } from './pet-activities.js';
+import { followLeaf, petPosture } from './pet-activities.js';
+import { driftingLeaves } from './pet-leaf.js';
 import { createPetMovement } from './pet-motion.js';
 import { makeCozyPets } from './cozy-pets.js';
 import { makeCozyPeople } from './cozy-people.js';
@@ -174,6 +175,7 @@ export function createWalkers(transit, invalidate, signals) {
   const coats = animals.map(petAppearance);
   const sleepers = new Map();
   const petMovement = animals.map(createPetMovement);
+  const leaves=driftingLeaves(group,animals.length);
   const peopleGait = people.map(person => ({ style:walkingStyle(person), skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
     feet: [{ planted: false, x: 0, z: 0, reach: 0, offset: 0 }, { planted: false, x: 0, z: 0, reach: 0, offset: 0 }] }));
   const animalGait = animals.map(() => ({ angle: 0, phase: 0, motion: 0 }));
@@ -235,7 +237,7 @@ export function createWalkers(transit, invalidate, signals) {
   }
   const modes = new Map();
 
-  function update(seconds, now = Date.now(), reduced=false) {
+  function update(seconds, now = Date.now(), reduced=false, sun=null) {
     signals?.sense(seconds,reduced,peopleAt,modes);
     localEpoch ??= now;
     railRiders = [];
@@ -296,7 +298,8 @@ export function createWalkers(transit, invalidate, signals) {
         trips.set(person.id, trip);
       }
       const riding = travel && trip?.train && now >= trip.train.availableFrom && now < state.endsAt-trip.exit*1000;
-      const aboard = riding ? railPosition(trip.train, now, transit.followPoint('rail'), next).onboard : false;
+      const trainPoint = riding && transit.followPoint('rail');
+      const aboard = riding ? railPosition(trip.train, now, trainPoint, next).onboard : false;
       let pose = !continuing && !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
       let motor=false, rideStep=0;
@@ -480,22 +483,29 @@ export function createWalkers(transit, invalidate, signals) {
         (partner.z-point.z)*Math.sin(angle))*1.25,-1,1) :
         meeting?.action==='meal' && atSuite ? (meeting.guest?1:-1)*roomDirection(cutaway.occupant) : 0;
       const shopping = mode==='walk' && state?.phase==='shop' ? shopState(state, now) : null;
-      const standingTime = !reduced && !cutaway && !rain && !activity && !entrance && !stairs &&
+      const wait=waitingForTrain ? trip.platform : returning && west.sheltered && west.route.steps.find(s=>s.type==='wait' &&
+        now>=epoch+s.start*1000 && now<epoch+s.end*1000);
+      const vehiclePoint=wait && (waitingForTrain ? trainPoint : wait.face);
+      const arrivalBearing=vehiclePoint ? Math.sin(Math.atan2(vehiclePoint.x-point.x,vehiclePoint.z-point.z)-angle) : 0;
+      const standingTime = !wait && !reduced && !cutaway && !rain && !activity && !entrance && !stairs &&
         mode==='walk' && person.kind==='resident' && state &&
         (pose==='working' || pose==='ground' || returning && west.sheltered)
         ? (state.endsAt-now)/1000 : 0;
-      const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
-        greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk', standingTime);
+      const gesture = residentGesture(gait,seconds,index,age,reduced?null:meeting,reduced?null:shopping,
+        !reduced && rain && (!!meeting || umbrella),greeting ? greeting.bearing : bearing,
+        greeting?.familiar && !rain && mode==='walk', standingTime, greeting && greeting.at>greeting.start);
+      gesture.dining=!!(atSuite && meeting?.action==='meal' && !meeting.excursion && meeting.sit>.95);
       if(gesture.examine)gesture.reach=gesture.examine;
-      const wait=waitingForTrain ? trip.platform : returning && west.sheltered && west.route.steps.find(s=>s.type==='wait' &&
-        now>=epoch+s.start*1000 && now<epoch+s.end*1000);
-      expression(gait,seconds,index,mode,reduced,wait,(now-epoch)/1000);
+      if(gesture.card)gesture.reach=Math.max(gesture.reach,.54*gesture.card);
+      expression(gait,seconds,index,mode,reduced,wait,(now-epoch)/1000,arrivalBearing);
+      if(!reduced && gesture.dining)gesture.tilt=.112*gesture.scoop-.054*gesture.bite;
       if(service) dutyGesture(service,now,gesture);
       if(desk){
         gesture.pitch=activity.sit*(activity.action==='computer' ? .12+.07*activity.gesture:.24);
         gesture.tilt=.17*activity.sit;
       }
-      const carrying=activity?.action==='collect'?'cloth':
+      const carrying=gesture.dining?'spoon':gesture.card>.18?'card':
+        activity?.action==='collect'?'cloth':
         activity?.action==='plant' && activity.sit>.7?'plant':
         shopping?.phase==='exit'?'tote':
         shopping?.phase==='browse' && gesture.reach>.48?'sample':null;
@@ -555,8 +565,9 @@ export function createWalkers(transit, invalidate, signals) {
       if (simpleBody) {
         showFallback = true;
         local(bodies, index, outfit, .37 * scale, .42, .27, 0, resting ? .17 : .51 - low, 0, angle + motion.shoulderTurn, resting ? Math.PI / 2 : 0);
-        local(heads, index, skin, .31 * scale, .32, .32, 0, headY, headZ, angle + gesture.yaw, gesture.pitch);
-        local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), angle + gesture.yaw, gesture.pitch);
+        const gaze=angle + gesture.yaw + gesture.look;
+        local(heads, index, skin, .31 * scale, .32, .32, 0, headY, headZ, gaze, gesture.pitch);
+        local(hats, index, hair, .32, .17, .31, 0, resting ? .20 : .99 - low, resting ? .42 : -.02 + .12*Math.sin(gesture.pitch), gaze, gesture.pitch);
       }
       const bikePart = index * 3;
       const wheely = chairSeated && !detailedChair || cycle;
@@ -640,7 +651,8 @@ export function createWalkers(transit, invalidate, signals) {
         if(grip)peopleArt.grip(index,hand);
       }
       if(carrying && (detailed||simpleBody) && !distant(person.id,point))
-        props.show(carrying,hand,angle,bodySize,activity?.gesture);
+        props.show(carrying,hand,angle,bodySize,
+          gesture.dining?gesture.bite:gesture.card?gesture.reach:activity?.gesture);
       if(gesture.phone && (detailed||simpleBody))phones.show(hand,angle,bodySize,gesture.phone);
       if (service?.id==='police' && (detailed || simpleBody || ['patrol','respond'].includes(service.phase))) {
         positionCase(caseItem,service,now,hand,angle);
@@ -651,6 +663,7 @@ export function createWalkers(transit, invalidate, signals) {
     }
     ball.visible = playing;
     props.finish();
+    leaves.start();
     for (const [index, pet] of animals.entries()) {
       const point = petsAt.get(pet.id);
       const companion = companions.get(pet.id);
@@ -659,7 +672,7 @@ export function createWalkers(transit, invalidate, signals) {
       const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
         modes.get(companion) === 'motorcycle' || modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
-      petMovement[index](seconds, owner, waiting, petNext, rain || reduced);
+      petMovement[index](seconds, owner, waiting, petNext, rain || reduced, sun);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
       const outing = walk?.point && !walk.excursion && !walk.location && (walk.shore || !rain);
@@ -701,7 +714,8 @@ export function createWalkers(transit, invalidate, signals) {
       const gait = animalGait[index];
       const cat = pet.kind === 'cat';
       const size = petScale[pet.kind] ?? 1;
-      const action=indoors || outing ? null : petMovement[index].activity;
+      const action=indoors || outing || reduced ? null : petMovement[index].activity;
+      const leaf=!hidden && !indoors && !outing && !reduced && !rain && petMovement[index].leaf;
       const turning=action?.turn!=null;
       if (gait.time!==seconds || !point.equals(petNext)) {
         advanceGait(gait, point, turning?point:petNext, petStride[pet.kind] * size);
@@ -714,6 +728,10 @@ export function createWalkers(transit, invalidate, signals) {
       const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
       const gesture = petGesture(gait,seconds,index,cat,rain && !indoors,waiting,owner,point);
       petPosture(gesture, action, cat);
+      if(leaf){
+        followLeaf(gesture,leaf,point,gait.angle);
+        if(!distant(pet.id,point))leaves.show(leaf);
+      }
       if (hidden || sleeping) petArt.hide(pet.id);
       const visibleSize = hidden || sleeping || petArt.pose(pet, point, gait, size, seconds) ? .0001 : size;
       const placePet = (part, i, paint, w, h, d, x, y, z, pitch = 0, yaw = 0, roll = 0) => {
@@ -737,7 +755,7 @@ export function createWalkers(transit, invalidate, signals) {
         headX, headY, headZ, pitch, yaw, gesture.roll);
       const head=targets[people.length + index].point;
       if (!reduced && !cutaway && visibleSize===size && distant(pet.id,point) &&
-          !action && !turning && dx*dx+dz*dz<.02) {
+          !action && !leaf && !turning && dx*dx+dz*dz<.02) {
         if (reusePose(gait.lastPose ??= {},seconds,index,gait)) {
           shiftParts(petEar,index,2,temp.position.x-head.x,temp.position.y-head.y,temp.position.z-head.z);
           shiftParts(petLeg,index,4,dx,dy,dz);
@@ -779,10 +797,11 @@ export function createWalkers(transit, invalidate, signals) {
           headZ - offset*Math.sin(yaw) + reach*Math.cos(yaw), pitch + ear*gesture.ear, yaw, gesture.roll+gesture.flap);
       }
     }
+    leaves.finish();
     for (const mesh of fallbackBatches) mesh.visible=showFallback;
     for (const part of group.children) if (part.isInstancedMesh && part.visible) {
       part.instanceMatrix.needsUpdate = true;
-      part.instanceColor.needsUpdate = true;
+      if(part.instanceColor)part.instanceColor.needsUpdate = true;
     }
   }
   update(0);

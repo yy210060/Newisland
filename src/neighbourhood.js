@@ -92,7 +92,7 @@ export function meetings(states,now,rain) {
         // times and the central aisle are unchanged.
         const sit=MathUtils.smoothstep(t,.88,1);
         const seated=sit>0;
-        active.set(person.id,{host,partner,guest,location:host.id,
+        active.set(person.id,{host,partner,guest,location:host.id,elapsed:time,
           label:guest?'到鄰居家用餐':time<7?'準備招待鄰居':'招待鄰居',x,z,action:seated?'meal':'walk',
           angle:seated?Math.PI:undefined,sit,gesture:sit*(.5+.5*Math.sin(time*2.28+(guest?Math.PI:0)))});
         continue;

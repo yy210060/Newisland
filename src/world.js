@@ -1,3 +1,4 @@
+import {pavingQueue} from './paving-queue.js';
 import {staticBatches} from './static-batches.js';
 import {approach} from './approach.js';
 import {setupContextActions} from './context-actions.js';
@@ -207,8 +208,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   await onBuildStage?.(3);
   await streets;
   const grounds = new Map();
-  function addPaving(island, ground) {
+  const paving=pavingQueue(()=>{
+    contacts?.finish();
+    terrainJob?.afterDraw(renderedSurface,contacts?.snapshot());
+  });
+  function addPaving(island, ground, peripheral=false) {
     grounds.set(island.id, ground);
+    if (peripheral && handset.matches) {
+      paving.add(island,()=>paintDistrict(island,ground));
+    } else paintDistrict(island,ground);
+  }
+  function paintDistrict(island,ground) {
     const create = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id), true, contacts);
     if (create) streetEdges.push({ create, island });
   }
@@ -226,7 +236,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   terrain.add(scooterBridge.group);
   for (const island of [...dailyIslands, ...overseasIslands]) {
     const ground = makeTerrain(island);
-    addPaving(island, ground);
+    addPaving(island, ground, true);
     addShallows(ground, island, ocean.coastMaterial, seaLevel);
     ground.userData.area = island.id;
     islandGroup.add(ground);
@@ -492,7 +502,6 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     markers.set(island.id, button);
   }
 
-  contacts?.finish();
   await onBuildStage?.(6);
   const mobileDetail=mobileDistricts(landmarks,grounds,invalidate);
   const daylightDirection = new THREE.Vector3();
@@ -974,6 +983,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (!occupant && floor === 0) {
         const localX = interior.position.x - island.x, localZ = interior.position.z - island.z;
         const [width, depth] = interiorFloorSize(interior.userData);
+        paving.ensure(island.id);
         setInteriorGroundOpening(grounds.get(island.id),
           [localX - width / 2, localZ - depth / 2, localX + width / 2, localZ + depth / 2]);
         interior.userData.groundOpening = island.id;
@@ -1328,14 +1338,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     anticipate(time,frameFocus,predictedScale,animation?.targetTo,
       !onFirstFrame && !model && !interior && !photo && !memorial && predictedScale>=1.52 && !navigator.connection?.saveData);
     schoolView(!interior && !model && nearArt);
-    showBatches(!memorial && !interior && !model && !lessonRoom?.visible);
+    const wholeCity = !memorial && !interior && !model && !lessonRoom?.visible;
+    showBatches(wholeCity);
     rooms.update(interior,frameFocus,detailScale,activitySeconds,nightActive,!running,handset.matches,!model&&!memorial&&!westView);
     if (extras?.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
       const liftFrame = activitySeconds - lastActivityUpdate;
       lastActivityUpdate = activitySeconds;
       if (!rideAdvanced) advanceTransit(railSeconds,tripSeconds);
-      walkers.update(activitySeconds, now, isReduced);
+      walkers.update(activitySeconds, now, isReduced, !nightActive && (weatherNow?.cloud ?? 0) < 80 ? sky.direction : null);
       // Only sample an active, synchronised simulation. Never infer the
       // time while the app was closed, a tab was hidden or a photo staged.
       if (residentClock && !photo && !document.hidden && (!paused || isReduced) &&
@@ -1452,7 +1463,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     }
     const preserveDetail=Boolean(interior||model||photo||quality==='ultra');
     showDetail(detailScale,preserveDetail);
-    mobileDetail(handset.matches,detailScale,preserveDetail);
+    mobileDetail(handset.matches,detailScale,preserveDetail,wholeCity);
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
     const automatic = handset.matches && quality === 'auto';
@@ -1468,6 +1479,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     if (scenery.visible) ridgeLife?.update(activitySeconds,frameFocus,detailScale,nightActive,air.wet,still);
     const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo), activitySeconds, still);
     streetLights.wetness(wetness);
+    if (!shot) frameCamera();
+    paving.beforeDraw(eye);
     for (const item of streetEdges) {
       const { island } = item;
       const distance = Math.hypot(island.x - frameFocus.x, island.z - frameFocus.z);
@@ -1500,7 +1513,6 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       }
     }
     sky.group.position.set(frameFocus.x, 0, frameFocus.z);
-    if (!shot) frameCamera();
     revealResident(followed && !photo && !interior && !model && !memorial && walkers.lookup(followed),camera,renderer.domElement);
     scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
@@ -1553,7 +1565,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     if (onFirstFrame) {
       onFirstFrame();
       onFirstFrame = null;
-      terrainJob?.afterDraw(renderedSurface,contacts?.snapshot());
+      paving.afterDraw();
     }
   }
   renderer.setAnimationLoop(renderFrame);

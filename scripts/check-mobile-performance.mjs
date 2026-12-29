@@ -4,6 +4,7 @@
 // 'motion' samples animated frames. 'lifecycle' tests page visibility and
 // automatic quality. ATLAS_QA_CLOSE=1 also captures street level and return.
 // ATLAS_QA_FIRST=1 stops at the first submitted frame for cold-load comparisons.
+// ATLAS_QA_RESPONSE=1 clicks zoom after the first draw and records when the level changes.
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
 import assert from 'node:assert/strict';
@@ -48,7 +49,8 @@ try {
       requests.push(name);
       return route.fulfill({path});
     });
-    await page.addInitScript(({now,active,lifecycle})=>{
+    const response=process.env.ATLAS_QA_RESPONSE==='1';
+    await page.addInitScript(({now,active,lifecycle,response})=>{
       Date.now=()=>now;
       localStorage.setItem('scu-atlas-explore-guide-v1','true');
       let seed=12855;
@@ -82,10 +84,23 @@ try {
       const observer=new MutationObserver(()=>{
         if(!document.querySelector('#world-status')?.hidden||!document.querySelector('#viewport canvas'))return;
         observer.disconnect();tracker.first=Math.round(performance.now());
+        if(!response)return;
+        tracker.marks=performance.getEntriesByType('mark').filter(m=>m.name.startsWith('islands:')).map(m=>[m.name,Math.round(m.startTime)]);
+        const zoom=document.querySelector('#zoom-level'),old=zoom.textContent;
+        const watch=new MutationObserver(()=>{
+          if(zoom.textContent===old)return;
+          tracker.interaction=Math.round(performance.now());
+          watch.disconnect();
+        });
+        watch.observe(zoom,{childList:true,subtree:true,characterData:true});
+        setTimeout(()=>{
+          tracker.click=Math.round(performance.now());
+          document.querySelector('[data-action="zoom-in"]').click();
+        },0);
       });
       observer.observe(document,{subtree:true,attributes:true,attributeFilter:['hidden']});
-    },{now,active,lifecycle});
-    const profile=process.env.ATLAS_QA_PROFILE==='1';
+    },{now,active,lifecycle,response});
+    const profile=!response && process.env.ATLAS_QA_PROFILE==='1';
     const inspector=profile?await page.context().newCDPSession(page):null;
     if(profile){
       await inspector.send('Profiler.enable');
@@ -109,6 +124,16 @@ try {
     }
     await page.goto(origin+'/#map',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
+    if(response){
+      await page.waitForFunction(()=>window.perf.interaction,undefined,{polling:100});
+      const report=await page.evaluate(()=>({...window.perf,
+        heapMiB:Math.round(performance.memory.usedJSHeapSize/1048576),
+        fileCount:performance.getEntriesByType('resource').length}));
+      console.log(JSON.stringify({device,...report,zoomMs:report.interaction-report.click,frames:report.frames.slice(0,4),errors:issues.slice(0,2)}));
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
     if(profile){
       const {profile:trace}=await inspector.send('Profiler.stop');
       const stats=await page.evaluate(()=>({first:window.perf.first,events:window.events,

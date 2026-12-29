@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {reflectMaterial} from './art-light.js';
 import {nightBatch} from './night-lighting.js';
-import {t} from './language.js';
+import {drawBusBoard,legibleBoard,westBoard} from './bus-displays.js';
 import {roadY, deckY, stops, halfWidth} from './west-bay.js';
 
 const signs = [-1, 1];
@@ -80,6 +80,10 @@ function body(vehicle) {
       box(side*.576,.744,end*.512,.05,.572,.045,cream);
       box(side*.594,.41,end*.83,.011,.04,.674,gold);
       box(side*.382,.665,end*.469,.028,.678,.028,gold);
+      // Card validator inside the jamb. Keep the full bridge plate clear.
+      box(side*.46,.62,end*.483,.095,.156,.054,navy,.012);
+      box(side*.509,.644,end*.483,.007,.079,.038,'#91e2e2');
+      box(side*.509,.58,end*.483,.007,.019,.038,gold);
       box(side*.332,1.239,end*.652,.082,.017,.456,teal);
     }
     for(let i=0;i<6;i++) box(0,1.239,end*(.388+i*.09),.46,.022,.038,'#497183');
@@ -89,13 +93,13 @@ function body(vehicle) {
 }
 
 // An atlas for the three station fascias and the B1 route displays on
-// both windscreens. No font fetches or per-frame canvas updates.
+// both windscreens. Only the three shelter rows change.
 function destinationSigns(group,vehicle) {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return () => {};
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return () => {};
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.fillStyle = navy;
@@ -106,27 +110,30 @@ function destinationSigns(group,vehicle) {
     for (let j=0;j<uv.count;j++) uv.setY(j,1-(row+.99-uv.getY(j)*.98)/4);
     return face;
   }
-  const boards = exterior.map(({name,x,z},i)=>{
-    const middle = 64+128*i;
-    ctx.fillStyle = gold;
-    ctx.fillRect(0,middle-64,104,128);
-    ctx.fillStyle = navy;
-    ctx.font = 'bold 64px sans-serif';
-    ctx.fillText('B1',52,middle,94);
-    ctx.fillStyle = cream;
-    ctx.font = 'bold 68px sans-serif';
-    ctx.fillText(t(name),307,middle,383);
-    return panel(i,x+3,deckY+1.51,z+2.315,2.17,.53,0);
-  });
+  const boards = exterior.flatMap(({x,z},i)=>signs.map(side=>
+    panel(i,x+3,deckY+1.765,z+2.264+.051*side,2.17,.53,side>0?0:Math.PI)));
   ctx.fillStyle = gold;
   ctx.font = 'bold 105px sans-serif';
   ctx.fillText('•  B1  •',256,448);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   const material = new T.MeshBasicMaterial({map,toneMapped:false});
-  group.add(new T.Mesh(mergeGeometries(boards),material));
+  const faces = new T.Mesh(mergeGeometries(boards),material);
+  faces.name = 'west-shelter-departures';
+  group.add(faces);
   vehicle.add(new T.Mesh(mergeGeometries(signs.map(end=>
     panel(3,0,.91,end*1.691,.525,.126,end===1?0:Math.PI))),material));
+
+  // The clocks tick together. Paint only witnessed seconds and share one
+  // upload between the stops. A camera at the bus also sees the route badge.
+  let second=0,last;
+  faces.onBeforeRender=(renderer,scene,camera)=>{
+    if(last===second || (last!==undefined && !legibleBoard(renderer,camera,.53)))return;
+    last=second;
+    exterior.forEach((stop,i)=>drawBusBoard(ctx,i*128,'B1',stop.name,westBoard(stops.indexOf(stop),second)));
+    map.needsUpdate=true;
+  };
+  return time=>{second=Math.floor(time);};
 }
 
 function shelters(group) {
@@ -151,8 +158,8 @@ function shelters(group) {
     for(const delta of [-.44,.44]) box(x+3.63,deckY+.157,z-1.53+delta,.33,.314,.049,navy);
     for(let i=0;i<3;i++) box(x+3.47+.15*i,deckY+.342,z-1.53,.138,.072,1.13,'#b27746',.022);
     box(x+3.856,deckY+.529,z-1.53,.071,.29,1.12,'#c38750',.034);
-    box(x+3,deckY+1.51,z+2.264,2.24,.585,.09,navy,.039);
-    box(x+3,deckY+1.808,z+2.264,2.17,.043,.085,color);
+    box(x+3,deckY+1.765,z+2.264,2.24,.585,.09,navy,.039);
+    box(x+3,deckY+2.063,z+2.264,2.17,.043,.085,color);
   }
   mesh('west-bus-shelters',group);
   const lamps = nightBatch(lights);
@@ -166,13 +173,19 @@ function vestibule(vehicle) {
   leaf.box(0,.682,0,.052,.58,.445,'#234858',.025);
   leaf.box(0,.256,0,.054,.042,.441,gold);
   leaf.box(0,.626,0,.056,.19,.035,cream);
+  // Rubber stile, contrast bar, and lower kick strip travel with each leaf.
+  for(const end of signs)leaf.box(0,.55,.231*end,.055,.846,.015,navy);
+  leaf.box(0,.439,0,.057,.028,.42,cream);
+  leaf.box(0,.153,0,.056,.029,.434,'#9ab8bc');
   const doors = new T.InstancedMesh(leaf.geometry(),paint,4);
   doors.name = 'west-bus-doors';
   doors.instanceMatrix.setUsage(T.DynamicDrawUsage);
   // Contains both pairs, closed and fully open. Do not recompute per frame.
   doors.boundingSphere = new T.Sphere(new T.Vector3(0,.56,0),1.35);
   const bridge = parts();
-  bridge.box(.5,floor-.023,0,1,.046,.873,'#bccfd0');
+  bridge.box(.5,floor-.026,0,1,.04,.873,'#789193');
+  for(let i=0;i<6;i++)bridge.box((i+.5)/6,floor-.003,0,.111,.006,.868,'#dce4da');
+  bridge.box(.9875,floor-.003,0,.025,.006,.868,gold);
   for (const end of signs) bridge.box(.5,floor-.023,end*.452,1,.046,.031,gold);
   const plate = bridge.mesh('west-bus-plate',vehicle);
   vehicle.add(doors);
@@ -182,8 +195,12 @@ function vestibule(vehicle) {
     if (lastSide===side && amount===lastAmount) return;
     let n = 0;
     for(const wall of signs) for(const end of signs) {
-      const z = .244 + (wall===side ? .498*amount : 0);
-      doors.setMatrixAt(n++,translation.makeTranslation(.611*wall,0,z*end));
+      // Plug doors unseat first. Slide outside the glass only after the
+      // rubber seal is clear. Reverse both motions on departure.
+      const extent = wall===side ? amount : 0;
+      const x = .611 + .027*T.MathUtils.smoothstep(extent,0,.24);
+      const z = .244 + .498*T.MathUtils.smoothstep(extent,.18,1);
+      doors.setMatrixAt(n++,translation.makeTranslation(x*wall,0,z*end));
     }
     doors.instanceMatrix.needsUpdate = true;
     plate.visible = amount>0;
@@ -202,7 +219,7 @@ export function westBayBus() {
   group.add(vehicle);
   body(vehicle);
   const open = vestibule(vehicle), lamps = shelters(group);
-  destinationSigns(group,vehicle);
+  const display=destinationSigns(group,vehicle);
   const lens = new T.InstancedMesh(new T.BoxGeometry(.173,.065,.031),
     new T.MeshBasicMaterial({toneMapped:false}),14);
   lens.name = 'west-bus-lights';
@@ -226,6 +243,7 @@ export function westBayBus() {
   const dark=new T.Color('#294759'),amber=new T.Color('#ffb330'),mint=new T.Color('#50ffcd');
   let lastForward, lastBrake, lastDoor, lastTurn;
   function update({x,z,yaw,side,door,velocity,forward,roll=0,t=0,leave,end,next,atStop}, reduced, night) {
+    display(t);
     vehicle.position.set(x,roadY,z);
     vehicle.rotation.set(0, yaw, reduced ? 0 : roll, 'YXZ');
     const stopped = Math.abs(velocity)<.0001;

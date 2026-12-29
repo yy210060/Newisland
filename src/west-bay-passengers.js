@@ -41,7 +41,8 @@ export const westPassengers=[
 ];
 
 const reverse=path=>path.slice().reverse();
-const threshold=i=>point(stops[i].x+(i===1?0:.72),stops[i].z+(i===1?.72:0));
+// Hide passengers as their feet cross the sill, not out on the bridge plate.
+const threshold=i=>point(stops[i].x+(i===1?0:.60),stops[i].z+(i===1?.60:0));
 const waiting=i=>i===1?hallPoint(-61.46,26.61):point(stops[i].x+2.65,stops[i].z+1.40);
 
 // Follow the gap between both wings of each shelter. The accessible bay
@@ -74,10 +75,13 @@ function schedule(start,speed){
     if(until>time)steps.push({type,a,b,start:time,end:until,...extra});
     time=until;
   }
-  function walk(path,type='walk',extra){
+  function walk(path,type='walk',extra,deadline){
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i];
-      add(type,a,b,time+a.distanceTo(b)/speed,extra);
+      // Pin the last step to the published gate time. Summing fractional
+      // steps can otherwise expose the passenger on the departure frame.
+      const end=deadline!=null && i===path.length-1 ? deadline : time+a.distanceTo(b)/speed;
+      add(type,a,b,end,extra);
     }
   }
   return {steps,add,walk,speed,get time(){return time;}};
@@ -104,7 +108,7 @@ function busRoute(person,start){
   // A resident boarding this same service can take the commuter’s place.
   trip.busDeparture=base+out.leave;
   trip.add('wait',wait,wait,board,{face:door,stop:from});
-  trip.walk(toDoor,'board',{stop:from});
+  trip.walk(toDoor,'board',{stop:from},trip.busDeparture-1);
   const exit=threshold(to);
   trip.add('ride',door,exit,alight,{from,to});
   trip.walk([exit,gates[to]],'alight',{stop:to});

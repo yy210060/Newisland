@@ -1,3 +1,4 @@
+import {fieldTrip} from './field-trip.js';
 import {keepPrint,remember} from './field-records.js';
 import {photoFrame} from './photo-frame.js';
 import {bearing,inclination,bindLensLook} from './view-turn.js';
@@ -6,7 +7,7 @@ import { english, t } from './language.js';
 import './photo.css';
 import './flight-controls.css';
 
-export function setupPhotoMode(map, with3D, announce) {
+export function setupPhotoMode(map, with3D, announce, readTopic) {
   const open=$('#take-photo'), tray=$('#photo-tray'), time=$('#photo-time');
   const season=$('#photo-season'),sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
   const output=$('#photo-output'),border=$('#photo-border');
@@ -25,7 +26,7 @@ export function setupPhotoMode(map, with3D, announce) {
   let active, previousTime, compact=false, quickLens=false, returnFocus;
   let azimuth=0,tilt=0;
   function updateFrame(){
-    frame.hidden=!active||!!player||!!endWalk||(!grid.checked && format.value==='full');
+    frame.hidden=!active||!tripPanel.hidden||!!player||!!endWalk||(!grid.checked && format.value==='full');
     if(frame.hidden)return;
     const canvas=map.querySelector('#viewport canvas');
     if(!canvas?.width||!canvas.height)return;
@@ -72,12 +73,13 @@ export function setupPhotoMode(map, with3D, announce) {
     if(shot.value==='free'){active.resetLens();zoom.value=100;magnify();}
     else turn(-azimuth,-tilt);
   }
-  const clearDrag=bindLensLook(map,()=>active && !player && !endWalk && !['free','flight'].includes(shot.value),turn,reset);
+  const clearDrag=bindLensLook(map,()=>active && tripPanel.hidden && !player && !endWalk && !['free','flight'].includes(shot.value),turn,reset);
   $('#photo-home').addEventListener('click',reset);
   const finish=(focus=true)=>{
     clearDrag();
     if(!active)return;
     player=null;
+    tripPanel.hidden=true;
     panel.hidden=true;
     panel.style.removeProperty('--fade');
     endWalk?.();
@@ -149,7 +151,7 @@ export function setupPhotoMode(map, with3D, announce) {
       ? '拖曳或用方向鍵取景，滾輪或雙指縮放。景深以畫面中心的地形為焦點。按 Escape 結束取景。'
       : '拖曳環視 360°，點指北針回正。按 Escape 結束取景。');
   }
-  function begin(scene, initialShot='free', trigger=open, ride=false){
+  function begin(scene, initialShot='free', trigger=open, ride=false, stop=null){
     if(ride && scene.scenicPhotos===false){
       announce(t('請先回到大地圖，再開啟沉浸觀光。'));
       return;
@@ -166,8 +168,10 @@ export function setupPhotoMode(map, with3D, announce) {
     previousTime=undefined;
     format.value='full';
     grid.checked=false;
-    rideView.value='driver';
-    season.value=sky.value=time.value='auto';
+    rideView.value=stop?.shot==='bus'?'passenger':'driver';
+    season.value='auto';
+    sky.value=stop?'clear':'auto';
+    time.value=stop?.time??'auto';
     depth.value=0;
     shot.value=scene.scenicPhotos===false?'free':initialShot;
     $('#photo-shot-field').hidden=scene.scenicPhotos===false;
@@ -188,6 +192,68 @@ export function setupPhotoMode(map, with3D, announce) {
     changeShot();
     (scene.scenicPhotos===false?time:shot).focus({preventScroll:true});
   }
+  // The guided trail borrows the same camera, never the animated showcase
+  // timer. Only an explicit choice advances the reading position.
+  const tripPanel=$('#field-trip-tray'),stops=$('#trip-stop'),reading=$('#trip-reading');
+  const back=$('#trip-prev'),forward=$('#trip-next'),fold=$('#trip-fold');
+  const details=document.createElement('optgroup');
+  details.label=t('街景近拍');
+  fieldTrip.forEach(({shot:mode,title},i)=>{
+    stops.add(new Option((i+1)+' / '+fieldTrip.length+' · '+t(title),mode));
+    if(mode.startsWith('close-'))details.append(new Option(t(title),mode));
+  });
+  shot.append(details);
+  function reveal(show){
+    reading.hidden=!show;
+    fold.setAttribute('aria-expanded',String(show));
+    fold.setAttribute('aria-label',t(show?'收合導讀':'展開導讀'));
+  }
+  function visit(index){
+    if(tripPanel.hidden||!fieldTrip[index])return;
+    const stop=fieldTrip[index];
+    stops.selectedIndex=index;
+    back.setAttribute('aria-disabled',String(index===0));
+    forward.setAttribute('aria-disabled',String(index===fieldTrip.length-1));
+    $('#trip-heading').textContent=t(stop.title);
+    $('#trip-prompt').textContent=t(stop.note);
+    active.composePhoto(stop.time,'clear',0,stop.shot,0,0,stop.shot==='bus'?'passenger':'driver');
+    reading.scrollTop=0;
+  }
+  function trip(scene,trigger,topic){
+    if(active)return;
+    if(!scene.scenicPhotos||!scene.beginPhoto()){
+      announce(t('請先回到大地圖，再開啟沉浸觀光。'));
+      return;
+    }
+    active=scene;
+    returnFocus=trigger;
+    map.classList.add('taking-photo');
+    tripPanel.hidden=false;
+    reveal(true);
+    visit(Math.max(0,fieldTrip.findIndex(stop=>stop.shot==='close-'+topic)));
+    if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
+    stops.focus({preventScroll:true});
+  }
+  stops.addEventListener('change',()=>visit(stops.selectedIndex));
+  back.addEventListener('click',()=>visit(stops.selectedIndex-1));
+  forward.addEventListener('click',()=>visit(stops.selectedIndex+1));
+  fold.addEventListener('click',()=>reveal(reading.hidden));
+  tripPanel.addEventListener('keydown',event=>{
+    if(event.target===stops||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    if(event.key!=='ArrowLeft' && event.key!=='ArrowRight')return;
+    event.preventDefault();
+    visit(stops.selectedIndex+(event.key==='ArrowRight'?1:-1));
+  });
+  $('#trip-exit').addEventListener('click',()=>finish());
+  $('#trip-read').addEventListener('click',()=>{
+    finish(false);
+    readTopic(fieldTrip[stops.selectedIndex].topic);
+  });
+  $('#trip-lens').addEventListener('click',()=>{
+    const stop=fieldTrip[stops.selectedIndex],scene=active;
+    finish(false);
+    begin(scene,stop.shot,returnFocus,false,stop);
+  });
   const walk=$('#walk-map');
   const startWalk=(routeId,trigger=walk)=>with3D(async scene=>{
     if(active||loadingWalk)return;
@@ -299,5 +365,5 @@ export function setupPhotoMode(map, with3D, announce) {
     if(active&&!map.contains(event.target))finish(false);
   },true);
   window.addEventListener('hashchange',()=>finish(false));
-  return {begin,finish,walk:startWalk};
+  return {begin,finish,walk:startWalk,trip};
 }

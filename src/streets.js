@@ -3,7 +3,8 @@ import { crossingSites, roadPaint } from './street-markings.js';
 import { busStops, roadPosition } from './okinawa.js';
 import {streetCastings, castingShader} from './street-castings.js';
 import { memorialId } from './memorial.js';
-import { streetSun } from './atmosphere.js';
+import { streetSun, windowHorizon, windowZenith } from './atmosphere.js';
+import { districtLamp } from './district-light.js';
 import { streetCoverage, coverageSize, coverageExtent } from './street-coverage.js';
 import { takeCoverage } from './street-cache.js';
 import { groundContacts } from './ground-contact.js';
@@ -251,7 +252,13 @@ function paintContact(island, extent, blocks, plantShade) {
   ctx.globalAlpha = .65;
   for (const [x,z,r] of plantShade) {
     ctx.beginPath();
-    ctx.arc(x,z,r*.72,0,Math.PI*2);
+    // Lobes survive the low-resolution fallback without another texture.
+    for (let i=0;i<24;i++) {
+      const a=i*Math.PI/12, radius=r*(.68+.074*Math.sin(a*6+x)+.055*Math.cos(a*3-z));
+      const u=x+Math.cos(a)*radius, v=z+Math.sin(a)*radius;
+      if(i===0) ctx.moveTo(u,v); else ctx.lineTo(u,v);
+    }
+    ctx.closePath();
     ctx.fill();
   }
   const canopy = ctx.getImageData(0, 0, side, side).data;
@@ -287,7 +294,7 @@ const fragment = `
   uniform vec3 groundColor, squareColor, pathColor;
   uniform int pavingPattern;
   uniform float pavementDetails, contactStrength, rainFilm;
-  uniform vec3 rainSky, pavementRain;
+  uniform vec3 rainSky, pavementRain, districtLamp, windowHorizon, windowZenith;
   uniform bool quietGround;
   uniform vec4 cloudDrift, streetSun;
   uniform vec2 districtOrigin;
@@ -318,6 +325,9 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
     shader.uniforms.quietGround = {value:island.id===memorialId};
     shader.uniforms.mineral = mineral;
     shader.uniforms.rainSky = rainSky;
+    shader.uniforms.windowHorizon = windowHorizon;
+    shader.uniforms.windowZenith = windowZenith;
+    shader.uniforms.districtLamp = { value: districtLamp(island.id) };
     shader.uniforms.cloudDrift = cloudDrift;
     shader.uniforms.districtOrigin = {value:new THREE.Vector2(island.x,island.z)};
     shader.uniforms.contactStrength = contactStrength;
@@ -491,13 +501,26 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       float contact = texture2D(streetContact, maskUV).r;
       float broad = textureLod(streetContact, maskUV, 2.3).r;
       float projection = 0.;
+      vec2 sunRay = streetSun.xy / (2. * streetExtent);
+      float leaves = pavementDetails * (1.-smoothstep(.036,.103,footprint)) * (1.-streetSun.w);
+      float canopy = 0.;
       #ifndef USE_SHADOWMAP
-        vec2 sunRay = streetSun.xy / (2. * streetExtent);
+        canopy = textureLod(streetContact, maskUV+sunRay*1.24, 1.4).g;
         projection = streetSun.z * (
           .115 * textureLod(streetContact, maskUV+sunRay*.57, .7).g +
-          .098 * textureLod(streetContact, maskUV+sunRay*1.24, 1.4).g +
+          .098 * canopy +
           .081 * textureLod(streetContact, maskUV+sunRay*2.12, 2.).g);
+      #else
+        if (!quietGround && leaves>.01)
+          canopy = textureLod(streetContact, maskUV+sunRay*1.24, .55).g;
       #endif
+      if (!quietGround && leaves>.01) {
+        // Trees occupy 65% of G, solid roofs 100%. Use existing filtered
+        // mineral grain for mottled skylight between branches at street level.
+        float crown = smoothstep(.10,.57,canopy)*(1.-smoothstep(.68,.94,canopy));
+        float gaps = smoothstep(-.16,.19,mineralGrain.g+.32*mineralGrain.r);
+        projection += streetSun.z*leaves*crown*(.181-.262*gaps);
+      }
       float puddle = 0., impact = 0.;
       float exposed = (1.-contact)*(1.-planted)*(1.-.82*marking);
       if (rainFilm > .001 && pavingPattern != 11) {
@@ -547,12 +570,22 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
         float sheen = .067 + .49*grazing*grazing;
         vec3 reflectedSky = rainSky * (.86 + .30 * smoothstep(-.24,.24,mineralGrain.r));
         if (puddle>.01) {
-          // Reflect a softened roof or tree silhouette on the opposite
-          // side of the pool using the existing canopy mask.
-          vec2 eye = vec2(viewMatrix[0][2],viewMatrix[2][2]);
-          vec2 sampleUV = maskUV - (eye + .14*mineralGrain.gb)/streetExtent;
-          float canopy = textureLod(streetContact,sampleUV,1.35).g;
-          reflectedSky *= 1.-.53*canopy;
+          // Follow the reflected view ray to the tree or building facing
+          // this pool. Reuse the sun's G field, including in portrait shots.
+          vec3 wetEye = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+          vec3 wetRay = inverseTransformDirection(reflect(-wetEye,normal),viewMatrix);
+          vec2 reach = wetRay.xz * (1.47 / max(.32,wetRay.y)) + .095*mineralGrain.gb;
+          float occluder = textureLod(streetContact,maskUV+reach/(2.*streetExtent),.98).g;
+          vec3 skyBand = mix(windowHorizon,windowZenith,smoothstep(.03,.86,wetRay.y));
+          reflectedSky = mix(reflectedSky,skyBand,.79)*(1.-.62*occluder);
+          if (!quietGround && streetSun.w*occluder>.37) {
+            // Warm light is broken up across solid façades only. Tree
+            // silhouettes remain dark, even once the night lights switch on.
+            float facade = smoothstep(.77,.97,occluder);
+            vec2 wall = groundXZ + reach;
+            float streak = smoothstep(.12,.88,cos(dot(wall,vec2(7.2,4.1))+mineralGrain.g*1.42));
+            reflectedSky += districtLamp * streetSun.w * facade * (.085+.39*streak);
+          }
           reflectedSky += impact*(.32*rainSky + vec3(.052,.061,.082));
         }
         outgoingLight = mix(outgoingLight,reflectedSky,rainFilm*(sheen+mix(.256,.33,streetSun.w)*puddle)*exposed);

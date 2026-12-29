@@ -509,7 +509,7 @@ export function createTransit(invalidate) {
   infrastructure.add(bay.group);
   const displays = createPlatformDisplays(infrastructure);
   const railwayReady = track(infrastructure, invalidate, displays);
-  addBusStops(infrastructure, box);
+  const busBoards=addBusStops(infrastructure, box);
   makeTunnel(infrastructure);
   const services = civicVehicles(group, infrastructure, invalidate);
   const trainCars = Array.from({ length: 3 }, (_, i) => trainCar(i, invalidate));
@@ -564,6 +564,7 @@ export function createTransit(invalidate) {
     current = trainState(railSeconds);
     bay.update(railSeconds,reduced,afterDark);
     displays.update(railSeconds, reduced);
+    busBoards(tripSeconds);
     for (const [i, car] of trains.entries()) {
       const turn = coastalCarTurn(current.turn, i);
       const { position, forward } = railFrame(turn);

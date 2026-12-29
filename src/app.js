@@ -185,7 +185,7 @@ $('#north-up').addEventListener('click',()=>with3D(scene=>{
 }));
 const weeklyNews = watchWeeklyIssues(document);
 recordArticles(weeklyIssue);
-const { begin: beginPhoto, finish: endPhoto, walk: beginWalk } = setupPhotoMode(map, with3D, announce);
+const { begin: beginPhoto, finish: endPhoto, walk: beginWalk, trip: beginTrip } = setupPhotoMode(map, with3D, announce, openIsland);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
 const qualityPicker = $('#map-quality');
@@ -625,6 +625,7 @@ function renderDetail() {
         : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         ${memorial ? memorialCredits(data.scope, false, chapters) : ''}
         <div class="detail-actions">
+          ${island.id==='soochow' && !modelId ? '<button type="button" class="button secondary" data-action="field-trip" aria-controls="field-trip-tray">'+icon('book',17)+'從校門出發</button>':''}
           ${memorial
             ? '<button type="button" class="button secondary" data-action="memorial-profile">檔案閱覽館 · 雷震</button>'
             : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : chapters ? '以 3D 查看模型' : '展開島嶼模型'}</button>
@@ -634,6 +635,7 @@ function renderDetail() {
         ${observation?`<section class="field-stop">
           <h3>${escapeHtml(t(observation.title))}</h3><p>${escapeHtml(t(observation.text))}</p>
           <button type="button" class="button secondary" data-action="observe" data-site="${island.id}">${icon('focus',17)}${chapters?'以 3D 看現場':'看街道設計'}</button>
+          <button type="button" class="button secondary" data-action="field-trip" data-site="${island.id}" aria-controls="field-trip-tray">${icon('book',17)}街景近拍</button>
         </section>`:''}
         ${weeklyIssueArticle(island.id)}
         ${newsArticle(island.id)}
@@ -1106,6 +1108,13 @@ document.addEventListener('click', event => {
           return place?{entry:place,kind:'place'}:{entry:figuresById.get(id)??residentsById.get(id),kind:'person'};
         }
       })).catch(()=>announce(t('手冊載入失敗，請再試一次。')));
+      break;
+    case 'field-trip':
+      goToMap();
+      with3D(scene=>{
+        if(!scene.scenicPhotos)scene.reset(false);
+        beginTrip(scene,button,button.dataset.site);
+      });
       break;
     case 'observe': {
       const id=button.dataset.site;

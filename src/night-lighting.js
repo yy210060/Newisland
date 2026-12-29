@@ -1,6 +1,32 @@
 import * as THREE from 'three';
+import { districtLamp } from './district-light.js';
+import { memorialId } from './memorial.js';
 
 const lampMaterial = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false });
+// Frame falloff and an off-centre reading light. The signed offset is
+// static per window. Unmarked fixtures in the same draw call stay flat.
+function paneLight(shader) {
+  shader.vertexShader = 'attribute float paneLamp; varying vec3 paneLight;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      paneLight = vec3(uv-.5, paneLamp);
+    `);
+  shader.fragmentShader = 'varying vec3 paneLight;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
+    #include <color_fragment>
+    vec2 windowUV = paneLight.xy;
+    float visiblePane = 1.-smoothstep(.12,.39,length(fwidth(windowUV)));
+    if (paneLight.z > 0. && visiblePane>.01) {
+      float frame = smoothstep(.27,.51,max(abs(windowUV.x),abs(windowUV.y)));
+      vec2 glow = windowUV - vec2(paneLight.z-.5,.14);
+      float light = 1.-smoothstep(.015,.18,dot(glow,glow));
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.96,.91,.84) - .41*frame + vec3(.26,.31,.37)*light,visiblePane);
+    }
+  `);
+}
+
+const facadeMaterial = lampMaterial.clone();
+facadeMaterial.onBeforeCompile = paneLight;
+facadeMaterial.customProgramCacheKey = () => 'facade-window-1';
 const lampShape = new THREE.BoxGeometry(1, 1, 1);
 
 export function markNightLight(object) {
@@ -37,14 +63,14 @@ export function setNightLights(root, on) {
 // Only occupied, awake rooms cast a silhouette. Shared lamp geometry must
 // stay untouched so shop signs and streetlights never inherit this attribute.
 function roomShadows(batch, clock) {
-  batch.geometry = batch.geometry.clone();
   const awake = new THREE.InstancedBufferAttribute(new Float32Array(batch.count),1);
   batch.geometry.setAttribute('awake', awake);
   const fades = new THREE.InstancedBufferAttribute(new Float32Array(batch.count*4),4);
   batch.geometry.setAttribute('roomFade', fades);
   batch.material = lampMaterial.clone();
-  batch.material.customProgramCacheKey = () => 'evening-window-2';
+  batch.material.customProgramCacheKey = () => 'evening-window-3';
   batch.material.onBeforeCompile = shader => {
+    paneLight(shader);
     shader.uniforms.roomTime = clock;
     shader.vertexShader = 'attribute float awake; attribute vec4 roomFade; varying vec3 silhouette; varying float dimmer; uniform float roomTime;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
@@ -77,17 +103,32 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
     if (!panes?.length) return;
     // Small porch lamps share the apartment schedule without receiving
     // a second window silhouette.
+    let district = batch.parent;
+    while (district && !district.userData.area) district = district.parent;
+    const area = district?.userData.area;
+    const tint = districtLamp(area);
     const windows = new Set(panes);
+    let paneLamp;
+    if (area !== memorialId) {
+      paneLamp = new THREE.InstancedBufferAttribute(new Float32Array(batch.count),1);
+      batch.geometry = batch.geometry.clone();
+      batch.geometry.setAttribute('paneLamp',paneLamp);
+      batch.material = facadeMaterial;
+    }
     const porch = batch.userData.units?.flatMap((unit,i)=>unit && !windows.has(i) ? [i] : []) ?? [];
     const lights = panes.concat(porch).map(i => {
       const original = new THREE.Color();
       batch.getColorAt(i, original);
       const seed = (Math.imul(groups.length + 13, 73856093) ^ Math.imul(i + 1, 19349663)) >>> 0;
+      if (paneLamp && windows.has(i)) {
+        paneLamp.setX(i, .27 + (seed % 47)*.01);
+        original.lerp(tint,.24 + ((seed >>> 8) % 37)*.01);
+      }
       const unit = batch.userData.units?.[i];
       const resident = unit && addresses.get(batch.parent.userData.exterior + '/' + unit);
       return { i, original, seed, resident, window:windows.has(i), previous: -1 };
     });
-    groups.push({ batch, lights, ...(lights.some(p => p.resident) ? roomShadows(batch,clock) : {}) });
+    groups.push({ batch, lights, ...(paneLamp && lights.some(p => p.resident) ? roomShadows(batch,clock) : {}) });
   });
   const color = new THREE.Color();
   return (minute, atHome) => {
@@ -104,7 +145,7 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
         if (pane.previous === level) continue;
         // The porch and both facades of one address share the same delay.
         // The renderer interpolates between the half-second occupancy samples.
-        if (pane.resident) {
+        if (pane.resident && fades) {
           const start = clock.value + pane.resident.delay;
           if (clock.value > 0 && atHome) {
             fades.setXYZW(pane.i, pane.previous < 0 ? .018 : pane.previous, level, start, start + .86);

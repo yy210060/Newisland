@@ -52,12 +52,16 @@ export function atmosphere(state, weather, season) {
 // The real shadow camera and the low-cost district projection use the same
 // bearing. Keep lighting updates on the sky clock, not in the animation loop.
 export const streetSun = { value: new Vector4() };
+export const windowHorizon = { value: new Color('#b7e0ec') };
+export const windowZenith = { value: new Color('#469ed1') };
 export const windowSun = { value: new Vector4(0, 0, 0, 0) };
 
 export function applySunlight(air, direction, hemisphere, sun) {
   const reach = Math.min(1.55, 1 / air.slope);
   const clarity = air.wet ? .24 : MathUtils.clamp(air.intensity / 2.35, .24, 1);
   streetSun.value.set(direction.x * reach, direction.z * reach, clarity * (1 - air.dark * .72), air.dark);
+  windowHorizon.value.copy(air.horizon);
+  windowZenith.value.copy(air.zenith);
   windowSun.value.set(direction.x, direction.z, air.warmth, clarity * (1 - air.dark));
   hemisphere.groundColor.set('#9f9384').lerp(new Color('#6b718c'), air.dark)
     .lerp(new Color('#dc966e'), air.warmth * .7);

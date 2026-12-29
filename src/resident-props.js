@@ -27,7 +27,20 @@ export function residentProps(group,capacity){
     hand.rotation.set(0,angle,0);
     hand.scale.setScalar(size);
     hand.updateMatrix();
-    if(item==='tote'){
+    if(item==='spoon'){
+      // The bowl clears the table edge and angles up towards the mouth.
+      hand.rotation.set(-.06-1.24*phase,angle-.37,0,'YXZ');
+      hand.updateMatrix();
+      part('#864c30',0,0,.025,.019,.016,.153);
+      part('#d6dedc',0,0,.122,.046,.013,.062);
+      part('#e6ad55',0,.009,.126,.032,.019,.034);
+    }else if(item==='card'){
+      hand.rotation.set(.19+.94*phase,angle,.09,'YXZ');
+      hand.updateMatrix();
+      part('#286768',-.022,.021,.026,.112,.073,.013);
+      part('#ffdf95',-.022,.033,.034,.109,.012,.006);
+      part('#ffdf95',-.055,.013,.034,.022,.017,.006);
+    }else if(item==='tote'){
       for(const side of [-1,1])part('#85442c',.015,-.041,side*.041,.018,.094,.018);
       part('#eda456',.021,-.152,0,.121,.16,.19);
       part('#9c512e',.021,-.07,0,.096,.009,.164);

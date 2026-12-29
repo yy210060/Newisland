@@ -1,3 +1,4 @@
+import { campusApproach, campusBed } from './campus-approach.js';
 import { waishuanghsiGate } from './waishuanghsi-gate.js';
 import {buildRightsScene} from './rights-scenes.js';
 import { treeMeshes } from './land-trees.js';
@@ -699,7 +700,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (island.id === terraces.campus.island) {
       // Leave the north walk to students and the south approach clear of
       // lamps at eye level, including the longer portrait camera path.
-      clearings.push(...gatePiers, { local: [-1.17,-6.56], size: [13.1,1.74] },
+      feature.labels.push(...campusApproach(streetscape));
+      clearings.push(campusBed, ...gatePiers, { local: [-1.17,-6.56], size: [13.1,1.74] },
         { local: [0,12.6], size: [4.6,4.6] });
     }
     if (civic) clearings.push(...civic.plots);

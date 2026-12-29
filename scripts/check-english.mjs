@@ -37,7 +37,7 @@ export function createWorld(root, islands, options) {
   const ghost = target => new Proxy(target, {get: (obj, key) => key === 'then' ? undefined : obj[key] ?? noop});
   root.dataset.mockWorld = 'ready';
   options.onFirstFrame();
-  return ghost({ simulationNow: ${now}, audio: ghost({}), rail: ${JSON.stringify({stopped:true,station:stations[0],next:stations[1],passengers:[residents[1].id]})}, beginPhoto: () => true, active: false });
+  return ghost({ simulationNow: ${now}, audio: ghost({}), rail: ${JSON.stringify({stopped:true,station:stations[0],next:stations[1],passengers:[residents[1].id]})}, beginPhoto: () => true, scenicPhotos:true, active: false });
 }`;
 const states = residents.map((item, i) => ({
   ...residentPhase(item, i, now, now), id:item.id, job:item.job.name, hobby:item.interest,
@@ -255,6 +255,24 @@ try {
     try {
       await goto('/','#viewport[data-mock-world]');
       await take('home','body',true);
+      if(!baseline && await loc('#map-field-trip').count()){
+        const compact=await loc('#explore-map').isVisible();
+        if(compact)await click('#explore-map');
+        await click('#map-field-trip');
+        await take('campus-trail','#field-trip-tray');
+        const stops=loc('#trip-stop');
+        if(await stops.locator('option').count()!==14)error('Expected fourteen field stops');
+        await stops.selectOption('close-indigenous');
+        await take('campus-trail-long-title','#field-trip-tray');
+        await click('#trip-fold');
+        if(await loc('#trip-reading').isVisible())error('Cannot fold reading');
+        await click('#trip-fold');
+        await stops.selectOption('bus');
+        await click('#trip-lens');
+        if(await loc('#photo-ride').inputValue()!=='passenger')error('Lost B1 passenger perspective');
+        await page.keyboard.press('Escape');
+        if(!await loc(compact?'#explore-map':'#map-field-trip').evaluate(el=>el===document.activeElement))error('Lost trail focus');
+      }
       await click('#collapse-tools');
       await take('map-tools');
       await modal('scenes',act('describe-scenes'));

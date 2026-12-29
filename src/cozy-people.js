@@ -1,4 +1,4 @@
-import {deskReach} from './resident-manner.js';
+import {deskReach, supperReach} from './resident-manner.js';
 import { holdResident } from './pose-budget.js';
 import { wardrobePart, shadeWardrobe } from './wardrobe-finish.js';
 import { gestureHand } from './life-gestures.js';
@@ -351,7 +351,10 @@ export function poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, u
       const catchBall = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
       arm.solve(right*.098/rig.scale,rig.ground+(.45+.06*catchBall)/rig.scale,(.195+.068*catchBall)/rig.scale);
     }
-    else if(gait.home?.action==='computer'||gait.home?.action==='plant'){
+    else if(side===0 && gait.gesture?.dining){
+      const wrist=supperReach(gait.gesture);
+      arm.solve(wrist.x/scale,rig.ground+wrist.y/scale,wrist.z/scale);
+    }else if(gait.home?.action==='computer'||gait.home?.action==='plant'){
       const wrist=deskReach(gait.home,right);
       arm.solve(wrist.x/scale,rig.ground+wrist.y/scale,wrist.z/scale);
     }

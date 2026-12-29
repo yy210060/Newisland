@@ -52,6 +52,13 @@ async function check(path, viewport, mobile) {
     const article = page.locator('#text-content');
     await article.waitFor();
     await page.evaluate(() => document.fonts.ready);
+    // Street notes are initially collapsed. Open all reading disclosures
+    // with the keyboard before checking the *complete* Tab sequence. Leave
+    // audio-only disclosures closed so native media controls stay optional.
+    for (const heading of await article.locator('details:has([data-text-block]) > summary').all()) {
+      if (!await heading.evaluate(el => el.parentElement.open)) await heading.press('Space');
+      assert.ok(await heading.evaluate(el => el.parentElement.open));
+    }
     const chunks = await coverage(article);
     const blocks = await article.locator('[data-text-block]').count();
     assert.ok(blocks > 0);

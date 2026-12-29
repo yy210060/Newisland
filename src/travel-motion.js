@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { okinawa, groundById } from './islands.js';
 import { airportGate, nahaGate } from './flight.js';
 import { shopStop, shuttleStep, groundHeight } from './okinawa.js';
-import { shuttleTimes } from './travel-schedule.js';
+import { shuttleCrossing } from './shuttle-doors.js';
 import { buildingAccess, placesById } from './places.js';
 import { footPath, walkPosition, residencePosition } from './routes.js';
 import { duckLap, duckWait } from './duck-schedule.js';
@@ -23,7 +23,8 @@ const counterAisle = doorway.clone().add(new THREE.Vector3(0, 0, -1.04));
 const till = counterAisle.clone().add(new THREE.Vector3(1.22, 0, -.06));
 const boarding = shuttleStep(0);
 const shopApron = [shuttleStep(shopStop), shuttleStep(shopStop, false, 1.30), shuttleStep(shopStop, false, 1.30, -.46)];
-const browse = [...shopApron, shop, doorway, counterAisle, till];
+const disembark = [...shopApron, shop];
+const browse = [shop, doorway, counterAisle, till];
 const leaveShop = [shuttleStep(shopStop, true), shop, doorway, counterAisle, till];
 function planeApproach(runway, gate, heading, side) {
   const door = new THREE.Vector3(runway.x + heading * 1.08, runway.y - .10, runway.z + side * .83);
@@ -81,13 +82,16 @@ export function overseasPosition(state, now, transit, point) {
   else if (time < 50) point.copy(gate);
   else if (time < 60) walk(boardAirport, 50, 60);
   else if (time < 150) { transit.rider('plane', 0, point); return 'plane'; }
-  else if (time < shuttleTimes.board) walk(boardShuttle, 150, shuttleTimes.board);
-  else if (time < shuttleTimes.shop) { transit.rider('shuttle', 0, point); return 'shuttle'; }
-  else if (time < 235) walk(browse, shuttleTimes.shop, 235);
-  else if (time < 242) point.copy(till);
-  else if (time < shuttleTimes.leaveShop) walk(leaveShop, 242, shuttleTimes.leaveShop, true);
-  else if (time < shuttleTimes.airport) { transit.rider('shuttle', 0, point); return 'shuttle'; }
-  else if (time < 328) walk(returnShuttle, shuttleTimes.airport, 328, true);
+  else if (time < shuttleCrossing.board) walk(boardShuttle, 150, shuttleCrossing.board);
+  else if (time < shuttleCrossing.shop) { transit.rider('shuttle', 0, point); return 'shuttle'; }
+  // Clear the roadway first, then slow down inside the workshop. Let the
+  // returning commuter walk past the shop before approaching that same door.
+  else if (time < 199.50) walk(disembark, shuttleCrossing.shop, 199.50);
+  else if (time < 235) walk(browse, 199.50, 235);
+  else if (time < 245.65) point.copy(till);
+  else if (time < shuttleCrossing.leaveShop) walk(leaveShop, 245.65, shuttleCrossing.leaveShop, true);
+  else if (time < shuttleCrossing.airport) { transit.rider('shuttle', 0, point); return 'shuttle'; }
+  else if (time < 328) walk(returnShuttle, shuttleCrossing.airport, 328, true);
   else if (time < 335) point.copy(returnPlane.at(-1));
   else if (time < 425) { transit.rider('plane', 0, point); return 'plane'; }
   else if (time < 430) walk(alightAirport, 425, 430, true);

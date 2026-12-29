@@ -1,4 +1,4 @@
-#map.taking-photo > :not(#viewport, #map-keyboard-help, #photo-tray, #showcase-controls, #walk-tray, #capture-frame),
+#map.taking-photo > :not(#viewport, #map-keyboard-help, #photo-tray, #field-trip-tray, #showcase-controls, #walk-tray, #capture-frame),
 #map.taking-photo #viewport > :not(canvas) { display:none!important }
 #map.taking-photo #viewport { display:block; visibility:visible }
 #photo-tray:not([hidden]) {
@@ -189,3 +189,64 @@
 .showcase-bar [aria-disabled=true]{color:#a2b9c6;cursor:default}
 .showcase-bar #showcase-play {background:#ffe7aa;color:#112f40;font-weight:700}
 :root.high-contrast :is(.showcase-caption,.showcase-bar) {background:white;color:var(--ink);border-color:currentColor}
+
+/* A self-paced field guide. The strip stays in reach as the text scales;
+   fold the reading to leave just the selector over a photo. */
+#field-trip-tray:not([hidden]) {
+  position:absolute;
+  z-index:20;
+  inset:auto auto max(8px,env(safe-area-inset-bottom)) 50%;
+  transform:translateX(-50%);
+  width:min(36rem,100cqw - 16px);
+  padding:5px 8px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:0 8px 30px #102b4352;
+  border:1px solid var(--line);
+  border-radius:16px;
+  font-size:calc(.95rem * var(--reading-scale));
+  line-height:1.6;
+}
+.trip-stops {display:grid;grid-template-columns:44px minmax(0,1fr) repeat(3,44px);align-items:center}
+#field-trip-tray :is(button,select) {
+  min-width:0;
+  color:inherit;
+  font:inherit;
+  font-weight:650;
+  min-height:44px;
+  cursor:pointer;
+  border-radius:10px;
+  border:1px solid transparent;
+  background:transparent;
+}
+#field-trip-tray select {width:100%;background:var(--surface);text-overflow:ellipsis;border-color:var(--line)}
+#field-trip-tray .trip-stops button {font:600 24px/1 var(--latin);padding:0}
+#field-trip-tray #trip-fold[aria-expanded=false] span {display:inline-block;transform:rotate(180deg)}
+#field-trip-tray button[aria-disabled=true] {cursor:default;opacity:.5}
+#trip-reading {overflow:auto;max-height:min(36cqh,100cqh - 94px);overscroll-behavior:contain;padding:4px}
+#trip-heading {display:none}
+[data-enlarged-text] #trip-heading {display:block;margin-bottom:.3em}
+@container (max-width:580px) {
+  :lang(en) #trip-heading {display:block;margin-bottom:.3em}
+}
+#trip-note {margin:0 .5em .6em;user-select:text;-webkit-user-select:text;cursor:text;overflow-wrap:anywhere}
+.trip-options {display:flex;flex-wrap:wrap;gap:6px}
+#field-trip-tray .trip-options button {display:flex;align-items:center;justify-content:center;gap:6px;flex:1 1 8em;overflow-wrap:anywhere;border-color:var(--line)}
+#field-trip-tray .trip-options [data-icon] {display:flex;flex-shrink:0}
+#field-trip-tray #trip-read {background:#095657;color:white}
+#field-trip-tray button:not([aria-disabled=true]):hover {background:#daeee9;color:#113840}
+#field-trip-tray #trip-read:hover {background:#143d47}
+:root.high-contrast #field-trip-tray :is(button,select,#trip-read,#trip-read:hover) {background:white;color:var(--ink);border-color:currentColor}
+:root.high-contrast #field-trip-tray button[aria-disabled=true] {opacity:1;border-style:dashed}
+@container (max-width:490px) {
+  .trip-stops {grid-template-columns:1fr 1fr 44px 44px}
+  #trip-stop {grid-area:1/1/2/4}
+  #trip-exit {grid-area:1/4}
+  #trip-prev {grid-area:2/1}
+  #trip-next {grid-area:2/2}
+  #trip-fold {grid-area:2/3/3/5}
+}
+@container (max-height:420px) {
+  #field-trip-tray:not([hidden]) {inset:auto 8px 6px auto;transform:none;width:min(26rem,100cqw - 16px)}
+  #trip-reading {max-height:38cqh}
+}

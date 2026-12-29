@@ -1,9 +1,10 @@
 import { t, english } from './language.js';
 import {boardingDoor} from './passengers.js';
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { dwell, lap, stations } from './rail-data.js';
 import { busStops, shuttleStep } from './okinawa.js';
-import { addDistrictSigns } from './district-features.js';
+import { drawBusBoard, legibleBoard, shuttleBoard } from './bus-displays.js';
 
 // Same clock as the boarding and alighting paths, including overnight wrap.
 export function platformStatus(seconds, station, reduced = false) {
@@ -101,7 +102,8 @@ export function createPlatformDisplays(infrastructure) {
 }
 
 export function addBusStops(parent, box) {
-  for (const [turn, distance, title] of busStops) {
+  let second=null;
+  for (const [stop,[turn, distance, title]] of busStops.entries()) {
     const shelter = new THREE.Group();
     shelter.name = 'shuttle-stop-' + title;
     shelter.userData.transport = 'shuttle';
@@ -110,10 +112,35 @@ export function addBusStops(parent, box) {
     shelter.rotation.y = Math.atan2(-dir.z, dir.x) + Math.PI;
     for (const x of [-.57, .57]) box(shelter, .06, 1.69, .06, x, .775, -.23, '#22565a');
     box(shelter, 1.46, .07, .77, 0, 1.63, .018, '#237a7c');
-    box(shelter, 1.16, .28, .045, 0, 1.43, .31, '#135057');
+    // Keep the roof clear below the sign so people can see it from the
+    // pavement as well as the road without mirrored lettering.
+    box(shelter, 1.41, .37, .085, 0, 1.85, .31, '#135057');
     box(shelter, 1.17, .085, .29, 0, .265, -.105, '#d39260');
-    addDistrictSigns(shelter, [{ x: 0, y: 1.43, z: .34, width: 1.15, height: .28,
-      text: [title], color: '#135057' }]);
+    if(typeof document !== 'undefined'){
+      const canvas=document.createElement('canvas');
+      canvas.width=512;
+      canvas.height=128;
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(ctx){
+        const map=new THREE.CanvasTexture(canvas);
+        map.colorSpace=THREE.SRGBColorSpace;
+        const panels=[0,Math.PI].map(angle=>
+          new THREE.PlaneGeometry(1.36,.34).translate(0,0,.047).rotateY(angle));
+        const face=new THREE.Mesh(mergeGeometries(panels),
+          new THREE.MeshBasicMaterial({map,toneMapped:false}));
+        face.name='shuttle-departures-'+stop;
+        face.position.set(0,1.85,.31);
+        let last;
+        face.onBeforeRender=(renderer,scene,camera)=>{
+          if(second===last || (last!==undefined && !legibleBoard(renderer,camera,.34)))return;
+          last=second;
+          drawBusBoard(ctx,0,'B2',title,shuttleBoard(stop,second));
+          map.needsUpdate=true;
+        };
+        shelter.add(face);
+      }
+    }
     parent.add(shelter);
   }
+  return time=>{second=time==null?null:Math.floor(time);};
 }

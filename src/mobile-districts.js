@@ -1,4 +1,5 @@
 import { Box3, Matrix4, Sphere } from 'three';
+import { overviewBlocks } from './overview-blocks.js';
 import { mobileGroundView } from './mobile-ground.js';
 
 const sphere=new Sphere(),matrix=new Matrix4(),extent=new Box3();
@@ -48,6 +49,11 @@ const idle=callback=>globalThis.requestIdleCallback
 
 export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
   let active=false,far=false,queued=false,remaining=0;
+  let city;
+  function handsetVisibility(frustum) {
+    if (city?.blocks.visible && city.sources.has(this)) return false;
+    return intersects.call(this,frustum);
+  }
   const districts=[],surfaces=[];
   function collect(){
     landmarks.traverse(mesh=>{
@@ -78,7 +84,12 @@ export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
       invalidate();
     }
   }
-  return (handset,scale,force=false)=>{
+  return (handset,scale,force=false,wholeCity=false)=>{
+    // Called after districtDetail has selected the distant shapes. Do not
+    // keep using this copy when a cutaway switches off the district batches.
+    const overviewCity=wholeCity && handset && !force && scale < 1.30;
+    if (overviewCity && !city) city=overviewBlocks(landmarks);
+    if (city) city.blocks.visible=overviewCity;
     const enabled=handset&&!force;
     const overview=enabled&&scale<(far?1.52:1.30);
     if(enabled===active&&overview===far)return;
@@ -86,7 +97,7 @@ export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
     if(active!==enabled){
       active=enabled;
       for(const mesh of districts){
-        if(active)mesh.intersectsFrustum=intersects;
+        if(active)mesh.intersectsFrustum=handsetVisibility;
         else delete mesh.intersectsFrustum;
       }
     }

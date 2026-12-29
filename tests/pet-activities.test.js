@@ -134,6 +134,14 @@ test('the authored paws stay level and move continuously during a complete strid
     assert.equal(planted.size,4);
     origin.set(0,0,0);
     const anchors=pose('look',0);
+    if(cat) {
+      const feet=pose('stretch',4,0,{duration:6.9,bask:true,sunYaw:.3,cue:'knead'});
+      assert.ok(rig.getObjectByName('Lids').position.z>.019);
+      for(const [i,p] of feet.entries())assert.ok(Math.abs(p.y-anchors[i].y)<.008);
+    } else {
+      pose('nap',4.7,0,{duration:5.8});
+      assert.ok(rig.getObjectByName('shut_L').position.z<.205);
+    }
     for(const paw of [-1,1]){
       const points=pose(cat?'groom':'sniff',1.65,0,{paw,cue:cat?null:'track'});
       const active=paw===1?0:1, other=1-active;

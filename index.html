@@ -127,6 +127,7 @@
           <div id="explore-menu" role="group" aria-label="探索方式">
             <button class="map-button" type="button" id="walk-map" aria-controls="walk-tray"><span data-icon="walk"></span><span>街道漫遊</span></button>
             <button class="map-button" type="button" id="tour-map" aria-controls="photo-tray"><span data-icon="binocular"></span><span>沉浸觀光</span></button>
+            <button class="map-button" type="button" id="map-field-trip" data-action="field-trip" aria-controls="field-trip-tray"><span data-icon="book"></span><span>從校門出發</span></button>
             <button class="map-button" type="button" id="showcase-map" aria-controls="showcase-controls"><span data-icon="play"></span><span>欣賞群島</span></button>
             <button class="map-button" type="button" id="explore-rides" aria-haspopup="dialog"><span data-icon="train"></span>全島交通與轉乘</button>
             <button class="map-button" type="button" id="explore-sites" aria-haspopup="dialog"><span data-icon="map"></span>景點導覽</button>
@@ -310,6 +311,22 @@
           </div>
         </div>
         <div id="capture-frame" aria-hidden="true" hidden></div>
+        <div id="field-trip-tray" role="group" aria-label="從校門出發" hidden>
+          <div class="trip-stops">
+            <button type="button" id="trip-prev" aria-label="上一站"><span aria-hidden="true">‹</span></button>
+            <select id="trip-stop" aria-label="選擇導覽站點" aria-describedby="trip-note"></select>
+            <button type="button" id="trip-next" aria-label="下一站"><span aria-hidden="true">›</span></button>
+            <button type="button" id="trip-fold" aria-expanded="true" aria-controls="trip-reading" aria-label="收合導讀"><span aria-hidden="true">⌄</span></button>
+            <button type="button" id="trip-exit" aria-label="離開導覽"><span aria-hidden="true">×</span></button>
+          </div>
+          <div id="trip-reading">
+            <p id="trip-note" tabindex="0" role="status" aria-atomic="true"><strong id="trip-heading"></strong><span id="trip-prompt"></span></p>
+            <div class="trip-options">
+              <button type="button" id="trip-read"><span data-icon="book"></span>閱讀相關議題</button>
+              <button type="button" id="trip-lens"><span data-icon="focus"></span>在這裡取景</button>
+            </div>
+          </div>
+        </div>
         <div id="showcase-controls" role="group" aria-label="一分鐘群島風景" hidden>
           <div class="showcase-caption"><span id="showcase-title" role="status" aria-atomic="true"></span></div>
           <div class="showcase-bar">

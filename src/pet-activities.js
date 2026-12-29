@@ -54,15 +54,20 @@ export function petPosture(p, action, cat) {
   const t=action?.elapsed ?? 0;
   const paw=action?.paw??1, beat=t*(action?.tempo??1);
   const weight=action ? pulse(t,0,action.duration,.59)*smooth(action.release??1) : 0;
-  const bow=action?.name==='stretch' ? weight :
+  const bask=action?.bask ? smooth((beat-2.44)/.82)*weight : 0;
+  const stretch=action?.name==='stretch' ? weight*(action.bask?1-smooth((beat-1.97)/.67):1) : 0;
+  const bow=action?.name==='stretch' ? stretch :
     action?.name==='play' ? weight*(.75+.25*Math.sin(6*t)) : 0;
   const groom=action?.name==='groom' ? weight : action?.groom ?? 0;
   const nose=action?.name==='sniff' ? weight : 0;
   const sleep=action?.name==='nap' ? weight : 0;
+  // Follow a trail with two sniffs, then pause and lift the nose to listen.
+  const sample=nose*(.5+.5*Math.cos(beat*5.1));
+  const wake=sleep*smooth((beat-3.85)/.82);
   // A face wash follows two short licks. Keep the wrist high during
   // the wipe. The other front paw continues to support the body.
   const washTime=action?.name==='bench'?t-action.duration/2:beat-1.55;
-  const wipe=groom*pulse(washTime,0,.95,.40);
+  const wipe=groom*(pulse(washTime,0,.95,.40)+.82*pulse(washTime,1.01,1.77,.34));
   const lick=(groom-wipe)*Math.cos(10*beat);
   const cue=action?.cue;
   const tilt=cue==='listen' ? weight*paw*(.5+.5*pulse(beat,.5,1.52,.31)) : 0;
@@ -70,25 +75,43 @@ export function petPosture(p, action, cat) {
   const tremor=shake*Math.sin(19*beat);
   const tracking=cue==='track' ? pulse(beat,1.05,2.28,.39)*weight : 0;
   const tuck=action?.tuck ?? 0, crouch=action?.crouch ?? 0;
-  p.focus=Math.max(groom,bow,nose,sleep,Math.abs(tilt),shake);
+  p.focus=Math.max(groom,bow,nose,sleep,Math.abs(tilt),shake,bask);
+  p.bask=bask;
+  p.closed=cat ? bask*(.96+.04*Math.cos(beat*2)) : sleep-.8*wake;
   p.pawSide=paw;
   p.wipe=wipe;
-  p.knead=cue==='knead'?weight*Math.sin(beat*8)*paw:0;
+  p.knead=cue==='knead'?stretch*Math.sin(beat*8)*paw:0;
   p.tracking=tracking;
   p.roll=tilt*.35+tremor*.27-wipe*paw*.24;
-  p.flap=tilt*.13+shake*.29*Math.sin(19*beat-1.18);
-  p.rock=shake*.047*Math.sin(19*beat-.63);
+  p.flap=tilt*.13+shake*.29*Math.sin(19*beat-1.18)+.09*bask*Math.sin(5*beat)+.16*wake*Math.sin(9*beat);
+  p.rock=shake*.047*Math.sin(19*beat-.63)+.032*bask*Math.sin(beat*1.9);
   p.pivot=action?.pivot??0;
   p.bow=bow;
   p.tuck=tuck;
   p.groom=groom;
   p.sleep=sleep;
   p.lean=bow*(cat ? .34 : .31)+nose*.255+sleep*.145;
-  p.lower=.017*bow+.028*nose+.023*groom+sleep*(.087+.003*Math.sin(3*t))+.044*crouch;
-  p.nod=(.74+.072*Math.cos(13*t))*nose+.54*groom+.105*lick+.56*sleep-.17*bow
-    -.25*wipe-.18*Math.abs(tilt)-.21*tracking;
-  p.turn=paw*(.19*groom+.2*nose*Math.sin(beat*4)+.18*wipe+.24*tracking)+.28*tilt+.28*tremor;
-  p.wag=.36*bow*Math.sin(t*11)+shake*.32*Math.sin(beat*19-1.7)+.16*tilt*Math.sin(beat*9);
-  p.reach=bow*(cat ? .071 : .096)+sleep*.121+nose*.055;
+  p.lower=.017*bow+.028*nose+.023*groom+sleep*(.087+.003*Math.sin(3*t))+.044*crouch
+    +bask*(.032+.004*Math.sin(beat*2.8));
+  p.nod=(.59+.07*Math.cos(13*t))*nose+.18*sample+.54*groom+.105*lick+.56*sleep-.17*bow
+    -.25*wipe-.18*Math.abs(tilt)-.21*tracking-.38*wake-.34*bask;
+  p.turn=paw*(.19*groom+.26*nose*Math.sin(beat*4)+.18*wipe+.24*tracking+.32*wake)
+    +.28*tilt+.28*tremor+bask*(action?.sunYaw??0);
+  p.wag=.36*bow*Math.sin(t*11)+shake*.32*Math.sin(beat*19-1.7)+.16*tilt*Math.sin(beat*9)
+    +.18*bask*Math.sin(beat*2.5)+.16*wake*Math.sin(beat*6);
+  p.reach=bow*(cat ? .071 : .096)+sleep*.121+nose*.055+bask*.022;
   return p;
+}
+
+// The dog follows the same fluttering object in the crowd and on the GLB.
+// Preserve the normal travelling paw solution throughout the chase.
+export function followLeaf(p,leaf,point,angle){
+  const dx=leaf.point.x-point.x, dz=leaf.point.z-point.z;
+  const offset=Math.atan2(dx,dz)-angle;
+  const t=leaf.elapsed, weight=leaf.weight;
+  p.turn+=weight*.42*Math.sin(offset);
+  p.nod+=weight*MathUtils.clamp((point.y+.46-leaf.point.y)*.78,-.21,.24);
+  p.flap+=weight*.18*Math.sin(t*14);
+  p.wag+=weight*.33*Math.sin(t*9.6);
+  p.focus=Math.max(p.focus,weight);
 }

@@ -102,12 +102,12 @@ export function petFace(model, cat, rest) {
   // Borrow the authored closed-eye and smiling mouth positions from the idle
   // clip. Restore animated tracks before sampling to avoid cumulative drift.
   const eyelids=[];
-  if(!cat) for(const name of ['eye_L','eye_R','shut_L','shut_R','mouth_smile','mouth_open']) {
+  for(const name of cat ? ['Lids'] : ['eye_L','eye_R','shut_L','shut_R','mouth_smile','mouth_open']) {
     const bone=model.getObjectByName(name);
     const track=faceOnly?.find(t=>t.name===name+'.position');
     if(!bone || !track)continue;
     let frame=0;
-    const sign=name.startsWith('shut') ? 1 : -1;
+    const sign=cat || name.startsWith('shut') ? 1 : -1;
     for(let i=0;i<track.values.length;i+=3)
       if(sign*track.values[i+2]>sign*track.values[frame+2])frame=i;
     eyelids.push({bone,base:bone.position.clone(),closed:new Vector3().fromArray(track.values,frame)});
@@ -122,7 +122,7 @@ export function petFace(model, cat, rest) {
     const sleep=p.sleep ?? 0, calm=1-(p.focus??0);
     for(const e of eyelids){
       e.base.copy(e.bone.position);
-      e.bone.position.lerp(e.closed,sleep);
+      e.bone.position.lerp(e.closed,p.closed??sleep);
     }
     body?.pose(p.lean,0,p.rock??0);
     head?.pose(p.pitch*calm+(p.nod??0),p.yaw*calm+(p.turn??0),-p.yaw*.19+sleep*.23+(p.roll??0));

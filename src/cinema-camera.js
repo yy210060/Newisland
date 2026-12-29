@@ -1,3 +1,4 @@
+import {cityLenses,streetDetail} from './city-lenses.js';
 import { MathUtils, Vector3 } from 'three';
 import {groundById} from './islands.js';
 import { scenicViews } from './scenic-views.js';
@@ -64,6 +65,9 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
     focus.fromArray(northHill.target);
     fov = 53 + 22 * portrait;
     near = .06;
+  } else if (cityLenses.has(mode)) {
+    fov = streetDetail(cityLenses.get(mode),ratio,eye,focus);
+    near = .065;
   } else if (mode === 'street') {
     // Frame the arch as well as the entrance. Back up on narrow screens
     // so the outer characters remain in frame throughout the dolly.

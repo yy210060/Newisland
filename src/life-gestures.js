@@ -40,10 +40,10 @@ function standingGesture(p,seconds,index,motion,remaining) {
 
 // A short look and a hand gesture ride on top of each existing stride.
 // No gesture can change the character's speed, position or schedule.
-export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true, standingTime = 0) {
+export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true, standingTime = 0, returningGreeting = false) {
   const p=gait.gesture ??= {};
   p.lift=p.wave=p.reach=p.yaw=p.pitch=p.lean=0;
-  p.nod=p.watch=p.phone=p.examine=0;
+  p.nod=p.watch=p.phone=p.examine=p.card=p.bite=p.scoop=0;
   const passing=greeting!=null && greeting>=0 && greeting<1.65;
   if(standingTime>0 && gait.motion<.96 && !passing && !shopping && !neighbour && !rain) {
     standingGesture(p,seconds,index,gait.motion,standingTime);
@@ -55,16 +55,32 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
     // occupied; only familiar neighbours with a free hand raise it.
     p.yaw=bearing*.52*pulse(greeting,0,1.57,.21);
     p.nod=(wave ? .11 : .17)*pulse(greeting,.2,.86,.30);
+    // The second person answers with a slower, single sweep and a small
+    // confirming nod. A seated rider or an umbrella user keeps both grips.
+    if(returningGreeting)p.nod+=.095*pulse(greeting,.91,1.38,.21);
     p.pitch=p.nod+(rain ? .07+.027*Math.cos(seconds*1.8+index) : 0);
     if(wave){
       p.lift=pulse(greeting,.21,1.65,.29);
-      p.wave=Math.sin((greeting-.21)*9.6)*p.lift;
+      p.wave=Math.sin((greeting-.21)*(returningGreeting ? 5.4 : 9.6))*p.lift;
       p.lean=-.045*bearing*pulse(greeting,.12,1.52,.38);
     }
   } else if (neighbour?.action==='meal') {
-    const talk=.5+.5*Math.cos(seconds*1.65+(neighbour.guest?Math.PI:0));
-    p.yaw=bearing*(.18+talk*.32);
-    p.pitch=.095*Math.sin(seconds*5)*talk+.04;
+    if(neighbour.location && neighbour.partner && !neighbour.excursion){
+      // Both visitors are seated between 12 and 17 s on the host's clock.
+      // Look down before scooping, then turn back to the other person.
+      const time=neighbour.elapsed, t=time-(neighbour.guest?14.55:12);
+      p.scoop=pulse(t,.03,2.32,.34);
+      p.bite=pulse(t,.48,1.88,.49);
+      const listen=pulse(t+(neighbour.guest?2.55:-2.55),.29,2.28,.41);
+      const reply=pulse(t,1.95,2.48,.24);
+      p.yaw=bearing*(.32+.18*listen)*(1-.92*p.scoop)*neighbour.sit;
+      p.pitch=.31*p.scoop-.23*p.bite+.15*reply;
+      p.lean=.045*bearing*listen;
+    }else{
+      const talk=.5+.5*Math.cos(seconds*1.65+(neighbour.guest?Math.PI:0));
+      p.yaw=bearing*(.18+talk*.32);
+      p.pitch=.095*Math.sin(seconds*5)*talk+.04;
+    }
   } else if (neighbour?.point && !neighbour.location) {
     const age=neighbour.elapsed;
     const near=pulse(age,5.1,17.54,.75);
@@ -90,8 +106,11 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
       const waiting=pulse(t,.53,.79,.065);
       p.yaw=.235*side*waiting;
       p.lean=.046*side*waiting;
+      p.card=ease((t-.59)/.14);
+      p.pitch=.24*pulse(t,.60,.89,.12);
     } else if(shopping.phase==='checkout') {
-      p.pitch=.14*pulse(t,.15,.77,.14);
+      p.card=1-ease((t-.74)/.19);
+      p.pitch=.14*pulse(t,.15,.77,.14)+.16*pulse(t,.75,.96,.1);
       p.reach=pulse(t,.21,.83,.23);
     }
   } else if (rain) {
