@@ -3,6 +3,7 @@ import {t} from './language.js';
 // These are short fictional conversations, never quotations from historical
 // people, user messages, or the people who claimed the characters.
 const roles={
+  courier:['外送員','Courier'],performer:['街頭藝人','Street performer'],
   student:['學生','Student'],reader:['讀者','Reader'],teacher:['老師','Teacher'],pupil:['學生','Pupil'],
   parent:['家長','Parent'],advocate:['倡議者','Advocate'],lawyer:['律師','Lawyer'],clerk:['書記官','Clerk'],
   interpreter:['口譯員','Interpreter'],traveller:['旅客','Traveller'],guide:['導覽員','Guide'],

@@ -15,7 +15,7 @@ export function westBayCenter(){
   const crowd=platformCounter(),lights=platformLights();
   group.add(westBayDeck(),hall.group,bus.group,transfer.group,lights.mesh);
   const sign=westBaySign(group);
-  let state,journeys,inside=false,tracking=false,still=false,dark=false;
+  let state,journeys,epoch,inside=false,tracking=false,still=false,dark=false;
   // Keep the bus visible below the canopy while following it. The station
   // view is independent, so ending a ride cannot close a manual cutaway.
   function syncRoof(){ hall.setOpen(inside || tracking); }
@@ -23,6 +23,7 @@ export function westBayCenter(){
   return {
     group, vehicle:bus.vehicle,
     setWalkViewer:transfer.setWalkViewer,
+    setEpoch(value){epoch=value;},
     useResidentTrips(plans){journeys=plans;},
     setOpen(value){ inside=value; syncRoof(); },
     setFollowing(value){
@@ -50,7 +51,7 @@ export function westBayCenter(){
       dark=night;
       state=westPosition(seconds);
       state.seconds=seconds;
-      Object.assign(state,crowd(seconds,journeys));
+      Object.assign(state,crowd(seconds,journeys,epoch));
       lights.update(state,night);
       sign(seconds,state.waiting[1]);
       hall.update(seconds,reduced,night);

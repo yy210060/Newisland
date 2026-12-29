@@ -1,3 +1,4 @@
+import {westBusGlow} from './west-bay-glow.js';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -238,11 +239,13 @@ export function westBayBus() {
   for(const [i,end] of signs.entries()) for(const [j,wall] of signs.entries())
     lens.setMatrixAt(10+2*i+j,matrix.makeScale(.4,.94,1).setPosition(.475*wall,.392,1.709*end));
   vehicle.add(lens);
+  const glow=westBusGlow(group);
   group.traverse(object=>{object.userData.transport = 'west-bus';});
   const white = new T.Color('#fff6d3'), red = new T.Color('#d82829'), brake = new T.Color('#ff674d');
   const dark=new T.Color('#294759'),amber=new T.Color('#ffb330'),mint=new T.Color('#50ffcd');
   let lastForward, lastBrake, lastDoor, lastTurn;
-  function update({x,z,yaw,side,door,velocity,forward,roll=0,t=0,leave,end,next,atStop}, reduced, night) {
+  function update(state,reduced,night) {
+    const {x,z,yaw,side,door,velocity,forward,roll=0,t=0,leave,end,next,atStop}=state;
     display(t);
     vehicle.position.set(x,roadY,z);
     vehicle.rotation.set(0, yaw, reduced ? 0 : roll, 'YXZ');
@@ -255,6 +258,7 @@ export function westBayBus() {
     // Follow the route's four-second acceleration / deceleration ramps.
     // Signal towards the kerb when entering and away before pulling out.
     const braking=stopped || (!atStop && end-t<=4);
+    glow(state,night,braking);
     const turning=!atStop && braking ? (next===0?1:-1) :
       (atStop && leave-t<=1.4 || !atStop && t-leave<3) ? -side :
       Math.abs(roll)>.012 ? Math.sign(roll) : 0;

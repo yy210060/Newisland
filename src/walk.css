@@ -94,3 +94,38 @@
 #walk-tray .walk-room-tools{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}
 #walk-tray .walk-room-tools:not(:has(button:not([hidden]))){display:none}
 #walk-tray .walk-room-tools button{flex:auto;white-space:normal;overflow-wrap:anywhere}
+
+/* One north-up chart, anchored outside the route bar and the movement pad. */
+#walk-minimap{
+  --mini-ink:#103746;--mini-paper:#fffaea;
+  pointer-events:auto;position:absolute;left:max(10px,env(safe-area-inset-left));
+  top:73px;width:44px;aspect-ratio:1;display:grid;place-items:center;
+  padding:0;border:2px solid var(--mini-paper);border-radius:50%;
+  background:var(--mini-ink);color:var(--mini-paper);
+  box-shadow:0 1px 4px #071c2c70,0 4px 14px #071c2c35;
+}
+#walk-minimap[aria-expanded=true]{width:var(--mini-size,108px)}
+#walk-minimap .walk-folded{width:23px}
+#walk-chart{position:absolute;inset:2px;border-radius:50%;overflow:hidden;pointer-events:none}
+#walk-chart canvas{position:absolute;top:-25%;left:-25%;width:150%;height:150%;max-width:none}
+#walk-chart .walk-fix{position:absolute;left:20%;top:20%;width:60%;height:60%;color:#db4024}
+#walk-chart b,#walk-chart i{
+  position:absolute;display:grid;place-items:center;background:var(--mini-ink);color:var(--mini-paper);
+  font:bold 12px/1 system-ui;
+}
+#walk-chart b{left:50%;top:0;transform:translateX(-50%);width:21px;height:18px;border-radius:0 0 11px 11px}
+#walk-chart i{bottom:0;left:50%;transform:translateX(-50%);width:27px;height:13px;border-radius:8px 8px 0 0}
+#walk-chart i::before{content:"";width:12px;border-top:2px solid currentColor}
+#walk-minimap:hover {outline:2px solid var(--mini-ink)}
+:root.high-contrast #walk-minimap{--mini-paper:white;--mini-ink:#081e32;border-color:var(--mini-ink);outline:2px solid white}
+:root.high-contrast #walk-chart .walk-fix{color:var(--mini-ink)}
+:root.high-contrast #walk-minimap:focus-visible{outline:3px solid var(--mini-ink);box-shadow:0 0 0 6px white}
+@container (max-height:430px) and (min-width:460px) {
+  #walk-tray .walk-bar{align-self:flex-end;width:min(35em,calc(100% - clamp(128px,31cqw,190px)))}
+}
+
+@container (max-height:540px) and (max-width:459px){
+  #walk-tray .walk-bar{max-height:max(61px,calc(100% - 242px))}
+  /* Keep both station buttons in view if the countdown wraps to two lines. */
+  #walk-tray .walk-bar:has(#walk-ticket:not([hidden])){max-height:max(61px,calc(100% - 212px))}
+}

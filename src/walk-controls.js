@@ -27,6 +27,7 @@ import {walkVisits} from './walk-visits.js';
 import {cinemaDoor,byCinema} from './walk-cinema.js';
 import {createWalkLighting} from './walk-lighting.js';
 import {walkNote} from './walk-notes.js';
+import {walkMinimap} from './walk-minimap.js';
 import './walk.css';
 
 const rides=['train','bus','forest','cable'];
@@ -99,10 +100,11 @@ export function openStreet(map,scene,overview,finish,routeId){
   const markers=scene.walkLandmarks?.isGroup?createFishingMarkers(scene.walkLandmarks):null;
   const railing=createWalkRailings(scene.walkSolids);
   const garden=verandaSite().center;
+  const ribbons=[];
   const street=createWalkGround(trails,scene.walkLandmarks,(x,y,z,area)=>
     railing(x,y,z) || verandaBlocks(x,y,z,area) ||
     (area==='soochow' && Math.abs(y-garden.y)<.4 && yardBlocked(x-garden.x,z-garden.z)) ||
-    exhibits?.blocked(x,y,z,area) || ((area==='justice'||area==='expression')&&memorialBlocked(x,z)));
+    exhibits?.blocked(x,y,z,area) || ((area==='justice'||area==='expression')&&memorialBlocked(x,z)),points=>ribbons.push(points));
   const hall=campusOnApproach(scene.walkLandmarks,street,english);
   const rooms=createWalkRooms(scene.walkLandmarks,hall.ground);
   const ground=rooms.ground;
@@ -110,6 +112,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   const camera=createWalkCamera(scene.walkSolids,(x,z,h)=>ground.sample(x,z,h,walker.area)?.y,
     feet=>Math.max(hall.indoors?.(feet)??0,rooms.tight(feet)),rooms.clip);
   const walker=freeWalker(ground,camera,{third:readLocal(preference,true),changed:refresh});
+  const removeMap=walkMinimap(tray,walker,ribbons,()=>inHall==='inside'?walker.openBuilding:null,on);
   walker.lighting=createWalkLighting(rooms,hall);
   const ticket=walkTicket({get,on,walker,scene,ground,focus,embark,land});
   const unbindNeighbours=bindNeighbours({scene,walker,tray,on,english,
@@ -480,6 +483,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   change();
   if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
   return ()=>{
+    removeMap();
     unbindNeighbours();roomTools.replaceWith(study);setup.abort();activities.dispose();markers?.dispose();ticket.clear();exhibits?.dispose();rooms.dispose();hall.dispose();release();show(help,false);show(notes,false);
     guide.textContent=walkHelp;
     if(describedBy)canvas.setAttribute('aria-describedby',describedBy);

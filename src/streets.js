@@ -3,7 +3,7 @@ import { crossingSites, roadPaint } from './street-markings.js';
 import { busStops, roadPosition } from './okinawa.js';
 import {streetCastings, castingShader} from './street-castings.js';
 import { memorialId } from './memorial.js';
-import { streetSun, windowHorizon, windowZenith } from './atmosphere.js';
+import { streetSun, windowHorizon, windowZenith, windowSun } from './atmosphere.js';
 import { districtLamp } from './district-light.js';
 import { streetCoverage, coverageSize, coverageExtent } from './street-coverage.js';
 import { takeCoverage } from './street-cache.js';
@@ -296,7 +296,7 @@ const fragment = `
   uniform float pavementDetails, contactStrength, rainFilm;
   uniform vec3 rainSky, pavementRain, districtLamp, windowHorizon, windowZenith;
   uniform bool quietGround;
-  uniform vec4 cloudDrift, streetSun;
+  uniform vec4 cloudDrift, streetSun, windowSun;
   uniform vec2 districtOrigin;
   ${layers.map(name => `uniform sampler2D ${name}Color, ${name}Normal;`).join('\n')}
   vec3 groundPaint, groundNormal;
@@ -332,6 +332,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
     shader.uniforms.districtOrigin = {value:new THREE.Vector2(island.x,island.z)};
     shader.uniforms.contactStrength = contactStrength;
     shader.uniforms.streetSun = streetSun;
+    shader.uniforms.windowSun = windowSun;
     shader.uniforms.streetContact = { value: contact };
     shader.uniforms.streetMask = { value: mask.ground };
     // Share the pavement program across all plots. A uniform branch keeps
@@ -560,7 +561,10 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
         }
       }
       float shade = clamp(contact*.86 + broad*.38 + projection, 0., .80) * contactStrength;
-      diffuseColor.rgb = groundPaint * (1. - shade * vec3(1.,.94,.83));
+      // Let cool sky fill the shade while the last light grazes open paving.
+      float lateSun = windowSun.z * windowSun.w;
+      vec3 falloff = mix(vec3(1.,.94,.83),vec3(1.07,.93,.69),lateSun);
+      diffuseColor.rgb = groundPaint * (1. - shade * falloff);
     `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53 - rainFilm*.37, 1.);');
@@ -583,8 +587,14 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
             // silhouettes remain dark, even once the night lights switch on.
             float facade = smoothstep(.77,.97,occluder);
             vec2 wall = groundXZ + reach;
-            float streak = smoothstep(.12,.88,cos(dot(wall,vec2(7.2,4.1))+mineralGrain.g*1.42));
-            reflectedSky += districtLamp * streetSun.w * facade * (.085+.39*streak);
+            // Align broken streaks with the horizontally reflected ray.
+            // A low eye sees a longer highlight than the overhead map.
+            float axis = smoothstep(.31,.79,abs(wetRay.x));
+            vec2 glimmer = wall + .031*impact + .087*mineralGrain.gb;
+            vec2 stripes = cos(glimmer*7.2+mineralGrain.g*1.42);
+            float streak = smoothstep(.12,.88,mix(stripes.x,stripes.y,axis));
+            float reflection = (.085+.39*streak)*(.86+.59*grazing);
+            reflectedSky += districtLamp * streetSun.w * facade * reflection;
           }
           reflectedSky += impact*(.32*rainSky + vec3(.052,.061,.082));
         }
@@ -601,7 +611,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       normal = normalize(normal + groundTangent*slope.x + groundBitangent*slope.y);
     `);
   };
-  material.customProgramCacheKey = () => 'street-pavement';
+  material.customProgramCacheKey = () => 'street-pavement-v2';
   const materials = ground.children[0].material;
   materials[1] = material;
   if (island.biome !== 'beach') {

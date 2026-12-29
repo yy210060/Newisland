@@ -1,7 +1,17 @@
+import {westNames} from './west-bay-service.js';
 import {english,t} from './language.js';
 import {journey,planRide} from './walk-ride.js';
 import {walkCabin,seatKeys,exitDuration} from './walk-cabin.js';
 import {walkStop,walkStops,nearbyStop,stopLanding} from './walk-stops.js';
+
+export function boardingHint(origin,destination,seconds,english,instant){
+  if(instant)return english?'Direct ride':'直接抵達';
+  const terminal=origin.kind==='bus'?(origin.index<destination?westNames.length-1:0):null;
+  const at=planRide(origin,seconds,terminal);
+  if(!at)return '';
+  if(at.phase==='boarding')return english?'Board now':'可上車';
+  return english?'Board in '+at.remaining+' s':at.remaining+' 秒後上車';
+}
 
 export function stopId(stop){
   return stop.kind==='bus'?'b1-'+stop.index:'station-'+stop.area;
@@ -33,6 +43,23 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
     card.hidden=seat.hidden=true;
     seat.disabled=action.disabled=false;
   }
+  // Show the actual door time before committing to a trip. A westbound
+  // visitor must not count down to an eastbound call at the same kerb.
+  let lastCall,callFrom,callTo,callTime=-Infinity,expiry=-Infinity;
+  function departure(){
+    if(!origin||trip)return;
+    if(lastCall && callFrom===origin && callTo===to.value && seconds>=callTime && seconds<expiry)return;
+    callFrom=origin;callTo=to.value;callTime=seconds;expiry=seconds+.25;
+    const route=boardingHint(origin,Number(to.value),seconds,english,scene.walkStill===true);
+    const text=line(origin)+' · '+t(origin.name)+' · '+route;
+    if(text!==lastCall)leg.textContent=lastCall=text;
+  }
+  on(to,'change',()=>{
+    if(!origin||trip)return;
+    departure();
+    status.textContent=t(walkStop(origin.kind,Number(to.value)).name)+' · '+leg.textContent;
+  });
+  action.setAttribute('aria-describedby',leg.id);
   function station(stop){
     if(origin===stop)return;
     const cancelled=!!trip;
@@ -51,7 +78,8 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
       (b.index-next+destinations.length+1)%(destinations.length+1));
     to.replaceChildren(...destinations.map(s=>new Option(t(s.name),String(s.index))));
     to.value=String(next);
-    leg.textContent=line(stop)+' · '+t(stop.name);
+    lastCall=null;
+    departure();
     action.textContent=t(stop.kind==='bus'?'搭乘 B1':'搭乘環島列車');
     status.textContent=leg.textContent+' · '+action.textContent;
   }
@@ -150,7 +178,7 @@ export function walkTicket({get,on,walker,scene,ground,focus,embark,land}){
   });
   walker.tickTransit=(clock,still)=>{
     seconds=clock;
-    if(!trip)return;
+    if(!trip)return departure();
     trip.step(clock,still);
     update(still);
   };

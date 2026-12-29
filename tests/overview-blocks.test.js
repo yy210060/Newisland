@@ -90,3 +90,16 @@ test('visible paving is ready before drawing, shortcuts beat idle work and the c
   queue.beforeDraw(camera);
   assert.deepEqual(drawn,['campus','room','panned','offscreen','complete']);
 });
+
+test('the two banks of the central archipelago batch together while the ranges stay separate',()=>{
+  const {root,sources}=districtMap();
+  for(const [i,x] of [-87,87,90,126].entries())sources[i].parent.position.x=x;
+  const {blocks}=overviewBlocks(root);
+  assert.equal(blocks.children.length,2);
+  const matrix=new Matrix4();
+  const centres=blocks.children.map(block=>[0,2].map(i=>{
+    block.getMatrixAt(i,matrix);
+    return matrix.elements[12];
+  }));
+  assert.deepEqual(centres,[[-85,89],[92,128]]);
+});

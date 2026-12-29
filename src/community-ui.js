@@ -859,7 +859,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const panel = root.querySelector('#west-times');
     if (view !== 'west-bay' || !root.open || !panel) return;
     westTimer = setTimeout(updateWest, 500);
-    const data = westTimetable(isInkMap() ? null : world()?.westBus);
+    const scene = isInkMap() ? null : world();
+    const data = westTimetable(scene?.westBus, scene?.simulationNow);
     const waiting = t('切換到 3D 地圖後可查詢即時班次。');
     panel.hidden = !data;
     const replace = (key, text) => {
@@ -868,12 +869,18 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     };
     replace('next', data?.next ?? waiting);
     if (data) {
+      root.querySelector('#west-hours').hidden = !data.service;
+      root.querySelector('#west-period').hidden = !data.service;
+      if (data.service) {
+        replace('period', data.service.status);
+        for (const route of data.service.routes) replace('hours-' + route.terminal, route.text);
+      }
       replace('current', data.current);
       replace('transfer', data.transfer);
       for (const row of data.rows) replace(row.id, row.time);
     }
     if (read) {
-      const message = data ? [data.next, data.current, data.transfer].join(english ? '. ' : '。') : waiting;
+      const message = data ? [data.next, data.service?.status, data.current, data.transfer].filter(Boolean).join(english ? '. ' : '。') : waiting;
       // Replacing the node makes repeat requests work even on a paused map.
       $('#dialog-announcement').replaceChildren(document.createTextNode(message));
     }
@@ -888,11 +895,17 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <h3>下一班公車</h3>
         <p id="west-next" translate="no"></p>
         <div id="west-times" hidden>
+          <p id="west-period" translate="no" hidden></p>
           <p id="west-current" translate="no"></p><p id="west-transfer" translate="no"></p>
           ${button('螢幕閱讀器報站', 'west-read')}
           <details><summary>各站發車倒數</summary><ul class="west-times" translate="no">
             ${[0,1,2].map(i => service(i,3)).join('')}${[3,2,1].map(i => service(i,0)).join('')}
           </ul></details>
+          <details id="west-hours" translate="no" hidden>
+            <summary>${english ? 'Last day buses and night service' : '日班末班與夜間接駁'}</summary>
+            <p>${english ? 'In the game, B1 runs around the clock. Peak hours are 07:00–09:00 and 17:00–19:00. Night buses run from 22:00 until 06:00. All departures below are from West Bay in Taipei time.' : '遊戲中的 B1 全天行駛，尖峰時段為 07:00–09:00、17:00–19:00。夜班從 22:00 接續至清晨 06:00。以下為西灣發車時間，採台北時間。'}</p>
+            <ul class="west-times">${[3,0].map(i => `<li><strong>${names[1]} → ${names[i]}</strong><span id="west-hours-${i}"></span></li>`).join('')}</ul>
+          </details>
         </div>
       </section>
       <div class="action-row">${button('查看站內', 'west-view', 'open', 'primary')}

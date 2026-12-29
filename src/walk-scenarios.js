@@ -1,7 +1,66 @@
+import {fieldLesson} from './field-lessons.js';
+import {rightsChoices} from './rights-choices.js';
 // Short role-play exercises. Keep the practical consequences separate from
 // the statutory rule, and never grade, time or store a visitor's choices.
 const disabilityAct=['D0050046','身心障礙者權益保障法','People with Disabilities Rights Protection Act'];
 const cases={
+  soochow:{
+    title:['誰能參加校園走讀？','Who joins the campus walk?'],lesson:'soochow',
+    turns:[
+      [
+        ['你在外雙溪校門帶領人權走讀。有人看不清導覽板，也有人第一次接觸人權。怎麼開始？','You lead a rights walk at the Waishuanghsi gate. Some visitors cannot read the panel. Others are new to human rights. How do you begin?'],
+        ['先說明眼前的場景，請大家選想探查的問題','Describe the scene and invite questions for the walk',
+          '參與者能從自己的經驗提出問題，也能說明需要哪種資料。','People can share questions from experience and explain which formats work for them.'],
+        ['分組默讀導覽板，再統一測驗','Have groups read the panel silently and take a quiz',
+          '測驗可能只反映誰能讀到字，無法說明大家如何理解權利。','The quiz may measure who could see the text, leaving understanding unclear.']
+      ],[
+        ['回到教室，有同學想談參與障礙，卻不想公開自身經歷。','Back in class, someone wants to discuss barriers without sharing a personal story.'],
+        ['要求每人說一個親身例子','Ask everyone for a personal example',
+          '當分享經驗成為發言條件，部分同學可能選擇沉默。','Making disclosure a condition of speaking may silence some classmates.'],
+        ['允許匿名提問或用校門動線舉例','Allow anonymous questions or use the gate route as an example',
+          '同學能從具體的空間安排討論尊嚴，也能保有自己的界線。','Students can discuss dignity through the design of a place and keep personal boundaries.']
+      ]
+    ]
+  },
+  labor:{
+    title:['晚班的半小時','Half an hour on the evening shift'],
+    law:['N0030001','勞動基準法','Labor Standards Act'],article:35,
+    principle:['勞工繼續工作四小時，至少應有三十分鐘休息。實行輪班制，或工作有連續性或緊急性時，雇主得在工作時間內另行調配休息時間。','Workers must have at least 30 minutes of rest after four continuous hours of work. For shifts or work of a continuous or urgent nature, the employer may rearrange the break within working hours.'],
+    turns:[
+      [
+        ['你替便利商店排班。一名店員從下午兩點連續工作到六點，接下來還要值班。如何安排休息？','You manage a convenience store. A clerk has worked continuously from 2 to 6 pm and is staying on. How do you schedule a break?'],
+        ['交接收銀與取貨，排半小時讓店員離崗休息','Hand over till and collection duties for a half-hour break',
+          '交接有人負責，店員可以安心用餐。班表也看得出誰在顧店。','The clerk can eat while the rota makes clear who covers the shop.'],
+        ['記上休息半小時，仍請本人接單和顧店','Record a break but leave the clerk taking orders',
+          '訂單隨時會來，店員仍需提供勞務。班表上的空白可能遮住實際工作。','The clerk still has to handle orders. The gap on the rota can hide actual work.']
+      ],[
+        ['隔天代班同事臨時請假，原定休息時間又碰上大量包裹到貨。','The next day the relief clerk calls in sick just before a large delivery.'],
+        ['把休息從班表刪掉，事後再談','Erase the break and discuss it later',
+          '忙碌時段可能一路延續到下班，店員今天就沒有真正休息。','The rush may last to closing time and leave the clerk without a break today.'],
+        ['協調支援，排出能確實休息的時段，記下實際交接時間','Arrange relief, protect a break and record the actual handover',
+          '即使依法能調配時段，仍須確保休息。交接紀錄能幫忙檢查安排是否可行。','Even when rescheduling is permitted, workers still need rest. Handover records help check what happened.']
+      ]
+    ]
+  },
+  environment:{
+    title:['港灣工程的調查範圍','What should the harbour study cover?'],lesson:'environment',
+    turns:[
+      [
+        ['港灣擴建進入第二階段環評。公開說明會後，居民代表準備參加範疇界定會議。','A harbour expansion enters second-stage assessment. After the public meeting, residents prepare for the scoping session.'],
+        ['帶著夜間噪音紀錄，提出採樣地點和時段','Bring night noise records and propose sampling sites and times',
+          '夜班卸貨和住宅區的聲音差異，可以列入評估方法討論。','The study can consider how night unloading affects residential areas.'],
+        ['先等施工，再記下噪音','Wait until construction to log the noise',
+          '實際監測有用，但會少了施工前的比較基準。','Monitoring helps, but the pre-construction baseline will be missing.']
+      ],[
+        ['兩個碼頭選址影響不同漁場，調查預算有限。','Two pier sites would affect different fishing grounds. The survey budget is limited.'],
+        ['只列工程造價，等核定再看漁場','List building costs and defer fisheries until approval',
+          '兩種選址對生計的差異，無法在比較方案時呈現。','The comparison will miss differences in the impact on livelihoods.'],
+        ['邀漁民標出季節性作業區，討論兩案的調查重點','Map seasonal work areas with fishers and compare study priorities',
+          '這讓不同季節使用海域的經驗進入討論，選址仍待後續評估。','Seasonal use of the water informs the discussion. The site still needs assessment.']
+      ]
+    ]
+  },
+  ...rightsChoices,
   bus:{
     title:['公車站的替代班次','An accessible replacement bus'],
     law:disabilityAct,article:53,
@@ -144,15 +203,17 @@ const cases={
   }
 };
 
+export const situationCount=Object.keys(cases).length;
 export function scenario(id,english=false){
   if(!Object.hasOwn(cases,id))return null;
   const {title,law,article,principle,turns}=cases[id],i=english?1:0;
-  const source=english?law[2]+', Article '+article:'《'+law[1]+'》第 '+article+' 條';
-  const url='https://law.moj.gov.tw/'+(english
+  const reference=fieldLesson(cases[id].lesson,english);
+  const source=reference?.source??(english?law[2]+', Article '+article:'《'+law[1]+'》第 '+article+' 條');
+  const url=reference?.url??'https://law.moj.gov.tw/'+(english
     ? 'ENG/LawClass/LawAll.aspx?pcode='+law[0]+'#:~:text=Article%20'+article
     : 'LawClass/LawSingle.aspx?pcode='+law[0]+'&flno='+article);
   return {
-    title:title[i],source,url,principle:principle[i],
+    title:title[i],source,url,international:reference && id!=='environment',principle:reference?.concept??principle[i],
     turns:turns.map(([question,...choices])=>({
       question:question[i],choices:choices.map(row=>({text:row[i],effect:row[2+i]}))
     }))
@@ -217,7 +278,7 @@ export function scenarios(english=false,initialId){
           });
           option.setAttribute('aria-pressed','false');
         }
-        add(body,'h3',tr('台灣法律怎麼說？','What does Taiwan’s law say?'));
+        add(body,'h3',item.international?tr('國際人權基準','International human rights standards'):tr('台灣法律怎麼說？','What does Taiwan’s law say?'));
         add(body,'p',item.principle);
         const link=add(body,'a',item.source+tr('（另開分頁）',' (opens in a new tab)'),'field-source');
         link.href=item.url;

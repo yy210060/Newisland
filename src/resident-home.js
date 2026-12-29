@@ -101,7 +101,9 @@ export function homeActivity(state, now) {
   const t=edge/.31;
   if (t < 1) return { action:'walk', ...along(path,t) };
   const [x,z] = path.at(-1);
-  return { action, x, z, angle: action==='read' && side ? Math.PI/2 : Math.PI,
+  return { action, x, z,
+    ...(action==='meal'?{mealTime:(phase-.37)*span*.001,mealSpan:.26*span*.001}:{}),
+    angle: action==='read' && side ? Math.PI/2 : Math.PI,
     sit:Math.min(1,(t-1)*5), gesture:Math.sin((elapsed-slot*span)*.003)*.5+.5 };
 }
 

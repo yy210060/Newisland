@@ -39,3 +39,32 @@ export function westDepartures(seconds){
     return {stop,next,wait:Math.ceil(wait),eta,boarding:eta===0,terminal:i<3?3:0};
   }).sort((a,b)=>a.wait-b.wait);
 }
+
+// Taipei civil time (UTC+8). These are service names in the simulation,
+// not changes to the shared departure clock. Each direction has its own
+// actual last daytime bus, followed one regular interval later by a night bus.
+const hourMs=3600000, dayMs=24*hourMs, interval=westPeriod*1000;
+export function westBand(now){
+  if(!Number.isFinite(now))return null;
+  const hour=new Date(now+8*hourMs).getUTCHours();
+  if(hour<6 || hour>=22)return 'night';
+  if(hour>=7 && hour<9)return 'morning';
+  if(hour>=17 && hour<19)return 'evening';
+  return 'day';
+}
+
+export function westServiceWindow(seconds,now){
+  if(!Number.isFinite(seconds) || !Number.isFinite(now))return null;
+  const epoch=Math.round(now-seconds*1000);
+  // A service day starts at 06:00 Taipei time. At midnight keep showing
+  // the same night departures until the following morning.
+  const start=Math.floor((now+2*hourMs)/dayMs)*dayMs-2*hourMs;
+  const routes=calls.filter(c=>c.stop===1).map(call=>{
+    const origin=epoch+call.leave*1000;
+    const atOrAfter=t=>origin+Math.ceil((t-origin)/interval)*interval;
+    const night=atOrAfter(start+16*hourMs);
+    return {terminal:call.next>1?3:0,next:atOrAfter(Math.floor(now)+1),
+      last:night-interval,night,morning:atOrAfter(start+dayMs)};
+  });
+  return {band:westBand(now),routes};
+}

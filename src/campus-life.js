@@ -1,3 +1,4 @@
+import {classChanges} from './venue-clock.js';
 import {staff} from './workshop.js';
 import {terraces,treadHeight} from './terraces.js';
 import {pulse,cycle,blend,mix} from './activity-clock.js';
@@ -41,7 +42,7 @@ export const campus=[
 const stairs=terraces.campus;
 function classChange(p,actor,day){
   const hour=day?.hour??12;
-  p.hidden=Boolean(day?.rain) || !(hour>=7.5 && hour<9.5 || hour>=11.5 && hour<14 || hour>=16 && hour<18.5);
+  p.hidden=Boolean(day?.rain) || !classChanges.some(([start,end])=>hour>=start && hour<end);
   if(p.hidden || p.job.waiting)return;
   // Blend only at each actual riser. Between edges the feet stand on the
   // flat tread, in the same phase in either direction.

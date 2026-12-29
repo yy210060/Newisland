@@ -6,27 +6,52 @@ const lampMaterial = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: fa
 // Frame falloff and an off-centre reading light. The signed offset is
 // static per window. Unmarked fixtures in the same draw call stay flat.
 function paneLight(shader) {
-  shader.vertexShader = 'attribute float paneLamp; varying vec3 paneLight;\n' +
+  shader.vertexShader = 'attribute float paneLamp; varying vec3 paneLight; varying vec2 paneView;\n' +
     shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       paneLight = vec3(uv-.5, paneLamp);
+      paneView = vec2(0.);
+      #ifdef USE_INSTANCING
+        // Parallax at the back of a shallow window recess. Use the wide
+        // horizontal axis of the actual pane, including rotated side walls.
+        mat4 paneModel = modelViewMatrix * instanceMatrix;
+        vec3 across = dot(paneModel[0].xyz,paneModel[0].xyz) > dot(paneModel[2].xyz,paneModel[2].xyz)
+          ? paneModel[0].xyz : paneModel[2].xyz;
+        vec3 paneEye = isOrthographic ? vec3(0.,0.,1.) : -paneModel[3].xyz;
+        paneEye /= max(.001,length(paneEye));
+        paneView = vec2(dot(paneEye,across)/max(.001,length(across)),
+          dot(paneEye,paneModel[1].xyz)/max(.001,length(paneModel[1].xyz)));
+      #endif
     `);
-  shader.fragmentShader = 'varying vec3 paneLight;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
+  shader.fragmentShader = 'varying vec3 paneLight; varying vec2 paneView;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
     #include <color_fragment>
     vec2 windowUV = paneLight.xy;
-    float visiblePane = 1.-smoothstep(.12,.39,length(fwidth(windowUV)));
+    float paneFootprint = length(fwidth(windowUV));
+    float visiblePane = 1.-smoothstep(.12,.39,paneFootprint);
     if (paneLight.z > 0. && visiblePane>.01) {
       float frame = smoothstep(.27,.51,max(abs(windowUV.x),abs(windowUV.y)));
-      vec2 glow = windowUV - vec2(paneLight.z-.5,.14);
+      vec2 roomUV = windowUV - .128 * paneView;
+      vec2 glow = roomUV - vec2(paneLight.z-.5,.14);
       float light = 1.-smoothstep(.015,.18,dot(glow,glow));
-      diffuseColor.rgb *= mix(vec3(1.),vec3(.96,.91,.84) - .41*frame + vec3(.26,.31,.37)*light,visiblePane);
+      // Cloth at the frame, a cast shadow on the sill and a pendant set
+      // further back. Blend the detail away before it can shimmer.
+      float detailed = 1.-smoothstep(.032,.135,paneFootprint);
+      float curtain = smoothstep(.21,.37,abs(windowUV.x+.035*paneView.x)+.073*windowUV.y);
+      float shade = smoothstep(.023,.048,abs(glow.x)+.35*glow.y)
+                  + smoothstep(.043,.075,abs(glow.y));
+      float pendant = 1.-min(1.,shade);
+      float sill = smoothstep(.19,.39,-roomUV.y);
+      vec3 warm = vec3(.96,.91,.84) - .41*frame + vec3(.26,.31,.37)*light;
+      warm *= 1.-detailed*(.22*curtain+.19*sill);
+      warm += vec3(.33,.30,.24)*detailed*pendant;
+      diffuseColor.rgb *= mix(vec3(1.),warm,visiblePane);
     }
   `);
 }
 
 const facadeMaterial = lampMaterial.clone();
 facadeMaterial.onBeforeCompile = paneLight;
-facadeMaterial.customProgramCacheKey = () => 'facade-window-1';
+facadeMaterial.customProgramCacheKey = () => 'facade-window-2';
 const lampShape = new THREE.BoxGeometry(1, 1, 1);
 
 export function markNightLight(object) {

@@ -22,3 +22,15 @@ test('reflected sunlight and projected shade use the same clock and bearing in a
   assert.equal(shader.uniforms.windowSun,windowSun);
   assert.ok(shader.fragmentShader.includes('glint'));
 });
+
+test('sunset extends projected shade without changing the direction of the sun or moon',()=>{
+  const sun=new DirectionalLight(),hemi=new HemisphereLight(),direction=new Vector3(-1,.29,.21).normalize();
+  const air=atmosphere(skyState(Date.parse('2026-12-21T17:55:00+08:00'),{}),{});
+  applySunlight({...air,slope:.31,warmth:0},direction,hemi,sun);
+  const baseline=streetSun.value.x;
+  applySunlight({...air,slope:.31},direction,hemi,sun);
+  assert(streetSun.value.x<baseline);
+  assert(Math.abs(streetSun.value.y/streetSun.value.x+.21)<.00001);
+  applySunlight({...air,slope:.31,dark:1},direction,hemi,sun);
+  assert.equal(streetSun.value.x,baseline);
+});

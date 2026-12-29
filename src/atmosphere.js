@@ -57,7 +57,10 @@ export const windowZenith = { value: new Color('#469ed1') };
 export const windowSun = { value: new Vector4(0, 0, 0, 0) };
 
 export function applySunlight(air, direction, hemisphere, sun) {
-  const reach = Math.min(1.55, 1 / air.slope);
+  // Stretch the same contact samples at a low, clear sun. Bound the
+  // projection on small islands, and retain the existing moonlit falloff.
+  const golden = air.warmth * (1-air.dark);
+  const reach = Math.min(1.55 + golden*1.27, 1 / air.slope);
   const clarity = air.wet ? .24 : MathUtils.clamp(air.intensity / 2.35, .24, 1);
   streetSun.value.set(direction.x * reach, direction.z * reach, clarity * (1 - air.dark * .72), air.dark);
   windowHorizon.value.copy(air.horizon);

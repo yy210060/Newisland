@@ -105,6 +105,7 @@ export function photoSession(scene,transit,rides={}){
       if(!vehicle||yaw||pitch)cameraShot(mode,seconds-started,aspect,anchor,view,focus,yaw,sky,pitch);
     }
     view.updateMatrixWorld();
+    this.street?.updateMap?.(mode,anchor,view);
   }
   function paint(draw){
     if(express && Number.isFinite(this.street?.expressSeconds)){

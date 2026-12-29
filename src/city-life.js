@@ -1,3 +1,4 @@
+import {venueHours,taipeiHour} from './venue-clock.js';
 import { streetStalls } from './street-stalls.js';
 import * as THREE from 'three';
 import { groundById } from './islands.js';
@@ -6,7 +7,7 @@ import { placesById } from './places.js';
 import { materialFor } from './materials.js';
 
 export function shopOpening(ms, start, end) {
-  const hour = (ms / 3600000 + 8) % 24;
+  const hour = taipeiHour(ms);
   return THREE.MathUtils.smoothstep(hour, start, start+.04) *
     (1-THREE.MathUtils.smoothstep(hour, end-.04, end));
 }
@@ -57,9 +58,23 @@ export function cityLife() {
       }
     }
     parts(shades,box,'timber',slats);
-    shops.push({shades,start:market?16:8,end:market?23:19});
+    shops.push({shades,hours:venueHours[id]});
   }
 
+  // Six bronze-trimmed fabric screens below the 101 canopy. Attach only to
+  // display bays, keeping both door jambs free for late and accessible visits.
+  const tower=site('tower'),blinds=new THREE.Group(),fabric=[];
+  blinds.name='tower-display-blinds';
+  blinds.position.set(tower.x,2.88,tower.z+tower.d/2+.236);
+  for(let i=0;i<6;i++){
+    const x=tower.w*(-.16+.12*i),w=tower.w*.12-.092;
+    fabric.push([x,-.577,0,w,1.154,.034,i%2?'#38605d':'#426b68'],
+      [x,-1.154,.012,w,.042,.044,'#ca9d65'],
+      [x,-.832,.021,w,.032,.012,'#edd4ac']);
+  }
+  parts(blinds,box,'linen',fabric);
+  group.add(blinds);
+  shops.push({shades:blinds,hours:venueHours.tower});
   const stall = site('market');
   const oven = new THREE.Group(), tray = new THREE.Group();
   oven.position.set(stall.x-stall.w/3,2.37,stall.z+stall.d*.27);
@@ -85,13 +100,13 @@ export function cityLife() {
   steam.frustumCulled = false;
   oven.add(steam);
   const stalls=streetStalls(group,parts,box,shopOpening);
-  return {group, update(ms,seconds,still,camera,target,zoom,wet=false,duty=seconds) {
-    stalls(ms,wet,duty,still);
-    for (const {shades,start,end} of shops) {
+  return {group, update(ms,seconds,still,camera,target,zoom,wet=false,duty=seconds,season) {
+    stalls(ms,wet,duty,still,season);
+    for (const {shades,hours:[start,end]} of shops) {
       const open = shopOpening(ms,start,end);
       shades.scale.y = 1-.91*open;
     }
-    const hot = shopOpening(ms,16,23);
+    const hot = shopOpening(ms,...venueHours.market);
     const close = zoom>2 && Math.hypot(target.x-oven.position.x,target.z-oven.position.z)<30;
     const cycle = still ? 1 : .5+.5*Math.sin(seconds*.58);
     tray.position.z = .055 + .30*hot*THREE.MathUtils.smoothstep(cycle,.28,.78);

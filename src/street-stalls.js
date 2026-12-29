@@ -53,11 +53,12 @@ export function streetStalls(group,parts,box,opening){
     return {door,side};
   });
 
-  return (ms,wet,time,still)=>{
+  return (ms,wet,time,still,season)=>{
+    const shade=season==='summer'?opening(ms,8.5,17.5):0;
     for(const {shutter,awning,start,end} of stalls){
       const open=opening(ms,start,end);
       shutter.scale.y=1-.964*open;
-      awning.scale.z=.03+open*(wet?.968:.331);
+      awning.scale.z=.03+open*(wet?.968:.331+.637*shade);
     }
     const gap=demoOpening((ms/3600000+8)%24,time,still);
     for(const {door,side} of doors)door.position.x=dx+side*(.376+.723*gap);

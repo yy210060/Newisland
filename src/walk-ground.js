@@ -111,7 +111,7 @@ function onHillDeck(x,z) {
     || ((x-bow.x)/(bow.rx-.15))**2+((z-front)/(bow.rz-.15))**2<1;
 }
 
-export function createWalkGround(trails, landmarks, blocked) {
+export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   const lands=new Map(), spans=new Map(), walls=new Map(), lifts=[];
   const groups=new Map();
   for (const group of landmarks?.children??[]) {
@@ -129,6 +129,7 @@ export function createWalkGround(trails, landmarks, blocked) {
   // Only constructed surfaces over water or above the island need ribbons.
   // Inland movement samples the full terrain, independently of the tour.
   function ribbon(points,half,from,to=from) {
+    collectRibbon?.(points);
     for (let i=1;i<points.length;i++) {
       const a=points[i-1], b=points[i], dx=b.x-a.x, dz=b.z-a.z, len2=dx*dx+dz*dz;
       if (len2<1e-8) continue;

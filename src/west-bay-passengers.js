@@ -6,7 +6,7 @@ import {lap} from './rail-data.js';
 import {stationFeeder} from './rail-geometry.js';
 import {passengers} from './passengers.js';
 import {approaches,deckY,gates,stops,hallPoint,bayBounds} from './west-bay.js';
-import {calls,westPeriod} from './west-bay-service.js';
+import {calls,westPeriod,westBand} from './west-bay-service.js';
 
 const high=4.60;
 export function westLiftY(seconds,lowY){
@@ -91,7 +91,7 @@ function schedule(start,speed){
 function busRoute(person,start){
   const {from,to,speed}=person;
   const trip=schedule(start,speed);
-  const lead=access(from,from===3 ? .37 : 0),wait=waiting(from),door=threshold(from);
+  const lead=access(from,from===3 || (from===2 && person.overtake) ? .37 : 0),wait=waiting(from),door=threshold(from);
   const inside=from===1;
   trip.walk(lead.slice(0,-1));
   const split=lead.at(-2);
@@ -176,16 +176,69 @@ export function westItinerary(person,start=person.depart){
     railArrival:trip.railArrival,start,end:trip.time};
 }
 
+// Keep two spare rigs for both directions. The service band is sampled
+// once at the scheduled departure, so a clock boundary cannot drop a
+// passenger halfway through boarding or while walking away from the bus.
+export const extraWestRiders=2;
+function queuePlan(person,start,delay,slot){
+  const {speed,to}=person;
+  const trip=schedule(start+slot*2.55,speed);
+  const spots=[waiting(1),hallPoint(-62.46,26.61),hallPoint(-63.46,26.61)];
+  const door=threshold(1),exit=threshold(to===3?2:0);
+  const call=to===3?hub:returnHub;
+  const base=start-person.depart;
+  const target=to===3?campus.arrive:hospitalCall.arrive+westPeriod;
+  const stop=to===3?2:0;
+  const turn=hallPoint(-64.47,26.61);
+  trip.walk([south[1],south[0],turn]);
+  trip.walk([turn,hallPoint(-63.46,26.61),...spots.slice(slot,2).reverse()],'shelter');
+  const toDoor=[...spots.slice(0,slot+1).reverse(),gates[1],door];
+  const busDeparture=base+call.leave,entered=busDeparture-1-delay;
+  trip.add('wait',spots[slot],spots[slot],entered-pathDistance(toDoor)/speed,{stop:1,face:door});
+  trip.walk(toDoor,'board',{stop:1},entered);
+  trip.add('ride',door,exit,base+target+(to===3?1+(slot-1)*1.45:slot===1?2:4.3),{from:1,to:stop});
+  const walkOut=stop===0&&slot===2?schedule(trip.time,.68):trip;
+  walkOut.walk([exit,gates[stop]],'alight',{stop});
+  walkOut.walk(reverse(access(stop,stop===2?-.37:0)));
+  if(walkOut!==trip)trip.steps.push(...walkOut.steps);
+  return {start:start+slot*2.55,end:walkOut.time,busDeparture,entered,steps:trip.steps};
+}
+
 // Cache per traveller, not per frame. A seek or a camera change can sample
 // the exact same plan even during a lift ride or across the midnight wrap.
 export function westPassengerSchedule(){
   const plans=[];
-  function update(seconds){
+  let lastEpoch,activeQueue;
+  function update(seconds,epoch){
     for(const [i,person] of westPassengers.entries()){
       const period=person.transfer?2*westPeriod:westPeriod;
       const start=person.depart+Math.floor((seconds-person.depart)/period)*period;
-      if(plans[i]?.start!==start)plans[i]=westItinerary(person,start);
+      if(plans[i]?.start===start && lastEpoch===epoch)continue;
+      const plan=plans[i]=westItinerary(person,start);
+      if(person.from!==1 || !Number.isFinite(epoch))continue;
+      const band=westBand(epoch+plan.busDeparture*1000);
+      const count=band==='night'?0:band==='day'?1:extraWestRiders;
+      // Move the lead passenger up instead of squeezing followers into
+      // the closing door. Keep the original route and alighting time.
+      const delay=count*1.75;
+      if(count){
+        const ride=plan.steps.find(s=>s.type==='ride');
+        if(!ride)continue;
+        for(const step of plan.steps){
+          if(step.type==='wait'||step.type==='board')step.end-=delay;
+          if(step.type==='board'||step.type==='ride')step.start-=delay;
+        }
+        plan.entered=ride.start;
+      }
+      plan.followers=Array.from({length:count},(_,index)=>queuePlan(person,start,(count-1-index)*1.75,index+1));
     }
+    lastEpoch=epoch;
+    // The two runs use disjoint windows. Reuse the same two visual slots.
+    const active=plans.find(p=>p.followers?.length && seconds>=p.start && seconds<p.followers.at(-1).end);
+    if(active===activeQueue)return;
+    activeQueue=active;
+    plans.length=westPassengers.length;
+    if(active)plans.push(...active.followers);
   }
   function replaces(post,time){
     return post===railPost && plans.some(({railArrival})=>time>=railArrival-30 && time<railArrival+2);

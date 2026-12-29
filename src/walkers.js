@@ -1,3 +1,5 @@
+import {officeHours,talkAtWork} from './shift-chat.js';
+import {soloMeal,onShift} from './resident-day.js';
 import { reusePose, shiftParts } from './pose-budget.js';
 import { expression, seatHeight, walkingStyle, turnResident } from './resident-manner.js';
 import {residentProps} from './resident-props.js';
@@ -194,7 +196,7 @@ export function createWalkers(transit, invalidate, signals) {
   let cutaway = null, streetVisitor = null;
   let encounters = new Map();
   const showShuttle = scenicShuttle(group);
-  const greetings = streetGreetings();
+  const greetings = streetGreetings(), colleagues=officeHours();
   const traffic = passingSpace();
   const caseItem = new THREE.Group();
   caseItem.name='police-found-bag';
@@ -252,6 +254,7 @@ export function createWalkers(transit, invalidate, signals) {
     present.clear();
     for(const [id,state] of states) present.set(id,b1.journeys.get(id)?.state??state);
     encounters = meetings(present,now,rain);
+    const chats=colleagues(present,now,!reduced && group.visible);
     mountainVisits(encounters,present,now);
     showShuttle(encounters,!!cutaway);
     traffic.begin();
@@ -301,7 +304,8 @@ export function createWalkers(transit, invalidate, signals) {
       }
       const riding = travel && trip?.train && now >= trip.train.availableFrom && now < state.endsAt-trip.exit*1000;
       const trainPoint = riding && transit.followPoint('rail');
-      const aboard = riding ? railPosition(trip.train, now, trainPoint, next).onboard : false;
+      const railStep = riding && railPosition(trip.train, now, trainPoint, next);
+      const aboard = railStep?.onboard && !railStep.crossing;
       let pose = !continuing && !riding && state && !scenicTravel ? dailyPosition(state, seconds, now, transit, index, next) : null;
       let localTransit = null;
       let motor=false, rideStep=0;
@@ -425,6 +429,9 @@ export function createWalkers(transit, invalidate, signals) {
       }
       const stairApproach = entrance && !person.usesWheelchair;
       const stairs = stairApproach && stairRhythm(entrance,point,gait);
+      const coworker=pose==='working' && chats.get(person.id);
+      if(pose==='working' && state?.phase==='work' && person.shop && state.destination!=='village-store')
+        gait.angle=coworker?coworker.side*.48*Math.sin(Math.PI*coworker.t/8):0;
       if (service) gait.angle = dutyFacing(service,now,gait.angle);
       // Let the landing and stair solver align each shoe with its tread.
       // A second turn limit here would rotate the foot after placement.
@@ -442,7 +449,7 @@ export function createWalkers(transit, invalidate, signals) {
       const homeIsland = villageHome ? groundById.get(home.island) : null;
       const atLift = travel && bridgeLiftAt(point);
       const waitingForTrain=riding && now>=trip.train.arrive && now<trip.train.board;
-      const sheltered = atSuite || atLift || waitingForTrain || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
+      const sheltered = atSuite || atLift || waitingForTrain || railStep?.crossing || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
       const quayWalk = meeting?.shore && !meeting.location && !meeting.shelter;
       const exposed = !sheltered && rain && (travel || quayWalk);
@@ -513,7 +520,8 @@ export function createWalkers(transit, invalidate, signals) {
       const gesture = residentGesture(gait,seconds,index,age,reduced?null:meeting,reduced?null:shopping,
         !reduced && rain && (!!meeting || umbrella),greeting ? greeting.bearing : bearing,
         greeting?.familiar && !rain && mode==='walk', standingTime, greeting && greeting.at>greeting.start);
-      gesture.dining=!!(atSuite && meeting?.action==='meal' && !meeting.excursion && meeting.sit>.95);
+      gesture.dining=!!(atSuite && (meeting ? meeting.action==='meal' && !meeting.excursion && meeting.sit>.95 :
+        !reduced && soloMeal(gesture,activity)));
       if(gesture.examine)gesture.reach=gesture.examine;
       if(gesture.card)gesture.reach=Math.max(gesture.reach,.54*gesture.card);
       expression(gait,seconds,index,mode,reduced,wait,(now-epoch)/1000,arrivalBearing);
@@ -523,11 +531,14 @@ export function createWalkers(transit, invalidate, signals) {
         gesture.pitch=activity.sit*(activity.action==='computer' ? .12+.07*activity.gesture:.24);
         gesture.tilt=.17*activity.sit;
       }
-      const carrying=gesture.dining?'spoon':gesture.card>.18?'card':
+      if(coworker && !greeting)talkAtWork(gesture,coworker);
+      const shiftItem=!coworker && !reduced && !activity && !service && !umbrella && !greeting && !wait &&
+        (mode==='seat'||mode==='walk') && onShift(gesture,state,now,index,pose,gait.motion);
+      const carrying=shiftItem || (gesture.dining?'spoon':gesture.card>.18?'card':
         activity?.action==='collect'?'cloth':
         activity?.action==='plant' && activity.sit>.7?'plant':
         shopping?.phase==='exit'?'tote':
-        shopping?.phase==='browse' && gesture.reach>.48?'sample':null;
+        shopping?.phase==='browse' && gesture.reach>.48?'sample':null);
       const grip=gesture.phone || umbrella || carrying || service?.id==='police';
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       if (gesture.crouch) motion.rise-=.115*gesture.crouch;
@@ -671,7 +682,7 @@ export function createWalkers(transit, invalidate, signals) {
       }
       if(carrying && (detailed||simpleBody) && !distant(person.id,point))
         props.show(carrying,hand,angle,bodySize,
-          gesture.dining?gesture.bite:gesture.card?gesture.reach:activity?.gesture);
+          shiftItem?gesture.sip:gesture.dining?gesture.bite:gesture.card?gesture.reach:activity?.gesture);
       if(gesture.phone && (detailed||simpleBody))phones.show(hand,angle,bodySize,gesture.phone);
       if (service?.id==='police' && (detailed || simpleBody || ['patrol','respond'].includes(service.phase))) {
         positionCase(caseItem,service,now,hand,angle);

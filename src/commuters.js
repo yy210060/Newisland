@@ -7,7 +7,7 @@ import {advanceGait} from './walking-animation.js';
 import {makeCozyPeople} from './cozy-people.js';
 import {createUmbrellas} from './rain-gear.js';
 import {rollWheelchair} from './wheelchair-art.js';
-import {westPassengers,westPassengerSchedule,westPassengerPosition,outsideBay} from './west-bay-passengers.js';
+import {extraWestRiders,westPassengers,westPassengerSchedule,westPassengerPosition,outsideBay} from './west-bay-passengers.js';
 import {passengers,passengerPosition} from './passengers.js';
 
 // Read the overhead departure board, then lower the phone before the
@@ -63,7 +63,7 @@ export function makeCommuters(invalidate) {
   group.name = 'waiting-passengers';
   const west=westPassengerSchedule(),umbrella=createUmbrellas(group);
   const hand=new Vector3(),phones=handsets(group);
-  const riders=passengers.concat(westPassengers).map((post,i)=>({
+  const riders=passengers.concat(westPassengers,Array(extraWestRiders).fill({})).map((post,i)=>({
     usesWheelchair:Boolean(post.usesWheelchair),
     id:'commuter-'+i,kind:'scenery',point:new Vector3(0,-10000,0),
     angle:0,motion:0,phase:0
@@ -81,12 +81,12 @@ export function makeCommuters(invalidate) {
     return center.y>0 && center.distanceToSquared(target)<34**2 &&
       aperture.intersectsSphere(sphere);
   }};
-  function update(near, view, focus, railTime, tripTime, reduced, wet=false, residentRides){
+  function update(near, view, focus, railTime, tripTime, reduced, wet=false, residentRides, epoch){
     group.visible=near;
     if(!near)return;
     aperture=view;
     target=focus;
-    west.update(railTime);
+    west.update(railTime,epoch);
     riders.forEach((r,i)=>{
       const post=passengers[i];
       const plan=post?null:west.plans[i-passengers.length];
@@ -96,7 +96,7 @@ export function makeCommuters(invalidate) {
         r.point.y=-10000;
         return;
       }
-      if(!post?.station)busGesture(r,post,station,plan?.busDeparture,post?tripTime:railTime,reduced);
+      if(!post?.station)busGesture(r,post,station,plan?.entered!=null?plan.entered+1:plan?.busDeparture,post?tripTime:railTime,reduced);
       const line=post?.bus!=null && tripTime>=post.exitAt
         ?post.exit.path[2]:post?.line??station.face??station.b;
       const reset=reduced || r.point.y<0 || r.point.distanceToSquared(next)>1;

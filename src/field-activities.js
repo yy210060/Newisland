@@ -65,8 +65,9 @@ export function fieldActivities(parent,english=false,interior=false,practice){
     explanation.hidden=true;
     const again=add('button',tr('回到現場','Return to the scene'),'field-continue');
     const caseId={disability:'bus',access:'bus',education:'classroom',children:'classroom',
-      soochow:'classroom',expression:'classroom',justice:'court',housing:'housing',labor:'fishing',
-      health:'hospital',privacy:'hospital',environment:'beach'}[id];
+      soochow:'soochow',gender:'gender',migration:'migration',indigenous:'indigenous',expression:'expression',
+      justice:'court',housing:'housing',labor:'labor',
+      health:'hospital',privacy:'hospital',environment:'environment'}[id];
     if(caseId&&practice){
       const follow=add('button',tr('試試相關的生活抉擇','Try a related situation'),'field-continue');
       follow.type='button';follow.onclick=()=>practice(caseId);

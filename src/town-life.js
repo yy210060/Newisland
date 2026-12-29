@@ -1,3 +1,4 @@
+import {venueHours} from './venue-clock.js';
 import {groundById} from './islands.js';
 import {partners} from './shared-work.js';
 import {staff,roomStaff,ink,wood,blue,teal,red,white,brass,phone} from './workshop.js';
@@ -110,7 +111,7 @@ function display(g){
 const mall=groundById.get('mall-island');
 function service(p,actor,day){
   const hour=day?.hour??12;
-  p.hidden=hour<10||hour>=22;
+  p.hidden=hour<venueHours.tower[0]||hour>=venueHours.tower[1];
   p.customer=!p.still && day?.positions?.some(v=>Math.abs(v.z-mall.z+1.85)<.03 &&
     Math.abs(v.x-mall.x-p.x)<.03 && Math.abs(v.y-1.66)<.14);
 }

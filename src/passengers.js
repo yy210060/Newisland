@@ -1,24 +1,14 @@
-import {MathUtils,Vector3} from 'three';
+import {MathUtils} from 'three';
 import {stations,lap,dwell} from './rail-data.js';
-import {stationAccess} from './rail-geometry.js';
+import {stationGate} from './rail-geometry.js';
 import {busStops,shuttleStep} from './okinawa.js';
 import {shuttleTimes} from './travel-schedule.js';
 import {footPath,pathDistance,walkPosition} from './routes.js';
 
-// Local +x points landward on both shores. Use the actual door pair and
-// station clock instead of placing people on a second, approximate rail path.
-export function boardingDoor(z) {
-  return z + (z < 0 ? .68 : -.68);
-}
+export {boardingDoor} from './rail-geometry.js';
 
 function stationQueue(station) {
-  const {platform,position,forward,shore,landing} = stationAccess(station);
-  const right = new Vector3(forward.z,0,-forward.x).normalize();
-  const sign = Math.sign(right.dot(shore.clone().sub(platform))) || 1;
-  const along = forward.clone().multiplyScalar(sign);
-  right.multiplyScalar(sign);
-  const door = boardingDoor(position.clone().sub(platform).dot(along));
-  const at = (x,z) => platform.clone().addScaledVector(right,x).addScaledVector(along,z);
+  const {shore,landing,wait,crossing:[,line,threshold]} = stationGate(station);
   return [0,1].map(slot=>{
     // At Haven Station passengers arrive from opposite lift doors, then
     // share the same bridge junction and sloping path as the residents.
@@ -27,7 +17,7 @@ function stationQueue(station) {
       : [shore,landing];
     return {
       station,slot,origin:approach[0],landing,approach,walk:pathDistance(approach)/1.17,
-      wait:at(-.32,slot ? 1.12 : -1.12),line:at(-.58,door),threshold:at(-1.04,door)
+      wait:wait[slot],line,threshold
     };
   });
 }

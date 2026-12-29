@@ -17,6 +17,8 @@ const cream = '#fff6dc', ink = '#273453', gold = '#ffbe38', aqua = '#21686b', le
 // Coat, trousers, trim, hat and equipment. Keep related professions legible
 // from above, where differences in facial details alone are hard to discern.
 const costumes = {
+  courier:     ['#198b7a',ink,cream, 'helmet', ''],
+  performer:   ['#765699',ink,gold, 'band', ''],
   pupil:       ['#fff4da',ink, '#bf4742', 'school', 'satchel'],
   student:     ['#398b89',ink, cream, '', 'pack'],
   traveller:   ['#df7143','#40576d',gold, 'beanie', 'pack'],
@@ -135,7 +137,7 @@ export function makeSceneFigures(group, actors) {
       if(i%3===2)put(ball,hair,0,.207,-.016,.107,.088,.113);
       return;
     }
-    const peak=hat==='school'||hat==='southwester' ? gold : hat==='helmet'||hat==='field' ? trim : shirt;
+    const peak=hat==='straw'?'#ecc384':hat==='school'||hat==='southwester' ? gold : hat==='helmet'||hat==='field' ? trim : shirt;
     if(hat==='band'||hat==='nurse'){
       put(drum,trim,0,.098,-.019,.379,.054,.359);
       if(hat==='nurse')put(box,cream,0,.157,.101,.264,.106,.082,-.16);
@@ -144,7 +146,11 @@ export function makeSceneFigures(group, actors) {
     }
     put(ball,peak,0,.119,-.016,.374,.19,.352);
     put(drum,peak,0,.115,-.018,.37,.06,.352);
-    if(hat==='beanie') {
+    if(hat==='straw'){
+      put(drum,cream,0,.109,-.012,.378,.059,.36);
+      put(ball,'#f1c57e',0,.087,.003,.544,.034,.532);
+      put(drum,trim,0,.109,-.012,.386,.027,.366);
+    }else if(hat==='beanie') {
       put(drum,trim,0,.105,-.015,.392,.046,.373);
       put(ball,peak,0,.222,-.018,.083,.073,.083);
     } else if(hat==='cap') {
@@ -308,7 +314,8 @@ export function makeSceneFigures(group, actors) {
   }
   function pose(index,point,angle,phase,motion,work,time,fishing,activity) {
     const {role,scale}=actors[index];
-    const [shirt,pants,trim,hat,tool]=costumes[role];
+    const [shirt,pants,trim,normalHat,tool]=costumes[role];
+    const hat=activity?.wear==='sun'?'straw':normalHat;
     const skin=skins[index%skins.length], boot=boots.has(role);
     const targets=fishing && gear(actors[index],point,fishing);
     const sit=fishing?.sit??activity?.sit??0;
@@ -327,6 +334,13 @@ export function makeSceneFigures(group, actors) {
     jacket(role,shirt,pants,trim,sit>.2 && (tool==='satchel'||tool==='pack')?'':tool,index);
     const gaze=!optical && both ? .2*use : 0;
     const glance=optical ? 0 : Math.sin(time*.93+index)*.14*work;
+    if(activity?.wear==='scarf'){
+      const cloth=index%2?'#cb5448':'#e79d3b';
+      const flutter=.16*activity.gust*Math.sin(time*3+index);
+      put(ball,cloth,0,.589,.018,.322,.086,.261);
+      put(box,cloth,-.069,.505,.128,.068,.178,.041,.06,0,-.24+flutter);
+      put(box,cream,-.09+.074*flutter,.449,.128,.069,.018,.043,.06,0,-.24+flutter);
+    }
     if(hands){
       if(activity.attention){
         hands.tilt=mix(hands.tilt,activity.gazePitch+activity.nod,activity.attention);

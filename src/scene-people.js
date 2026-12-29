@@ -40,6 +40,16 @@ function makeContacts(count) {
   return shade;
 }
 
+// Clothing affects only the local street cast. Safety equipment and claimed
+// outfits always take precedence. A photo season can override the forecast.
+export function weatherWear(signals,hour){
+  const {temp,season,rain,night}=signals??{};
+  if(Number.isFinite(temp)?temp<=18:season==='winter')return 'scarf';
+  if(!rain && !night && hour>=8.5 && hour<17.5 &&
+    (Number.isFinite(temp)?temp>=28:season==='summer'))return 'sun';
+  return null;
+}
+const dressed=new Set(['reader','student','parent','advocate','traveller','neighbour','shopper','speaker','teacher','designer']);
 export function makeScenePeople() {
   const group=new Group();
   group.name='local-scene-people';
@@ -117,6 +127,8 @@ export function makeScenePeople() {
     const hour=Number.isFinite(signals?.now)?(signals.now/3600000+8)%24:12;
     const shift=Math.floor(hour*2);
     const raining=Boolean(signals?.rain);
+    const wear=weatherWear(signals,hour);
+    if(day.wear!==wear){dirty=true;day.wear=wear;}
     if(raining!==day.rain){
       day.rain=raining;
       day.rainStarted=seconds;
@@ -146,6 +158,10 @@ export function makeScenePeople() {
       if(staged){
         if(interior && !(staged.inside && interior==='school') && state.job?.room!==interior)continue;
         staged.night=night;
+        if(!staged.inside&&!state.job?.room&&!staged.job?.barefoot&&dressed.has(actor.role)){
+          staged.wear=wear;
+          staged.gust=still?0:Math.min(1,(signals?.wind??0)/28);
+        }
         if(night && staged.inside && actor.island==='learning-island'){
           if(staged.action==='teach'||staged.action==='board')staged.action='teach';
           if(staged.action==='hand'||staged.action==='answer'||staged.action==='stretch')staged.action='read';

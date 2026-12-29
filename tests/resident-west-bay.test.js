@@ -69,10 +69,10 @@ test('the claimed model follows the bus, disappears on board and returns on the 
 
 test('residents can pass a slower commuter on the waterfront ramp without overlapping',()=>{
   const table=westPassengerSchedule(),a=new Vector3(),b=new Vector3();
-  for(const {plan:{route}} of trips){
+  for(const currentEpoch of [undefined,epoch])for(const {plan:{route}} of trips){
     for(let t=route.start;t<route.end;t+=.025){
       if(!westPassengerPosition(route,t,a))continue;
-      table.update(t);
+      table.update(t,currentEpoch);
       for(const other of table.plans){
         if(route.busDeparture===other.busDeparture || !westPassengerPosition(other,t,b))continue;
         assert.ok(a.distanceTo(b)>.64,'Overlap at '+t);

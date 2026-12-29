@@ -39,7 +39,9 @@ function villageActivity(place, state, island, index, progress, result) {
     villagePaths.set(key, path.map(([atX, atZ]) => new THREE.Vector3(island.x + atX, y, island.z + atZ)));
   }
   const path = villagePaths.get(key);
-  const approach = Math.min(1, progress / .23, (1 - progress) / .23);
+  // Long shifts used to spend up to 32 seconds covering one shopfront.
+  const fraction = state.phase==='work' ? Math.min(.23, 4100/(state.endsAt-state.startsAt)) : .23;
+  const approach = Math.min(1, progress / fraction, (1 - progress) / fraction);
   walkPosition(path, approach, result);
   if (approach < 1) return 'ground';
   if (state.phase === 'shop' || state.phase === 'work') return 'working';

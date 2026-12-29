@@ -7,7 +7,7 @@ import { housingTransfer, bridgePath, bridgeLobbies, lobbyApproach } from './bri
 import { villageRoom } from './village-layout.js';
 import { places, placesById, buildingAccess, streetAccess } from './places.js';
 import { dwell, lap, stations } from './rail-data.js';
-import { stationAccess } from './rail-geometry.js';
+import { stationAccess, stationGate } from './rail-geometry.js';
 import { shore } from './terrain.js';
 import { duckStops } from './plaza-ferry.js';
 import { beachHeight } from './beach.js';
@@ -381,8 +381,20 @@ export function railPosition(trip, now, train, result) {
   const { out, back } = trip;
   if (now < trip.arrive) return { point: walkPosition(out.path, (now - trip.availableFrom) / (trip.arrive - trip.availableFrom), result), onboard: false };
   if (now < trip.board) return { point: result.copy(out.path.at(-1)), onboard: false };
-  if (now < trip.depart) return { point: result.copy(out.path.at(-1)).lerp(train, Math.min(1, (now - trip.board) / 750)), onboard: true };
+  // Keep the booking clock intact while showing the walk through the
+  // open gates. Only the part inside the train is hidden from the map.
+  if (now < trip.board + 750) {
+    const path = stationGate(out.station).crossing;
+    const elapsed = now - trip.board;
+    if (elapsed < 650) return { point: walkPosition(path, elapsed / 650, result), onboard: true, crossing: true };
+    return { point: result.lerpVectors(path.at(-1), train, (elapsed - 650) / 100), onboard: true };
+  }
   if (now < trip.disembark) return { point: result.copy(train), onboard: true };
-  if (now < trip.disembark + 1000) return { point: result.copy(train).lerp(back.path[0], (now - trip.disembark) / 1000), onboard: true };
+  if (now < trip.disembark + 1000) {
+    const path = stationGate(back.station).crossing;
+    const elapsed = now - trip.disembark;
+    if (elapsed < 300) return { point: result.lerpVectors(train, path.at(-1), elapsed / 300), onboard: true };
+    return { point: walkPosition(path, (1000 - elapsed) / 700, result), onboard: true, crossing: true };
+  }
   return { point: walkPosition(back.path, (now - trip.disembark - 1000) / (trip.finish - trip.disembark - 1000), result), onboard: false };
 }

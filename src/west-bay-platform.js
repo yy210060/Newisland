@@ -8,8 +8,8 @@ import {westPassengerSchedule} from './west-bay-passengers.js';
 export function platformCounter(){
   const service=westPassengerSchedule();
   const replacements=new Set();
-  function count(seconds,journeys){
-    service.update(seconds);
+  function count(seconds,journeys,epoch){
+    service.update(seconds,epoch);
     replacements.clear();
     const waiting=stops.map(()=>0);
     let onboard=0;

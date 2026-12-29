@@ -45,7 +45,10 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     const chair = mode === 'chair';
     const settle = chair ? 1 : gait.sit ?? 1;
     leg.solve(hip, chair ? .275 : .389 - .139 * settle, 0, hip, chair ? .111 : .05, .177 * settle);
-    if(!chair && side===1 && gait.gesture?.dining){
+    if(!chair && side===1 && gait.gesture?.reach){
+      const target=gestureHand(gait.gesture,shoulder,.33,.148*settle,.675-.10*settle);
+      arm.solve(shoulder,.675-.10*settle,0,target.x,target.y,target.z);
+    }else if(!chair && side===1 && gait.gesture?.dining){
       const wrist=supperReach(gait.gesture);
       arm.solve(shoulder,.675-.10*settle,0,wrist.x/1.45,wrist.y/1.45,wrist.z/1.45);
     }else if(gait.home?.action==='computer'||gait.home?.action==='plant'){

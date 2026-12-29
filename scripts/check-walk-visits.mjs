@@ -1,5 +1,6 @@
 // Exercise the same small native dialogs used in the live map. No API calls.
 import assert from 'node:assert/strict';
+import {situationCount} from '../src/walk-scenarios.js';
 import {existsSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
@@ -60,7 +61,7 @@ try{
       }
       await close();
     }
-    for(let i=0;i<7;i++){
+    for(let i=0;i<situationCount;i++){
       await page.evaluate(()=>window.situations());
       const choices=page.locator('dialog[open] .field-answers button');
       await choices.nth(i).click();
@@ -82,7 +83,7 @@ try{
     await page.click('.film-stage button:nth-child(2)');
     await close();
     assert.deepEqual(failures,[]);
-    console.log(lang,rooms.length,'visits, seven situations and cinema passed');
+    console.log(lang,rooms.length,'visits,',situationCount,'situations and cinema passed');
     await page.close();
   }
 }finally{await browser.close();}

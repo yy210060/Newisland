@@ -50,3 +50,20 @@ test('the activity can open its menu directly without generating cases from arbi
     assert.match(dialog.hint,/Fictional/);
   }
 });
+
+test('all ten current topics and the program have a directly related role-play',()=>{
+  for(const id of ['gender','migration','indigenous','expression','soochow','labor','environment']){
+    for(const english of [true,false]){
+      const data=scenario(id,english);
+      assert.equal(data.turns.length,2);
+      const text=[data.title,data.source,data.principle];
+      for(const {question,choices} of data.turns){
+        assert.equal(choices.length,2);
+        assert.notEqual(choices[0].effect,choices[1].effect);
+        text.push(question,...choices.flatMap(choice=>[choice.text,choice.effect]));
+      }
+      for(const str of text)assert(str?.trim() && /\p{Script=Han}/u.test(str)!==english,id+': '+str);
+      assert.match(data.url,/^https:\/\/(law.moj.gov.tw|www.ohchr.org|digitallibrary.un.org)\//);
+    }
+  }
+});

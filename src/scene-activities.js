@@ -1,3 +1,6 @@
+import {morningStaff} from './morning-street.js';
+import {streetPerformers} from './street-performers.js';
+import {venueHours,schoolReading} from './venue-clock.js';
 import { everydayStaff } from './everyday-scenes.js';
 import { streetStaff } from './street-shifts.js';
 import { visitors } from './ridge-visitors.js';
@@ -23,7 +26,7 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff,...everydayStaff,...campusStudents];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff,...everydayStaff,...campusStudents,...streetPerformers,...morningStaff];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;
@@ -32,8 +35,8 @@ export function activity(actor,job,time,still,trip=null,signals=null){
   if(actor.island==='learning-island'){
     const hour=signals?.hour??12;
     const coach=actor.role==='coach';
-    if(hour<7.5 || hour>=18 || (coach && hour>=16.5))return {hidden:true};
-    if(hour>=16.5){
+    if(hour<venueHours.school[0] || hour>=venueHours.school[1] || (coach && hour>=schoolReading))return {hidden:true};
+    if(hour>=schoolReading){
       // Quiet reading after lessons. Preserve the same seats and aisle as class.
       const study=classroom(actor,51);
       study.beat=still?0:time;

@@ -45,6 +45,28 @@ export function stationAccess(station) {
   return { position, forward, platform, shore, landing };
 }
 
+// Both the gate panels and the passengers use the door closest to
+// the platform centre. The stop can be offset on a bend.
+export function boardingDoor(z) {
+  return z + (z < 0 ? .68 : -.68);
+}
+
+const gates = new WeakMap();
+export function stationGate(station) {
+  if (gates.has(station)) return gates.get(station);
+  const {platform,position,forward,shore,landing} = stationAccess(station);
+  const right = new THREE.Vector3(forward.z,0,-forward.x).normalize();
+  const sign = Math.sign(right.dot(shore.clone().sub(platform))) || 1;
+  const along = forward.clone().multiplyScalar(sign);
+  right.multiplyScalar(sign);
+  const door = boardingDoor(position.clone().sub(platform).dot(along));
+  const at = (x,z) => platform.clone().addScaledVector(right,x).addScaledVector(along,z);
+  const gate = {shore,landing,wait:[at(-.32,-1.12),at(-.32,1.12)],
+    crossing:[platform,at(-.58,door),at(-1.04,door)]};
+  gates.set(station,gate);
+  return gate;
+}
+
 // The north edge of Childhood station's walk meets the West Bay lift.
 // The feeder runs due south. Project its edge back to the inclined centre
 // line for the height, preserving the join when the walk changes width.

@@ -53,7 +53,6 @@ export function createBreeze() {
           vec2 site = (modelMatrix * instanceMatrix[3]).xz;
           float phase = dot(site, gustFront.xy) * ${gustFrequency} - gustFront.z;
           float gust = .68 + .22*sin(phase) + .10*sin(phase*1.83+.7);
-          float flutter = sin(dot(site, vec2(.73,.41)) + breezeTime*4.6 + dot(position, vec3(3.,4.,2.)));
           ${offset}
         }
       `);
@@ -73,16 +72,29 @@ export function createBreeze() {
   }
   const material = bend(new THREE.MeshStandardMaterial({ roughness: .82 }), 'island-foliage', `
     float height = length(instanceMatrix[1].xyz);
-    float flex = smoothstep(-.48,.5,position.y);
-    vec2 branch = (mat3(instanceMatrix) * position).xz;
-    float exposure = clamp(.5-dot(branch,gustFront.xy)/max(.1,height),0.,1.);
+    // The planting pivots above its socket. Instance rotations are already
+    // present in mvPosition, so the exposed side follows the actual wind.
+    float flex = smoothstep(-.31,.5,position.y);
+    vec2 branch = (mvPosition.xz-instanceMatrix[3].xz)/max(.1,height);
+    float along = clamp(dot(branch,gustFront.xy),-.65,.65);
+    float crosswind = dot(branch,vec2(-gustFront.y,gustFront.x));
     float bamboo = step(3.5,uv.x);
-    float sway = (.011+.041*height+.061*bamboo)*flex;
-    mvPosition.xz += breezeVector * sway * (gust + .17*flutter*exposure);
-    mvPosition.xz += vec2(-breezeVector.y,breezeVector.x) * flex * (.009+.015*bamboo)*flutter;
-    mvPosition.y -= length(breezeVector)*sway*(.077*gust+.032*flutter);
+    float evergreen = step(2.5,uv.x);
+    float season = mix(dot(landSeason,vec4(1.08,.97,1.16,.61)),.91,evergreen);
+    // Tree meshes store bough exposure in V. Ordinary round shrubs use
+    // texture UVs, so use height there to avoid a visible sphere seam.
+    float tip = smoothstep(.43,1.22,mix(.88+position.y,uv.y,step(1.5,uv.x)));
+    float exposed = tip*clamp(.68-.72*along,.20,1.);
+    float flutter = sin(dot(site,vec2(.73,.41)) + breezeTime*(4.6+1.7*bamboo)
+      - along*4.8 + crosswind*3.7 + 2.1*position.y);
+    float ripple = exposed*flutter;
+    float sway = (.011+.045*height+.061*bamboo)*flex*season;
+    mvPosition.xz += breezeVector * sway * (gust + .24*ripple);
+    mvPosition.xz += vec2(-breezeVector.y,breezeVector.x) * sway * (.32*ripple-.11*crosswind*gust);
+    mvPosition.y -= length(breezeVector)*sway*((.081+.34*along)*gust+.103*ripple);
   `);
   const fabric = bend(materialFor('linen').clone(), 'wind-fabric', `
+    float flutter = sin(dot(site, vec2(.73,.41)) + breezeTime*4.6 + dot(position, vec3(3.,4.,2.)));
     float loose = clamp(.5-position.y,0.,1.);
     float facing = abs(dot(normalize(instanceMatrix[2].xz),gustFront.xy));
     mvPosition.xz += breezeVector * loose*loose * (.32+.68*facing) * (.039*gust+.012*flutter);

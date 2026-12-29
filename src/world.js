@@ -1269,6 +1269,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   let nearArt = false;
   const peopleView = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
   function advanceTransit(railSeconds,tripSeconds){
+    transit.bay.setEpoch(residentClock?.epoch);
     transit.update(activitySeconds,railSeconds,tripSeconds,isReduced);
     // Start a still tour with a vista rather than a close wall. If motion
     // is disabled during a ride, keep its exact position.
@@ -1403,6 +1404,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       localTraffic.update(railSeconds,localRoles && !interior && !memorial,peopleView,walkers.positions,extras?.positions,isReduced,nightActive);
       activitySignals.night=nightActive;
       activitySignals.rain=air.wet;
+      activitySignals.temp=photo?.season && photo.season!=='auto'?undefined:weatherNow?.temp;
+      activitySignals.season=air.season;
+      activitySignals.wind=weatherNow?.wind??0;
       activitySignals.railTime=activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras?.update(dutySeconds, isReduced, tripSeconds,activitySignals);
@@ -1426,7 +1430,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         }
       }
       if (scenery.visible) {
-        commuters?.update(localRoles, peopleView, frameFocus, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides);
+        commuters?.update(localRoles, peopleView, frameFocus, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides,residentClock?.epoch);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
@@ -1519,7 +1523,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     weather.precipitation(activitySeconds, frameFocus, detailScale, still, level>0 && !close);
     breeze.update(activitySeconds, weatherNow, still);
     windowTime.value = still ? 0 : activitySeconds;
-    if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds);
+    if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds,air.season);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
       detailScale, nightActive, air.wet, walker?.fishingShore);
     if (scenery.visible) ridgeSun.frame(frameFocus,detailScale,quality);
@@ -1717,6 +1721,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     get zoomLevel() { return Math.round(camera.zoom * 100); },
     setPromotion(item, options) { screen.show(item, options); },
     setPlazaPosts(entries) { plazaBoard.show(entries); },
+    get venueTime() { return photo ? exposureTime : sceneTime; },
     get simulationNow() { return sceneTime == null ? null : sceneTime + (residentClock?.skew ?? 0); },
     get westBus() {
       return { ...transit.bay.state, paused: paused || isReduced || memorial };

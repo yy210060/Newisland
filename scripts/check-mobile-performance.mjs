@@ -10,6 +10,7 @@
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
 import assert from 'node:assert/strict';
+import {situationCount} from '../src/walk-scenarios.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -169,7 +170,7 @@ try {
         await page.screenshot({path:resolve(output,'mobile-walk-room.png')});
         await page.keyboard.press('c');
         await page.selectOption('#walk-route','scenarios');
-        assert.equal(await page.locator('.walk-activity .field-answers button').count(),7);
+        assert.equal(await page.locator('.walk-activity .field-answers button').count(),situationCount);
         await page.keyboard.press('Escape');
         await page.focus('#viewport canvas');
         for(let n=0;n<8&&await page.isVisible('#walk-rest');n++)await page.keyboard.press('s');

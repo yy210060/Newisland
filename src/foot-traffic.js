@@ -32,6 +32,7 @@ export function passingSpace(boxes=obstacles){
     const line=(last.buffers??=[{},{}])[last.parity=1-(last.parity??0)];
     line.x=p.x;line.z=p.z;line.fx=fx;line.fz=fz;line.index=index;
     line.speed=ds/Math.max(.001,dt);
+    line.time=now;
     current.push(line);
     last.active=line;
     let space=0,lane=0;
@@ -51,15 +52,20 @@ export function passingSpace(boxes=obstacles){
         continue;
       }
       if(alignment>-.78){
-        // At crosswalks test the closest point in the next 1.5 seconds.
-        // Both walkers yield to their own right on a direct collision.
-        const vx=line.speed*fx-other.speed*other.fx,vz=line.speed*fz-other.speed*other.fz;
-        const closest=(x*vx+z*vz)/(vx*vx+vz*vz);
+        // Compare both centre lines at the same time. Mixing the other
+        // walker's previous position with ours can reverse who goes first.
+        const lag=(now-other.time)*.001;
+        if(lag<0||lag>=.45)continue;
+        const ux=other.speed*other.fx,uz=other.speed*other.fz;
+        const rx=x+ux*lag,rz=z+uz*lag;
+        const vx=line.speed*fx-ux,vz=line.speed*fz-uz;
+        const closest=(rx*vx+rz*vz)/(vx*vx+vz*vz);
         if(closest<-.75||closest>1.5)continue;
-        const sx=x-vx*closest,sz=z-vz*closest;
+        const sx=rx-vx*closest,sz=rz-vz*closest;
         const clearance=Math.hypot(sx,sz);
         if(clearance>.75)continue;
-        const turn=(fz*sx-fx*sz)>.11?-1:1;
+        // Only an exact tie needs the convention of both turning right.
+        const turn=(fz*sx-fx*sz)>1e-6?-1:1;
         const amount=.54*turn*(1-MathUtils.smoothstep(clearance,0,.75))*
           (1-MathUtils.smoothstep(closest,.24,1.5))*MathUtils.smoothstep(closest,-.75,-.21);
         if(Math.abs(amount)>Math.abs(space))space=amount;

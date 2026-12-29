@@ -3,7 +3,9 @@ import { Group, InstancedMesh, InstancedBufferAttribute, Sphere } from 'three';
 // An orthographic overview has no local shadows. Pack the stationary, opaque
 // district pieces in geographic cells so offscreen cells need no GPU upload.
 // Keep the original scene graph for picking, lamps, room and close-up shots.
-const cellSize = 112;
+// Keep the central archipelago in one cell through ±88 while leaving
+// the outer ranges separately cullable in a portrait overview.
+const cellSize = 176;
 const cell = value => Math.floor(value / cellSize + .5);
 function skipPicking() {}
 

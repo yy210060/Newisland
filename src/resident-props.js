@@ -34,6 +34,23 @@ export function residentProps(group,capacity){
       part('#864c30',0,0,.025,.019,.016,.153);
       part('#d6dedc',0,0,.122,.046,.013,.062);
       part('#e6ad55',0,.009,.126,.032,.019,.034);
+    }else if(item==='folder'){
+      hand.rotation.set(-.27,angle-.24,.04,'YXZ');
+      hand.updateMatrix();
+      part('#215666',-.05,.04,.02,.192,.241,.023);
+      part('#fdf4d9',-.051,.04,.006,.175,.218,.008);
+      for(let i=0;i<3;i++)part('#709295',-.055,.102-i*.034,0,.11,.006,.005);
+      part('#e8ab63',-.05,.153,0,.07,.028,.014);
+    }else if(item==='tea'){
+      hand.rotation.set(-.6*phase,angle,0,'YXZ');
+      hand.updateMatrix();
+      part('#357165',-.025,.027,.024,.088,.123,.088);
+      part('#fff3d7',-.025,.094,.024,.101,.018,.101);
+      part('#d5ac59',-.025,.034,.024,.091,.023,.091);
+    }else if(item==='rice'){
+      for(let i=0;i<4;i++)part('#fff5dc',-.036,.015+i*.03,.006,.142-.027*i,.033,.08);
+      part('#203e35',-.036,.009,.006,.071,.086,.091);
+      part('#f79461',-.036,.12,.006,.046,.026,.043);
     }else if(item==='card'){
       hand.rotation.set(.19+.94*phase,angle,.09,'YXZ');
       hand.updateMatrix();
