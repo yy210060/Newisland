@@ -85,8 +85,42 @@ try {
       });
       observer.observe(document,{subtree:true,attributes:true,attributeFilter:['hidden']});
     },{now,active,lifecycle});
+    const profile=process.env.ATLAS_QA_PROFILE==='1';
+    const inspector=profile?await page.context().newCDPSession(page):null;
+    if(profile){
+      await inspector.send('Profiler.enable');
+      await inspector.send('Profiler.start');
+      await page.addInitScript(()=>{
+        const gl=WebGL2RenderingContext.prototype;
+        const stats=window.events={};
+        for(const key of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','bufferData','texImage2D','texSubImage2D','linkProgram','getProgramParameter','compileShader','getUniformLocation','generateMipmap','shaderSource']){
+          const original=gl[key];
+          gl[key]=function(...args){
+            if(this.canvas.parentNode?.id!=='viewport')return original.apply(this,args);
+            const start=performance.now(),rate=stats[key]??={first:start,total:0,last:0,count:0};
+            const result=original.apply(this,args);
+            rate.last=performance.now();
+            rate.total+=rate.last-start;
+            rate.count++;
+            return result;
+          };
+        }
+      });
+    }
     await page.goto(origin+'/#map',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
+    if(profile){
+      const {profile:trace}=await inspector.send('Profiler.stop');
+      const stats=await page.evaluate(()=>({first:window.perf.first,events:window.events,
+        marks:performance.getEntriesByType('mark').map(({name,startTime})=>[name,startTime]),
+        resources:performance.getEntriesByType('resource').map(({name,startTime,responseEnd,decodedBodySize})=>[name.split('?')[0],startTime,responseEnd,decodedBodySize])}));
+      await writeFile(resolve(output,device+'-cpu.json'),JSON.stringify(trace));
+      await writeFile(resolve(output,device+'-events.json'),JSON.stringify(stats,null,2));
+      console.log(device,stats.first,stats.marks);
+      assert.deepEqual(issues,[]);
+      await page.close();
+      continue;
+    }
     if(device==='nearby'){
       const press=id=>page.locator(id).click({timeout:60000});
       await press('#explore-map');
@@ -282,6 +316,9 @@ try {
     if(process.env.ATLAS_QA_FIRST==='1'){
       const first=await page.evaluate(()=>window.perf.first);
       assert.deepEqual(issues,[]);
+      console.log('checkpoints',await page.evaluate(()=>performance.getEntriesByType('mark').filter(e=>e.name.startsWith('islands:')).map(e=>Math.round(e.startTime))));
+      console.log('shading',await page.evaluate(()=>performance.getEntriesByName('islands:shading')[0]?.detail));
+      console.log('terrain',await page.evaluate(()=>performance.getEntriesByName('islands:terrain')[0]?.detail));
       console.log(device,'first',first);
       await page.close();
       continue;

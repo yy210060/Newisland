@@ -56,6 +56,19 @@ node scripts/check-mobile-performance.mjs motion
 
 `lifecycle` 模擬頁面隱藏與恢復，`motion` 量測動態畫面的繪製間隔。實際幀率、發熱、耗電和系統背景回收仍需在實體手機檢查。
 
+### 開場與重訪
+
+開場插畫會隨建置進度顯示七個步驟，第一幀送出就結束。使用者可以暫停列車或直接開啟純文字版。開啟「減少動態效果」時列車保持靜止。裝置不支援背景執行緒、儲存空間被封鎖或讀取過慢時，地圖會在本機依原精度重新計算。
+
+```sh
+ATLAS_QA_SCREENSHOTS=artifacts/qa/intro node scripts/check-island-opening.mjs artifacts/cloudflare-pages
+node scripts/check-loading-cache.mjs artifacts/cloudflare-pages mobile
+```
+
+第一項檢查中英文、橫直向、放大文字、鍵盤焦點和載入失敗時的替代入口。第二項在本機以同一瀏覽器開啟兩次，依建置檔的 `_headers` 套用快取規則。報告中的 `firstMs` 是從導覽開始至首幀送出的時間，`settled` 統計首幀後再過 1.8 秒的資源。測試使用未壓縮的本機 HTTP 回應，傳輸量不含 API。
+
+建置時依 GLB 與路面 WebP 檔案內容產生網址版本。瀏覽器的 IndexedDB 用 `atlas-surfaces` 一起保留固定接地陰影與地形幾何資料。重用前核對版本、植栽位置和地形參數。地形資料約 11.7 MB，首次畫面送出後才儲存。即時日照、人物與車輛仍會動態投影。
+
 ## Cloudflare
 
 正式網站發布到 Cloudflare Pages，使用專案的 `pages.dev` 網址。Pages 與定期維護服務共用 D1 資料庫 `newisland` 及 R2 素材桶 `newisland-promo`。部署設定分別在 `deploy/pages/wrangler.jsonc` 與根目錄 `wrangler.jsonc`。

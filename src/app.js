@@ -1,3 +1,6 @@
+import {openIslands,coverMap} from './island-opening.js';
+import {contactCache} from './contact-cache.js';
+import {prepareTerrain} from './terrain-start.js';
 import {primeMapArt} from './close-models.js';
 import {cityObservations} from './city-observations.js';
 import { rangeViews } from './scenic-views.js';
@@ -40,6 +43,9 @@ const settings = readAccessSettings();
 const reduceMotion = () => settings.reduceMotion ?? motion.matches;
 const mapStyleKey = 'scu-atlas-map-style-v1';
 let mapStyle = readLocal(mapStyleKey, '3d') === 'ink' ? 'ink' : '3d';
+// Begin on the 3D route before building the topic index. Opening a saved
+// scroll or a text deep link should not request any 3D resources.
+let firstTerrain=mapStyle==='3d' && !/^#text(?:-|$)/.test(location.hash) ? prepareTerrain() : null;
 let inkMap, inkPaused = false, worldRequest, sceneIntent = 0;
 let inRoom = false, mapVisible = false, activityPaused = false, labelsOn = true, orbiting = false;
 const progressKey = 'scu-atlas-progress-v1';
@@ -80,14 +86,19 @@ function initWorld() {
 
 async function loadWorld() {
   const status = $('#world-status');
-  status.textContent = '正在繪製群島…';
-  status.hidden = false;
+  const opening=openIslands();
   try {
-    const loading = Promise.all([import('./world.js'), preloadStreets()]);
-    primeMapArt();
-    const [{ createWorld }] = await loading;
+    // Let the GPU initialise while the compressed road atlas is decoding.
+    // Wait for it only at the point where we actually need paving.
+    const streets=preloadStreets();
+    const loading=import('./world.js');
+    const terrain=firstTerrain??prepareTerrain(), contacts=contactCache();
+    firstTerrain=null;
+    const {createWorld}=await loading;
     if (mapStyle !== '3d' || $('#main').hidden) return null;
-    world = createWorld($('#viewport'), islands, { onSelect: openIsland,
+    primeMapArt();
+    await opening.stage(1);
+    world = await createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onHomeActivity: community.homeStatus,
       nearbyActions: {
@@ -102,7 +113,8 @@ async function loadWorld() {
         inRoom = value;
         promo.setDetailView(inRoom || Boolean(modelId));
       },
-      onFirstFrame() { status.hidden = true; },
+      onBuildStage:opening.stage,terrain,contacts,streets,
+      onFirstFrame() { opening.finish(); },
       onZoom: level => { $('#zoom-level').textContent = level + '%'; } });
     world.night(night);
     world.pause(activityPaused || reduceMotion());
@@ -116,15 +128,14 @@ async function loadWorld() {
     if (mapStyle === '3d' && !$('#main').hidden) restoreWorldFocus();
     return world;
   } catch (error) {
-    status.textContent = '3D 地圖目前無法顯示，請從議題索引繼續探索。';
+    const recoverFocus=$('#island-opening button')===document.activeElement;
+    opening.finish(true);
+    status.textContent = t('無法載入 3D 地圖。你可以改看山水長卷或純文字版。');
     status.append(document.createElement('br'),
       Object.assign(document.createElement('button'), {
         type: 'button', className: 'map-button', textContent: '改用山水長卷', onclick: () => selectMapStyle('ink', true)
-      }),
-      document.createTextNode(' '),
-      Object.assign(document.createElement('button'), {
-        type: 'button', className: 'map-button', textContent: '開啟純文字探索', onclick: () => showText()
       }));
+    if(recoverFocus)status.querySelector('button').focus({preventScroll:true});
     console.warn('3D 地圖初始化未完成', error.message);
     return null;
   }
@@ -275,7 +286,7 @@ function selectMapStyle(style, remember = false) {
   sceneIntent++;
   const ink = style === 'ink';
   const oldSurface = ink ? $('#viewport') : inkView;
-  const restoreFocus = oldSurface.contains(document.activeElement);
+  const restoreFocus = oldSurface.contains(document.activeElement) || $('#island-opening').contains(document.activeElement);
   if (ink) {
     endPhoto(false);
     world?.reset();
@@ -287,6 +298,7 @@ function selectMapStyle(style, remember = false) {
     inkMap.pinKeyboard(indexPanel.hidden);
   }
   map.dataset.mapStyle = style;
+  if(!document.getElementById('island-opening').hidden)coverMap(map,!ink);
   $('[data-map-style-label]').textContent = ink ? '回到 3D' : '山水長卷';
   map.setAttribute('aria-label', ink ? '台灣人權山水長卷' : '台灣人權群島三維地圖');
   $('.map-overview').textContent = ink ? '回到學程' : '群島全景';

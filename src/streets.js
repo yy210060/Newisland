@@ -45,11 +45,13 @@ export function showPavementDetails(amount, cutaway, air, now = Date.now(), prev
   return rainFilm.value;
 }
 
-function loadMaterialTiles(invalidate) {
+export function loadMaterialTiles(invalidate) {
   if (textures.size) return;
   const loader = new THREE.TextureLoader();
   for (const name of layers) for (const channel of ['color', 'normal']) {
-    const tile = loader.load(import.meta.env.BASE_URL + `terrain/${name}-${channel}.webp`, invalidate);
+    const id=name+'-'+channel;
+    const version=typeof __ATLAS_TILE_VERSIONS__==='undefined'?null:__ATLAS_TILE_VERSIONS__[id];
+    const tile = loader.load(import.meta.env.BASE_URL + 'terrain/'+id+'.webp'+(version?'?v='+version:''), invalidate);
     tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
     tile.anisotropy = 4;
     if (channel === 'color') tile.colorSpace = THREE.SRGBColorSpace;
@@ -172,13 +174,17 @@ function paintMask(island, extent, plan) {
   const ground = paint(coverage, ['path', 'edging'], 2);
   const traffic = plots.get('asphalt').length ? paint(new Uint8Array(coverage.length), ['asphalt', 'stripe', 'tracks', 'shoulder']) : null;
   const recreation = courtRegion ? paint(new Uint8Array(coverage.length), ['court', 'court-mark', 'court-key'], 0, courtRegion) : null;
+  // The GPU masks reference typed arrays, never these scratch canvases.
+  // Release the backing store before building the next district on iOS.
+  canvas.width=0;
   return { ground, traffic, recreation, courtRegion };
 }
 
 // A single low-resolution contact map per district, shared by the whole
 // surface. No transparent planes intersect the pavement or the interior cut.
-function contactMap(island, extent, blocks, plantShade) {
-  const side = 192, scale = side/(2*extent);
+const side = 192;
+function paintContact(island, extent, blocks, plantShade) {
+  const scale = side/(2*extent);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -249,11 +255,21 @@ function contactMap(island, extent, blocks, plantShade) {
     ctx.fill();
   }
   const canopy = ctx.getImageData(0, 0, side, side).data;
+  canvas.width=0;
   const data = new Uint8Array(side*side*2);
   for (let i=0; i<side*side; i++) {
     data[2*i] = occlusion[4*i+3];
     data[2*i+1] = canopy[4*i+3];
   }
+  return data;
+}
+
+function contactMap(island,extent,blocks,plantShade,cache){
+  const paint=()=>paintContact(island,extent,blocks,plantShade);
+  // The production chunk URL fingerprints the painter and its imports.
+  // Include actual tree positions in case a district changes at runtime.
+  const data=cache ? cache.field(island.id,JSON.stringify([import.meta.url,
+    island.x,island.z,extent,plantShade]),side*side*2,paint) : paint();
   const texture = new THREE.DataTexture(data, side, side, THREE.RGFormat);
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -283,7 +299,7 @@ const fragment = `
   ${castingShader}
 `;
 
-export function applyStreetSurface(island, ground, invalidate, plantShade = [], deferEdges = false) {
+export function applyStreetSurface(island, ground, invalidate, plantShade = [], deferEdges = false, cache) {
   const design = island.biome === 'village'
     ? [island.name, '#c09d70', '#e3ca94', '#fff0c7', ['earth', 'sand', '#f7dec0', 1, 0]] : districtDesigns[island.id];
   if (!design) return;
@@ -291,7 +307,7 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
   const extent = coverageExtent(island);
   const plan = promenade(island);
   const blocks = kerbBlocks(island,plan);
-  const contact = contactMap(island,extent,blocks,plantShade);
+  const contact = contactMap(island,extent,blocks,plantShade,cache);
   const mask = paintMask(island, extent, plan);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, side: THREE.DoubleSide });
   const [, groundTone, squareTone, pathTone] = design;

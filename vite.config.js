@@ -7,11 +7,15 @@ import { textArticle } from './src/text-content.js';
 
 const local = path => fileURLToPath(new URL(path, import.meta.url));
 
-// Only changed models need a new browser cache key after a deployment.
-const artVersions = Object.fromEntries(readdirSync(local('./public/art'))
-  .filter(file => file.endsWith('.glb'))
-  .map(file => [file.slice(0,-4), createHash('sha256')
-    .update(readFileSync(local('./public/art/' + file))).digest('hex').slice(0,16)]));
+// URLs follow each file's own bytes. Editing a landmark or a news page
+// must not invalidate the whole model and paving library.
+function versions(folder,extension){
+  const root='./public/'+folder+'/';
+  return Object.fromEntries(readdirSync(local(root))
+    .filter(file=>file.endsWith(extension))
+    .map(file=>[file.slice(0,-extension.length),createHash('sha256')
+      .update(readFileSync(local(root+file))).digest('hex').slice(0,16)]));
+}
 
 function streets() {
   let asset;
@@ -27,9 +31,37 @@ function streets() {
   };
 }
 
+// Request the two largest modules while the 3D page itself is loading.
+// Modulepreload shares the import cache. Text and ink readers skip both.
+function mapHints(){
+  return {
+    name:'atlas-map-hints',apply:'build',
+    transformIndexHtml: {order:'post', handler(html,ctx){
+      if(ctx.path!=='/index.html')return;
+      const files=Object.values(ctx.bundle).filter(chunk=>chunk.type==='chunk' &&
+        (chunk.name==='world'||chunk.name==='three.module')).map(chunk=>'/'+chunk.fileName);
+      if(!files.length)return;
+      const children=`try{
+        if(!/^#text(?:-|$)/.test(location.hash) && !navigator.connection?.saveData &&
+           JSON.parse(localStorage.getItem('scu-atlas-map-style-v1'))!=='ink'){
+          for(const url of ${JSON.stringify(files)}){
+            const link=document.createElement('link');
+            link.rel='modulepreload';link.crossOrigin='anonymous';link.href=url;
+            document.head.append(link);
+          }
+        }
+      }catch{}`;
+      return [{tag:'script',children,injectTo:'head'}];
+    }}
+  };
+}
+
 export default defineConfig({
-  define: { __ATLAS_ART_VERSIONS__: JSON.stringify(artVersions) },
-  plugins: [streets(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', () => textArticle()) }],
+  define: {
+    __ATLAS_ART_VERSIONS__: JSON.stringify(versions('art','.glb')),
+    __ATLAS_TILE_VERSIONS__: JSON.stringify(versions('terrain','.webp'))
+  },
+  plugins: [streets(), mapHints(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', () => textArticle()) }],
   server: {
     host: '0.0.0.0',
     proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } }

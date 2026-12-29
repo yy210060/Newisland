@@ -6,7 +6,12 @@ export const okinawaRunway = { x: 0, z: 14, length: 28, width: 4.05, surface: 1.
 const roadPoints = [[-7, 7.52], [-10.8, 5.8], [-16, 1], [-17, -10], [-10, -19], [0, -21], [13.8, -12.5],
   [15.2, -2.2], [12.5, 5.52], [8.2, 7.61], [4.0, 7.43], [-3.7, 7.34]];
 const curve = new THREE.CatmullRomCurve3(roadPoints.map(([x, z]) => new THREE.Vector3(x, 0, z)), true);
-export const groundHeight = terrainSampler(okinawa);
+// Let the terrain worker deliver the same triangles used by the road first.
+let islandSample;
+export function groundHeight(x,z){
+  islandSample??=terrainSampler(okinawa);
+  return islandSample(x,z);
+}
 
 export function roadPosition(t, target = new THREE.Vector3()) {
   return curve.getPointAt(t, target);

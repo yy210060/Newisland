@@ -1,0 +1,57 @@
+#island-opening {
+  position:absolute; inset:0; z-index:2; overflow:auto;
+  color:#133e45; background-color:#faf7ee;
+  background-image:radial-gradient(#80644414 .7px, transparent .8px),radial-gradient(ellipse at 50% 46%,#fffdf7 10%,#f4efdf 135%);
+  background-size:5px 5px,100% 100%;
+  display:flex;align-items:center;flex-direction:column;text-align:center;
+  gap:9px;padding:16px 10px;
+  font-size:calc(.88rem * var(--reading-scale));line-height:1.4;
+}
+.map[data-map-style="ink"] #island-opening {display:none}
+#island-opening > strong {margin-top:auto;font-family:var(--serif);font-size:calc(clamp(20px,4cqw,32px) * var(--reading-scale));letter-spacing:.06em}
+#island-opening svg {width:min(88%,60cqh,490px);height:auto;flex:none}
+#island-opening #world-status {
+  position:static;transform:none;background:transparent;border:0;width:auto;
+  color:inherit;letter-spacing:.03em;padding:0;font-weight:600;
+}
+#island-opening progress {
+  flex:none; display:block; border:1px solid #427674;border-radius:9px;
+  width:min(74%,300px);height:9px;overflow:hidden;appearance:none;
+  background:#e2ebe6;accent-color:#116f6d;
+}
+#island-opening progress::-webkit-progress-bar {background:#e2ebe6}
+#island-opening progress::-webkit-progress-value {background:#116f6d}
+#island-opening progress::-moz-progress-bar {background:#116f6d}
+.opening-links {display:flex;justify-content:center;flex-wrap:wrap;gap:0 14px;margin-bottom:auto}
+.opening-links :is(a,button) {display:inline-flex;align-items:center;min-height:44px;font:inherit;color:#174e53;
+  background:none;border:none;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:3px}
+#island-opening.stopped .island-train {animation-play-state:paused}
+#island-opening.failed :is(svg,progress,.opening-links button),
+.reduce-motion .opening-links button {display:none}
+.high-contrast #island-opening {background:#fff;color:var(--ink)}
+.high-contrast .opening-links :is(a,button) {color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.opening-links button{display:none}}
+@container (max-height:440px) {
+  #island-opening {gap:4px;padding:6px 10px}
+  #island-opening svg {width:min(70%,max(185px,100cqh - 72px))}
+}
+.island-train {
+  offset-path:path("M23 150C23 195 101 228 185 228S455 199 455 151S273 82 185 82S23 108 23 150Z");
+  offset-anchor:0 0;
+  offset-distance:21%;
+  animation:island-loop 20s linear infinite;
+}
+.island-train+.island-train {offset-distance:24.5%;animation-delay:-.7s}
+@keyframes island-loop {from {offset-distance:21%}to {offset-distance:121%}}
+@media(prefers-reduced-motion:reduce){.island-train{animation:none}}
+.reduce-motion .island-train{animation:none}
+@container (max-height:440px) {
+  [data-enlarged-text] #island-opening > strong {
+    font-size:calc(1.05rem * var(--reading-scale));line-height:1.2;letter-spacing:.02em
+  }
+  [data-enlarged-text] #island-opening svg {width:min(55%,max(120px,100cqh - 130px))}
+}
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.reduce-motion) #map.opening-done > #viewport {animation:opening-reveal .24s ease-out}
+}
+@keyframes opening-reveal {from {opacity:.38} to {opacity:1}}

@@ -1,5 +1,8 @@
+import {staticBatches} from './static-batches.js';
+import {approach} from './approach.js';
 import {setupContextActions} from './context-actions.js';
 import './context-actions.css';
+import {programQueue} from './prelink.js';
 import {printPhoto} from './photo-print.js';
 import {createFlight} from './flight-controls.js';
 import {mapGestures} from './map-gestures.js';
@@ -43,9 +46,9 @@ import * as THREE from 'three';
 import { loadCloseModel, mountSceneModel } from './close-models.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { applyStreetSurface, showPavementDetails } from './streets.js';
+import { applyStreetSurface, showPavementDetails, loadMaterialTiles } from './streets.js';
 import { createOcean, createSky, seaLevel } from './ocean.js';
-import { addShallows, coastOutline, elevation, makeTerrain, setInteriorGroundOpening } from './terrain.js';
+import { addShallows, coastOutline, elevation, makeTerrain, renderedSurface, setInteriorGroundOpening } from './terrain.js';
 import { interiorFloorSize } from './interior-art.js';
 import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, overseasIslands, village, ranges, islandById } from './islands.js';
 import { memorialId } from './memorial.js';
@@ -80,7 +83,7 @@ const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 
-export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
+export async function createWorld(root, islands, { onBuildStage, terrain:terrainJob, contacts, streets, nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   const handset = matchMedia(handsetQuery);
@@ -147,6 +150,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
 
   const ocean = createOcean(), sky = createSky(invalidate);
   scene.add(ocean.mesh, sky.group);
+  const prelink=programQueue(renderer,scene,camera);
   const islandGroup = new THREE.Group();
   const labelGroup = new THREE.Group();
   scene.add(islandGroup, labelGroup);
@@ -189,14 +193,23 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
   terrain.name = 'archipelago-terrain-and-roads';
   const streetEdges = [];
   // Use actual plant locations when baking the island contact maps.
+  // Overlap material decoding with the city build, only after WebGL has
+  // succeeded. The same texture objects are reused for all of the islands.
+  loadMaterialTiles(invalidate);
   const plantShade = new Map();
   const posts = [];
   const breeze = createBreeze();
+  await onBuildStage?.(2);
+  const shadeMaps=await terrainJob?.settle();
+  contacts?.restore(shadeMaps);
   const landmarks = makeLandmarks(invalidate, posts, breeze.material, breeze.fabric, plantShade);
+  prelink(ocean.mesh,sky.group);
+  await onBuildStage?.(3);
+  await streets;
   const grounds = new Map();
   function addPaving(island, ground) {
     grounds.set(island.id, ground);
-    const create = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id), true);
+    const create = applyStreetSurface(island, ground, invalidate, plantShade.get(island.id), true, contacts);
     if (create) streetEdges.push({ create, island });
   }
   scene.add(terrain, scenery);
@@ -218,6 +231,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     ground.userData.area = island.id;
     islandGroup.add(ground);
   }
+  await onBuildStage?.(4);
   const bridgeAnchors = new Map();
   const placeLabels = [...places.filter(place => place.id !== 'campus' && place.id !== inset.id),
     ...ranges.map(range => ({ id:range.profile, range, name:scenicViews.get(range.profile).name })),
@@ -318,6 +332,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
   scene.add(walkers.group);
   const weather = createWeather(invalidate);
   scene.add(weather.group);
+  await onBuildStage?.(5);
   const daylight = createWeatherLight(Math.random,landmarks);
   scenery.add(daylight.group);
   const seasons = createSeasonalEvents();
@@ -344,6 +359,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     model.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
   });
   landmarks.updateMatrixWorld(true);
+  const showBatches=staticBatches(landmarks,bridges.group,transit);
   const revealResident = clearSight(landmarks);
   const showDetail = districtDetail(landmarks);
   const updateDoors = entranceSensors(landmarks);
@@ -476,6 +492,8 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     markers.set(island.id, button);
   }
 
+  contacts?.finish();
+  await onBuildStage?.(6);
   const mobileDetail=mobileDistricts(landmarks,grounds,invalidate);
   const daylightDirection = new THREE.Vector3();
   let air = atmosphere(skyState(Date.now()));
@@ -653,6 +671,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
     const nextPosition = new THREE.Vector3().setFromSpherical(offset).add(nextTarget);
     if (overseasBounds.containsPoint(nextTarget)) prepareOverseas();
+    if(!memorial && !model && !interior && zoom>1.12 && !navigator.connection?.saveData)loadCast.warm();
     if (!smooth || isReduced) {
       animation = null;
       controls.target.copy(nextTarget);
@@ -821,17 +840,26 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
   // indoor view owns its own cutaway and always takes precedence.
   let lessonRoom;
   const school=placesById.get('school'),schoolGround=groundById.get(school.island);
+  function prepareClassroom(){
+    if(lessonRoom)return false;
+    lessonRoom=makeInterior(school,schoolGround,0);
+    lessonRoom.userData.place='school';
+    for(const {group,z} of lessonRoom.userData.cutWalls)group.visible=z!==1;
+    lessonRoom.traverse(o=>{if(o.isLight)o.visible=false;});
+    lessonRoom.visible=false;
+    scene.add(lessonRoom);
+    return true;
+  }
+  const anticipate=approach({
+    streets:streetEdges,school:schoolGround,classroom:prepareClassroom,pets:walkers.preparePets,
+    available:()=>sceneVisible && !document.hidden && !memorial && !model && !interior && !photo,
+    enqueue:task=>window.requestIdleCallback?window.requestIdleCallback(task,{timeout:300}):setTimeout(task,24)
+  });
   function schoolView(near){
     const show=near && camera.zoom/focusScale>(lessonRoom?.visible?3.45:3.85) &&
       Math.hypot(controls.target.x-schoolGround.x,controls.target.z-schoolGround.z)<15;
     if(show===Boolean(lessonRoom?.visible))return;
-    if(!lessonRoom){
-      lessonRoom=makeInterior(school,schoolGround,0);
-      lessonRoom.userData.place='school';
-      for(const {group,z} of lessonRoom.userData.cutWalls)group.visible=z!==1;
-      lessonRoom.traverse(o=>{if(o.isLight)o.visible=false;});
-      scene.add(lessonRoom);
-    }
+    prepareClassroom();
     lessonRoom.visible=show;
     landmarks.traverse(o=>{
       if(o.userData.exterior==='school' && !o.isMesh)
@@ -1296,7 +1324,11 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     const roomCast=interior && !interior.userData.occupant && !interior.userData.room &&
       placesById.get(cutaway)?.island;
     const showCast = Boolean(!memorial && (roomCast || localRoles || model));
+    const predictedScale=animation?animation.zoomTo/focusScale:detailScale;
+    anticipate(time,frameFocus,predictedScale,animation?.targetTo,
+      !onFirstFrame && !model && !interior && !photo && !memorial && predictedScale>=1.52 && !navigator.connection?.saveData);
     schoolView(!interior && !model && nearArt);
+    showBatches(!memorial && !interior && !model && !lessonRoom?.visible);
     rooms.update(interior,frameFocus,detailScale,activitySeconds,nightActive,!running,handset.matches,!model&&!memorial&&!westView);
     if (extras?.showDetails(peopleView, frameFocus, showCast, model || roomCast,cutaway)) primeLife = true;
     if (!memorial && (primeLife || (running && (nearArt || activitySeconds - lastActivityUpdate >= .030)))) {
@@ -1477,6 +1509,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
       if(!panorama){panorama=cloudSea();scene.add(panorama.mesh);}
       panorama.show(eye.position,air,sky.direction);
     } else if(panorama) panorama.mesh.visible=false;
+    if(onFirstFrame)prelink(scene);
     if (photo?.save) {
       const done = photo.save;
       photo.save = null;
@@ -1520,6 +1553,7 @@ export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, o
     if (onFirstFrame) {
       onFirstFrame();
       onFirstFrame = null;
+      terrainJob?.afterDraw(renderedSurface,contacts?.snapshot());
     }
   }
   renderer.setAnimationLoop(renderFrame);

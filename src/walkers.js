@@ -788,6 +788,7 @@ export function createWalkers(transit, invalidate, signals) {
   update(0);
   return {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
+    preparePets(target){petArt.prepare(target,petsAt);},
     showDetails(target, close, followed, view, compact=false) {
       const light=compact && !close && !cutaway;
       const changed=compactMap!==light || light && tracking!==followed;

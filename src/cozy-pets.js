@@ -231,7 +231,22 @@ export function makeCozyPets(group, animals, invalidate) {
     return lowest;
   }
 
+  function request(asset){
+    if(requested.has(asset))return;
+    requested.add(asset);
+    void loadCloseModel(asset).then(model=>{
+      if(model)sources.set(asset,model);
+      invalidate?.();
+    });
+  }
   return {
+    prepare(target,positions){
+      if(requested.size===2)return;
+      for(const pet of animals){
+        const point=positions.get(pet.id);
+        if(point && Math.hypot(point.x-target.x,point.z-target.z)<14)request(petModels[pet.kind]);
+      }
+    },
     show(target, near, positions, followed, allow = () => true) {
       const next = new Set();
       if (near && typeof document !== 'undefined') {
@@ -250,13 +265,7 @@ export function makeCozyPets(group, animals, invalidate) {
                 group.add(rig.model);
                 rigs.set(pet.id, rig);
               }
-            } else if (!requested.has(asset)) {
-              requested.add(asset);
-              void loadCloseModel(asset).then(model => {
-                if (model) sources.set(asset, model);
-                invalidate?.();
-              });
-            }
+            } else request(asset);
           }
           if (rigs.has(pet.id)) next.add(pet.id);
         }
