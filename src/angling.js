@@ -1,12 +1,12 @@
 import {species as shoal} from './fish-species.js';
-import {habitatPools,reefSurvey} from './fish-journal.js';
+import {habitatPools} from './fish-journal.js';
 export {shoal};
 
 // Play on a local clock. No wall-time deadlines, resident data or rewards.
 // The float has to dip before the hook can set. Once hooked, each decision
 // advances the fish by one stroke, so there is no key-repeat advantage.
 export function angling(random=Math.random,habitat){
-  const pool=habitatPools[habitat]??shoal.map(f=>f.id).filter(id=>!reefSurvey.includes(id));
+  const pool=habitatPools[habitat]??[...new Set(Object.values(habitatPools).flat())];
   let phase='ready',elapsed=0,wait,fish=0,reach=0,load=0,pull=0,cm=0,reason='',released=0;
   function outcome(next,why=''){phase=next;elapsed=0;reason=why;}
   function strike(){pull=shoal[fish].pull+(random()<.45?13:0);}

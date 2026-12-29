@@ -1,4 +1,4 @@
-#map.taking-photo > :not(.walk-activity, #viewport, #map-keyboard-help, #photo-tray, #field-trip-tray, #showcase-controls, #walk-tray, #capture-frame),
+#map.taking-photo > :not(.walk-activity, #dialog, #announcement, #viewport, #map-keyboard-help, #photo-tray, #field-trip-tray, #showcase-controls, #walk-tray, #capture-frame),
 #map.taking-photo #viewport > :not(canvas) { display:none!important }
 #map.taking-photo #viewport { display:block; visibility:visible }
 #photo-tray:not([hidden]) {

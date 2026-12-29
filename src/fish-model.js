@@ -10,6 +10,8 @@ import {
 // back/flank/belly, outline and vertical offset of the spine, in model units.
 const stations=[0,.04,.12,.24,.38,.54,.7,.85,.94,1];
 const species={
+  salmon:[.285,.187,.056,.338,0x596963,0xc69168,0x354e4b,0xc1cbbf,0xfff9e9,
+    [.084,.398,.65,.876,1,.972,.809,.544,.401,.383],[.024,.019,.01,.014,.026,.022,.011,.002,0,0]],
   porgy:[.49,.22,.081,.53,0x314254,0x293443,0x283b52,0x869da7,0xeee6cf,
     [.06,.27,.60,.89,1,.96,.79,.47,.23,.20],[0,.02,.06,.08,.07,.04,.02,0,0,0]],
   mullet:[.29,.205,.069,.61,0x526d77,0xb7bdad,0x254452,0x9bb3b0,0xf4f2db,
@@ -75,10 +77,31 @@ function skin(id,back,flank,belly,depth,profile,spine){
     const bottom=Math.max(0,Math.floor(center-half)-12),end=Math.min(h,Math.ceil(center+half)+12);
     for(let j=bottom;j<end;j++){
       const offset=4*(j*w+i),v=(j/(h-1)-.5)*3;
-      let ink=null,shade=1;
+      let ink=null,shade=1,wash=0;
       const bright=clamp(.22-v*1.03),deep=clamp(v*1.07);
       const line=v-.17*arch;
       switch(id){
+        case 'salmon':{
+          // Soft pink lateral flush and nine rounded parr marks, tapering
+          // with the body towards the caudal peduncle.
+          const lateral=v-.055*arch;
+          wash=.66*Math.exp(-sq(lateral/(.111+.123*arch)))*clamp((u-.138)*15);
+          const band=(u-.299+.006*sin(u*26)+lateral*.012)*12.2;
+          const n=Math.round(band);
+          const oval=sq((band-n)/(.304+.027*sin(n*7)))+
+            sq((lateral-.043*cos(n*3))/(.195+.267*arch+.038*sin(n*5)));
+          if(n>=0&&n<9&&oval<1.29){
+            const opacity=clamp((1.29-oval)*1.87);
+            shade*=1-.565*opacity;
+            wash*=1-.76*opacity;
+          }
+          // Irregular pepper speckles sit above the lateral stripe.
+          const row=Math.floor(v*6),x=u*23+.36*cos(row*11);
+          const hash=sin(Math.floor(x)*43+row*107);
+          if(u>.192&&v>.167&&hash>.395&&
+            spot(x-Math.floor(x)-.5+.21*hash,(v*6-row-.5+.21*cos(hash*56))*.62,.114+.032*sin(hash*72)))ink=0x1d323c;
+          break;
+        }
         case 'porgy':
           if(u>.24)shade-=.23*Math.pow(abs(cos((u-.31)*PI*7)),10)*clamp(.6+v);
           if(u>.24)shade-=.12*Math.pow(abs(cos(line*PI*7)),12);
@@ -207,7 +230,8 @@ function skin(id,back,flank,belly,depth,profile,spine){
       for(let k=0;k<3;k++){
         const base=ink??flank;
         const value=ink===null?channel(base,k)*(1-bright-deep)+bright*channel(belly,k)+deep*channel(back,k):channel(base,k);
-        bytes[offset+k]=Math.min(255,Math.round(value*shade));
+        const hue=wash ? value+(channel(0xfc8275,k)-value)*wash : value;
+        bytes[offset+k]=Math.min(255,Math.round(hue*shade));
       }
       bytes[offset+3]=255;
     }
@@ -238,6 +262,7 @@ function grid(cols,rows,point){
 }
 
 const dorsal={
+  salmon:[[.426,.608,.218,.236]],
   porgy:[[.255,.895,.246,.18,11]], bream:[[.27,.884,.224,.187,11]],
   mullet:[[.414,.54,.227,.102],[.674,.819,.174,.12]],
   scad:[[.285,.432,.203,.11],[.457,.859,.14,.12]],
@@ -257,6 +282,7 @@ const dorsal={
   idol:[[.354,.873,.182,.421]]
 };
 const tails={
+  salmon:.338,
   porgy:.372,bream:.368,terapon:.333,mahi:.422,grouper:.326,butterfly:.312,
   tuna:.452,clown:.347,mullet:.339,milkfish:.423,rabbit:.351,scad:.394,
   seabream:.394,mackerel:.38,sergeant:.429,tang:.335,trigger:.279,idol:.352
@@ -322,7 +348,7 @@ export function createFishModel(id){
     id==='butterfly' ? .315:id==='mahi' ? .214:.252;
   const eyeU=id==='idol' ? .296:id==='trigger' ? .305:id==='tang' ? .171:
     id==='butterfly' ? .201:id==='mahi' ? .093:id==='grouper' ? .167:.13;
-  const jaw=id==='idol'||id==='trigger' ? .05:id==='grouper' ? .161:
+  const jaw=id==='idol'||id==='trigger' ? .05:id==='grouper'||id==='salmon' ? .161:
     id==='tuna'||id==='mahi' ? .136:id==='butterfly' ? .049:.088;
   const eyeY=id==='trigger' ? .605:id==='sergeant' ? .422:
     id==='grouper' ? .462:id==='butterfly' ? .381:id==='mahi' ? .088:.283;
@@ -411,6 +437,14 @@ export function createFishModel(id){
     });
   }
   for(const spec of dorsal[id])sail(1,spec,top);
+  if(id==='salmon'){
+    // The small adipose fin between dorsal and tail has no hard rays.
+    parts.push(grid(16,8,(t,f)=>{
+      const u=.787+.071*t,round=Math.sqrt(4*t*(1-t));
+      const point=new Vector3(at(u)+.052*f*round,high(u,.895)+(.065*round+.019)*f,0);
+      return [point,0,0,new Color(top).lerp(new Color(0xa77258),f*f)];
+    }));
+  }
   if(id==='idol'){
     // The prolonged dorsal ray tapers to a fine, trailing white streamer.
     const ray=new CatmullRomCurve3([
@@ -424,7 +458,8 @@ export function createFishModel(id){
       return [p,0,0,new Color(f>.84?0xdbc9a0:0xfffdf1)];
     }));
   }
-  const anal=id==='idol'?[.475,.874,.175,.586]:
+  const anal=id==='salmon'?[.692,.836,.179,.28]:
+    id==='idol'?[.475,.874,.175,.586]:
     id==='trigger'?[.59,.891,.213,.443]:
     id==='tang'||id==='sergeant'?[.49,.874,.214,.548,7]:
     id==='mackerel'?[.63,.752,.114,.18]:
@@ -449,10 +484,10 @@ export function createFishModel(id){
   for(const s of [-1,1]){
     for(const pelvic of [true,false]){
       if(id==='trigger'&&pelvic)continue;
-      const u0=pelvic ? (id==='idol' ? .423:.368):cheek+.019;
+      const u0=pelvic ? (id==='idol' ? .423:id==='salmon' ? .548:.368):cheek+.019;
       const colour=pelvic?(id==='idol'?rootColour:low):
         id==='sergeant'||id==='trigger'||id==='idol'?0xe3dbb8:id==='porgy'?orange:id==='bream'?golden:
-        id==='tuna'||id==='mahi'?0x155683:id==='clown'?0xff872c:top;
+        id==='tuna'||id==='mahi'?0x155683:id==='clown'?0xff872c:id==='salmon'?0x977c57:top;
       fan(10,colour,(t,f,rib)=>{
         const start=side(u0-.016*t,pelvic?-.839-.122*t:.046-.269*t,s);
         const length=pelvic ? .31:id==='seabream' ? .533:id==='trigger' ? .274:
@@ -460,7 +495,7 @@ export function createFishModel(id){
         const spread=sin(t*PI);
         const outline=rounded ? .73+.27*spread:1-t*.532+.144*spread;
         const x=start.x+f*length*outline;
-        const y=start.y+f*(pelvic?-.109-.086*t:.035-.212*t)-.039*sin(f*PI);
+        const y=start.y+f*(pelvic?-.109-.086*t:id==='salmon'?-.056-.144*t:.035-.212*t)-.039*sin(f*PI);
         const z=start.z+s*(f*(pelvic ? .103:.136)+sin(f*PI)*.043+.003*rib+.005);
         return new Vector3(x,y,z);
       },(t,f)=>id==='tang'&&f>.663&&!pelvic?0xffdb34:

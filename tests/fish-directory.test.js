@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {source,fishRecords,findFish,fishStars} from '../src/fish-index.js';
+import {fishStars} from '../src/fish-journal.js';
+import {source,fishRecords,findFish} from '../src/fish-index.js';
 import {fishShape} from '../src/fish-shapes.js';
 import {species} from '../src/fish-species.js';
 
@@ -20,6 +21,7 @@ test('the Taiwan snapshot counts accepted species once, retaining 20 subspecies 
   }
   assert.equal(findFish({filter:'fossil'}).length,76);
   assert.ok(fishRecords.filter(f=>!f.fossil&&fishShape(f.family,f.order,f.latin.split(' ')[0])).length>3200);
+  for(const fish of species)assert.equal(fishRecords.find(f=>f.model===fish)?.id,fish.bookmark);
   assert.deepEqual(new Set(findFish({filter:'model'}).map(f=>f.model.id)),new Set(species.map(f=>f.id)));
 });
 

@@ -465,6 +465,7 @@ function focusMapOverview() {
 }
 
 function goToMap() {
+  endPhoto(false);
   if ($('#main').hidden) $('[data-action="return-map"]').click();
   world?.exitModel(false);
   world?.clearInterior();
@@ -568,6 +569,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
     focusText(id);
     return;
   }
+  endPhoto(false);
   sceneIntent++;
   if (modelId && id !== modelId) {
     world?.exitModel(false);
@@ -815,15 +817,20 @@ function openPlace(id, floor = null) {
   const vista = rangeViews[id];
   if (!place && !vista && id !== 'promo') return;
   if (id === 'plaza') { community.plaza(); return; }
-  if (selected) {
+  const walking = !$('#walk-tray').hidden;
+  if (selected && !walking) {
     world?.exitModel(false);
     clearMapSelection();
   }
+  const visit = walking
+    ? `<button class="button primary" data-action="close-dialog">返回漫遊</button>
+       <button class="button secondary" data-look="${id}">在地圖上查看</button>`
+    : `<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>`;
   if (vista) {
     const description = sceneDescriptions.find(scene => scene.id === id);
     showDialog(vista.name, `<p class="detail-meta">${vista.caption}</p><p>${escapeHtml(description.text)}</p>
       <div class="action-row">
-        ${pin(id)}<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+        ${pin(id)}${visit}
         ${id==='shamao' || id==='tashan' ? `<button class="button secondary" data-action="scenic-ride" data-site="${id}">${id==='shamao'?'搭乘烏來纜車':'搭乘阿里山林鐵'}</button>` : ''}
         <button class="button secondary" data-action="scenic-photo" data-site="${id}">從這裡取景</button>
       </div>`);
@@ -842,7 +849,7 @@ function openPlace(id, floor = null) {
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
-    <div class="action-row">${pin(id)}<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+    <div class="action-row">${pin(id)}${visit}
     ${id === 'lookout' ? '<button class="button secondary" data-action="scenic-photo" data-site="lookout">從這裡取景</button>' : ''}
     ${id === 'yanbaru' ? '<button class="button secondary" data-action="yanbaru-photo">從觀景台眺望</button>' : ''}
     ${['hospital','school','wheel'].includes(id) ? '<button class="button secondary" data-action="west-bay">B1 西岸生活線</button>' : ''}
@@ -1090,6 +1097,7 @@ document.addEventListener('click', event => {
     renderList();
   }
   if (button.dataset.look || button.dataset.interior) {
+    endPhoto(false);
     const id = button.dataset.look ?? button.dataset.interior;
     remember('stops',id);
     const place = placesById.get(id);

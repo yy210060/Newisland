@@ -1,18 +1,18 @@
 import {species} from './fish-species.js';
-import {fishJournal,reefSurvey,habitatPools} from './fish-journal.js';
+import {fishJournal,fishStars,reefSurvey,habitatPools,streamSurvey} from './fish-journal.js';
 import {fishingSites} from './fishing-sites.js';
 
 export function fishAtlas(root,site,english){
   const tr=(zh,en)=>english?en:zh;
-  const journal=fishJournal(species,fishingSites);
+  const journal=fishJournal(species,fishingSites),stars=fishStars();
   const name=f=>english?f.en:f.name;
   const open=root.querySelector('#fish-book'),play=root.querySelector('.fish-play');
   const page=document.createElement('section');
   page.className='fish-atlas';
   page.hidden=true;
   page.innerHTML=`<div class="atlas-switch">
-    <button type="button" id="fish-directory">${tr('全臺名錄','All species')}</button>
-    <button type="button" id="fish-models">${tr('釣魚與觀察','In game')} · ${species.length}</button>
+    <button type="button" id="fish-directory">${tr('臺灣代表魚種','Featured fish')}</button>
+    <button type="button" id="fish-models">${tr('3D 觀察','3D view')}</button>
     </div>
     <div class="fish-directory" hidden></div>
     <div class="fish-game">
@@ -28,7 +28,17 @@ export function fishAtlas(root,site,english){
     </div>
     <h3></h3><i lang="la"></i>
     <p class="fish-detail"></p><p class="fish-range"></p>
+    <div class="stream-study" hidden>
+      <h4>${tr('七家灣溪觀察練習','Qijiawan Creek observation')}</h4>
+      <p>${tr('轉動模型看看，背鰭與尾鰭之間還有什麼？','Turn the model. What can you see between the dorsal fin and the tail?')}</p>
+      <div class="field-answers">
+        <button type="button">${tr('一排尖刺','A row of spines')}</button>
+        <button type="button" data-fin>${tr('一片小脂鰭','A small adipose fin')}</button>
+      </div>
+      <p role="status" class="field-explanation" hidden></p>
+    </div>
     <p class="fish-log"></p>
+    <button class="fish-bookmark" type="button"></button>
     <a class="field-source" target="_blank" rel="noopener noreferrer">${tr('臺灣魚類資料庫原文 ↗','Fish Database of Taiwan ↗')}</a>
     </article>
     <p class="fish-storage"></p>
@@ -62,6 +72,16 @@ export function fishAtlas(root,site,english){
       tools.hidden=canvas.hidden=true;
     });
   }
+  const star=find('.fish-bookmark'),stream=find('.stream-study'),answer=find('.field-explanation');
+  function mark(){
+    const saved=stars.stars.has(current.bookmark);
+    star.setAttribute('aria-pressed',String(saved));
+    star.textContent=saved?tr('★ 已加書籤','★ Bookmarked'):tr('☆ 加入書籤','☆ Bookmark');
+    find('.fish-storage').textContent=journal.saved&&stars.saved?
+      tr('書籤與遇見紀錄分開儲存在這個瀏覽器。遊戲中的地點和體長為模擬設定。','Bookmarks and sightings are saved separately in this browser. Game locations and lengths are simulated.'):
+      tr('瀏覽器無法儲存，未儲存的紀錄暫留在本頁。','Browser storage unavailable. Unsaved changes last for this page only.');
+  }
+  star.onclick=()=>{stars.toggle(current.bookmark);mark();};
   function display(id){
     current=species.find(f=>f.id===id);
     const i=Number(english),entry=journal.entry(id);
@@ -75,22 +95,43 @@ export function fishAtlas(root,site,english){
     text('.fish-detail',current.tip[i]);
     text('.fish-range',current.habitat[i]);
     find('a').href=current.url;
-    const where=fishingSites.filter(s=>observation?s.habitat==='reef':habitatPools[s.habitat].includes(id)).map(name);
-    let log=(observation?tr('在水下觀察，無須下鉤。','Underwater observation only. '):'')+
-      tr('可在這些釣點遇見　','Find in game at ')+where.join(tr('、',', '));
+    stream.hidden=id!=='salmon';
+    answer.hidden=true;
+    let log;
+    if(id==='salmon'){
+      log=tr('僅供溪流觀察。完成上方的辨識練習就能留下紀錄。','Stream observation only. Complete the identification exercise to record a sighting.');
+      if(entry)log=tr('已完成溪流觀察','Stream observation completed');
+    }else{
+      const where=fishingSites.filter(s=>observation?s.habitat==='reef':habitatPools[s.habitat].includes(id)).map(name);
+      log=(observation?tr('在水下觀察，無須下鉤。','Underwater observation only. '):'')+
+        tr('可在這些釣點遇見　','Find in game at ')+where.join(tr('、',', '));
+    }
     if(entry){
       const date=new Date(entry.date).toLocaleDateString(english?'en-GB':'zh-TW');
-      const at=name(fishingSites.find(s=>s.id===entry.site));
-      log=tr('遇見 '+entry.count+' 次　最大紀錄 ','Seen '+entry.count+' · Largest ')+entry.cm+' cm'+
+      const at=name(id==='salmon'?streamSurvey:fishingSites.find(s=>s.id===entry.site));
+      const length=entry.cm===null?'':tr('　最大紀錄 ',' · Largest ')+entry.cm+' cm';
+      log=tr('遇見 '+entry.count+' 次','Seen '+entry.count)+length+
         tr('　最近一次 ',' · Last seen ')+date+' · '+at+'\n'+log;
     }
     text('.fish-log',log);
-    text('.fish-storage',journal.saved?tr('收藏只存於此瀏覽器。出現地點和體長為遊戲設定。','Saved in this browser only. Locations and lengths are simulated.'):
-      tr('瀏覽器無法儲存，紀錄暫留在本頁。','Browser storage unavailable. Records last for this page only.'));
+    mark();
     canvas.setAttribute('aria-label',name(current)+' · '+current.tip[i]);
     plate.dataset.fish=id;
     show3d(id);
   }
+  for(const button of stream.querySelectorAll('button'))button.onclick=()=>{
+    const correct=button.hasAttribute('data-fin');
+    if(correct&&!journal.entry('salmon')){
+      journal.record('salmon',null,streamSurvey.id);
+      count();
+      display('salmon');
+    }
+    answer.hidden=false;
+    answer.dataset.correct=String(correct);
+    answer.textContent=correct?
+      tr('答對了。脂鰭在背鰭後方，已記下這次觀察。','Correct. The adipose fin sits behind the dorsal fin. Observation recorded.'):
+      tr('再看看靠近尾巴的小突起，邊緣是圓滑的。','Look again near the tail. The small projection has a rounded edge.');
+  };
   tools.hidden=true;
   for(const btn of tools.children)btn.onclick=()=>{
     const n=btn.dataset.spin;
@@ -117,15 +158,15 @@ export function fishAtlas(root,site,english){
     if(directory){directory.refresh();return;}
     if(pending)return;
     library.setAttribute('aria-busy','true');
-    library.textContent=tr('正在開啟魚類名錄…','Opening the species directory…');
+    library.textContent=tr('正在開啟圖鑑…','Opening the guide…');
     pending=Promise.all([
       import('./fish-library.js'),
       import('../content/fish-portraits.json',{with:{type:'json'}}).then(m=>m.default).catch(()=>({}))
     ]).then(([{fishLibrary},portraits])=>{
-      if(!closed)directory=fishLibrary(library,english,journal,f=>showModel(f.id),portraits);
+      if(!closed)directory=fishLibrary(library,english,journal,stars,f=>showModel(f.id),portraits);
     }).catch(()=>{
       if(closed)return;
-      library.textContent=tr('名錄載入失敗，請重試。','Could not load the directory. ');
+      library.textContent=tr('圖鑑載入失敗，請重試。','Could not load the guide. ');
       const retry=document.createElement('button');
       retry.type='button';retry.textContent=tr('重試','Retry');
       retry.onclick=showLibrary;library.append(retry);

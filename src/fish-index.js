@@ -1,5 +1,5 @@
-// Loaded only on opening the Taiwan directory. The smaller game journal and
-// the visitor's own field notes have different IDs and independent lifetimes.
+// Reference index for catalogue maintenance and offline validation only.
+// The game loads just the eight curated records from fish-species.js.
 import data from '../content/taiwan-fishes.json' with {type:'json'};
 import {species} from './fish-species.js';
 
@@ -19,7 +19,7 @@ export const fishRecords=data.rows.map(([id,latin,zh,aliases,author,family,water
   const [orderZh,group]=data.orders[order];
   const [groupZh]=data.classes[group];
   const lower=data.subspecies[id]??[];
-  const model=models.get(latin);
+  const model=models.get(latin)??lower.map(s=>models.get(s[1])).find(Boolean);
   const names=[zh,latin,aliases,model?.name,model?.en,...lower.flatMap(s=>s.slice(1,4))];
   const terms=fold([...names,family,familyZh,order,orderZh,group,groupZh,id].join(' '));
   const allWaters=water+lower.map(s=>s[7]).join('');
@@ -27,7 +27,6 @@ export const fishRecords=data.rows.map(([id,latin,zh,aliases,author,family,water
     orderZh,group,groupZh,lower,model,terms,endemic:flags.includes('e'),fossil:flags.includes('f'),
     names:fold(names.join(',')).split(',').filter(Boolean)};
 }).sort((a,b)=>(priority.get(a.latin)??99)-(priority.get(b.latin)??99));
-const validIds=new Set(fishRecords.map(f=>f.id));
 
 export function findFish({query='',water='',filter='',stars=new Set(),caught=()=>false}={}){
   const words=keys(query),q=words.join(' '),exact=[],others=[];
@@ -48,27 +47,4 @@ export function findFish({query='',water='',filter='',stars=new Set(),caught=()=
     else others.push(fish);
   }
   return exact.concat(others);
-}
-
-const key='scu-atlas-fish-stars-v1';
-let transient;
-export function fishStars(storage){
-  let saved=true,stars=new Set();
-  try{
-    storage??=globalThis.localStorage;
-    const entries=JSON.parse(storage.getItem(key)??'[]');
-    if(Array.isArray(entries))stars=new Set(entries.filter(id=>validIds.has(id)));
-  }catch{saved=false;}
-  if(transient?.storage===storage&&transient){stars=transient.stars;saved=false;}
-  function toggle(id){
-    if(!validIds.has(id))return;
-    if(stars.has(id))stars.delete(id);
-    else stars.add(id);
-    try{
-      storage.setItem(key,JSON.stringify([...stars]));
-      if(transient?.storage===storage)transient=null;
-      saved=true;
-    }catch{transient={storage,stars};saved=false;}
-  }
-  return {stars,toggle,get saved(){return saved;}};
 }

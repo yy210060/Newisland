@@ -1,4 +1,5 @@
 // Usage: ATLAS_QA_DIST=artifacts/cloudflare-pages ATLAS_QA_ARTIFACTS=artifacts/qa/perf node scripts/check-mobile-performance.mjs mobile desktop
+// 'walk-place' checks that reading a facility keeps the visitor in the street.
 // 'nearby' tests scenic actions, the selected trail and keyboard focus.
 // 'camera' checks the 360° seam and photo downloads in the real WebGL scene.
 // 'motion' samples animated frames. 'lifecycle' tests page visibility and
@@ -143,6 +144,46 @@ try {
       await writeFile(resolve(output,device+'-events.json'),JSON.stringify(stats,null,2));
       console.log(device,stats.first,stats.marks);
       assert.deepEqual(issues,[]);
+      await page.close();
+      continue;
+    }
+    if(device==='walk-place'){
+      await page.click('#explore-map');
+      await page.click('#walk-map');
+      await page.selectOption('#walk-route','hospital');
+      await page.waitForSelector('#walk-place:visible');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('v');
+      const view=await page.textContent('#walk-view');
+      const verifyWalk=async()=>{
+        assert.ok(await page.isVisible('#walk-tray'));
+        assert.equal(await page.inputValue('#walk-route'),'hospital');
+        assert.equal(await page.textContent('#walk-view'),view);
+      };
+      await page.click('#walk-place');
+      await page.waitForSelector('#dialog[open]');
+      assert.equal(await page.textContent('#dialog-title'),'社區醫院');
+      await verifyWalk();
+      await page.click('#dialog [data-pin]');
+      await page.keyboard.press('v');
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isHidden('#dialog'));
+      await verifyWalk();
+      await page.focus('#viewport canvas');
+      await page.keyboard.press('e');
+      await page.click('#dialog-body [data-action="close-dialog"]');
+      await verifyWalk();
+      await page.selectOption('#walk-route','fishbook');
+      await page.waitForSelector('.fish-card');
+      assert.equal(await page.locator('.fish-card').count(),8);
+      await page.keyboard.press('Escape');
+      await verifyWalk();
+      await page.click('#walk-place');
+      await page.click('#dialog [data-interior]');
+      assert.ok(await page.isHidden('#walk-tray'));
+      assert.equal(await page.textContent('#map-heading'),'社區醫院');
+      assert.deepEqual(issues,[]);
+      console.log('Passed street reading, pin, Escape, guide, resume and explicit room navigation.');
       await page.close();
       continue;
     }

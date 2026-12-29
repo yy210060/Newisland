@@ -98,3 +98,8 @@ dialog.walk-activity{
 .walk-activity .atlas-switch{display:flex;gap:.45em;margin-bottom:.6em;flex-wrap:wrap}
 .walk-activity .atlas-switch button{flex:1 1 8em;padding:.35em .48em;font-size:.96em}
 .walk-activity .atlas-switch button[aria-pressed=true]{background:#155356;color:white;box-shadow:none}
+.walk-activity .fish-bookmark{margin:.5em 1em .5em 0}
+.walk-activity .stream-study{margin-block:.8em;padding:.7em .85em;border:1px solid #648f80;border-radius:10px}
+.walk-activity .stream-study h4{margin:0}
+.walk-activity .stream-study .field-answers{margin-top:.6em}
+.fish-plate[data-fish="salmon"]{background:linear-gradient(165deg,#e8f7ea,#9acdba 70%,#659d93)}

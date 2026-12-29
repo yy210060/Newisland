@@ -8,6 +8,7 @@ import './photo.css';
 import './flight-controls.css';
 
 export function setupPhotoMode(map, with3D, announce, readTopic) {
+  const dialog=$('#dialog');
   const open=$('#take-photo'), tray=$('#photo-tray'), time=$('#photo-time');
   const season=$('#photo-season'),sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
   const output=$('#photo-output'),border=$('#photo-border');
@@ -354,7 +355,7 @@ export function setupPhotoMode(map, with3D, announce, readTopic) {
   save.addEventListener('click',capture);
   walkPhoto.addEventListener('click',capture);
   document.addEventListener('keydown',event=>{
-    if(active && event.key==='Escape' && !map.querySelector('.walk-activity[open]')){
+    if(active && event.key==='Escape' && !dialog.open && !map.querySelector('.walk-activity[open]')){
       event.preventDefault();
       finish();
     }
@@ -362,7 +363,9 @@ export function setupPhotoMode(map, with3D, announce, readTopic) {
   document.addEventListener('fullscreenchange',()=>{if(active&&!document.fullscreenElement)finish();});
   // Navigation links and page-level controls also work outside fullscreen.
   document.addEventListener('click',event=>{
-    if(active&&!map.contains(event.target))finish(false);
+    // Fullscreen moves the same facility dialog inside the map. In windowed
+    // mode it lives under body, but reading it is still part of the walk.
+    if(active&&!map.contains(event.target)&&!(endWalk&&dialog.contains(event.target)))finish(false);
   },true);
   window.addEventListener('hashchange',()=>finish(false));
   return {begin,finish,walk:startWalk,trip};

@@ -275,7 +275,8 @@ export function openStreet(map,scene,overview,finish,routeId){
     if(walker.takeLift()){scene.redrawStreet();focus();return;}
     if(atGate){finish();scene.streetIsland(memorialId);return;}
     if(!near)return;
-    finish();
+    // Reading a facility is modal. Keep this walker, camera and route alive.
+    release();
     scene.streetPlace(near.id);
   }
   rideView.value='driver';
@@ -348,7 +349,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     on(pad,type,e=>{if(stick?.id===e.pointerId){stick=null;setStick(0,0);}});
   }
   on(document,'keydown',e=>{
-    if(activities.open||e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
+    if(activities.open||e.target.closest?.('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
     const key=e.key.toLowerCase();
     if(key==='home'){
       e.preventDefault();

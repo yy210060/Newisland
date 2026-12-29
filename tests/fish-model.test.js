@@ -52,3 +52,18 @@ test('the specimen owns its generated texture and is safe to unload independentl
   assert.deepEqual(released,[a,b]);
   for(const id of ['constructor','__proto__','unknown'])assert.throws(()=>createFishModel(id),RangeError);
 });
+
+test('the Formosan salmon has nine distinct parr marks along the side',()=>{
+  const fish=createFishModel('salmon');
+  const {width,height,data}=fish.getObjectByName('flanks').material.map.image;
+  let marks=0,inMark=false;
+  // Sample the lateral line behind the gills, ignoring the spotted back.
+  for(let i=Math.floor(width/4);i<width;i++){
+    const p=4*(Math.floor(height/2)*width+i);
+    const dark=data[p]+data[p+1]+data[p+2]<3*130;
+    if(dark&&!inMark)marks++;
+    inMark=dark;
+  }
+  assert.equal(marks,9);
+  dispose(fish);
+});

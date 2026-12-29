@@ -51,7 +51,7 @@ const ids=new Set(accepted.map(r=>r.taxon_id));
 const names=new Set(accepted.map(r=>r.simple_name));
 assert.equal(accepted.length,names.size);
 assert.ok(accepted.length>=3500,'Check for a partial response or changed classification.');
-for(const f of species)assert.ok(names.has(f.scientific),'Check the accepted name of '+f.scientific);
+for(const f of species)assert.ok(names.has(f.scientific)||lower.some(s=>s.simple_name===f.scientific),'Check the accepted name of '+f.scientific);
 const classes={},orders={},families={},subspecies={};
 function register(dict,group,parent){
   const key=group.simple_name;

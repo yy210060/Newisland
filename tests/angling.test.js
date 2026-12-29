@@ -18,8 +18,8 @@ test('an early hook, a missed bite and excessive tension have different recovery
   assert.equal(g.state().reason,'snap');
   g.act();assert.equal(g.state().phase,'casting');
 });
-test('every species can be caught and released without a timed reaction or key hold',()=>{
-  const observed=new Set(reefSurvey);
+test('every angling species can be caught and released without a timed reaction or key hold',()=>{
+  const observed=new Set([...reefSurvey,'salmon']);
   for(const [habitat,pool] of Object.entries(habitatPools))for(let i=0;i<pool.length;i++){
     const g=angling(()=>(i+.2)/pool.length,habitat);
     g.act();advance(g,650,true);assert.equal(g.state().phase,'bite');
@@ -64,4 +64,25 @@ test('blocked storage keeps catches when reopening a different site in the same 
   open().record('mullet',33,'pier');
   assert.equal(open().entry('mullet').cm,33);
   assert.equal(open().saved,false);
+});
+
+test('stream observation is independent of hooks and archived catches survive the smaller selection',()=>{
+  const archived={count:4,cm:18,site:'pier',date:12345};
+  let raw=JSON.stringify({trigger:archived,mullet:archived});
+  const db={getItem:()=>raw,setItem:(_,v)=>raw=v};
+  const open=()=>fishJournal(shoal,[{id:'pier'}],db);
+  const book=open();
+  assert.equal(book.count,1);
+  assert.equal(book.entry('trigger'),undefined);
+  book.record('salmon',12,'pier');
+  assert.equal(book.entry('salmon'),undefined);
+  assert.ok(book.record('salmon',null,'stream'));
+  assert.equal(open().count,2);
+  assert.equal(open().entry('salmon').cm,null);
+  assert.deepEqual(JSON.parse(raw).trigger,archived);
+  for(let i=0;i<20;i++){
+    const game=angling(()=>i/20);
+    game.act();
+    assert.ok(!['salmon','clown'].includes(shoal[game.state().fish].id));
+  }
 });
