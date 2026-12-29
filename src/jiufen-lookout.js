@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {scenicLight} from './scenic-light.js';
 import {SphereGeometry} from 'three';
 import {nightBatch} from './night-lighting.js';
@@ -110,6 +111,7 @@ function teahouse(k, ax,ay,az,lantern,plaque) {
 
 function galleryGarden(k,at) {
   const railZ=-5.506;
+  recordRail(k,[5.861,8.146,railZ],[8.991,8.146,railZ],.067);
   // The lane is cantilevered over the lower rock face. Keep flower
   // troughs outside the balusters and leave both ends open to the steps.
   plank(k,7.422,7.506,-5.927,3.27,.173,.978,'#977558');

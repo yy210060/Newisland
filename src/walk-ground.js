@@ -1,11 +1,11 @@
-import {Box3, Matrix4, Vector3} from 'three';
+import {Vector3} from 'three';
+import {obstructed} from './walk-buildings.js';
 import {dailyLinks, groundById, links, okinawa, ranges} from './islands.js';
 import {memorialId} from './memorial.js';
 import {elevation, shore, terrainSampler} from './terrain.js';
 import {groundHeight} from './okinawa.js';
 import {places} from './places.js';
-import {distanceToFootway, outdoorFootprints} from './outdoor-paths.js';
-import {islandFootways} from './routes.js';
+import {outdoorFootprints} from './outdoor-paths.js';
 import {airportSeatPlot, plazaScreenPlot} from './streetscape-plan.js';
 import {gatePiers} from './entrances.js';
 import {entranceLine, terraces} from './terraces.js';
@@ -38,31 +38,6 @@ function insert(grid, item, left, back, right, front) {
 const localPoint = (land,[x,y,z]) => new Vector3(land.x+x,y,land.z+z);
 const maxStep = .21;
 const pos = ({x,y,z},area) => ({x,y,z,area});
-
-// Index the static district props on first visit only. Each instanced tree,
-// planter or fixture gets its own bounds, never the bounds of a whole batch.
-const propCache = new WeakMap();
-function indexProps(group) {
-  if (propCache.has(group)) return propCache.get(group);
-  const props=new Map(), local=new Matrix4(), world=new Matrix4(), box=new Box3();
-  group.updateWorldMatrix(true,true);
-  group.traverse(mesh=>{
-    if (!mesh.isInstancedMesh || !mesh.instanceColor || mesh.userData.sliding) return;
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    for (let i=0; i<mesh.count; i++) {
-      mesh.getMatrixAt(i,local);
-      box.copy(mesh.geometry.boundingBox).applyMatrix4(world.multiplyMatrices(mesh.matrixWorld,local));
-      const {min,max}=box;
-      // Ignore pavement, trim, canopies and oversized rotated slabs. Buildings
-      // use their explicit lots so eaves can overhang the pavement.
-      if (max.y-min.y<.17 || max.y<1.86 || min.y>12 || max.x-min.x>4 || max.z-min.z>4) continue;
-      const item={left:min.x-.085, right:max.x+.085, back:min.z-.085, front:max.z+.085, low:min.y, high:max.y};
-      insert(props,item,item.left,item.back,item.right,item.front);
-    }
-  });
-  propCache.set(group,props);
-  return props;
-}
 
 function buildings(land) {
   const blocks=[];
@@ -134,14 +109,18 @@ function onHillDeck(x,z) {
     || ((x-bow.x)/(bow.rx-.15))**2+((z-front)/(bow.rz-.15))**2<1;
 }
 
-export function createWalkGround(trails, landmarks) {
+export function createWalkGround(trails, landmarks, blocked) {
   const lands=new Map(), spans=new Map(), walls=new Map(), lifts=[];
+  const groups=new Map();
+  for (const group of landmarks?.children??[]) {
+    const area=group.userData.area;
+    if (area) groups.set(area==='range'?group.userData.place:area,group);
+  }
   for (const land of groundById.values()) {
     if (land.id===memorialId) continue;
     const extent=land.radius*1.28;
-    const group=landmarks?.children.find(g=>g.userData.area===land.id);
     for (const b of buildings(land)) insert(walls,b,b.left,b.back,b.right,b.front);
-    insert(lands,{land,group},land.x-extent,land.z-extent*land.along,
+    insert(lands,land,land.x-extent,land.z-extent*land.along,
       land.x+extent,land.z+extent*land.along);
   }
 
@@ -228,22 +207,15 @@ export function createWalkGround(trails, landmarks) {
     }
   }
 
-  function hasProp({group,land},id,x,y,z) {
-    const props=group && indexProps(group).get(id);
-    if (!props) return false;
-    for (const b of props) {
-      if (x<=b.left || x>=b.right || z<=b.back || z>=b.front || b.high<=y+.18 || b.low>=y+1.16) continue;
-      // A tree crown's box includes empty corners above the sidewalk. Keep
-      // the centre of marked walks open underneath foliage, not trunks.
-      const edge=x<b.left+.085 || x>b.right-.085 || z<b.back+.085 || z>b.front-.085;
-      if ((edge || b.low>y+.55 || b.high<y+.48) &&
-          islandFootways(land.id).some(([a,c])=>distanceToFootway(x,z,a,c)<.23)) continue;
-      return true;
-    }
-    return false;
-  }
   function insideWall(id,x,z) {
     return walls.get(id)?.some(b=>x>b.left && x<b.right && z>b.back && z<b.front) ?? false;
+  }
+
+  // Test solids after choosing the surface, including elevated routes. A
+  // blocked span must never fall through to a road on another level.
+  function floor(x,y,z,area) {
+    if (blocked?.(x,y,z,area) || obstructed(groups.get(area),area,x,y,z)) return null;
+    return {area,y};
   }
 
   // Match the nearest centreline first, with a strict height gate. Looking
@@ -267,24 +239,22 @@ export function createWalkGround(trails, landmarks) {
       y=h;
       area=t<seg.mid ? seg.from : seg.to;
     }
-    if (area) return {area,y};
+    if (area) return floor(x,y,z,area);
     const candidates=lands.get(id);
     if (!candidates) return null;
-    for (const region of candidates) {
-      const {land}=region;
+    for (const land of candidates) {
       const dx=x-land.x,dz=z-land.z,scaled=dz/land.along;
       if (Math.hypot(dx,scaled)>shore(Math.atan2(scaled,dx),land.radius,land.seed)*.925-.15) continue;
       if (land===okinawa && onHillDeck(dx,dz) && (!known || Math.abs(nearY-northHill.deck)<=maxStep)) {
-        return {area:land.id,y:northHill.deck};
+        return floor(x,northHill.deck,z,land.id);
       }
       const h=land===okinawa ? groundHeight(dx,dz) : elevation(dx,dz,land);
       if (h<.19 || (known && Math.abs(h-nearY)>maxStep)) continue;
-      if (hasProp(region,id,x,h,z)) continue;
       area=land.id;
       y=h;
       if (area===areaHint) break;
     }
-    return area ? {area,y} : null;
+    return area ? floor(x,y,z,area) : null;
   }
 
   function liftAt(feet) {
@@ -298,9 +268,11 @@ export function createWalkGround(trails, landmarks) {
 
   function safeSpawn(point,area) {
     function tryPoint(x,z,nearY) {
-      const s=sample(x,z,nearY,area) ?? sample(x,z,undefined,area);
+      const s=sample(x,z,nearY,area);
       return s && (!area || s.area===area) ? {x,z,...s} : null;
     }
+    // Search on the same level first. Relaxing the height at the first
+    // rejected point could put a walker underneath a bridge or lift.
     if (point) {
       const direct=tryPoint(point.x,point.z,point.y);
       if (direct) return direct;
@@ -309,6 +281,8 @@ export function createWalkGround(trails, landmarks) {
         const p=tryPoint(point.x+r*Math.cos(a),point.z+r*Math.sin(a),point.y);
         if (p) return p;
       }
+      const adjusted=tryPoint(point.x,point.z);
+      if (adjusted) return adjusted;
     }
     for (const t of trails) if (t.island===area) {
       for (let i=t.points.length-1;i>=0;i--) {

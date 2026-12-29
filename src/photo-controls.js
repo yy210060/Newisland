@@ -354,7 +354,7 @@ export function setupPhotoMode(map, with3D, announce, readTopic) {
   save.addEventListener('click',capture);
   walkPhoto.addEventListener('click',capture);
   document.addEventListener('keydown',event=>{
-    if(active && event.key==='Escape'){
+    if(active && event.key==='Escape' && !map.querySelector('.walk-activity[open]')){
       event.preventDefault();
       finish();
     }

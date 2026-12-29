@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -122,10 +123,12 @@ function canopy(group,roof) {
 
 // Split each column at the cutaway line. The lower stubs stay in place so
 // the interior still describes the real platform footprint.
-function structure(roof,level) {
+function structure(roof,level,room) {
   for(const [x,z] of [[-70.30,20.13],[-65.56,20.13],[-62.48,20.13],[-58.26,20.13],
     [-70.22,30.60],[-65.68,30.60],[-62.59,30.33],[-58.23,26.87]]) {
     const y=eave(x)-.188;
+    const foot=[x,deckY+.35,z];
+    recordRail(room,foot,foot,.36);
     level.add(x,deckY+.173,z,.36,.346,.36,steel,'metal');
     level.add(x,deckY+.346,z,.35,.055,.352,brass,'metal');
     level.add(x,2.286,z,.192,.612,.192,graphite,'metal');
@@ -427,7 +430,7 @@ export function westBayHall() {
   group.add(top,room);
   const roof=fittings(top), level=fittings(room);
   canopy(top,roof);
-  structure(roof,level);
+  structure(roof,level,room);
   waiting(level);
   kiosk(level,roof);
   paving(level);

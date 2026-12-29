@@ -421,8 +421,8 @@ function campusOrSchool(p, place, w, d) {
         taskLight(p,x+side*1.21,.704,z);
       }
       plant(p,x, z,.704,1.08);
-      shelf(p,x,d*-.4, w*.28, 1.17, x<0?2:4);
-      plant(p,x+Math.sign(x)*w*.165,-d*.36,0,2.4);
+      shelf(p,x*1.19,d*-.4, w*.226, 1.17, x<0?2:4);
+      plant(p,x+Math.sign(x)*w*.189,-d*.36,0,2.4);
     }
     for(const side of [-1,1]) {
       const x = side*w*.335;
@@ -431,7 +431,7 @@ function campusOrSchool(p, place, w, d) {
       taskLight(p,x-.86,.794,d*.39);
       plant(p,x+.85,d*.39,.794,1.3);
     }
-    rug(p,0,-d*.17,w*.17,d*.32,'#437777');
+    rug(p,0,-d*.151,w*.094,d*.29,'#437777');
   }
 }
 

@@ -17,7 +17,7 @@ function occluders(roots) {
   function gather(node){
     // The original instances are retained for picking. The two alternate
     // render batches repeat those same shapes at different viewing scales.
-    if(node.name==='district-drawing'||node.name==='overview-blocks')return;
+    if(node.name==='district-drawing'||node.name==='overview-blocks'||node.userData.walkLeaf)return;
     if(node.isMesh && !node.isSkinnedMesh && !node.userData.nightLight &&
        node.material?.visible!==false && !node.material?.transparent && node.geometry.attributes.position){
       const data=node.isInstancedMesh?node:node.geometry;
@@ -140,7 +140,7 @@ function occluders(roots) {
   };
 }
 
-export function createWalkCamera(solids=[],floor) {
+export function createWalkCamera(solids=[],floor,indoors) {
   const anchor=new Vector3(),direction=new Vector3(),end=new Vector3();
   let clip,reach,hidden=false;
   function reset(){reach=undefined;hidden=false;}
@@ -151,11 +151,12 @@ export function createWalkCamera(solids=[],floor) {
     const tilt=MathUtils.clamp(pitch,-1.3,1.3);
     anchor.copy(feet);
     anchor.y+=1.05;
+    const tight=indoors?.(feet)??0;
     if(!third)reset();
     else{
       clip??=occluders(solids);
-      const arm=3.08+.25*narrow;
-      const rise=MathUtils.clamp(.34-tilt,-.21,1.34);
+      const arm=3.08+.25*narrow-tight*(.83+.12*narrow);
+      const rise=MathUtils.clamp(.34-tilt-.028*tight,-.21,1.34);
       direction.set(-dx*Math.cos(rise),Math.sin(rise),-dz*Math.cos(rise));
       end.copy(anchor).addScaledVector(direction,arm);
       const surface=floor?.(end.x,end.z,feet.y);
@@ -179,7 +180,7 @@ export function createWalkCamera(solids=[],floor) {
       view.position.copy(anchor);
       focus.set(dx*Math.cos(tilt),Math.sin(tilt),dz*Math.cos(tilt)).multiplyScalar(2.8).add(anchor);
     }
-    const fov=visible?56+18*narrow:67+18*narrow;
+    const fov=visible?56+18*narrow+tight*10:67+18*narrow;
     if(view.fov!==fov||view.near!==.035||view.aspect!==ratio){
       view.aspect=ratio;
       view.fov=fov;

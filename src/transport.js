@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {ferryCurve, sailLoop} from './inshore-lanes.js';
 import { westBayCenter } from './west-bay-center.js';
 import * as THREE from 'three';
@@ -106,6 +107,12 @@ function track(parent, invalidate, displays) {
     stop.position.copy(platform);
     stop.rotation.y = angle;
     group.add(stop);
+    // Four posts measured at torso height in atlas-coastal-platform.glb.
+    // Keep the same openings while the platform model is loading.
+    for (const x of [-.154,.454]) for (const z of [-1.672,1.672]) {
+      const post=[x,.6,z];
+      recordRail(stop,post,post,.085);
+    }
     for (const x of [-.74, .74]) for (const z of [-1.61, 1.61]) {
       box(stop, .22, 1.14, .25, x, -.82, z, '#777e77');
     }
@@ -132,6 +139,7 @@ function track(parent, invalidate, displays) {
       showcase.name = 'childhood-rail-exhibit';
       showcase.position.set(.59, 0, 1.46);
       stop.add(showcase);
+      recordRail(stop,[.59,.35,1.46],[.59,.35,1.46],.69);
       box(showcase, .69, .14, .69, 0, .07, 0, '#46666b');
       ready.push(mountSceneModel('atlas-childhood-station-display', showcase, null, invalidate, model => {
         model.position.y = .14;
@@ -205,6 +213,12 @@ export function coastalCarTurn(turn, index) {
   const distance = THREE.MathUtils.lerp(trainArc[i], trainArc[i + 1], indexOnArc - i);
   const following = THREE.MathUtils.euclideanModulo(distance - index * trainCarSpacing, trainArc.at(-1));
   return trainAlignment.getUtoTmapping(0, following);
+}
+
+export function poseCoastalCar(car, turn, index) {
+  const {position,forward}=railFrame(coastalCarTurn(turn,index));
+  car.position.copy(position);
+  car.rotation.set(-Math.asin(forward.y),Math.atan2(forward.x,forward.z),0,'YXZ');
 }
 
 function trainCar(index, invalidate) {
@@ -558,12 +572,7 @@ export function createTransit(invalidate) {
     bay.update(railSeconds,reduced,afterDark);
     displays.update(railSeconds, reduced);
     busBoards(tripSeconds);
-    for (const [i, car] of trains.entries()) {
-      const turn = coastalCarTurn(current.turn, i);
-      const { position, forward } = railFrame(turn);
-      car.position.copy(position);
-      car.rotation.set(-Math.asin(forward.y), Math.atan2(forward.x, forward.z), 0, 'YXZ');
-    }
+    for (const [i, car] of trains.entries()) poseCoastalCar(car,current.turn,i);
     const flyingOut = tripSeconds >= 60 && tripSeconds < 150;
     const flyingBack = tripSeconds >= 335 && tripSeconds < 425;
     if (flyingOut || flyingBack) {

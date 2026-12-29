@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, TorusGeometry, Vector3} from 'three';
 
@@ -54,6 +55,8 @@ export function makeFishingPier() {
 
   // The eastern posts frame the stair to the pontoon. Keep its entrance open.
   for(const z of [3.48,4.82,5.82]) {
+    const bollard=[.72,top+.34,z];
+    recordRail(group,bollard,bollard,.16);
     part(pile,'#805334',.72,top+.158,z,.143,.372,.143);
     part(pile,'#25676c',.72,top+.34,z,.16,.064,.16);
     for(let j=0;j<3;j++)part(pile,rope,.72,top+.211+j*.027,z,.166,.023,.166);

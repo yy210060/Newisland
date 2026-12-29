@@ -50,22 +50,25 @@ export const pavingShader = `
     float edge = min(d.x,d.y);
     float seed = tileSeed(id + vec2(2.3,5.7));
     float aa = max(.004,px*.51);
-    float gap = kind == 8 ? .022 : kind == 9 ? .009 : .012;
+    // At eye level the lip is only a few millimetres. Blend to the wider
+    // edge at map scale, where a hairline would shimmer between pixels.
+    float closePaver = kind == 8 || kind == 9 ? 0. : 1. - smoothstep(.007,.027,px);
+    float gap = kind == 8 ? .022 : kind == 9 ? .009 : mix(.012,.006,closePaver);
     float seam = 1.-smoothstep(gap-aa,gap+aa,edge);
-    float lip = 1.-smoothstep(.018,.046+aa,edge);
+    float lip = 1.-smoothstep(.018,.046+aa-.016*closePaver,edge);
 
     float visible = 1.-smoothstep(.09,.38,px/min(size.x,size.y));
     // Rotate bevel normals back into the original pavement frame. Illumination
     // follows the real sun direction, including on alternating basket courses.
-    slope = sign(q)*(1.-smoothstep(vec2(.012),vec2(.064+aa),d));
-    slope *= visible * (1.-.77*seam) * (kind==1 || kind==5 ? .22 : .72);
+    slope = sign(q)*(1.-smoothstep(vec2(.012),vec2(.064+aa-.031*closePaver),d));
+    slope *= visible * (1.-.39*closePaver) * (1.-.77*seam) * (kind==1 || kind==5 ? .22 : .72);
     if (turned) slope = slope.yx;
     if (kind==10) slope = mat2(.7071,.7071,-.7071,.7071)*slope;
     // Select complete units of masonry rather than colouring areas under
     // objects. Filter out the tile-by-tile variation at overview scale.
     float tint = smoothstep(.48,.98,tileSeed(id + vec2(13.,31.)));
     vec3 tone = mix(paint,accent,.22 + (tint-.22)*visible);
-    tone *= 1. + .21*(seed-.5)*visible + grit*.38;
+    tone *= 1. + .21*(seed-.5)*visible + grit*(.38+.30*closePaver);
     if (kind == 1) {
       vec2 chip = p*7.;
       float fleck = tileSeed(floor(chip));

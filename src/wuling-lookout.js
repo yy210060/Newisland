@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {scenicLight} from './scenic-light.js';
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { random } from './terrain.js';
@@ -51,6 +52,7 @@ function balustrade(k,detail,points){
     if(i%2===0)k.lamp(x,y+.518,z,.098,.054,.098,'#ffd591');
     if(i===0)continue;
     const [a,b,c]=points[i-1];
+    recordRail(k,points[i-1],points[i],.078,.61);
     for(const h of [.216,.367,.61]){
       detail.bar([a,b+h,c],[x,y+h,z],h>.5?.078:.019,h>.5?wood:slate);
     }

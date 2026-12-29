@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as THREE from 'three';
 import { bridgeDesigns } from './bridge-references.js';
 
@@ -105,6 +106,9 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
   for (const z of [-.66,0,.66]) bar(0,high+.307,z,1.74,.025,.037,steel);
 
   for (const [level,sign] of [[0,-1],[rise,1]]) {
+    // The lower and upper gates open on opposite sides of the shaft.
+    for(const x of [-.925,.925]) recordRail(root,[x,level+.72,-end],[x,level+.72,end],.108);
+    recordRail(root,[-.925,level+.72,-sign*end],[.925,level+.72,-sign*end]);
     const z = sign*(end+.107);
     bar(0,level+2.19,z,2.22,.235,.204,steel);
     bar(0,level+2.083,z+sign*.10,2.13,.041,.094,accent);

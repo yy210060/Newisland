@@ -111,6 +111,8 @@ async function loadWorld() {
       onOverview: clearMapSelection, onReset: resetMap,
       onInterior(value) {
         inRoom = value;
+        const light=$('#room-lighting');
+        if(value && light)light.value='';
         promo.setDetailView(inRoom || Boolean(modelId));
       },
       onBuildStage:opening.stage,terrain,contacts,streets,
@@ -471,11 +473,30 @@ function goToMap() {
   focusMapOverview();
 }
 
-function showMapContext(title, description, actions = '') {
+function showMapContext(title, description, actions = '', roomId) {
   $('.map-context-bar').hidden = false;
   $('#map-heading').textContent = title;
   $('#map-subheading').textContent = description;
-  $('#model-controls').innerHTML = actions + '<button class="map-button" data-action="reset">返回全景</button>';
+  const roomTool=roomId?`<label class="room-lighting"><span class="visually-hidden">室內互動</span>
+    <select id="room-lighting"><option value="" disabled selected>室內互動</option>
+      <option value="lesson">案例練習</option>
+      ${roomId==='campus'?'<option value="walk">走進教室</option>':''}
+      <option value="auto">自動採光</option><option value="open">拉開百葉窗</option>
+      <option value="read">拉簾開燈</option><option value="rest">關燈休息</option></select></label>`:'';
+  $('#model-controls').innerHTML = actions + roomTool + '<button class="map-button" data-action="reset">返回全景</button>';
+  if(roomId)$('#room-lighting').onchange=async e=>{
+    const menu=e.target,action=menu.value;
+    menu.value='';
+    if(action==='walk'){resetMap();beginWalk('classroom');return;}
+    if(action!=='lesson'){world?.setRoomLighting(action);return;}
+    if(menu.hasAttribute('aria-busy'))return;
+    menu.setAttribute('aria-busy','true');
+    try{
+      const {studyRoom}=await import('./field-activities.js');
+      if(menu.isConnected)studyRoom(map,roomId,english);
+    }catch{announce(t('教材載入失敗，請再試一次。'));}
+    finally{menu.removeAttribute('aria-busy');}
+  };
   syncActivity();
   measureMapPanels();
   if (document.activeElement === $('.map-overview')) {
@@ -1084,7 +1105,7 @@ document.addEventListener('click', event => {
         ? `<label class="floor-control">樓層 <select id="floor-picker">${Array.from({ length: place.floors }, (_, i) => `<option value="${i}">${i + 1} 樓${floorNames[i] ? ` · ${floorNames[i]}` : ''}</option>`).join('')}</select></label>` : '';
       showMapContext(place.name, inside ? '室內剖面' : '設施現場', floors +
         (service ? `<button class="map-button" data-action="pause"></button>
-          <p class="service-hud" translate="no" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''));
+          <p class="service-hud" translate="no" data-live-service="${id}">${escapeHtml(community.serviceSummary(id))}</p>` : ''),inside?id:null);
       const picker = $('#floor-picker');
       if (picker) picker.onchange = event => world?.focusPlace(id, Number(event.target.value));
       (picker ?? $('#model-controls button:not([hidden]):not(:disabled)')).focus();

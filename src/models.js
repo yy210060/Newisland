@@ -1,3 +1,4 @@
+import {attachRails} from './rail-footprints.js';
 import { campusApproach, campusBed } from './campus-approach.js';
 import { waishuanghsiGate } from './waishuanghsi-gate.js';
 import {buildRightsScene} from './rights-scenes.js';
@@ -150,7 +151,7 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
           h >= .27 && h < 1.3 && Math.min(w, d) < .05 && Math.max(w, d) > .2 ? [i] : []);
         group.add(batch);
       }
-      return group;
+      return attachRails(group,this);
     }
   };
 }
@@ -880,7 +881,21 @@ function keepsake(k, item, x, y, z, scale = 1) {
   }
 }
 
-export function makeInterior(place, island, floor, collection = [], occupant = null) {
+// The walk-in hall replaces the first two miniature storeys with a single
+// full-height room. The upper windows and clock stay at their map heights.
+export function campusStoreys() {
+  const [x,z,w,d]=campusFootprint;
+  const k=kit(true);
+  building(k,x,1.63+2*1.15,z,w,d,2,'#a66e58','#a98973',
+    {flat:true,district:'soochow',trim:'#ac836d',detail:true,recessed:true,surface:'brick',centerEntrance:true});
+  const upper=k.build();
+  upper.position.y=terraces.campus.rise+.02;
+  return upper;
+}
+
+export {kit as buildingKit};
+
+export function makeInterior(place, island, floor, collection = [], occupant = null, obstacles = null) {
   if (occupant) place = { ...place, occupant, size: suiteSize };
   const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
   const fixtures = [];
@@ -889,6 +904,7 @@ export function makeInterior(place, island, floor, collection = [], occupant = n
   buildInterior(k, place, y, floor, collection, keepsake, shell);
   const group = k.build();
   group.position.set(island.x + shell.local[0], 0, island.z + shell.local[1]);
+  if (obstacles) obstacles.push(...fixtures);
   const shade = roomShade(...shell.size, fixtures);
   shade.position.y = y + .036;
   group.add(shade);

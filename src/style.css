@@ -1272,3 +1272,6 @@ html:lang(en) .intro-actions p br { display: none; }
     font-size: calc(.75rem * var(--reading-scale));
   }
 }
+
+.model-controls .room-lighting{min-width:0}
+.model-controls #room-lighting{min-height:44px;max-width:min(14em,100%);text-overflow:ellipsis}

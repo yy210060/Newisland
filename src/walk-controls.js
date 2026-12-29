@@ -2,6 +2,16 @@ import {bearing,inclination} from './view-turn.js';
 import {streetTrails} from './street-walk.js';
 import {freeWalker,nearbyDoor} from './free-walk.js';
 import {createWalkGround} from './walk-ground.js';
+import {fishingSites,fishingSiteAt} from './fishing-sites.js';
+import {createFishingMarkers} from './fishing-markers.js';
+import {fieldActivities} from './field-activities.js';
+import {walkTicket,stopId} from './walk-ticket.js';
+import {walkStops,stopLanding} from './walk-stops.js';
+import {createWalkExhibits} from './walk-exhibits.js';
+import {createCampusHall} from './walk-campus.js';
+import {createWalkRailings} from './walk-railings.js';
+import {nearMemorialGate,memorialBlocked} from './bridges.js';
+import {memorialId} from './memorial.js';
 import {createWalkCamera} from './walk-camera.js';
 import {createWalkAvatar} from './walk-avatar.js';
 import {groundById} from './islands.js';
@@ -29,7 +39,11 @@ export function openStreet(map,scene,overview,finish,routeId){
   function on(element,type,action,capture=false){
     element.addEventListener(type,action,{signal:setup.signal,capture});
   }
+  const activities=fieldActivities(map,english);
   const trails=streetTrails();
+  const campus=groundById.get('soochow');
+  const lectern={x:campus.x,y:2.09,z:campus.z-2.04,heading:0,area:campus.id};
+  const fishing=new Map(fishingSites.map(site=>[site,{id:site.id,label:t('開始釣魚'),site}]));
   const groups=new Map();
   function add(group,name,value){
     if(!groups.has(group)){
@@ -41,22 +55,79 @@ export function openStreet(map,scene,overview,finish,routeId){
     groups.get(group).append(new Option(t(name),value));
   }
   select.replaceChildren();
+  add('互動體驗','教室研讀','classroom');
+  add('互動體驗','臺灣魚類圖鑑','fishbook');
+  for(const site of fishingSites)add('漁港釣魚',english?site.en:site.name,site.id);
   for(const route of trails)add(route.group,route.name,route.id);
-  ['環島列車','西灣 B1 公車','阿里山列車','烏來纜車'].forEach((name,i)=>add('轉乘觀光',name,rides[i]));
+  for(const arrival of [lectern,...fishingSites]){
+    trails.push({id:arrival.id??'classroom',island:arrival.area,arrival,points:[]});
+  }
+  select.value=trails[0].id;
+  for(const stop of walkStops)if(stop.kind==='bus'){
+    const id=stopId(stop);
+    add('B1 公車站',stop.name,id);
+    trails.push({id,name:stop.name,island:stop.area,points:[stop.point]});
+  }
+  ['環島列車','西灣 B1 公車','阿里山列車','烏來纜車'].forEach((name,i)=>add('沿線觀光',name,rides[i]));
   let riding=false,trail,rideAngle=0,tilt=0,drag=null,stick=null;
   const here=new Option();
   here.hidden=true;
   here.value='current-location';
   select.append(here);
-  let shownArea,near,atLift;
+  let shownArea,near,atLift,atGate,inHall;
   const inputs=new Map();
-  const ground=createWalkGround(trails,scene.walkLandmarks);
-  const camera=createWalkCamera(scene.walkSolids,(x,z,h)=>ground.sample(x,z,h,walker.area)?.y);
+  const interact=get('interact'),feedback=get('feedback'),study=get('study');
+  let item,exhibits;
+  const markers=scene.walkLandmarks?.isGroup?createFishingMarkers(scene.walkLandmarks):null;
+  const railing=createWalkRailings(scene.walkSolids);
+  const street=createWalkGround(trails,scene.walkLandmarks,(x,y,z,area)=>
+    railing(x,y,z) || exhibits?.blocked(x,y,z,area) || ((area==='justice'||area==='expression')&&memorialBlocked(x,z)));
+  const hall=createCampusHall(scene.walkLandmarks,street,english);
+  const ground=hall.ground;
+  if(scene.walkLandmarks?.isGroup)exhibits=createWalkExhibits(scene.walkLandmarks,ground);
+  const camera=createWalkCamera(scene.walkSolids,(x,z,h)=>ground.sample(x,z,h,walker.area)?.y,hall.indoors);
   const walker=freeWalker(ground,camera,{third:readLocal(preference,true),changed:refresh});
+  const ticket=walkTicket({get,on,walker,scene,ground,focus,embark,land});
   function focus(){canvas.focus({preventScroll:true});}
   function location(){
     return t(groundById.get(walker.area)?.name??(walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路'));
   }
+  function showAction(room,activated=false){
+    const next=riding?null:hall.interaction?.(walker.feet)??exhibits?.interaction(walker.feet,walker.area)??
+      fishing.get(fishingSiteAt(walker.feet,walker.area));
+    if(!activated && next?.id===item?.id && room===inHall)return;
+    item=next;
+    interact.hidden=!item;
+    study.hidden=!item?.lesson;
+    if(!activated){
+      feedback.hidden=!!item||!room;
+      if(!feedback.hidden)feedback.textContent=t(room==='inside'?'走近桌燈、筆記本或講桌試試看。':'從大門直接走進教室。');
+    }
+    if(item){
+      interact.textContent=item.label;
+      if(!activated)status.textContent=item.label;
+    }
+  }
+  function activate(){
+    if(!item||riding)return;
+    release();
+    focus();
+    if(item.site)return activities.fish(scene.walkReduced,item.site);
+    const note=item.activate();
+    showAction(inHall,true);
+    feedback.textContent=note;
+    feedback.hidden=false;
+    status.textContent=note;
+    scene.redrawStreet();
+    if(item?.id.startsWith('campus-note-'))activities.study(item.topic);
+  }
+  on(study,'click',()=>{
+    if(!item?.lesson||riding)return;
+    release();
+    focus();
+    activities.study(item.topic??item.lesson);
+  });
+  on(interact,'click',activate);
   function refresh(){
     if(riding)return;
     if(shownArea!==walker.area){
@@ -67,12 +138,29 @@ export function openStreet(map,scene,overview,finish,routeId){
       here.textContent=location();
       select.value=shownArea===trail.island?trail.id:here.value;
     }
+    ticket.approach();
     const lift=walker.ridingLift?null:ground.liftAt(walker.feet);
     const action=walker.ridingLift?'搭乘電梯中':lift?(lift.y>walker.feet.y?'搭電梯上樓':'搭電梯下樓'):null;
     let door=action?null:nearbyDoor(walker.feet,walker.area);
     if(!action&&!door&&trail.place&&trail.island===walker.area&&walker.feet.distanceTo(trail.points.at(-1))<2.6)
       door=placesById.get(trail.place);
-    if(action===atLift && near===door)return;
+    const gate=nearMemorialGate(walker.feet);
+    const room=hall.update(walker.feet,scene.walkNight);
+    exhibits?.update(walker.feet,walker.area);
+    markers?.update(walker.feet,walker.area);
+    showAction(room);
+    if(gate===atGate && (gate || (action===atLift && near===door && room===inHall)))return;
+    atGate=gate;
+    inHall=room;
+    if(gate){
+      near=atLift=null;
+      place.hidden=place.disabled=false;
+      place.textContent=t('轉型正義島導讀');
+      place.title=t('此處停止漫遊，請開啟導讀。');
+      place.setAttribute('aria-label',place.title+' '+place.textContent);
+      status.textContent=place.getAttribute('aria-label');
+      return;
+    }
     near=door;
     atLift=action;
     place.hidden=!action&&!near;
@@ -82,6 +170,13 @@ export function openStreet(map,scene,overview,finish,routeId){
       place.title=action?t(action):t(near.name);
       place.setAttribute('aria-label',action?t(action):t('查看設施')+' · '+t(near.name));
       status.textContent=place.getAttribute('aria-label');
+    }else status.textContent=location();
+    if(room){
+      status.textContent=t(room==='inside'?'已進入人權學程教室，從原門走出。':'前方自動門可直接走入人權學程教室。');
+      if(near?.id==='campus'){
+        place.textContent=t('校園介紹');
+        place.setAttribute('aria-label',place.textContent);
+      }
     }
   }
   function look(dx,dy){
@@ -101,32 +196,72 @@ export function openStreet(map,scene,overview,finish,routeId){
   on(help,'click',()=>{show(notes,false);show(help,guide.hidden);});
   on(notes,'click',()=>{show(help,false);show(notes,reading.hidden);});
   function updateView(){
-    view.textContent=t(riding?'返回步行':walker.third?'第一人稱':'第三人稱');
-    view.title=t(riding?'返回步行':walker.third?'切換至第一人稱':'切換至第三人稱');
+    const action=walker.onBoard?'直接抵達':riding?'返回步行':null;
+    view.textContent=t(action??(walker.third?'第一人稱':'第三人稱'));
+    view.title=t(action??(walker.third?'切換至第一人稱':'切換至第三人稱'));
     view.setAttribute('aria-label',view.title);
   }
-  function change(resume=false){
+  function prepare(aboard){
     release();
-    riding=rides.includes(select.value);
+    riding=aboard;
+    select.querySelector('[value="fishbook"]').disabled=aboard;
     tray.classList.toggle('riding',riding);
     notes.hidden=riding;
     rideView.hidden=!riding;
     pad.hidden=riding;
     if(riding)show(notes,false);
-    guide.textContent=riding?t('拖曳畫面環視，Home 讓視角回正。選擇返回步行就能接著走。'):walkHelp;
+    guide.textContent=walker.onBoard?t('拖曳環視，V 切換視角，E 預約下一站下車。'):
+      riding?t('拖曳畫面環視，Home 讓視角回正。選擇返回步行就能接著走。'):walkHelp;
     rideAngle=tilt=0;
-    shownArea=near=atLift=undefined;
+    shownArea=near=atLift=atGate=inHall=undefined;
+    item=null;
+    study.hidden=interact.hidden=feedback.hidden=true;
+    if(riding){
+      hall.update(null);
+      exhibits?.update(null);
+      markers?.update(null);
+    }
     place.hidden=true;
+    updateView();
+  }
+  function cameraAt(mode){
+    scene.composePhoto('auto','auto',0,mode,0,0,rideView.value);
+    focus();
+  }
+  function embark(kind){
+    prepare(true);
+    rideView.value='passenger';
+    cameraAt(kind);
+  }
+  function land(stop,point){
+    prepare(false);
+    select.value=stopId(stop);
+    trail=trails.find(route=>route.id===select.value);
+    if(point)walker.arrive(point);
+    else refresh();
+    cameraAt('walk');
+  }
+  function change(resume=false){
+    ticket.clear();
+    prepare(rides.includes(select.value));
     if(!riding){
       trail=trails.find(route=>route.id===select.value);
       if(resume)refresh();
-      else walker.select(trail);
+      else{
+        const stop=walkStops.find(s=>stopId(s)===trail.id);
+        const point=trail.arrival??(stop&&stopLanding(stop,ground));
+        if(point)walker.arrive(point);
+        else if(stop?.kind==='bus'){
+          status.textContent=t('站點暫時無法通行');
+          trail=trails[0];
+          walker.select(trail);
+        }else walker.select(trail);
+      }
     }
-    updateView();
-    scene.composePhoto('auto','auto',0,riding?select.value:'walk',0,0,rideView.value);
-    focus();
+    cameraAt(riding?select.value:'walk');
   }
   function toggle(){
+    if(walker.onBoard){ticket.finishNow();return;}
     if(riding){select.value=trail.id;change(true);return;}
     walker.setThird(!walker.third);
     storeLocal(preference,walker.third);
@@ -134,19 +269,27 @@ export function openStreet(map,scene,overview,finish,routeId){
     status.textContent=t(walker.third?'第三人稱':'第一人稱');
     scene.redrawStreet();
   }
-  function use(){
-    if(riding||walker.ridingLift)return;
+  function use(fromPlace=false){
+    if(item&&!fromPlace)return activate();
+    if(walker.ridingLift || ticket.use() || riding)return;
     if(walker.takeLift()){scene.redrawStreet();focus();return;}
+    if(atGate){finish();scene.streetIsland(memorialId);return;}
     if(!near)return;
     finish();
     scene.streetPlace(near.id);
   }
   rideView.value='driver';
-  on(select,'change',()=>{if(select.value!==here.value)change();});
+  on(select,'change',()=>{
+    if(select.value==='fishbook'){
+      select.value=shownArea===trail.island?trail.id:here.value;
+      release();focus();
+      activities.book();
+    }else if(select.value!==here.value)change();
+  });
   on(view,'click',toggle);
   on(rideView,'change',()=>{rideAngle=tilt=0;look(0,0);focus();});
   on(get('exit'),'click',overview);
-  on(place,'click',use);
+  on(place,'click',()=>use(true));
 
   function up(id){
     const action=inputs.get(id);
@@ -205,7 +348,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     on(pad,type,e=>{if(stick?.id===e.pointerId){stick=null;setStick(0,0);}});
   }
   on(document,'keydown',e=>{
-    if(e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
+    if(activities.open||e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
     const key=e.key.toLowerCase();
     if(key==='home'){
       e.preventDefault();
@@ -216,7 +359,14 @@ export function openStreet(map,scene,overview,finish,routeId){
     if(key==='v'||key==='e'||key==='p'){
       e.preventDefault();
       if(!e.repeat){
-        if(key==='v')toggle();
+        if(key==='v'){
+          if(walker.onBoard){
+            rideView.selectedIndex=(rideView.selectedIndex+1)%rideView.options.length;
+            rideAngle=tilt=0;
+            look(0,0);
+            status.textContent=rideView.selectedOptions[0].textContent;
+          }else toggle();
+        }
         if(key==='e')use();
         if(key==='p')get('photo').click();
       }
@@ -246,7 +396,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   change();
   if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
   return ()=>{
-    setup.abort();release();show(help,false);show(notes,false);
+    setup.abort();activities.dispose();markers?.dispose();ticket.clear();exhibits?.dispose();hall.dispose();release();show(help,false);show(notes,false);
     guide.textContent=walkHelp;
     if(describedBy)canvas.setAttribute('aria-describedby',describedBy);
     else canvas.removeAttribute('aria-describedby');

@@ -1,0 +1,67 @@
+.walk-activity:has(.fish-atlas:not([hidden]) .fish-directory:not([hidden])){width:min(740px,calc(100vw - 24px))}
+.fish-directory{container:fish-list / inline-size}
+.fish-directory :is(p,dd,span,strong,i,button){overflow-wrap:anywhere}
+.fish-directory :is(.fish-intro,.fish-actions,.fish-pager){display:flex;align-items:center;flex-wrap:wrap;gap:.42em;justify-content:space-between}
+.fish-directory .fish-intro{padding-bottom:.32em}
+.fish-directory .fish-intro b{letter-spacing:.04em}
+.fish-directory summary{cursor:pointer;font-size:.88em;color:#155c62;text-decoration:underline;text-underline-offset:.2em;padding:.42em 0}
+.fish-intro details[open]{width:100%}
+.fish-intro details[open] div{background:#e6f3ef;padding:.75em;border-radius:10px;font-size:.94em}
+.fish-intro a{margin-right:1em}
+.fish-filters{display:grid;gap:.42em;grid-template-columns:minmax(0,1.95fr) minmax(0,1fr) minmax(0,1.3fr)}
+.fish-directory :is(input,select){
+  min-width:0;color:#133e46;background:white;font:inherit;min-height:44px;
+  border:1px solid #617c7d;border-radius:8px;padding:.4em .46em;max-width:100%;text-overflow:ellipsis
+}
+.fish-directory input::placeholder{color:#506467}
+.fish-directory .fish-pager{justify-content:flex-end;padding:.5em 0;font-size:.9em;font-weight:650}
+.fish-pager span{margin-right:auto}
+.fish-directory .fish-pager button{line-height:1;padding:.1em;font-size:1.5em;min-width:44px}
+.fish-directory .fish-pager button:disabled{opacity:.5;cursor:default}
+.fish-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11.2em),1fr));gap:.58em}
+.fish-directory .fish-card{
+  display:flex;flex-direction:column;gap:.25em;min-width:0;padding:.38em;
+  line-height:1.3;border:1px solid #9bb9b3;background:#fff;justify-content:flex-start;text-align:center
+}
+.fish-directory .fish-card:hover{border-color:#236764;background:#e6f4ea}
+.fish-card strong{font-size:1.02em}
+.fish-directory .fish-card i,.fish-directory .fish-card>span:not(.fish-sketch){font-size:.88em;font-weight:450;color:#37535a}
+.fish-sketch{
+  width:100%;border-radius:6px;position:relative;display:grid;place-items:center;
+  background:linear-gradient(152deg,#eaf8f1,#cae6ed);aspect-ratio:2.56;overflow:hidden
+}
+.fish-card:nth-child(3n+2) .fish-sketch{background:linear-gradient(153deg,#f6efd8,#d5ebd8)}
+.fish-card:nth-child(3n+3) .fish-sketch{background:linear-gradient(154deg,#edf3f5,#cedfe7)}
+.fish-sketch img{display:block;width:100%;height:auto;max-height:225px;object-fit:contain}
+.fish-sketch svg{width:100%;height:auto;display:block;min-width:0}
+.fish-sketch .fish-3d,.fish-sketch .fish-star{font-weight:bold;position:absolute;top:.23em;font-size:.76em;border-radius:5px;padding:.1em .34em}
+.fish-3d{left:.25em;background:#12494e;color:white}
+.fish-star{right:.25em;background:#ffe9a8;color:#4a3607}
+.fish-fallback{font:italic 1em Georgia,serif;color:#1c4b52}
+.walk-activity .fish-footnote,.species-page figcaption{margin:.7em 0;color:#36575a;font-size:.91em}
+.fish-directory .species-page h3{font-size:1.55em;margin-top:.6em}
+.species-page figure{margin:.78em 0}
+.species-page .fish-sketch{aspect-ratio:auto}
+.species-page .fish-sketch svg{max-height:225px}
+.fish-directory .fish-jump{width:100%;background:#155356;color:white;margin:.65em 0}
+.fish-directory .fish-jump:hover{background:#123e41;color:white}
+.species-page dl{display:grid;grid-template-columns:minmax(4em,25%) minmax(0,1fr);margin:.6em 0}
+.species-page :is(dt,dd){margin:0;border-bottom:1px solid #b5ccc9;padding:.48em .1em}
+.species-page dt{font-weight:bold}
+.species-page h4{margin:.7em 0 .32em}
+.species-page .field-source{display:flex;justify-content:flex-start}
+@container fish-list (max-width:38em){
+  .fish-filters{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .fish-filters input{grid-column:1/-1}
+  .fish-results{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.4em),1fr))}
+}
+@container fish-list (max-width:20em){
+  .fish-filters,.species-page dl{grid-template-columns:minmax(0,1fr)}
+  .fish-pager span{width:100%}
+  .fish-directory .fish-pager{justify-content:center}
+  .species-page dt{border:0;padding-bottom:0}
+}
+:root.high-contrast .fish-directory :is(.fish-sketch,.fish-sketch span,summary,details div,.fish-card,.fish-card i,.fish-footnote,figcaption,input){
+  color:#081e32!important;background:white!important;border-color:currentColor!important
+}
+:root.high-contrast .walk-activity :is(.atlas-switch,.fish-actions) button[aria-pressed=true]{text-decoration:underline;box-shadow:inset 0 0 0 2px currentColor}

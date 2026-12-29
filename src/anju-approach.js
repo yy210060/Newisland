@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
 import {bridgeRibbon} from './bridge-deck.js';
 import {materialFor} from './materials.js';
@@ -70,6 +71,7 @@ export function addAnjuApproach(group, ramp, lamps) {
       rail(.054,.096,.11,steel,from,to);
       for (const y of [.24,.40]) rail(y,.032,.031,enamel,from,to);
       rail(.58,.086,.069,brass,from,to);
+      recordRail(group,at(x,from,.58),at(x,to,.58),.086);
       const spans=Math.ceil(length*(to-from)/1.38);
       for (let j=i;j<=spans;j++) {
         const p=at(x,from+(to-from)*j/spans);

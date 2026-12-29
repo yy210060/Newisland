@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {AdditiveBlending, MeshBasicMaterial, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, Vector3} from 'three';
 import {markNightLight} from './night-lighting.js';
 import {groundHeight} from './okinawa.js';
@@ -162,6 +163,7 @@ function platform(k,detail){
       }
       if(!i)continue;
       const [a,b]=points[i-1];
+      recordRail(k,[a,Y+.659,b],[x,Y+.659,z],.082);
       if(curved)face([x,Y,z],[a,Y,b],[a,Y-.26,b],[x,Y-.26,z],i%2?cedar:'#aa623b');
       for(const h of [.20,.39,.659])rod([a,Y+h,b],[x,Y+h,z],h>.6?.041:.012,h>.6?oak:pine,6);
     }
@@ -216,6 +218,7 @@ function path(k,{rod,face}){
   }
   for(const side of [-1,1]){
     const pz=z+side*.493;
+    recordRail(k,[start,base+.64,pz],[end,Y+.64,pz],.084);
     for(const level of [-.141,.283,.64]){
       rod([start,base+level,pz],[end,Y+level,pz],level<0?.104:level>.5?.042:.017,level<0?heart:level>.5?oak:pine,8);
     }
@@ -237,6 +240,7 @@ function path(k,{rod,face}){
     }
   }
   const edge=-10.621;
+  recordRail(k,[start,base+.6,edge],[end,Y+.6,edge],.062);
   rod([start,base+.6,edge],[end,Y+.6,edge],.031,bronze);
   for(let i=0;i<=6;i++){
     const x=start+5*dx*i,y=base+5*dy*i, bottom=railY(x);

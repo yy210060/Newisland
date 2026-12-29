@@ -1,3 +1,4 @@
+import {attachRails, recordRail} from './rail-footprints.js';
 import * as THREE from 'three';
 import { terraceBase as base } from './terraces.js';
 
@@ -11,7 +12,7 @@ const up = new THREE.Vector3(0,1,0);
 // One static batch per terrace. Shearing the deck keeps both end faces
 // vertical: no overhang, gap or floating filler at the level landings.
 function assembly() {
-  const positions=[], colors=[], indices=[];
+  const positions=[], colors=[], indices=[], rails={};
   const p = new THREE.Vector3(), q = new THREE.Quaternion(), tint = new THREE.Color();
   function part(shape,x,y,z,w,h,d,color,rotation,slope=0,flatBase=false) {
     const start=positions.length/3;
@@ -62,9 +63,9 @@ function assembly() {
     const mesh=new THREE.Mesh(geometry,finish);
     mesh.name='階地花園・樓梯與折返坡道';
     mesh.receiveShadow=mesh.castShadow=true;
-    return mesh;
+    return attachRails(mesh,rails);
   }
-  return {block,rod,part,apron,finishMesh};
+  return {block,rod,part,apron,finishMesh,rails};
 }
 
 // The outer pair wrap the full switchback. At the inside of the turn both
@@ -79,6 +80,7 @@ function handrail(batch, line, rail, accent) {
     rod(vertex(p,.431),vertex(p,.473),.050,accent);
     part(bead,x,y+.53,z,.064,.064,.064,rail);
     if(!i) continue;
+    recordRail(batch.rails,line[i-1],p,.057,.53);
     for(const [dy,d] of [[.32,.032],[.53,.057]]) {
       rod(vertex(line[i-1],dy),vertex(p,dy),d,rail);
     }

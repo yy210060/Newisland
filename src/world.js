@@ -350,7 +350,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const avatar=session.createAvatar(walkProfile,invalidate);
     walker.setAvatar(avatar);
     scene.add(avatar.group);
-    walkers.setStreetVisitor(session.walking?.avatar?.id);
+    walkers.setStreetVisitor(session.walking || walker.onBoard ? avatar.id : null);
     primeLife=shadowDirty=true;
   }
   const weather = createWeather(invalidate);
@@ -1293,7 +1293,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const film=photo?.session.showcase;
     if(film && !document.hidden && film.step(time))invalidate();
     const running = !paused && !isReduced && !document.hidden && !film?.paused;
-    const walker=photo?.session.walking;
+    let walker=photo?.session.walking;
     if(photo?.session.flight && !document.hidden && photo.session.flight.step(frame,isReduced))invalidate();
     if(walker && !document.hidden && walker.step(frame,isReduced))invalidate();
     // A stationary view still accepts keyboard, wheel and touch input. The
@@ -1325,6 +1325,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     // The same frame of the train drives the view, culling and station activity.
     const rideAdvanced = shot && (running || primeLife);
     if (rideAdvanced) advanceTransit(railSeconds,tripSeconds);
+    if(shot?.street){
+      if(!document.hidden)shot.street.tickTransit(railSeconds,paused||isReduced);
+      // A door can open on this frame. Use the new observer for the lens,
+      // sound and lift controls, including on a return from the background.
+      walker=shot.walking;
+    }
     if(shot)shot.aim(activitySeconds,aspect,sky.direction);
     const frameFocus = shot?.focus ?? controls.target;
     const eye = shot?.view ?? camera;
@@ -1447,6 +1453,13 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       scheduleLabelLayout();
     }
     reachedOverviewLimit = atOverviewLimit;
+    // Local switches affect only the cutaway. Apply after automatic night
+    // and occupancy changes, including when the simulation is paused.
+    const lighting=interior?.userData.lighting;
+    if(lighting&&lighting!=='auto'){
+      const lamp=interior.children.find(part=>part.isPointLight);
+      if(lamp && lamp.visible!==(lighting==='read'))setNightLights(interior,lighting==='read');
+    }
     if (transit.bay.setFollowing(followed === 'west-bus')) shadowDirty = labelsDirty = sceneDirty = true;
     audio.update(walker?.feet ?? controls.target, walker ? detailScale : camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
       !memorial && !interior && !model, followed === 'rail');
@@ -1775,7 +1788,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       photo.session.set(this.scenicPhotos ? shot : 'free',yaw,activitySeconds,pitch,rideView);
       if(photo.session.street){
         if(!photo.session.walking)transit.bay.setWalkViewer(null);
-        walkers.setStreetVisitor(photo.session.walking?.avatar?.id);
+        walkers.setStreetVisitor(photo.session.walking || photo.session.street.onBoard ? photo.session.street.avatar.id : null);
         if(!photo.session.walking)photo.session.street.avatar.group.visible=false;
       }
       controls.enabled=photo.controlsEnabled && !photo.session.active;
@@ -1807,6 +1820,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     redrawStreet(){ if(photo?.session.walking)invalidate(); },
     streetOverview(){ onReset?.(); },
     streetPlace(id){ onPlace?.(id); },
+    streetIsland(id){ onSelect(id); },
+    setRoomLighting(mode){
+      if(!interior?.userData.cutaway)return;
+      interior.userData.lighting=mode;
+      if(mode==='auto')setNightLights(interior,Boolean(interior.userData.lit??nightActive));
+      invalidate();
+    },
+    get walkNight(){return nightActive;},
+    get walkStill(){return paused || isReduced;},
     setPhotoZoom(value) {
       if(!photo)return 1;
       if(photo.session.active){

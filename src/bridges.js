@@ -1,3 +1,5 @@
+import {recordRail} from './rail-footprints.js';
+import { memorialAccess } from "./memorial-gates.js";
 import { addAnjuApproach } from './anju-approach.js';
 import { coastalDepth, coastalWalk, coastalSpan } from './coastal-walk.js';
 import { fitLift, headroom, thresholdMaterial } from './bridge-lift.js';
@@ -156,6 +158,13 @@ function addRibbon(group, path, width, material, land, profile) {
   return mesh;
 }
 
+function edgeBarrier(group,path,material,land,offset) {
+  // Index only the clipped outline. Bridge extensions underneath island
+  // paving must never close off the street at either end.
+  addRibbon(group,path,.12,material,land,{offset,rise:.24,thickness:.24,
+    onEdge:(a,b)=>recordRail(group,a,b,.015)});
+}
+
 function extendToLand(path) {
   function inland(a, b) {
     const direction = new THREE.Vector3(a.x - b.x, 0, a.z - b.z).normalize();
@@ -183,12 +192,15 @@ function addTransfer(group,deck,surface,lamps){
   const {path,joint,axis}=housingTransfer;
   addAnjuApproach(group,path.slice(1,-1),lamps);
   for(const [a,b] of [[deck[0],joint.clone().addScaledVector(axis,-.82)],[joint.clone().addScaledVector(axis,.82),deck[1]]]){
-    addRibbon(group,[a,b],.12,surface.rail,[],{offset:-liftWidth/2+.07,rise:.24,thickness:.24});
+    edgeBarrier(group,[a,b],surface.rail,[],-liftWidth/2+.07);
   }
 }
 
+export const {memorialGates, nearMemorialGate, memorialBlocked, makeMemorialGates}=memorialAccess(bridgePath);
+
 export function makeBridges() {
   const group = new THREE.Group();
+  group.add(makeMemorialGates());
   const lifts = [];
   const lamps = [], railLights = [];
   for (const [from, to] of spans) {
@@ -221,8 +233,7 @@ export function makeBridges() {
         addTransfer(group,deck,surface,lamps);
         continue;
       }
-      addRibbon(group, ribbon, .12, surface.rail, coastlines,
-        { offset: side * (width / 2 - .07), rise: .24, thickness: .24 });
+      edgeBarrier(group,ribbon,surface.rail,coastlines,side*(width/2-.07));
     }
     if (coastal) {
       for (const top of coastalSpan(deck)) post(group,top,top.y-coastalDepth+.02);

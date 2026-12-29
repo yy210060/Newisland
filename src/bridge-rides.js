@@ -14,12 +14,16 @@ const walkLimit=2.4;
 // decline the connection instead of increasing the permitted speed.
 function cycleConnection(path,secondsNeeded) {
   const first=path.findIndex((p,i)=>i && p.y-path[i-1].y>2);
-  if(first<0 || first+4>=path.length || path[first+2].y>=path[first].y)return;
+  if(first<0)return;
+  // Guandu Bridge now includes the station junction on its level deck.
+  // Locate the descent itself, independent of how many deck nodes precede it.
+  const down=path.findIndex((p,i)=>i>first+1 && path[i-1].y-p.y>2);
+  if(down<0 || down+2>=path.length)return;
   const along=i=>pathDistance(path.slice(0,i+1));
   const last=pathDistance(path)-walkLimit*32;
-  let end=first+4;
+  let end=down+2;
   while(end+1<path.length && along(end+1)<last)end++;
-  const ranges=[[along(first)+1.65,along(first+1)-1.65],[along(first+3)+1,along(end)]];
+  const ranges=[[along(first)+1.65,along(down-1)-1.65],[along(down+1)+1,along(end)]];
   const distance=ranges.reduce((sum,[a,b])=>sum+b-a,0);
   const ease=.65, cruise=distance/walkLimit-secondsNeeded-2*ease;
   if(cruise<=0)return;

@@ -4,6 +4,7 @@ import {passengerCabin} from './passenger-cabin.js';
 import {passengerView,chaseView,tunnelSection} from './ride-camera.js';
 import {scenes,showcaseShot} from './showcase-camera.js';
 import {cameraShot} from './cinema-camera.js';
+import {expressView} from './express-view.js';
 
 // A slim gasket and dashboard anchored to the unturned driving sightline.
 // They live inside the render (including PNG), never as a page overlay.
@@ -50,7 +51,7 @@ function windowTrim(mode){
 export function photoSession(scene,transit,rides={}){
   const view=new PerspectiveCamera(54,1,.09,950),focus=new Vector3();
   const frames=new Map();
-  let tunnel;
+  let tunnel,express;
   let mode='free',started=0,vehicle,frame,yaw=0,pitch=0,rideView='driver';
   function turn(angle,tilt=0,ride=rideView){
     yaw=angle;
@@ -64,6 +65,7 @@ export function photoSession(scene,transit,rides={}){
   function set(shot,angle,seconds,tilt=0,ride='driver'){
     if(mode!==shot){
       mode=shot;
+      express=null;
       started=seconds;
       vehicle=mode==='bus'?transit.bay.vehicle:(mode==='train'||mode==='showcase')?transit.group.getObjectByName('coastal-rail-car-0'):
         mode==='cable'?rides.cable:mode==='forest'?rides.forest:null;
@@ -71,29 +73,41 @@ export function photoSession(scene,transit,rides={}){
     turn(angle,tilt,ride);
   }
   function aim(seconds,aspect,sky){
-    if(vehicle && mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
+    const personal=this.street?.expressSeconds;
+    let anchor=vehicle;
+    if(vehicle && (mode==='train'||mode==='bus') && Number.isFinite(personal)){
+      express??=expressView(mode,vehicle,transit);
+      anchor=express.seek(personal);
+    }else{
+      express=null;
+      if(vehicle && mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
+    }
     if(mode==='showcase')showcaseShot(this.showcase.index,this.showcase.progress,aspect,vehicle,view,focus,sky);
     else if(mode==='flight')this.flight.aim(view,focus,aspect);
     else if(mode==='walk')this.street.aim(view,focus,aspect);
-    else if(vehicle && rideView==='chase')chaseView(mode,vehicle,view,focus,aspect,yaw,pitch);
+    else if(vehicle && rideView==='chase')chaseView(mode,anchor,view,focus,aspect,yaw,pitch);
     else if(vehicle && rideView==='passenger'){
-      passengerView(mode,vehicle,view,focus,aspect,yaw,pitch);
-      vehicle.matrixWorld.decompose(frame.position,frame.quaternion,frame.scale);
+      passengerView(mode,anchor,view,focus,aspect,yaw,pitch);
+      anchor.matrixWorld.decompose(frame.position,frame.quaternion,frame.scale);
     }else{
       // Attach the dashboard to the cab once per frame, before applying the
       // visitor's independent head turn. It leaves the view when looking back.
       if(vehicle){
-        cameraShot(mode,seconds-started,aspect,vehicle,view,focus,0,sky);
+        cameraShot(mode,seconds-started,aspect,anchor,view,focus,0,sky);
         const dist=.18, h=dist*Math.tan(view.fov*Math.PI/360)/view.zoom;
         frame.scale.set(view.aspect*h,h,1);
         frame.quaternion.copy(view.quaternion);
         frame.position.set(0,0,-dist).applyQuaternion(view.quaternion).add(view.position);
       }
-      if(!vehicle||yaw||pitch)cameraShot(mode,seconds-started,aspect,vehicle,view,focus,yaw,sky,pitch);
+      if(!vehicle||yaw||pitch)cameraShot(mode,seconds-started,aspect,anchor,view,focus,yaw,sky,pitch);
     }
     view.updateMatrixWorld();
   }
   function paint(draw){
+    if(express && Number.isFinite(this.street?.expressSeconds))return express.paint(()=>render.call(this,draw));
+    return render.call(this,draw);
+  }
+  function render(draw){
     if(vehicle && transit.infrastructure && (mode==='train' && rideView==='chase' || mode==='showcase' && this.showcase.index===1)){
       if(tunnel===undefined){
         const arch=transit.infrastructure.getObjectByName('coastal-rail-tunnel');
@@ -118,6 +132,7 @@ export function photoSession(scene,transit,rides={}){
     tunnel?.dispose();
     tunnel=undefined;
     frames.clear();
+    express=null;
     frame=null;
   }
   return {view,focus,set,turn,aim,paint,dispose,

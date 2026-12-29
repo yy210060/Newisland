@@ -70,3 +70,24 @@
   [data-enlarged-text] #walk-tray .walk-bar{grid-template-columns:minmax(0,1fr) auto}
   [data-enlarged-text] #walk-tray #walk-route{grid-column:1/-1}
 }
+
+#walk-ticket{
+  grid-column:1/-1;display:grid;align-items:center;gap:5px;
+  grid-template-columns:minmax(0,1fr) auto;min-width:0;
+  border-top:1px solid var(--line);padding-top:5px
+}
+#walk-leg{grid-column:1/-1;overflow-wrap:anywhere;font-weight:650;line-height:1.35;padding-inline:4px}
+#walk-ticket button{white-space:normal;overflow-wrap:anywhere;line-height:1.25;border-radius:9px}
+#walk-ticket #walk-board{background:#186859;color:white}
+#walk-ticket #walk-board:hover{background:#114c49}
+#walk-ticket.travelling #walk-board{grid-column:1/-1}
+#walk-ticket.waiting{grid-template-columns:repeat(2,minmax(0,1fr))}
+:root.high-contrast #walk-ticket #walk-board{color:#081e32;background:white;border-color:currentColor}
+#walk-study{grid-column:1/-1}
+#walk-interact{
+  pointer-events:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+  background:#ffde96;color:#102e35;border-color:#754f22;box-shadow:0 2px 10px #102e3540
+}
+#walk-interact:hover{background:#fff0c4}
+#walk-tray #walk-feedback{border-inline-start:3px solid currentColor;text-wrap:pretty}
+:root.high-contrast #walk-interact{color:#081e32;background:white;border-color:currentColor}

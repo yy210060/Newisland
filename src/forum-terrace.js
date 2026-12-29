@@ -1,3 +1,4 @@
+import {recordRail, attachRails} from './rail-footprints.js';
 import * as THREE from 'three';
 import { terraceBase } from './terraces.js';
 
@@ -60,7 +61,7 @@ export function appendForumGround(vertex, indices) {
 const finish = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.74, side:THREE.DoubleSide});
 
 export function forumTerrace() {
-  const positions = [], colors = [], indices = [];
+  const positions = [], colors = [], indices = [], rails = {};
   const tint = new THREE.Color();
   function face(a,b,c,d,color) {
     const i = positions.length/3;
@@ -113,6 +114,8 @@ export function forumTerrace() {
     const outside = radius > 1;
     const base = outside ? terraceBase : floor;
     arc(radius-.025,radius+.025,0,end*step,base+.37,base+.414,bronze,!outside);
+    const grip=i=>at(radius,i*step,base+.414+(outside?0:lift(i*step)));
+    for (let i=1;i<=end;i++) recordRail(rails,grip(i-1),grip(i),.05);
     for (let i=0; i<=end; i+=8) {
       const y = base + (outside ? 0 : lift(i*step));
       arc(radius-.020,radius+.020,i*step-.014,i*step+.014,floor-.012,y+.37,teal);
@@ -145,5 +148,5 @@ export function forumTerrace() {
   court.position.set(cx,0,cz);
   court.name = '想法廣場・對話小劇場';
   court.castShadow = court.receiveShadow = true;
-  return court;
+  return attachRails(court,rails);
 }

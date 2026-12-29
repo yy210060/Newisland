@@ -131,3 +131,21 @@ test('home lights share address timing, different addresses fade separately and 
   update(3,()=> 'meal');
   assert.equal(fade.getW(0),0);
 });
+
+test('the blind controls override the day and night cycle, even with reduced motion',()=>{
+  for(const id of ['campus','villa','hospital','tower','red-tile-home-3']){
+    const room=interior(id);
+    const slat=(mode,night,still)=>{
+      room.userData.lighting=mode;
+      advance(room,7,night,still);
+      return room.getObjectByName('operable-blinds').instanceMatrix.array[4*16+13];
+    };
+    const closed=slat('read',false,true);
+    const open=slat('open',true,true);
+    const day=slat('auto',false,true),night=slat('auto',true,true);
+    assert.ok(closed<night && night<day && day<open,id);
+    assert.equal(slat('rest',false,false),closed,id);
+    assert.equal(slat('open',false,false),open,id);
+    close(room);
+  }
+});

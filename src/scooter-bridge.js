@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import { bayCount, bayNumber, bridgeSignals, crossings, laneMarks } from './road-life.js';
 import * as THREE from 'three';
 import { nightBatch } from './night-lighting.js';
@@ -53,6 +54,7 @@ function addPromenade(group, beam, box, lamps) {
     strip(outer,-.066,.11,.18,ivory);
     strip(.65,.008,.09,.014,'#be7530');
     if(!i || z>walkwayEnd-1) continue;
+    recordRail(group,at(z,outer,.63),at(end,outer,.63),.067);
     for (const h of [.23,.43,.63]) strip(outer,h,.067,.051,h===.63?ivory:steel);
     if (i%2===0) {
       box(at(z,outer,.313),.084,.648,.084,steel);

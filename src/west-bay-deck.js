@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {groundById} from './islands.js';
@@ -122,6 +123,7 @@ export function westBayDeck(){
           block(x,deckY+.236,z,.065,.472,.07,'#215064');
           lights.push({x,y:deckY+.506,z,w:.085,h:.061,d:.094});
         }
+        recordRail(group,[a.x+.465,deckY+.432,z],[b.x-.115,deckY+.432,z],.066);
         block(a.x+span*.5+.175,deckY+.432,z,span-.58,.064,.066,'#b78752');
       }
       block(a.x+.18,deckY+.012,a.z,.16,.022,4.65,'#dea337');
@@ -142,6 +144,7 @@ export function westBayDeck(){
           first.clone().addScaledVector(next,length).addScaledVector(left(next),side)];
         for(let k=1;k<rail.length;k++){
           const start=rail[k-1],end=rail[k],span=start.distanceTo(end);
+          recordRail(group,start,end,.066,.43);
           const yaw=Math.atan2(end.x-start.x,end.z-start.z),mid=start.clone().lerp(end,.5);
           const count=Math.ceil(span/1.3);
           for(let j=k===1?0:1;j<=count;j++){

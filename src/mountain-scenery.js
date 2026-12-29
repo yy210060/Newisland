@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import { summitRoad } from './wuling-road.js';
 import { forestLookout, ridgeDeck } from './alishan-lookout.js';
 import { jiufenLookout } from './jiufen-lookout.js';
@@ -295,6 +296,7 @@ function forestPlatform(k, group, curve, at, clear, pad, invalidate) {
   group.add(railing);
   const slope = Math.atan2(end.y - foot.y, length);
   for (const side of [-.44, .44]) {
+    recordRail(railing,foot.clone().addScaledVector(across,side),end.clone().addScaledVector(across,side),.065,.61);
     const middle = foot.clone().lerp(end, .5).addScaledVector(across, side);
     const rail = new THREE.Group();
     rail.position.copy(middle);

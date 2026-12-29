@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as THREE from 'three';
 import { islandTopOutline } from './terrain.js';
 
@@ -78,10 +79,14 @@ export function makeBoardwalk(g,k) {
     const dx=b[0]-a[0],dz=b[1]-a[1];
     k.part('box',(a[0]+b[0])/2,h,(a[1]+b[1])/2,Math.hypot(dx,dz)+.012,thick,wide,paint,-Math.atan2(dz,dx),0,'metal');
   };
+  const guard=(a,b,thick,wide)=>{
+    recordRail(k,[a[0],y+.63,a[1]],[b[0],y+.63,b[1]],wide);
+    beam(a,b,y+.63,thick,wide,timber);
+  };
   for (const side of [-1,1]) {
     face(corner(side,0,y),corner(side,1,y),corner(side,1,y-.21),corner(side,0,y-.21),'#784e33');
     const start=at(side,0),end=at(side,extent(side)-.085);
-    beam(start,end,y+.63,.073,.086,timber);
+    guard(start,end,.073,.086);
     for(const h of [.24,.41]) beam(start,end,y+h,.033,.035,rail);
     for (const d of [0,.48]) {
       const [x,z]=at(side,d*extent(side));
@@ -103,7 +108,7 @@ export function makeBoardwalk(g,k) {
     }
     if(previous) {
       for(const h of [.24,.41]) beam(previous,p,y+h,.031,.031,rail);
-      beam(previous,p,y+.63,.072,.09,timber);
+      guard(previous,p,.072,.09);
       beam(previous,p,y-.16,.15,.23,rail);
     }
     previous=p;

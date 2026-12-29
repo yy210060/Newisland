@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {BoxGeometry, Color, Group, InstancedMesh, MeshStandardMaterial, Object3D} from 'three';
 import {materialFor} from './materials.js';
 import {nightBatch} from './night-lighting.js';
@@ -69,6 +70,7 @@ function walkway(station) {
   function guard(side,start,end) {
     const x = edge*side, length = end-start, mid = (start+end)/2;
     if (length<.12) return;
+    recordRail(group,[x,start*grade+.576,start],[x,end*grade+.576,end],.09);
     box(x,.044,mid,.121,.118,length,steel,true);
     for (const height of [.24,.40]) box(x,height,mid,.034,.033,length,enamel,true);
     box(x,.576,mid,.089,.065,length+.06,cap,true);

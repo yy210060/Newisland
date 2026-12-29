@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {sunriseDeck} from './mountains.js';
 import {forestSwitch} from './forest-switch.js';
 import {scenicLight} from './scenic-light.js';
@@ -143,6 +144,7 @@ export function forestLookout(k,group,at,clear,platform,trailKit,curve){
   }
   const angle=Math.atan2(end-y,x1-x0);
   for(const dz of [-.447,.447]){
+    recordRail(k,[x0,y+.647,z+dz],[x1,end+.647,z+dz],.063);
     for(let i=0;i<=n;i+=2){
       const x=x0+i*run,h=y+i*rise;
       litPost(k,x,h,z+dz);
@@ -165,6 +167,7 @@ export function forestLookout(k,group,at,clear,platform,trailKit,curve){
     for(const z of [10.45,zEnd-.11])support(k,at,x,end-.292,z);
   }
   const rail=(a,b,c,d,count)=>{
+    recordRail(k,[a,end+.646,b],[c,end+.646,d],.079);
     const dx=c-a,dz=d-b;
     for(let i=0;i<count;i++)litPost(k,a+dx*i/count,end,b+dz*i/count);
     for(const h of [.245,.44,.646])box(k,(a+c)*.5,end+h,(b+d)*.5,h>.5?.079:.034,h>.5?.065:.031,Math.hypot(dx,dz),
@@ -192,6 +195,8 @@ export function ridgeDeck(k,at,clear,ground,stairs){
       litPost(k,x,y,z);
     }
   }
+  for (const z of [-12.47,-10.74]) recordRail(k,[-1.75,y+.65,z],[1.15,y+.65,z]);
+  recordRail(k,[1.14,y+.65,-12.47],[1.14,y+.65,-10.74]);
   for(const h of [.21,.41,.65]){
     for(const z of [-12.47,-10.74])box(k,-.3,y+h,z,2.9,.059,.06,h>.6?oak:moss);
     box(k,1.14,y+h,-11.605,.06,.059,1.73,h>.6?oak:moss);

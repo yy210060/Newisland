@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {createWalkGround} from '../src/walk-ground.js';
 import {makeLandmarks} from '../src/models.js';
 import {streetTrails} from '../src/street-walk.js';
-import {bridgePath, bridgeLobbies, housingTransfer, lobbyApproach} from '../src/bridges.js';
+import {makeBridges, bridgePath, bridgeLobbies, housingTransfer, lobbyApproach} from '../src/bridges.js';
 import {links, dailyLinks, groundById} from '../src/islands.js';
 import {memorialId} from '../src/memorial.js';
 import {gateZ} from '../src/entrances.js';
@@ -13,13 +13,19 @@ import {stations} from '../src/rail-data.js';
 import {stationAccess, stationFeeder} from '../src/rail-geometry.js';
 import {approaches, hallPoint} from '../src/west-bay.js';
 import {bayLifts} from '../src/west-bay-transfer.js';
-import {walkwayStart, walkwayEnd, walkwayPoint} from '../src/scooter-bridge.js';
+import {makeScooterBridge, walkwayStart, walkwayEnd, walkwayPoint} from '../src/scooter-bridge.js';
 import {civicLiftBase, deck} from '../src/civic-access.js';
 import {waterCourt} from '../src/district-designs.js';
-import {places} from '../src/places.js';
+import {places, buildingAccess} from '../src/places.js';
+import {createWalkRailings} from '../src/walk-railings.js';
+import {createTransit} from '../src/transport.js';
+import {landmarkLots} from '../src/architecture.js';
+import {ateliers} from '../src/district-ateliers.js';
 
 const trails=streetTrails();
-const ground=createWalkGround(trails,makeLandmarks(()=>{}));
+const landmarks=makeLandmarks(()=>{});
+const rails=createWalkRailings([landmarks,makeBridges().group,makeScooterBridge().group,createTransit(()=>{}).infrastructure]);
+const ground=createWalkGround(trails,landmarks,rails);
 const {sample,liftAt,safeSpawn}=ground;
 const local=(id,x,y,z)=>{
   const land=groundById.get(id);
@@ -168,4 +174,24 @@ test('West Bay concourse connects both island approaches and the station via its
   const seam=stationFeeder(shore,landing);
   const joint=landing.clone().lerp(shore,(seam.x-landing.x)/(shore.x-landing.x));
   assert.equal(follow([right,seam,joint,landing,platform]),'children');
+});
+
+test('landmark interiors, independent bookstall walls, and arcade posts are solid while all entrance sills remain accessible',()=>{
+  for (const [area,[x,z]] of Object.entries(landmarkLots)) {
+    const p=local(area,x,1.65,z);
+    assert.equal(sample(p.x,p.z),null,area);
+  }
+  const [x,z]=ateliers.soochow;
+  const stall=local('soochow',x-1.67,1.65,z-1.09);
+  assert.equal(sample(stall.x,stall.z,stall.y),null);
+  assert.ok(sample(stall.x+.5,stall.z+1.45,stall.y));
+  const [cx,cz,w,d]=landmarkLots.migration;
+  const post=local('migration',cx-(w-.15)/2,1.65,cz+d/2+.51);
+  assert.equal(sample(post.x,post.z,post.y),null);
+  assert.ok(sample(post.x+(w-.15)/6,post.z,post.y));
+  for (const place of places.filter(p=>p.interior)) {
+    const p=local(place.island,...buildingAccess(place).door);
+    assert.equal(sample(p.x,p.z,p.y)?.area,place.island,place.id);
+    assert.equal(sample(p.x,p.z-.42,p.y),null,place.id);
+  }
 });

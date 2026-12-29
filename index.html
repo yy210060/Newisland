@@ -292,8 +292,16 @@
             <button type="button" class="map-button" id="walk-view">第一人稱</button>
             <button type="button" class="map-button" id="walk-exit">回全景</button>
             <select id="walk-ride" aria-label="乘車視角" hidden><option value="driver">前窗</option><option value="passenger">乘客</option><option value="chase">車外</option></select>
+            <div id="walk-ticket" hidden>
+              <span id="walk-leg"></span>
+              <select id="walk-destination" aria-label="下車站"></select>
+              <button class="map-button" type="button" id="walk-board">搭車</button>
+              <button class="map-button" type="button" id="walk-cancel" hidden>取消候車</button>
+            </div>
+            <p id="walk-feedback" hidden tabindex="0"></p>
+            <button type="button" class="map-button" id="walk-study" aria-haspopup="dialog" hidden>讀教材與練習</button>
             <p id="walk-reading" tabindex="0" hidden></p>
-            <p id="walk-help" tabindex="0" hidden>拖曳畫面環視，用左下方向盤或 WASD 移動。左右鍵轉身，Q、R 俯仰，Shift 快走，V 切換視角，E 搭電梯或查看設施，Home 回到起點，Escape 離開。</p>
+            <p id="walk-help" tabindex="0" hidden>拖曳畫面環視，用左下方向盤或 WASD 移動。左右鍵轉身，Q、R 俯仰，Shift 快走，V 切換視角，E 操作物件、搭車或查看設施，Home 回到起點，Escape 離開。</p>
             <span id="walk-status" class="visually-hidden" role="status"></span>
           </div>
           <div class="walk-controls">
@@ -305,6 +313,7 @@
               <span aria-hidden="true"></span>
             </div>
             <div class="walk-tools">
+              <button type="button" class="map-button" id="walk-interact" hidden></button>
               <button type="button" class="map-button" id="walk-place" hidden>查看設施</button>
               <div class="walk-shortcuts">
                 <button type="button" class="map-button icon-only" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" aria-label="沿路觀察" title="沿路觀察"><span data-icon="book"></span></button>

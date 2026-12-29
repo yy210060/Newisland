@@ -151,10 +151,11 @@ export function roomFittings(room,place,from){
   let last=-1;
   return (elapsed,seconds,night,still)=>{
     movingLift?.(still?Infinity:elapsed);
-    if(rotor)rotor.rotation.y=still?0:seconds*(home?1.67:2.13);
+    const mode=room.userData.lighting;
+    if(rotor)rotor.rotation.y=still||mode==='rest'?0:seconds*(home?1.67:2.13);
     if(indicator)indicator.rotation.z=still?0:-Math.floor(seconds)*Math.PI/30;
     const lift=night ? .72 : .20;
-    const drop=still?lift:lift+.06*Math.sin(seconds*.6);
+    const drop=mode==='open'?0:mode==='read'||mode==='rest'?1:still?lift:lift+.06*Math.sin(seconds*.6);
     if(Math.abs(last-drop)<.001)return;
     last=drop;
     for(let i=0;i<blinds.length;i++){

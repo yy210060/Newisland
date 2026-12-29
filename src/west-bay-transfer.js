@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
 import {stationAccess, stationFeeder} from './rail-geometry.js';
 import {stations} from './rail-data.js';
@@ -89,6 +90,9 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
   group.add(cabin);
   const gates=[];
   for(const [height,dir] of [[bottom,lowDoor],[y,highDoor]]){
+    // Each floor's open doorway faces its own approach.
+    const rim=a=>[x+.966*Math.sin(a),height+.58,z+.966*Math.cos(a)];
+    for (let i=2;i<14;i++) recordRail(group,rim(dir+i*Math.PI/8),rim(dir+(i+1)*Math.PI/8),.075);
     const sin=Math.sin(dir),cos=Math.cos(dir);
     const px=x+sin*.82,pz=z+cos*.82;
     for(const side of [-1,1]){
@@ -162,6 +166,7 @@ export function westTransfer(){
     piece(-54.64,1.94,z,.065,.58,.065,navy);
     if(j%2===0)lights.push({x:-54.64,y:2.3,z,w:.091,h:.073,d:.091});
   }
+  recordRail(group,[-54.64,2.23,20.20],[-54.64,2.23,28.36],.065);
   for(const h of [1.89,2.23])piece(-54.64,h,24.28,.08,.067,8.16,h>2?amber:navy);
   const lifts=liftsLocal.map((lift,i)=>tower(group,lift,i,piece,lights));
   const start=point(-55.8+.8*Math.sin(angle),29.5+.8*Math.cos(angle));
@@ -187,6 +192,7 @@ export function westTransfer(){
   group.add(feeder);
   for(const edge of [l,r]){
     const length=edge.z-a.z;
+    recordRail(group,[edge.x,1.55,a.z],[edge.x,1.55,edge.z],.057);
     piece(edge.x,1.55,a.z+length/2,.057,.06,length,teal);
     piece(edge.x,1.37,edge.z,.055,.4,.055,navy);
   }
@@ -209,6 +215,7 @@ export function westTransfer(){
       const start=a.clone().add(offset),end=b.clone().add(offset);
       if(i===1)end.addScaledVector(axis,-side*.746*bend);
       else start.addScaledVector(axis,side*.746*bend);
+      recordRail(group,start,end,.085,.49);
       const center=start.clone().lerp(end,.5),len=start.distanceTo(end);
       for(const [h,w,c] of [[4.49,.13,navy],[5.09,.05,amber],[6.32,.08,teal]]){
         piece(center.x,h,center.z,.085,w,len+.032,c,yaw);

@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import {springBridge} from './wulai-spring.js';
 import {scenicLight} from './scenic-light.js';
 import * as THREE from 'three';
@@ -92,6 +93,7 @@ export function wulaiLookout(k,group,at,clear,{samplePath,ribbon,trailSurface}){
     clear(cx,(north+south)/2,width+.5,depth+.39);
   }
   function rail(a,b,n=1,light=true){
+    recordRail(k,a,b,.066,.55);
     for(const h of [.178,.342,.55]){
       beam([a[0],a[1]+h,a[2]],[b[0],b[1]+h,b[2]],h>.5?.066:.022,h>.5?oak:teal);
     }

@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 import * as THREE from 'three';
 import { nightBatch } from './night-lighting.js';
 import { west, east, axis, deck, carX, carZ, ground, civicLiftBase } from './civic-access.js';
@@ -63,6 +64,7 @@ export function makeCivicSkywalk() {
     const z=side*.610;
     const end=side<0?span/2:gate-.57;
     const width=end+span/2,x=end-width/2;
+    recordRail(root,[-span/2,.529,z],[end,.529,z],.066);
     frame.push([x,.022,z,width,.088,.068,cream],
       [x,.529,z,width,.048,.066,brass]);
     glasswork.push([x,.284,z,width,.457,.02,blue]);
@@ -94,6 +96,10 @@ const rise=deck-ground;
 export function makeCivicLift() {
   const root=exterior('空中花園電梯',carX,ground,carZ);
   const frame=[],panes=[],gates=[],lights=[];
+  for (const [level,back] of [[0,-.575],[rise,.575]]) {
+    recordRail(root,[-.594,level+.48,back],[.594,level+.48,back]);
+    for (const x of [-.594,.594]) recordRail(root,[x,level+.48,-.579],[x,level+.48,.579],.085);
+  }
   const carParts=[[0,-.037,0,1.095,.088,1.085,'#bc9465']];
   for(const side of [-1,1]){
     for(const hand of [-1,1]){

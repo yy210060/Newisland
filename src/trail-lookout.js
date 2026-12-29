@@ -1,3 +1,4 @@
+import {recordRail} from './rail-footprints.js';
 // Trail coordinate Z is measured from the center of the original site. Keep
 // the stairs inside the plot so the coast path retains its full width.
 const street=1.70, deck=1.99, front=1.25, landing=5/12;
@@ -37,6 +38,7 @@ export function trailShelter(k,place) {
   box(-1.21,(deck+street)/2-.05,.414,.68,.102,Math.hypot(1.666,deck-street),'#b4976c',pitch);
   for(const u of [-1.511,-.91]){
     box(u,2.29,.41,.045,.051,1.66,jade,pitch);
+    recordRail(k,[x+u,2.435,z-.41],[x+u,2.145,z+1.23],.045);
     for(let j=0;j<4;j++)box(u,2.188-j*.098,-.38+j*.524,.047,.546,.049,jade);
   }
   // The roof curls up at the seaward edge. Narrow copper ribs follow
@@ -65,6 +67,8 @@ export function trailShelter(k,place) {
   for(const u of [-.58,.54])box(u,2.117,-.827,.102,.291,.31,copper);
   for(let i=0;i<3;i++)box(0,2.276,-.969+.115*i,1.63,.077,.102,oak);
   for(const v of [-1.16,.022,1.18])box(1.497,2.18,v,.065,.93,.081,jade);
+  recordRail(k,[x+1.49,2.59,z-1.19],[x+1.49,2.59,z+1.19]);
+  recordRail(k,[x+.52,2.59,z+1.18],[x+1.49,2.59,z+1.18]);
   for(const h of [2.21,2.43,2.59]){
     box(1.49,h,0,.061,.047,2.38,jade);
     box(1.005,h,1.18,.97,.048,.06,h>2.5?oak:jade);
