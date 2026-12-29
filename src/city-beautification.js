@@ -5,7 +5,8 @@ import { elevation, random } from './terrain.js';
 
 const designs = {
   soochow: [
-    ['campus-court', 2.75, 6.35, 4.10, 2.45], ['campus-rain', 8.55, 1.10, 2.60, 3.20],
+    // Leave an open sightline from the south walk through the campus gate.
+    ['campus-court', -3.78, 10.10, 4.10, 2.45], ['campus-rain', 8.55, 1.10, 2.60, 3.20],
     ['campus-landing', -4.25, -9.05, 2.45, 1.65]
   ],
   gender: [['equality', 2.62, 6.55, 4.6, 3.0], ['mosaic-bench', -6.2, 1.0, 2.32, 1.12]],

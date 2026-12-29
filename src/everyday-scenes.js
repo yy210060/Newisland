@@ -66,7 +66,8 @@ export const everydayStaff=[
   },1.17),
   staff('soochow','student',3.51,shelterZ,0,{
     action:'shelter',carry:true,period:80,away:16,pace:.71,
-    path:[[3.51,shelterZ],[3.51,5.48]],look:-.23,perform:rainGear,
+    // Turn toward the fountain before the open umbrella reaches the east gate pier.
+    path:[[3.51,shelterZ],[3.51,5.03]],look:.23,perform:rainGear,
     update(p,a,day){p.hidden=!day?.rain;}
   },1.16)
 ];

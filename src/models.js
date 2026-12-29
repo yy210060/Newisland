@@ -1,3 +1,4 @@
+import { waishuanghsiGate } from './waishuanghsi-gate.js';
 import {buildRightsScene} from './rights-scenes.js';
 import { treeMeshes } from './land-trees.js';
 import {trailShelter} from './trail-lookout.js';
@@ -7,7 +8,7 @@ import {residentialBalconies,residentialWindow} from './residential-fronts.js';
 import { makeCivicSkywalk, civicSkywalkPlot, makeCivicLift, civicLiftPlot } from './skywalk.js';
 import { forumPlot } from './forum-terrace.js';
 import { makeBoardwalk } from './waterfront.js';
-import { campusFootprint, schoolShell } from './entrances.js';
+import { campusFootprint, gatePiers, schoolShell } from './entrances.js';
 import {terraces,levelFor} from './terraces.js';
 import {terraceArt} from './terrace-art.js';
 import { scooterClearings } from './scooter-bridge.js';
@@ -695,8 +696,12 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (atelier) clearings.push(atelier);
     const observation=buildRightsScene(streetscape,island);
     if (observation) clearings.push(observation);
-    // Reserve the north campus walk for the morning/evening sweeper and students.
-    if (island.id === "soochow") clearings.push({ local: [-1.17,-6.56], size: [13.1,1.74] });
+    if (island.id === terraces.campus.island) {
+      // Leave the north walk to students and the south approach clear of
+      // lamps at eye level, including the longer portrait camera path.
+      clearings.push(...gatePiers, { local: [-1.17,-6.56], size: [13.1,1.74] },
+        { local: [0,12.6], size: [4.6,4.6] });
+    }
     if (civic) clearings.push(...civic.plots);
     const mountain = island.biome === 'mountain' ? buildMountainScenery(streetscape, island, building, invalidate) : null;
     if (mountain) clearings.push(...mountain.clearings);
@@ -739,6 +744,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     if (island.id === civicIslandId) group.add(makeCivicSkywalk(),makeCivicLift());
     if (deck) group.add(deck);
     if(terrace) group.add(terraceArt(terrace));
+    if (island.id === terraces.campus.island) group.add(waishuanghsiGate());
     const publicSpace = streetscape.build();
     if (island.id === okinawa.id) {
       const statue = kit(true);

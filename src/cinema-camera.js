@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import {groundById} from './islands.js';
 import { scenicViews } from './scenic-views.js';
+import { gateZ } from './entrances.js';
 import { northHill } from './north-hill-site.js';
 
 const along = new Vector3();
@@ -64,11 +65,16 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
     fov = 53 + 22 * portrait;
     near = .06;
   } else if (mode === 'street') {
-    // Dolly parallel to the open campus forecourt, below the two pennants.
+    // Frame the arch as well as the entrance. Back up on narrow screens
+    // so the outer characters remain in frame throughout the dolly.
+    const {x,z} = groundById.get('soochow');
     const slide = Math.sin(seconds * .109 - .85);
-    eye.set(1 + slide * 2.45, 2.88, 5.57 + .17 * Math.cos(seconds * .109));
-    focus.set(1 + .34 * slide, 3.72, 1.2);
-    fov = 63 + 19 * portrait;
+    fov = 52 + 29 * portrait + 12 * (1 - MathUtils.smoothstep(ratio, .32, .44));
+    const distance = MathUtils.clamp(4.1 / (ratio * Math.tan(fov * radians / 2)), 6.05, 11.4);
+    // Once behind the waterfront walk, see over passing residents.
+    const height = 3.18 + .72 * MathUtils.smoothstep(distance, 6.05, 7.3);
+    eye.set(x + slide * 1.4, height, z + gateZ + distance + .17 * Math.cos(seconds * .109));
+    focus.set(x, 3.72, z + 2.2);
     near = .08;
   } else if (mode === 'sunset') {
     // Track the visible sun (422 units from world origin). The camera is

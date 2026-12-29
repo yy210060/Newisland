@@ -6,7 +6,7 @@ import {textBlockAttributes} from './text-selection.js';
 // Authored descriptions of the repeating scenes. Their reading order stays
 // stable even if a train, a passer-by, or the camera moves during reading.
 const descriptions = {
-  soochow:'學程鐘樓上方，一支羽毛筆劃出彎曲的墨跡。學程前，一位讀者坐在桌邊翻書。另一張桌旁，兩名學生輪流看筆記和筆電，將螢幕轉向對方。在轉角咖啡，客人放下杯子，低頭看書。雨天，一名學生從廣場走回屋簷下避雨。',
+  soochow:'外雙溪校門的白色拱頂橫跨階梯和右側的無障礙坡道。圓形校徽兩側，黑色立體字由右向左寫著「東吳大學」。學程鐘樓上方，一支羽毛筆劃出彎曲的墨跡。學程前，一位讀者坐在桌邊翻書。另一張桌旁，兩名學生輪流看筆記和筆電，將螢幕轉向對方。在轉角咖啡，客人放下杯子，低頭看書。雨天，一名學生從廣場走回屋簷下避雨。',
   gender:'屋頂上三個等高的人形一起托住兩道橫梁。倡議者在桌前攤開說明單，向推著嬰兒車的家長介紹內容。',
   justice:'屋頂攤開一本夾著紅色書籤的法典。兩人隔桌而坐，一人提筆簽署文件，再把資料移向對面，讓另一人逐頁核對。',
   migration:'屋頂有一隻燕鷗飛過兩道交會的海流。口譯員與旅人坐在地圖兩側，一人指向路線，另一人對照手上的資料。',

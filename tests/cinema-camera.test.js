@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { cameraShot } from '../src/cinema-camera.js';
 import { makeLandmarks } from '../src/models.js';
 import { railFrame } from '../src/rail-geometry.js';
@@ -32,16 +32,33 @@ test('North Hill holds the observation point on both phone and desktop and frame
   }
 });
 
-test('campus dolly retains a clear view of the entrance along its entire path', () => {
-  const scene = makeLandmarks(), camera = new PerspectiveCamera(), focus = new Vector3();
+test('campus dolly frames the gate while keeping the entrance in view across screen sizes', () => {
+  const posts = [];
+  const scene = makeLandmarks(undefined, posts), camera = new PerspectiveCamera(), focus = new Vector3();
   scene.updateMatrixWorld(true);
   const area = scene.children.find(g => g.userData.area === 'soochow' && g.isGroup);
-  const ray = new Raycaster();
-  for (let i = 0; i < 120; i++) {
-    cameraShot('street', i / 2, 1.8, null, camera, focus);
-    ray.setFromCamera({ x: 0, y: 0 }, camera);
-    const [hit] = ray.intersectObject(area);
-    assert.ok(hit && hit.point.z < 1.8, String(i));
+  const gate = area.getObjectByName('waishuanghsi-gate');
+  assert.equal(gate.userData.exterior, 'campus');
+  const bounds = new Box3().setFromObject(gate);
+  // Only foreground lamps can obscure the opening. The same ray continues
+  // through the building and out to the footpath behind the campus.
+  const lamps = posts.filter(p => p.island === 'soochow' && p.z > bounds.max.z)
+    .map(p => new Vector3(p.x, p.y + p.height, p.z));
+  const ray = new Raycaster(), corner = new Vector3();
+  for (const aspect of [.37, .46, .75, 1, 1.8]) {
+    for (let i = 0; i < 120; i++) {
+      cameraShot('street', i / 2, aspect, null, camera, focus);
+      ray.setFromCamera({ x: 0, y: 0 }, camera);
+      for (const lamp of lamps) {
+        assert.ok(ray.ray.distanceToPoint(lamp) > .32, 'lamp in front of the gate');
+      }
+      const [hit] = ray.intersectObject(area);
+      assert.ok(hit && hit.point.z < 1.8, 'entrance obscured at '+aspect+' frame '+i);
+      for (const x of [bounds.min.x,bounds.max.x]) for (const y of [bounds.min.y,bounds.max.y]) {
+        corner.set(x,y,bounds.max.z).project(camera);
+        assert.ok(Math.max(Math.abs(corner.x),Math.abs(corner.y)) < .98, 'cropped gate at '+aspect+' frame '+i);
+      }
+    }
   }
 });
 

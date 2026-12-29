@@ -4,6 +4,7 @@ import { buildPocketDetails } from './pocket-details.js';
 import { places } from './places.js';
 import { recreationFurniture } from './recreation-art.js';
 import { elevation } from './terrain.js';
+import { gatePiers } from './entrances.js';
 
 // Project only the low parts of a fixture, never its whole reserved lot.
 // Replay the placement functions once at map creation with a 2D drawing kit.
@@ -19,6 +20,9 @@ export function groundContacts(island, draw) {
       draw(x, z, w, d, yaw, shape !== 'box' && shape !== 'masonry');
     }
   };
+  if (island.id === 'soochow') {
+    for (const {local:[x,z], size:[w,d]} of gatePiers) draw(x,z,w,d,0,false);
+  }
   buildDistrictFeature(kit, island);
   buildCityBeautification(kit, island);
   buildPocketDetails(kit, island);
