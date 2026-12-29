@@ -1,4 +1,4 @@
-#map.taking-photo > :not(#viewport, #map-keyboard-help, #photo-tray, #walk-tray),
+#map.taking-photo > :not(#viewport, #map-keyboard-help, #photo-tray, #walk-tray, #capture-frame),
 #map.taking-photo #viewport > :not(canvas) { display:none!important }
 #map.taking-photo #viewport { display:block; visibility:visible }
 #photo-tray:not([hidden]) {
@@ -83,9 +83,9 @@
   #photo-tray #photo-actions {flex-wrap:wrap}
 }
 
-/* The collapsed tour keeps one native selector and only the essential controls. */
+/* Keep both scene and ride selectors readable when the controls collapse. */
 #map.touring #photo-tray:has(#photo-adjustments[hidden]) {
-  width:min(100% - 16px, 34em);
+  width:min(100% - 16px,56em);
   grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto;
   gap:4px;
@@ -121,4 +121,48 @@
     grid-template-columns:minmax(0,1fr);
     gap:2px;
   }
+}
+#photo-settings > #photo-ride-field[hidden] {display:none}
+#photo-settings > #photo-ride-field {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;grid-column:1/-1}
+#photo-home {min-width:42px}
+#photo-home svg {height:20px;width:20px}
+#map.taking-photo > #capture-frame:not([hidden]){
+  display:block!important;position:absolute;inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);z-index:8;pointer-events:none;
+}
+#capture-frame.cropped {box-shadow:0 0 0 120vmax #04192399,inset 0 0 0 1px #fff}
+#capture-frame.thirds::after {
+  content:"";position:absolute;inset:0;
+  --thirds:transparent calc(100% / 3 - .5px),#ffffffce calc(100% / 3 - .5px) calc(100% / 3 + .5px),transparent calc(100% / 3 + .5px) calc(200% / 3 - .5px),#ffffffce calc(200% / 3 - .5px) calc(200% / 3 + .5px),transparent calc(200% / 3 + .5px);
+  background:linear-gradient(90deg,var(--thirds)),linear-gradient(var(--thirds));
+  filter:drop-shadow(0 1px 1px #123847);
+}
+#photo-settings .photo-check{display:flex;align-items:center;flex-direction:row;gap:7px;min-height:44px}
+#photo-settings .photo-check input{width:21px;height:21px;min-height:0}
+#photo-tray #photo-actions {flex-wrap:wrap}
+#photo-tray #photo-actions > button {min-height:44px;}
+#photo-tray #photo-actions > .icon-only {width:44px;min-width:44px;flex:none;padding:0}
+#photo-tray #photo-actions > .icon-only svg{display:block}
+#photo-settings #photo-ride-field select{width:100%}
+#photo-tray #photo-adjustments:not([hidden]){display:grid;flex-basis:100%;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 14px}
+#photo-tray #photo-zoom-field,#photo-tray #photo-depth-field{display:block}
+#photo-tray b{font-variant-numeric:tabular-nums}
+#map #photo-tray:has(#photo-adjustments[hidden]) #photo-settings{display:flex;flex-wrap:wrap;min-width:0;flex:1 1 0}
+#map #photo-tray:has(#photo-adjustments[hidden]) #photo-shot-field {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px}
+#map #photo-tray:has(#photo-adjustments[hidden]){width:min(100% - 14px,56em)}
+#photo-tray #photo-toggle {min-width:3em}
+@container (max-width:980px) {
+  #map.touring #photo-tray:has(#photo-adjustments[hidden]),#map #photo-tray:not([hidden]) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;width:min(100% - 12px,36em)}
+}
+@container (max-width:560px){
+  #photo-tray #photo-adjustments:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}
+  #photo-tray #photo-zoom-field {grid-column:1/-1}
+  #map #photo-tray #photo-actions > .icon-only{flex:none}
+  #map #photo-tray #photo-actions > button:not(.icon-only){flex:1 1 auto;font-weight:600}
+  #map #photo-tray #photo-settings {padding:1px 3px}
+  #map #photo-tray #photo-settings > label {grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px}
+  [data-enlarged-text] #map #photo-tray #photo-adjustments {grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:420px) {
+  [data-enlarged-text] #map #photo-tray #photo-settings > #photo-shot-field {grid-template-columns:minmax(0,1fr)}
 }

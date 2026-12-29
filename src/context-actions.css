@@ -1,0 +1,62 @@
+/* Use the measured footer height, including when the large-text controls wrap. */
+#nearby-actions {
+  position:absolute;z-index:1;bottom:var(--panel-bottom,68px);left:clamp(8px,1.6cqw,18px);
+  display:flex;align-items:center;gap:4px;max-width:min(490px,100cqw - 22px);
+  padding:4px;border-radius:13px;background:#113846;color:#fff;
+  border:1px solid #89b6b7;box-shadow:0 3px 10px #09293830;
+  line-height:1.28;font-size:calc(.78rem * var(--reading-scale));overflow-wrap:anywhere;
+}
+#nearby-caption {flex:1 1 0;padding-inline:6px;max-width:15em;min-width:0}
+#nearby-actions .map-button {border-radius:8px;min-height:44px;min-width:44px;padding:5px 8px;color:#fff;background:#245865;font-weight:650;line-height:1.25;flex:none}
+#nearby-actions .map-button:hover {background:#326a78}
+#nearby-actions .nearby-close {background:none;border-color:transparent;padding:4px}
+#nearby-actions svg {flex:none}
+:root.high-contrast #map #nearby-actions,:root.high-contrast #map #nearby-actions .map-button {
+  color:var(--ink);background:white;border-color:currentColor;box-shadow:none;
+}
+:root.high-contrast #map #nearby-actions .map-button:focus-visible {outline-color:var(--ink)}
+#map:is(.taking-photo,[data-map-style="ink"]) #nearby-actions,
+#map:has(#index:not([hidden]),#tool-panel:not([hidden]),#explore-map[aria-expanded="true"]) #nearby-actions,
+body:has(#dialog[open]) #nearby-actions { display:none }
+
+@container (max-width: 520px) or (max-height: 440px) {
+  #nearby-actions .map-button:not(.nearby-close) svg {display:none}
+  #nearby-actions .map-button {padding-inline:5px}
+  #nearby-actions {gap:3px}
+}
+@container (max-height: 430px) {
+  #nearby-actions {left:112px;max-width:calc(100cqw - 235px)}
+}
+@container (max-width: 540px) or (max-height: 490px) {
+  [data-enlarged-text] #nearby-actions:not([hidden]) {flex-wrap:wrap;justify-content:space-between}
+  [data-enlarged-text] #nearby-caption {flex-basis:100%;max-width:none;padding-block:2px}
+}
+@container (max-width: 360px) and (max-height: 590px), (max-width: 725px) and (max-height: 430px) {
+  [data-enlarged-text] #nearby-caption {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  [data-enlarged-text] #nearby-actions .map-button span {display:none}
+  [data-enlarged-text] #nearby-actions .map-button svg {display:block}
+}
+@container (max-width: 725px) and (max-height: 430px) {
+  [data-enlarged-text] #nearby-actions {left:calc(50cqw - 60px)}
+}
+/* When a service is showing live status, keep the scrollable status and
+   its controls inside the gap between the zoom and camera tools. */
+@container (max-width: 860px) or (max-height: 490px) {
+  .map .map-header > .map-context-bar:has(.service-hud):not(:has(.floor-control)) {
+    position:absolute;grid-area:auto;top:calc(var(--lens-top,155px) - 7px);
+    left:54px;right:116px;max-height:clamp(48px,100cqh - var(--panel-bottom,60px) - var(--lens-top,155px) - var(--scene-reserve,155px),145px);
+    overflow:auto;pointer-events:auto;overscroll-behavior:contain;overflow-wrap:anywhere;scroll-snap-type:y proximity;
+  }
+  .map-context-bar:has(.service-hud):not(:has(.floor-control)) .map-id {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+  .model-controls:has(.service-hud):not(:has(.floor-control)) > * {scroll-snap-align:start}
+}
+@container (max-width: 360px) and (max-height: 590px) {
+  [data-enlarged-text] .map-header {--scene-reserve:65px}
+}
+@container (max-height: 430px) {
+  .map .map-header > .map-context-bar:has(.service-hud):not(:has(.floor-control)) {
+    left:112px;right:194px;top:min(23cqh,95px);max-height:48px;
+  }
+}

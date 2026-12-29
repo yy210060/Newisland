@@ -4,6 +4,8 @@ import { sceneParagraphs, sceneDescriptions } from './scene-descriptions.js';
 import { english, t } from './language.js';
 import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
+import { setupExploreGuide } from './explore-guide.js';
+import './explore-guide.css';
 import { qualityName, handsetQuery } from './render-quality.js';
 import { lessonEditor, lessonTopics } from './lesson-route.js';
 import { preloadStreets } from './street-cache.js';
@@ -24,7 +26,7 @@ import { figuresById } from './citizens.js';
 import { memorialId, memorialSetting, memorialChapterSetting } from './memorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
 import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
-import { setupMapDock } from './map-dock.js';
+import { setupMapDock, setupExploreDock } from './map-dock.js';
 import { createInkMap } from './ink-map.js';
 import { promoApp } from './promo-ui.js';
 import { communityApp } from './community-ui.js';
@@ -86,6 +88,11 @@ async function loadWorld() {
     world = createWorld($('#viewport'), islands, { onSelect: openIsland,
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onHomeActivity: community.homeStatus,
+      nearbyActions: {
+        photo: (shot,trigger,ride) => beginPhoto(world,shot,trigger,ride),
+        walk: beginWalk, person: community.person, personName: community.residentName,
+        transport: community.transport, follow: id => world.follow(id)
+      },
       onPerson: community.person, onTransport: community.transport, onBridge: community.bridge, reduced: reduceMotion(), quality: qualityPicker.value,
       onDaylight(on) { night = on; updatePressed($('[data-action="night"]'), on); },
       onOverview: clearMapSelection, onReset: resetMap,
@@ -150,8 +157,21 @@ function setNight(on) {
 
 const mobileMap = matchMedia('(max-width: 650px), (max-height: 600px)');
 const map = $('#map');
+setupExploreDock(map);
+setupExploreGuide(map,showDialog);
+$('#explore-rides').addEventListener('click',()=>community.transport('network'));
+$('#explore-sites').addEventListener('click',()=>{
+  const sites = [['yanbaru','北丘遠眺'],['lookout','山徑眺海'],['qixing','九份燈籠街'],
+    ['shamao','烏來觀瀑'],['hehuan','武嶺遠景'],['tashan','阿里山林鐵']];
+  showDialog('景點導覽','<div class="scenic-list">'+sites.map(([id,name])=>
+    '<button class="button secondary" type="button" data-action="scenic-photo" data-site="'+id+'">'+icon('camera',18)+t(name)+'</button>').join('')+'</div>');
+});
+$('#north-up').addEventListener('click',()=>with3D(scene=>{
+  if(orbiting){orbiting=false;syncActivity();}
+  scene.northUp();
+}));
 const weeklyNews = watchWeeklyIssues(document);
-const { begin: beginPhoto, finish: endPhoto } = setupPhotoMode(map, with3D, announce);
+const { begin: beginPhoto, finish: endPhoto, walk: beginWalk } = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
 const qualityPicker = $('#map-quality');
@@ -382,6 +402,8 @@ const portraitPanel = matchMedia('(max-width: 650px) and (orientation: portrait)
 function measureMapPanels() {
   const { top, bottom } = map.getBoundingClientRect();
   map.style.setProperty('--map-height', (bottom - top) + 'px');
+  const rightBottom=$('.map-header-actions').getBoundingClientRect().bottom;
+  map.style.setProperty('--lens-top', Math.ceil(rightBottom-top+6)+'px');
   const endpoints = ['.promo-strip', '.map-header-actions', '.map-context-bar', ...(portraitPanel.matches ? ['.map-hud-left'] : [])]
     .map(selector => $(selector)).filter(element => !element.hidden)
     .map(element => element.getBoundingClientRect().bottom);

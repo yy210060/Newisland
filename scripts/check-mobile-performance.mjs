@@ -1,11 +1,13 @@
 // Usage: ATLAS_QA_DIST=artifacts/cloudflare-pages ATLAS_QA_ARTIFACTS=artifacts/qa/perf node scripts/check-mobile-performance.mjs mobile desktop
+// 'nearby' tests scenic actions, the selected trail and keyboard focus.
+// 'camera' checks the 360° seam and photo downloads in the real WebGL scene.
 // 'motion' samples animated frames. 'lifecycle' tests page visibility and
 // automatic quality. ATLAS_QA_CLOSE=1 also captures street level and return.
 // ATLAS_QA_FIRST=1 stops at the first submitted frame for cold-load comparisons.
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {residents} from '../src/citizens.js';
@@ -48,6 +50,7 @@ try {
     });
     await page.addInitScript(({now,active,lifecycle})=>{
       Date.now=()=>now;
+      localStorage.setItem('scu-atlas-explore-guide-v1','true');
       let seed=12855;
       Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       if(!lifecycle)localStorage.setItem('scu-atlas-quality-v1','"standard"');
@@ -84,6 +87,90 @@ try {
     },{now,active,lifecycle});
     await page.goto(origin+'/#map',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
+    if(device==='nearby'){
+      const press=id=>page.locator(id).click({timeout:60000});
+      await press('#explore-map');
+      await press('#explore-sites');
+      await press('#dialog [data-site="yanbaru"]');
+      await press('#photo-exit');
+      const nearby=page.locator('#nearby-actions');
+      await nearby.waitFor({state:'visible',timeout:40000});
+      console.log('nearby',await nearby.innerText());
+      await page.screenshot({path:resolve(output,'nearby.png')});
+      await press('#nearby-actions [aria-controls="walk-tray"]');
+      await page.locator('#walk-tray').waitFor({state:'visible'});
+      assert.equal(await page.inputValue('#walk-route'),'yanbaru');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(()=>document.activeElement?.closest('#nearby-actions')!==null);
+      await press('#nearby-actions [aria-controls="photo-tray"]');
+      assert.equal(await page.inputValue('#photo-shot'),'yanbaru');
+      await page.keyboard.press('Escape');
+      await press('#nearby-actions .nearby-close');
+      assert(await nearby.isHidden());
+      await page.close();
+      assert.deepEqual(issues,[]);
+      console.log('Nearby scenic actions passed');
+      continue;
+    }
+    if(device==='camera'){
+      const press=id=>page.locator(id).click();
+      const choose=(id,value)=>page.locator(id).selectOption(value);
+      const snapshot=async(name,aspect)=>{
+        const download=page.waitForEvent('download');
+        await press(name==='walk'?'#walk-photo':'#photo-save');
+        const path=resolve(output,name+'.png');
+        await (await download).saveAs(path);
+        const data=await readFile(path);
+        const w=data.readUInt32BE(16),h=data.readUInt32BE(20);
+        console.log(name,w,h,data.length);
+        assert(data.length>1500);
+        if(aspect)assert.equal(w/h,aspect);
+      };
+      await page.evaluate(()=>document.querySelector('#map').scrollIntoView({block:'end'}));
+      await page.screenshot({path:resolve(output,'map.png')});
+      await press('#take-photo');
+      await page.focus('#viewport canvas');
+      await page.keyboard.press('+');
+      await page.waitForFunction(()=>document.querySelector('#photo-zoom').valueAsNumber>100);
+      await press('#photo-home');
+      assert.equal(await page.inputValue('#photo-zoom'),'100');
+      await choose('#photo-shot','train');
+      await choose('#photo-ride','passenger');
+      await press('#photo-toggle');
+      await choose('#photo-format','square');
+      await press('#photo-grid');
+      await press('#photo-toggle');
+      assert(await page.locator('#capture-frame').isVisible());
+      await snapshot('passenger',1);
+      await page.screenshot({path:resolve(output,'controls.png')});
+      await page.locator('#photo-yaw').evaluate(e=>{
+        e.value=-179;
+        e.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await page.focus('#photo-home');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.inputValue('#photo-yaw'),'176');
+      const box=await page.locator('#viewport canvas').boundingBox();
+      const y=box.y+box.height*.45;
+      await page.mouse.move(box.x+box.width*.65,y);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.35,y,{steps:3});
+      await page.mouse.up();
+      assert(Number(await page.inputValue('#photo-yaw'))< -120);
+      await choose('#photo-ride','chase');
+      await press('#photo-toggle');
+      await choose('#photo-format','wide');
+      await press('#photo-toggle');
+      await snapshot('chase',16/9);
+      await press('#photo-exit');
+      await press('#explore-map');
+      await press('#walk-map');
+      await snapshot('walk');
+      await press('#walk-exit');
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
     if(process.env.ATLAS_QA_FIRST==='1'){
       const first=await page.evaluate(()=>window.perf.first);
       assert.deepEqual(issues,[]);

@@ -31,3 +31,10 @@
 }
 [data-enlarged-text] #walk-tray .walk-bar{grid-template-columns:minmax(0,1fr) auto}
 [data-enlarged-text] #walk-tray .walk-tools{grid-column:1/-1;grid-row:2}
+#walk-tray .walk-tools #walk-ride {width:auto;max-width:100%;flex:1 1 7em}
+#walk-tray .walk-tools #walk-ride[hidden]{display:none}
+@container (max-width:420px) {
+  [data-enlarged-text] #walk-tray #walk-route {grid-column:1/-1}
+  [data-enlarged-text] #walk-tray .walk-tools {grid-column:1}
+  [data-enlarged-text] #walk-tray #walk-exit {grid-column:2;grid-row:2}
+}

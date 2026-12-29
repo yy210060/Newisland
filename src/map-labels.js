@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 const projected = new Vector3();
-const controlsSelector = '.map-overview, .map-header-actions, .promo-strip, .map-footer > *, .tool-dock, .map-context-bar, #index:not([hidden])';
+const controlsSelector = '.lens-dock, #nearby-actions, .map-overview, .map-header-actions, .promo-strip, .map-footer > *, .tool-dock, .map-context-bar, #index:not([hidden])';
 const clearance = 3;
 function displacementGrid(xLimit, yLimit, dx, dy) {
   const grid = [];

@@ -1,4 +1,9 @@
 const paths = {
+  camera: '<path d="m4 7 3 0 2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>',
+  discover: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4Z"/>',
+  binocular: '<path d="M2 15 5 6h4l2 9m2 0 2-9h4l3 9M10 11h4M6 4h2m8 0h2"/><circle cx="6.5" cy="16" r="4.5"/><circle cx="17.5" cy="16" r="4.5"/>',
+  walk: '<circle cx="14" cy="4" r="2"/><path d="m6 13 1-4 5-1 4 4 3 .5M12 8l-2 7-1 4-4 2m6-9 5 5 1 5"/>',
+  routes: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/>',
   map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8"/><circle cx="9" cy="7" r="4"/>',
   message: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h.01m4 0h.01m4 0h.01"/>',

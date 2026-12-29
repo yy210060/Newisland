@@ -1,8 +1,10 @@
 import {PerspectiveCamera, Vector3, BoxGeometry, Mesh, MeshBasicMaterial, Color, Float32BufferAttribute} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {passengerCabin} from './passenger-cabin.js';
+import {passengerView,chaseView,tunnelSection} from './ride-camera.js';
 import {cameraShot} from './cinema-camera.js';
 
-// A slim gasket and dashboard fixed to the passenger's side of the lens.
+// A slim gasket and dashboard anchored to the unturned driving sightline.
 // They live inside the render (including PNG), never as a page overlay.
 function windowTrim(mode){
   const bus=mode==='bus', cable=mode==='cable', forest=mode==='forest';
@@ -47,44 +49,77 @@ function windowTrim(mode){
 export function photoSession(scene,transit,rides={}){
   const view=new PerspectiveCamera(54,1,.09,950),focus=new Vector3();
   const frames=new Map();
-  let mode='free',started=0,vehicle,frame,yaw=0;
-  function set(shot,angle,seconds){
+  let tunnel;
+  let mode='free',started=0,vehicle,frame,yaw=0,pitch=0,rideView='driver';
+  function turn(angle,tilt=0,ride=rideView){
     yaw=angle;
-    if(mode===shot)return;
-    mode=shot;
-    started=seconds;
-    vehicle=mode==='bus'?transit.bay.vehicle:mode==='train'?transit.group.getObjectByName('coastal-rail-car-0'):
-      mode==='cable'?rides.cable:mode==='forest'?rides.forest:null;
-    frame=null;
-    if(vehicle){
-      if(!frames.has(mode))frames.set(mode,windowTrim(mode));
-      frame=frames.get(mode);
+    pitch=tilt;
+    rideView=ride;
+    if(!vehicle||ride==='chase'){frame=null;return;}
+    const key=mode+'-'+ride;
+    if(!frames.has(key))frames.set(key,ride==='passenger'?passengerCabin(mode):windowTrim(mode));
+    frame=frames.get(key);
+  }
+  function set(shot,angle,seconds,tilt=0,ride='driver'){
+    if(mode!==shot){
+      mode=shot;
+      started=seconds;
+      vehicle=mode==='bus'?transit.bay.vehicle:mode==='train'?transit.group.getObjectByName('coastal-rail-car-0'):
+        mode==='cable'?rides.cable:mode==='forest'?rides.forest:null;
     }
+    turn(angle,tilt,ride);
   }
   function aim(seconds,aspect,sky){
-    if(mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
+    if(vehicle && mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
     if(mode==='walk')this.street.aim(view,focus,aspect);
-    else cameraShot(mode,seconds-started,aspect,vehicle,view,focus,yaw,sky);
+    else if(vehicle && rideView==='chase')chaseView(mode,vehicle,view,focus,aspect,yaw,pitch);
+    else if(vehicle && rideView==='passenger'){
+      passengerView(mode,vehicle,view,focus,aspect,yaw,pitch);
+      vehicle.matrixWorld.decompose(frame.position,frame.quaternion,frame.scale);
+    }else{
+      // Attach the dashboard to the cab once per frame, before applying the
+      // visitor's independent head turn. It leaves the view when looking back.
+      if(vehicle){
+        cameraShot(mode,seconds-started,aspect,vehicle,view,focus,0,sky);
+        const dist=.18, h=dist*Math.tan(view.fov*Math.PI/360)/view.zoom;
+        frame.scale.set(view.aspect*h,h,1);
+        frame.quaternion.copy(view.quaternion);
+        frame.position.set(0,0,-dist).applyQuaternion(view.quaternion).add(view.position);
+      }
+      if(!vehicle||yaw||pitch)cameraShot(mode,seconds-started,aspect,vehicle,view,focus,yaw,sky,pitch);
+    }
     view.updateMatrixWorld();
   }
   function paint(draw){
-    if(!vehicle)return draw();
+    if(mode==='train' && rideView==='chase' && transit.infrastructure){
+      if(tunnel===undefined){
+        const arch=transit.infrastructure.getObjectByName('coastal-rail-tunnel');
+        tunnel=arch?tunnelSection(arch):null;
+      }
+      if(tunnel)return tunnel.paint(view,focus,vehicle,draw);
+    }
+    if(!frame)return draw();
     const visible=vehicle.visible;
-    const dist=.34;
-    const h=dist*Math.tan(view.fov*Math.PI/360)/view.zoom;
-    frame.scale.set(view.aspect*h,h,1);
-    frame.quaternion.copy(view.quaternion);
-    frame.position.set(0,0,-dist).applyQuaternion(view.quaternion).add(view.position);
     vehicle.visible=false;
     scene.add(frame);
     try {return draw();}
     finally {scene.remove(frame);vehicle.visible=visible;}
   }
-  return {view,focus,set,aim,paint,
+  function dispose(){
+    for(const item of frames.values())item.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    });
+    tunnel?.dispose();
+    tunnel=undefined;
+    frames.clear();
+    frame=null;
+  }
+  return {view,focus,set,turn,aim,paint,dispose,
     get walking(){return mode==='walk'?this.street:null;},
     get active(){return mode!=='free';},
     get highland(){return mode==='sunrise'||mode==='cloudbank';},
-    get scale(){return mode==='aerial'?1.8:3.9;},
-    dispose(){for(const mesh of frames.values()){mesh.geometry.dispose();mesh.material.dispose();}frames.clear();}
+    get scale(){return mode==='aerial'?1.8:3.9;}
   };
 }

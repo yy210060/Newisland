@@ -1,3 +1,4 @@
+import {bearing,inclination} from './view-turn.js';
 import {streetTrails,streetWalker} from './street-walk.js';
 import {english,t} from './language.js';
 import {walkNote} from './walk-notes.js';
@@ -7,7 +8,7 @@ const rides=['train','bus','forest','cable'];
 const keyActions={w:'forward',s:'back',a:'left',d:'right',
   arrowup:'forward',arrowdown:'back',arrowleft:'left',arrowright:'right'};
 
-export function openStreet(map,scene,overview,finish){
+export function openStreet(map,scene,overview,finish,routeId){
   const get=id=>map.querySelector('#walk-'+id);
   const tray=get('tray'),select=get('route'),place=get('place'),progress=get('progress');
   const canvas=map.querySelector('#viewport canvas'),status=get('status');
@@ -28,8 +29,10 @@ export function openStreet(map,scene,overview,finish){
   }
   select.replaceChildren();
   for(const route of trails)add(route.group,route.name,route.id);
-  ['列車前窗','西灣 B1 車窗','阿里山列車前窗','烏來纜車'].forEach((name,i)=>add('轉乘觀光',name,rides[i]));
-  let riding=false,trail,rideAngle=0,drag=null,previous='';
+  ['環島列車','西灣 B1 公車','阿里山列車','烏來纜車'].forEach((name,i)=>add('轉乘觀光',name,rides[i]));
+  let riding=false,trail,rideAngle=0,tilt=0,drag=null,previous='';
+  const rideView=get('ride');
+  rideView.value='driver';
   const notes=get('notes'),reading=get('reading'),help=get('help-button');
   let shownArea;
   function readArea(){
@@ -51,8 +54,9 @@ export function openStreet(map,scene,overview,finish){
   });
   function look(dx,dy){
     if(riding){
-      rideAngle=Math.max(-35,Math.min(35,rideAngle+dx*57.3));
-      scene.composePhoto('auto','auto',0,select.value,rideAngle);
+      rideAngle=bearing(rideAngle+dx*180/Math.PI);
+      tilt=inclination(tilt+dy*180/Math.PI);
+      scene.lookAround(rideAngle,tilt,rideView.value);
     }else{
       walker.turn(dx,dy);
       scene.redrawStreet();
@@ -75,17 +79,19 @@ export function openStreet(map,scene,overview,finish){
     release();
     riding=rides.includes(select.value);
     tray.classList.toggle('riding',riding);
+    rideView.hidden=!riding;
     notes.hidden=riding;
     if(riding)show(notes,false);
-    rideAngle=0;
+    rideAngle=tilt=0;
     status.textContent=previous='';
     const next=trails.find(route=>route.id===select.value);
     if(next && next!==trail)walker.select(next);
     if(next)trail=next;
     place.hidden=riding||!trail?.place;
-    scene.composePhoto('auto','auto',0,riding?select.value:'walk');
+    scene.composePhoto('auto','auto',0,riding?select.value:'walk',0,0,rideView.value);
   }
   on(select,'change',change);
+  on(rideView,'change',()=>{rideAngle=tilt=0;look(0,0);});
   on(get('exit'),'click',overview);
   on(place,'click',()=>{
     if(!trail?.place||riding)return;
@@ -98,13 +104,14 @@ export function openStreet(map,scene,overview,finish){
   });
   on(get('forward-view'),'click',()=>{
     walker.resetLook();
-    rideAngle=0;
+    rideAngle=tilt=0;
     look(0,0);
   });
   const inputs=new Map();
   function down(id,action){
     if(riding){
-      if(action==='right'||action==='left')look(action==='right'?.16:-.16,0);
+      if(action==='right'||action==='left') look(action==='right'?.16:-.16,0);
+      else look(0,action==='forward'?.12:-.12);
       return;
     }
     if(inputs.has(id))return;
@@ -156,7 +163,8 @@ export function openStreet(map,scene,overview,finish){
   on(document,'keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p'))return;
     const key=e.key.toLowerCase();
-    if((e.target===select||e.target===progress)&&(key.startsWith('arrow')||key==='home'))return;
+    if((e.target===select||e.target===rideView||e.target===progress)&&(key.startsWith('arrow')||key==='home'))return;
+    if(key==='home'&&riding){e.preventDefault();rideAngle=tilt=0;look(0,0);return;}
     if(key==='home'&&!riding){
       e.preventDefault();
       walker.resetLook();walker.seek(0);scene.redrawStreet();return;
@@ -172,6 +180,7 @@ export function openStreet(map,scene,overview,finish){
   on(map,'focusout',e=>{if(!map.contains(e.relatedTarget))release();});
   scene.setStreet(walker);
   tray.hidden=false;
+  if(routeId && trails.some(route=>route.id===routeId))select.value=routeId;
   change();
   if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
   select.focus({preventScroll:true});

@@ -16,6 +16,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="/mark.svg">
   <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/explore.css">
   <title>東吳人權島｜台灣人權探索圖冊</title>
 </head>
 <body>
@@ -70,6 +71,7 @@
               <div id="map-controls" class="map-controls">
                 <button class="map-button icon-only" data-map-3d data-action="zoom-in" aria-label="放大地圖" title="放大"><span data-icon="plus"></span></button>
                 <button class="map-button icon-only" data-map-3d data-action="zoom-out" aria-label="縮小地圖" title="縮小"><span data-icon="minus"></span></button>
+                <button type="button" id="north-up" class="map-button icon-only" data-map-3d aria-label="轉回正北" title="轉回正北"><span data-icon="navigation"></span><span aria-hidden="true">N</span></button>
                 <button id="collapse-tools" class="map-button icon-only" type="button" aria-label="更多地圖工具" title="更多地圖工具" aria-expanded="false" aria-controls="tool-panel"><span data-icon="settings"></span></button>
               </div>
               <div id="tool-panel" class="tool-panel" hidden>
@@ -80,16 +82,11 @@
                   <option value="eco">省電</option><option value="standard" selected>標準</option>
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
-                <button class="map-button" type="button" data-map-3d id="tour-map" aria-controls="photo-tray">沉浸觀光</button>
-                <button class="map-button" type="button" data-map-3d id="walk-map" aria-controls="walk-tray">街道漫遊</button>
-                <button class="map-button" type="button" data-map-3d id="take-photo" aria-controls="photo-tray">拍照模式</button>
                 <button type="button" class="map-button" data-action="map-access" aria-haspopup="dialog">無障礙與閱讀設定</button>
+                <button type="button" class="map-button" id="explore-guide-open" data-map-3d aria-haspopup="dialog">操作教學</button>
                 <button type="button" class="map-button" data-action="describe-scenes" data-map-3d aria-haspopup="dialog">場景描述</button>
-                <div class="compass" data-map-3d aria-hidden="true"><b>N</b><span data-icon="navigation"></span></div>
                 <button class="map-button" data-map-3d data-action="orbit" aria-pressed="false">環繞</button>
                 <button class="map-button" data-map-3d data-action="labels" aria-pressed="true">島名</button>
-                <button class="map-button" data-action="people" data-residents-label>島民</button>
-                <button class="map-button" type="button" data-action="network" aria-haspopup="dialog">全島交通與轉乘</button>
                 <button id="promo-reopen" class="map-button" type="button" aria-controls="promo-strip" hidden>顯示宣傳輪播</button>
                 <div class="map-button zoom-level" data-map-3d><span class="visually-hidden">地圖縮放</span> <span id="zoom-level">100%</span></div>
               </div>
@@ -122,6 +119,16 @@
             <div id="model-controls" class="model-controls" role="group" aria-label="目前場景工具"></div>
           </div>
         </div>
+        <div class="lens-dock" data-map-3d role="group" aria-label="拍照與探索">
+          <button class="map-button" type="button" id="take-photo" aria-label="拍照模式" title="拍照模式" aria-controls="photo-tray"><span data-icon="camera"></span><span>拍照</span></button>
+          <button class="map-button" type="button" id="explore-map" aria-expanded="false" aria-controls="explore-menu"><span data-icon="discover"></span><span>探索</span></button>
+          <div id="explore-menu" role="group" aria-label="探索方式">
+            <button class="map-button" type="button" id="walk-map" aria-controls="walk-tray"><span data-icon="walk"></span><span>街道漫遊</span></button>
+            <button class="map-button" type="button" id="tour-map" aria-controls="photo-tray"><span data-icon="binocular"></span><span>沉浸觀光</span></button>
+            <button class="map-button" type="button" id="explore-rides" aria-haspopup="dialog"><span data-icon="train"></span>全島交通與轉乘</button>
+            <button class="map-button" type="button" id="explore-sites" aria-haspopup="dialog"><span data-icon="map"></span>景點導覽</button>
+          </div>
+        </div>
         <div id="world-status" class="world-status" role="status">正在繪製群島…</div>
         <div class="map-footer">
           <div class="map-legend" data-map-3d><i></i> 學程主島 <i></i> 議題島 <i></i> 交通路線</div>
@@ -130,6 +137,8 @@
           <button class="map-button index-jump" data-action="index" aria-expanded="false" aria-controls="index"><span data-icon="book"></span><span data-index-label>議題索引</span></button>
           <button class="map-button rail-button" data-map-3d data-action="rail"><span data-icon="train"></span> 沿線列車</button>
           <button class="map-button" type="button" data-map-ink data-action="return-3d"><span data-icon="layers"></span>回到 3D</button>
+          <button class="map-button dock-network" type="button" data-action="network" aria-label="全島交通與轉乘" title="全島交通與轉乘" aria-haspopup="dialog"><span data-icon="routes"></span><span>交通</span></button>
+          <button class="map-button dock-people" type="button" data-action="people" aria-haspopup="dialog"><span data-icon="users"></span><span data-residents-label>島民</span></button>
           <div class="map-hint" data-map-3d><span data-icon="mouse"></span> 拖曳旋轉 · 滾輪或雙指縮放</div>
           <div class="ink-scroll-tools" data-map-ink role="group" aria-label="展卷方向">
             <button class="map-button icon-only" type="button" data-action="ink-left" aria-label="向左展卷">←</button>
@@ -169,6 +178,8 @@
             <select id="walk-route" aria-label="步行路線與交通工具" aria-describedby="walk-help"></select>
             <button type="button" class="map-button" id="walk-exit">回全景</button>
             <div class="walk-tools">
+              <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="camera"></span></button>
+              <select id="walk-ride" aria-label="乘車視角" hidden><option value="driver">前窗</option><option value="passenger">乘客</option><option value="chase">車外</option></select>
               <button type="button" class="map-button" id="walk-place">查看設施</button>
               <button type="button" class="map-button" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" hidden>沿路觀察</button>
               <button type="button" class="map-button" id="walk-help-button" aria-controls="walk-help" aria-expanded="false">操作</button>
@@ -186,13 +197,14 @@
             <button type="button" class="map-button" id="walk-forward-view" aria-label="面向前方">◎</button>
           </div>
         </div>
+        <div id="capture-frame" aria-hidden="true" hidden></div>
         <div id="photo-tray" role="group" aria-label="取景與拍照" hidden>
           <div id="photo-settings">
             <label id="photo-shot-field">鏡頭<select id="photo-shot">
               <option value="free">自由取景</option><option value="aerial">空中巡航</option>
-              <option value="street">東吳街景</option><option value="train">列車前窗</option>
-              <option value="bus">西灣 B1 車窗</option>
-              <option value="cable">烏來纜車</option><option value="forest">阿里山列車前窗</option>
+              <option value="street">東吳街景</option><option value="train">環島列車</option>
+              <option value="bus">西灣 B1 公車</option>
+              <option value="cable">烏來纜車</option><option value="forest">阿里山列車</option>
               <option value="sunset">海岸夕照</option>
               <option value="yanbaru">北丘遠眺</option>
               <option value="qixing">九份燈籠街</option><option value="shamao">烏來觀瀑</option>
@@ -200,10 +212,11 @@
               <option value="lookout">山徑眺海</option>
               <option value="sunrise">阿里山晨曦</option><option value="cloudbank">武嶺雲海</option>
             </select></label>
+            <label id="photo-ride-field" hidden>視角<select id="photo-ride"><option value="driver">前窗</option><option value="passenger">乘客</option><option value="chase">車外</option></select></label>
             <div id="photo-adjustments">
               <label id="photo-yaw-field" for="photo-yaw" hidden>
                 <span>左右轉頭 <b id="photo-angle" aria-hidden="true">0°</b></span>
-                <input id="photo-yaw" type="range" min="-35" max="35" step="1" value="0" aria-valuetext="正前方">
+                <input id="photo-yaw" type="range" min="-180" max="180" step="1" value="0" aria-valuetext="正前方">
               </label>
               <label>光線<select id="photo-time">
                 <option value="auto">目前</option><option value="dawn">晨曦</option>
@@ -213,6 +226,15 @@
                 <option value="auto">目前</option><option value="clear">晴朗</option><option value="cloud">多雲</option>
                 <option value="rain">雨天</option><option value="fog">薄霧</option>
               </select></label>
+              <label>照片比例<select id="photo-format">
+                <option value="full">原畫面</option><option value="wide">橫式 16∶9</option>
+                <option value="portrait">直式 3∶4</option><option value="square">方形 1∶1</option>
+              </select></label>
+              <label class="photo-check"><input type="checkbox" id="photo-grid">九宮格</label>
+              <div id="photo-zoom-field">
+                <label for="photo-zoom">鏡頭倍率</label> <b id="photo-magnification">1×</b>
+                <input type="range" id="photo-zoom" min="100" max="300" step="5" value="100">
+              </div>
               <div id="photo-depth-field">
                 <div><label for="photo-focus">景深</label> <b id="photo-level" aria-hidden="true">0</b>
                   <span id="photo-depth-tip">第 7 級為移軸</span></div>
@@ -222,7 +244,8 @@
           </div>
           <div id="photo-actions">
             <button type="button" class="map-button icon-only" id="tour-pause" data-action="pause" aria-label="暫停活動" title="暫停活動" hidden><span data-icon="pause"></span></button>
-            <button type="button" class="map-button" id="photo-toggle" aria-controls="photo-settings" aria-expanded="true">收合設定</button>
+            <button type="button" class="map-button icon-only" id="photo-home" aria-label="鏡頭回正" title="鏡頭回正"><span data-icon="navigation"></span></button>
+            <button type="button" class="map-button" id="photo-toggle" aria-controls="photo-adjustments" aria-expanded="true">收合設定</button>
             <button type="button" class="map-button" id="photo-save">儲存照片</button>
             <button type="button" class="map-button" id="photo-exit">結束取景</button>
           </div>

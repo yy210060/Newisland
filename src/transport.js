@@ -150,6 +150,7 @@ function track(parent, invalidate, displays) {
 
 function makeTunnel(parent) {
   const group = new THREE.Group();
+  group.name = 'coastal-rail-tunnel';
   group.userData.transport = 'rail';
   const bands = [[], [], []], segments = 23, columns = 12;
   function profile(step, edge) {

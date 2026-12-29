@@ -9,7 +9,7 @@ const radians = Math.PI / 180;
 
 // Absolute time, no accumulated drift or easing on entry. A paused shot is
 // reproducible at any viewport size and the manual pan still works at t=0.
-export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0, sky) {
+export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0, sky, pitch = 0) {
   const eye = view.position;
   const ratio = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
   const portrait = 1 - MathUtils.smoothstep(ratio, .52, 1.65);
@@ -90,7 +90,17 @@ export function cameraShot(mode, seconds, aspect, vehicle, view, focus, yaw = 0,
     fov = 48 + 27 * portrait;
     near = .42;
   }
-  if (yaw) focus.sub(eye).applyAxisAngle(up, -MathUtils.clamp(yaw, -35, 35) * radians).add(eye);
+  if (yaw || pitch) {
+    focus.sub(eye).applyAxisAngle(up, -(yaw%360)*radians);
+    if (pitch) {
+      const horizontal=Math.hypot(focus.x,focus.z);
+      const angle=MathUtils.clamp(Math.atan2(focus.y,horizontal)+pitch*radians,-1.42,1.42);
+      const radius=focus.length();
+      focus.multiplyScalar(radius*Math.cos(angle)/Math.max(1e-8,horizontal));
+      focus.y=radius*Math.sin(angle);
+    }
+    focus.add(eye);
+  }
   if (view.aspect !== ratio || view.fov !== fov || view.near !== near || view.far !== 950) {
     view.aspect = ratio;
     view.fov = fov;

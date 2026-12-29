@@ -1,3 +1,6 @@
+import {setupContextActions} from './context-actions.js';
+import './context-actions.css';
+import {capturePhoto} from './photo-frame.js';
 import {mapGestures} from './map-gestures.js';
 import {mobileDistricts} from './mobile-districts.js';
 import {viewAssets} from './view-assets.js';
@@ -72,7 +75,7 @@ const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 
-export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
+export function createWorld(root, islands, { nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   const handset = matchMedia(handsetQuery);
@@ -112,6 +115,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   scene.background = new THREE.Color('#154356');
   scene.fog = new THREE.Fog(0xb7e0ec, 150, 600);
   const camera = new THREE.OrthographicCamera(-70, 70, 70, -70, .1, 950);
+  const compass = document.querySelector('#north-up svg');
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !reduced;
   controls.dampingFactor = .12;
@@ -169,6 +173,8 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
   let outwardZoom = null;
   const backward = new THREE.Vector3();
   const map = root.parentElement;
+  const nearby = nearbyActions && setupContextActions(map, nearbyActions);
+  let nearbyHint;
   const banner = map.querySelector('#promo-strip');
   const target = mapTarget;
   const offset = mapOffset;
@@ -631,7 +637,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     measureOverview();
     scheduleLabelLayout();
   });
-  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index, #photo-tray')) hudObserver.observe(item);
+  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index, #photo-tray, .lens-dock, #nearby-actions')) hudObserver.observe(item);
   observer.observe(root);
 
   function move(nextTarget, zoom, smooth = true, direction = camera.position.clone().sub(controls.target)) {
@@ -889,6 +895,7 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
 
   function focusPlace(id, floor = null, room = null, smooth = true) {
     followed = null;
+    nearbyHint = floor === null ? id : null;
     const scenic = scenicViews.get(id);
     if (scenic) {
       clearInterior();
@@ -1389,6 +1396,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     }
     if (screen.playing && !document.hidden) invalidate();
     if (!sceneDirty) return;
+    const exploring = !(interior || model || memorial || photo || westView || animation);
+    nearby?.(exploring ? frameFocus : null, detailScale, walkers.targets, followed, nearbyHint);
+    if (!animation) nearbyHint = null;
     if (interior) {
       const { x, z } = interior.position;
       const dx = camera.position.x - x, dz = camera.position.z - z;
@@ -1459,13 +1469,14 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     if (photo?.save) {
       const done = photo.save;
       photo.save = null;
-      canvas.toBlob(done, 'image/png');
+      capturePhoto(canvas, photo.format, done);
     }
     screen.project(camera, overviewViewport, !photo && !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
       return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
     });
     if (labelsDirty) {
+      if(compass)compass.style.transform='rotate('+controls.getAzimuthalAngle()+'rad)';
       for (const label of labelGroup.children) {
         const distance = Math.hypot(label.position.x - controls.target.x, label.position.z - controls.target.z);
         if (label.userData.roofHeight) {
@@ -1485,6 +1496,11 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       labelLayoutDue = false;
       labelsDirty = false;
       onZoom?.(Math.round(camera.zoom * 100));
+      // Keep the free-camera slider in sync with pinch, wheel and keyboard zoom.
+      if (photo?.onMagnification && !shot && photo.lastZoom !== camera.zoom) {
+        photo.lastZoom = camera.zoom;
+        photo.onMagnification(camera.zoom/photo.zoom,controls.minZoom/photo.zoom,controls.maxZoom/photo.zoom);
+      }
     }
     sceneDirty = false;
     if (onFirstFrame) {
@@ -1633,9 +1649,9 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
     setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
     setCompanions(records) { walkers.setCompanions(records); refreshHomeDisplay(); primeLife = true; invalidate(); },
     get scenicPhotos(){return !interior && !model && !westView && !memorial;},
-    beginPhoto() {
+    beginPhoto(onMagnification) {
       if (memorial || photo) return false;
-      photo = {session:photoSession(scene,transit,mountainRides),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
+      photo = {onMagnification,session:photoSession(scene,transit,mountainRides),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', depth:0,
         center:controls.target.clone(), zoom:camera.zoom, direction:camera.position.clone().sub(controls.target),
         followed, rotating:controls.autoRotate};
       followed = animation = null;
@@ -1643,10 +1659,10 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       invalidateView();
       return true;
     },
-    composePhoto(time, sky, depth, shot='free', yaw=0) {
+    composePhoto(time, sky, depth, shot='free', yaw=0, pitch=0, rideView='driver') {
       if (!photo) return;
       measureOverview();
-      photo.session.set(this.scenicPhotos ? shot : 'free',yaw,activitySeconds);
+      photo.session.set(this.scenicPhotos ? shot : 'free',yaw,activitySeconds,pitch,rideView);
       controls.enabled=photo.controlsEnabled && !photo.session.active;
       const lightingChanged=photo.time!==time || photo.sky!==sky;
       Object.assign(photo, {time, sky, depth});
@@ -1655,15 +1671,39 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (depth > 0) photo.lens ??= photoLens(renderer);
       if(lightingChanged)refreshExposure();
     },
+    lookAround(yaw,pitch,rideView) {
+      if (!photo?.session.active || photo.session.walking) return;
+      photo.session.turn(yaw,pitch,rideView);
+      invalidate();
+    },
+    resetLens() {
+      if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
+    },
     setStreet(controller) {
       if(photo)photo.session.street=controller;
     },
     redrawStreet(){ if(photo?.session.walking)invalidate(); },
     streetOverview(){ onReset?.(); },
     streetPlace(id){ onPlace?.(id); },
-    takePhoto() {
+    setPhotoZoom(value) {
+      if(!photo)return 1;
+      if(photo.session.active){
+        const eye=photo.session.view;
+        eye.zoom=value;
+        eye.updateProjectionMatrix();
+      }else{
+        photo.lastZoom=undefined;
+        camera.zoom=THREE.MathUtils.clamp(photo.zoom*value,controls.minZoom,controls.maxZoom);
+        camera.updateProjectionMatrix();
+        value=camera.zoom/photo.zoom;
+      }
+      invalidateView();
+      return value;
+    },
+    takePhoto(format='full') {
       return new Promise(resolve => {
         if (!photo || photo.save) return resolve(null);
+        photo.format = format;
         photo.save = resolve;
         invalidate();
       });
@@ -1725,6 +1765,12 @@ export function createWorld(root, islands, { onSelect, onPlace, onNode, onPerson
       if (on) controls.autoRotate = false;
       primeLife = true;
       invalidate();
+    },
+    northUp() {
+      const direction=camera.position.clone().sub(controls.target);
+      direction.z=Math.hypot(direction.x,direction.z);
+      direction.x=0;
+      move(controls.target.clone(),camera.zoom,false,direction);
     },
     orbit(on) {
       const next = on && !isReduced && !paused;
