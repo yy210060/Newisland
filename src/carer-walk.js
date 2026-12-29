@@ -106,6 +106,11 @@ function together(care,out){
 export function carerWalk(seconds,still=false,out={},care){
   out.pat=null;
   out.grip=0;
+  out.sit=out.lapWatch=out.cradle=out.rub=out.dream=0;
+  if(care?.lap||care?.away){
+    out.pour=out.watch=out.crouch=0;
+    return Object.assign(out,care.lap??care.away);
+  }
   if(!still&&care?.distance!=null&&care.distance>=0){
     if(care.stop>0 && Math.abs(care.distance-teaStop)<.001)out.pat=care.pat??null;
     return together(care,out);
@@ -146,4 +151,15 @@ export function carerWalk(seconds,still=false,out={},care){
   const laps=still?0:Math.floor((seconds-firstVisit)/period);
   out.phase=(laps*travel+part.travel+progress)*strideRate;
   return out;
+}
+
+// The carer makes his own plans at the window between outings. A shared
+// visit only starts when the cat is already home at that time.
+const windows=route.filter(p=>p.care).map(p=>firstVisit+p.start+9);
+export function carerWindow(clock,dt){
+  const t=clock%period;
+  return windows.findIndex(at=>t<at&&t+dt>=at);
+}
+export function afterTrip(index){
+  return windows[1+index%2]-9;
 }

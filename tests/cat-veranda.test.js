@@ -5,6 +5,7 @@ import {animals} from '../src/citizens.js';
 import {gardenCat,petHome} from '../src/pet-home.js';
 import {gardenDisplay,verandaSite,verandaBlocks,byBowl,sampleVeranda} from '../src/cat-routine.js';
 import {createPetMovement} from '../src/pet-motion.js';
+import {lapDuration} from '../src/cat-lap.js';
 import {petPosture} from '../src/pet-activities.js';
 import {createWalkGround} from '../src/walk-ground.js';
 import {streetTrails} from '../src/street-walk.js';
@@ -33,11 +34,13 @@ test('enter and exit through the same path with continuous steps and a level lan
   for(const fps of [20,60]){
     const move=createPetMovement(cat,index),point=new Vector3(),last=new Vector3();
     const gate=center.clone();gate.z+=entry;
-    let atGarden=false,visits=0,exits=0;
+    let atGarden=false,visits=0,exits=0,wasJumping=false;
     for(let f=0;f<410*fps;f++){
       last.copy(point);
       move(f/fps,null,false,point,false,sun);
-      if(f)assert.ok(point.distanceTo(last)<1.05/fps);
+      const jumping=move.activity?.jump>0;
+      if(f)assert.ok(point.distanceTo(last)<(jumping||wasJumping?3:1.05)/fps);
+      wasJumping=jumping;
       const visiting=move.activity?.name==='veranda';
       if(visiting!==atGarden){
         if(visiting)visits++;else exits++;
@@ -82,7 +85,7 @@ test('longer naps during rain still allow exercise and a new companion',()=>{
     for(let f=0;f<1800;f++)move(f/30,null,false,p,true);
     assert.equal(move.activity.doze,1);
     const bed=p.clone();
-    for(let f=1800;f<3000;f++)move(f/30,companion,false,p,!!companion,sun);
+    for(let f=1800;f<3000+(companion?0:30*lapDuration(false));f++)move(f/30,companion,false,p,!!companion,sun);
     assert.ok(p.distanceTo(bed)>2);
     assert.notEqual(move.activity?.name,'veranda');
   }
@@ -222,7 +225,7 @@ test('the cat goes out in sunshine and sustained rain, shops with the carer and 
   for(const wet of [true,false]){
     const move=createPetMovement(cat,index),p=new Vector3(),carer=new Vector3(),last=new Vector3();
     let seenHome=false,shopping=false,ownWalk=false,returned=false,chase=false,secondSolo=false;
-    for(let i=0;i<380*20;i++){
+    for(let i=0;i<(380+lapDuration(false)+lapDuration(true))*20;i++){
       const t=i/20;
       move(t,null,false,p,wet,sun);
       const pose=carerWalk(t,false,{},move.care);
@@ -311,14 +314,14 @@ test('two gentle strokes meet the cat at the tea stop, then both resume their wa
   for(const fps of [20,60]){
     const move=createPetMovement(cat,index),p=new Vector3(),pose={},gesture={};
     let mark,completed=false,peaks=0,last=0,contactFrames=0;
-    for(let i=0;i<120*fps;i++){
+    for(let i=0;i<(120+lapDuration(false))*fps;i++){
       const t=i/fps;
       move(t,null,false,p,fps===20,sun);
       carerWalk(t,false,pose,move.care);
       petPosture(gesture,move.activity,true);
       if(!move.activity?.tea){
         assert.equal(pose.pat,null);
-        assert.equal(gesture.upright,0);
+        if(move.activity?.lap==null)assert.equal(gesture.upright,0);
         if(mark){
           assert.ok(p.distanceTo(mark)<.002);
           completed=true;

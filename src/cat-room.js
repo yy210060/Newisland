@@ -14,13 +14,10 @@ export function buildCatRoom({block,disc,ring,oval,chunk,motif,panel}){
     return mesh;
   }
   // Continue the cedar floor across both arms of the L, with no coplanar faces.
-  for(const [x,z,w,d,rows] of [[0,1.44,2.37,1.08,6],[-1.843,1.015,1.314,1.93,11]]){
-    block(teal,x,-.034,z,w-.04,.124,d-.04);
-    block(oak,x,.019,z,w,.053,d);
-    for(let i=0;i<rows;i++)block(['#d7a063','#cb8b54','#dea668'][i%3],x,.048,
-      z-d/2+d*(i+.5)/rows,w,.033,d/rows-.005);
-    if(x===0)chunk('garden-front-deck');
-  }
+  block(teal,-1.843,-.034,1.015,1.274,.124,1.89);
+  block(oak,-1.843,.019,1.015,1.314,.053,1.93);
+  for(let i=0;i<11;i++)block(['#d7a063','#cb8b54','#dea668'][i%3],-1.843,.048,
+    .05+1.93*(i+.5)/11,1.314,.033,1.93/11-.005);
   // Hooded litter tray in the far corner with a lip, open entrance and
   // scooped litter texture. Leave the entire side aisle unobstructed.
   const bx=-1.94;
@@ -171,8 +168,10 @@ export function buildCatRoom({block,disc,ring,oval,chunk,motif,panel}){
     },
     door(action){
       const t=action?.elapsed;
+      const lap=action?.lap;
+      const outside=lap==null?0:MathUtils.smoothstep(Math.min(lap,action.lapEnd-lap),2.65,3.42);
       door.scale.y=action?.name==='veranda'?
-        1-.96*(MathUtils.smoothstep(t,0,1.15)-MathUtils.smoothstep(t,7.4,8.38)
+        1-.96*(1-outside)*(MathUtils.smoothstep(t,0,1.15)-MathUtils.smoothstep(t,7.4,8.38)
           +MathUtils.smoothstep(t,37.58,38.68)-MathUtils.smoothstep(t,43.31,44.79)):1;
       badge.visible=door.scale.y>.8;
     }

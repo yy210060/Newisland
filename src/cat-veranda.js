@@ -57,6 +57,9 @@ export function createVeranda(){
   block(dark,0,-.034,0,2.27,.124,1.73);
   block(oak,0,.019,0,2.35,.053,1.79);
   for(let i=0;i<10;i++)block(['#d7a063','#cb8b54','#dea668'][i%3],0,.048,-.81+.18*i,2.37,.033,.174);
+  block(teal,0,-.034,1.44,2.33,.124,1.04);
+  block(oak,0,.019,1.44,2.37,.053,1.08);
+  for(let i=0;i<6;i++)block(['#d7a063','#cb8b54','#dea668'][i%3],0,.048,.99+.18*i,2.37,.033,.175);
   // A quilted cushion, rolled piping and a sunflower bolster.
   const x=-.305,z=.17;
   oval('#663d39',x,.072,z,.718,.015,.676,0,24);
@@ -118,7 +121,7 @@ export function createVeranda(){
     block(cream,x,y+h*.184,z,w,.025,.051);
     for(let i=0;i<panes;i++)block('#d9f5e9',x+w*((i+.4)/panes-.5),y-.036,z,.042,h*.33,.036,0,0,-.47);
   }
-  buildCatYard({block,disc,ring,oval,chunk,motif});
+  const shade=buildCatYard({block,disc,ring,oval,chunk,motif});
   const room=buildCatRoom({block,disc,ring,oval,chunk,motif,panel});
   const quilt=createQuilt();
   const carer=createCarer(),pose={};
@@ -200,6 +203,9 @@ export function createVeranda(){
   function frame(eye){
     eye.getWorldDirection(view);
     room.show(view);
+    // Roll the bench awning towards the back post as the camera rises.
+    shade.scale.z=1-.94*MathUtils.smoothstep(-view.y,.26,.60);
+    shade.position.z=-2.448*(1-shade.scale.z);
     const reveal=MathUtils.smoothstep(-view.y,.19,.73);
     const front=MathUtils.smoothstep(view.z,-.21,.21);
     const width=2.88-2.72*reveal;

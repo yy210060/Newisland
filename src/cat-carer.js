@@ -160,7 +160,7 @@ export function createCarer(){
     span(first,a,middle);
     span(second,middle,b);
   }
-  group.userData.pose=({seconds=0,phase=0,motion=0,crouch=0,pour=0,watch=0,still=false,pat=null,grip=0})=>{
+  group.userData.pose=({seconds=0,phase=0,motion=0,crouch=0,pour=0,watch=0,still=false,pat=null,grip=0,sit=0,lapWatch=0,cradle=0,rub=0,dream=0})=>{
     const t=still?0:seconds,c=crouch,p=pour,walk=still?0:motion*(1-c);
     const step=bodyStep(phase,walk);
     const breathe=.005*Math.sin(t*2.8)*(1-walk),notice=watch*(1-p);
@@ -170,6 +170,17 @@ export function createCarer(){
     body.rotation.set(step.lean+.606*c+.095*notice-.016*offer,step.shoulderTurn,step.roll+.115*offer);
     head.position.set(0,.547,.018).applyQuaternion(body.quaternion).add(body.position);
     head.rotation.set(.047+.45*c+.16*notice+.024*Math.sin(2*t),step.shoulderTurn*.54-.51*notice+.56*offer,-.103*notice+.18*offer);
+    if(sit>0){
+      // Settle onto the boards with feet in front, then make space for her.
+      body.position.y-=.14*sit+.034*Math.sin(sit*Math.PI);
+      body.position.z-=.291*sit;
+      body.rotation.x+=.30*Math.sin(sit*Math.PI)-.087*sit;
+      body.rotation.z-=.242*lapWatch;
+      head.position.set(0,.547,.018).applyQuaternion(body.quaternion).add(body.position);
+      head.rotation.x+=.12*sit+.18*lapWatch-.16*cradle;
+      head.rotation.y+=.45*lapWatch-.92*cradle;
+      head.rotation.z-=.142*cradle;
+    }
     jug.position.set(-.016-.052*p,.343+.106*p+.066*Math.sin(p*Math.PI),.287+.138*p);
     jug.rotation.set(.955*p,0,0);
     stream.scale.x=stream.scale.z=Math.max(.0001,MathUtils.smoothstep(p,.74,.99));
@@ -187,6 +198,22 @@ export function createCarer(){
       pair(thigh,shin,.244);
       a.set(side*.160,.306,0).applyQuaternion(body.quaternion).add(body.position);
       b.set(side*(.207+.026*c),.444-.105*c,.056+leg.swing+.227*c+.079*notice);
+      if(sit>0){
+        // Open the arms for the jump. Support the chin as she dozes off
+        // and curve the other arm around her hindquarters.
+        b.x+=side*.095*lapWatch;
+        b.y+=.035*sit;
+        b.z+=.038*sit;
+        if(side<0){
+          b.x+=.017*cradle-.024*dream;
+          b.y+=.060*cradle+.048*rub-.082*dream;
+          b.z+=.035*cradle-.012*dream;
+        }else{
+          b.x-=.207*cradle;
+          b.y+=.092*cradle+.024*rub;
+          b.z+=.069*cradle;
+        }
+      }
       if(side<0 && grip>0){
         tip.set(-.144,.004,0).applyQuaternion(jug.quaternion).add(jug.position);
         b.lerp(tip,grip);
@@ -203,7 +230,7 @@ export function createCarer(){
       }
       hand.position.copy(b);
       hand.rotation.x=side>0?offer*1.32:0;
-      bend.set(side*.21+(side>0?.39*offer:0),-.86,-1);
+      bend.set(side*(.21+.65*sit)+(side>0?.39*offer:0),-.86-.92*sit,-1+.86*sit);
       pair(sleeve,arm,.219);
     }
   };

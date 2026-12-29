@@ -1,4 +1,6 @@
-import {carerPeriod,readyClock,soloClock,teaStop,parting} from './carer-walk.js';
+import {createCarerTrip} from './carer-trips.js';
+import {lapDuration,lapStart,sampleLap,sitOutside} from './cat-lap.js';
+import {readyClock,soloClock,teaStop,parting,carerWindow,afterTrip} from './carer-walk.js';
 import {gardenCat,petHome} from './pet-home.js';
 import {gardenLoop,verandaVisit} from './cat-routine.js';
 import { benchVisit } from './pet-activities.js';
@@ -71,7 +73,27 @@ export function createPetMovement(pet, index) {
 
   // If their schedules overlap, wait beside the cushion until she is ready.
   // The carer then leads by a few steps around the same public waterfront.
+  let meetings=0,excursions=0,awayTime=0,trip,lapTime=0;
   function planWalk(dt,owner){
+    if(care.away){
+      awayTime+=dt;
+      if(trip){
+        trip.sample(awayTime,care.away);
+        if(awayTime>=trip.duration){
+          // Turn back to the window before resuming the campus route.
+          care.away.angle=Math.PI*(1-MathUtils.smoothstep(awayTime-trip.duration,0,1.18));
+          if(awayTime>=trip.duration+1.18){
+            care.clock=afterTrip(excursions);
+            care.away=null;
+            trip=null;
+          }
+        }
+      }else{
+        sitOutside(awayTime,16,care.away);
+        if(awayTime>=16)care.away=null;
+      }
+      return;
+    }
     if(care.distance!==null){
       if(owner){
         // A newly assigned companion takes priority. Finish the carer's
@@ -83,11 +105,17 @@ export function createPetMovement(pet, index) {
       }
       return;
     }
-    const atHome=update.activity?.name==='veranda' && !owner;
-    const time=care.clock%carerPeriod;
-    if(atHome && time<23 && time+dt>=23 && update.activity.elapsed<35){
-      care.waiting=true;
-      care.clock=23;
+    const atHome=update.activity?.name==='veranda' && !owner && !following;
+    const window=carerWindow(care.clock,dt);
+    if(window>=0){
+      if(atHome && update.activity.elapsed<37){
+        care.waiting=true;
+        care.clock=23;
+        care.visit=meetings++%3;
+      }else if(window===1 || (window===2 && excursions%2===0)){
+        care.independent=true;
+        care.clock=23;
+      }
     }
     if(care.waiting && atHome){
       if(update.activity.elapsed>=38.4)care.clock=Math.min(readyClock,care.clock+dt);
@@ -95,6 +123,36 @@ export function createPetMovement(pet, index) {
     }
     care.waiting=false;
     care.clock+=dt;
+    if(care.independent && care.clock>=26){
+      care.independent=false;
+      care.clock=26;
+      awayTime=0;
+      // Alternate a quiet break, a local circuit and walks across bridges.
+      // Visit each of the four neighbours once between solo bench breaks.
+      const choice=excursions++%5;
+      trip=choice===4?null:createCarerTrip(choice);
+      care.away=trip?trip.sample(0):sitOutside(0,16,{});
+    }
+  }
+
+  function onLap(a,dt,owner){
+    const nap=care.visit===1;
+    // When an adopter joins, shorten the quiet middle of the rest.
+    // Never skip the takeoff, the landing or the walk back to the door.
+    const end=lapDuration(nap);
+    if(owner){
+      care.waiting=false;
+      if(lapTime>12.4&&lapTime<end-10.8)lapTime=end-10.8;
+    }
+    lapTime=Math.min(end,lapTime+dt);
+    sampleLap(lapTime,nap,point,a,care.lap);
+    point.add(visit.center);
+    if(lapTime>=end){
+      care.lap=null;
+      delete a.lap;
+      a.tuck=a.crouch=0;
+      visit.sample(a,point);
+    }
   }
   function accompany(walked){
     care.distance+=walked;
@@ -117,6 +175,10 @@ export function createPetMovement(pet, index) {
       visit.sample(update.activity,point);
     }
     if (!dt || (garden&&still)) return result.copy(point);
+    if(care?.lap){
+      onLap(update.activity,dt,owner);
+      return result.copy(point);
+    }
     if(care)planWalk(dt,owner);
     if(update.activity?.name==='veranda'){
       const a=update.activity;
@@ -129,6 +191,15 @@ export function createPetMovement(pet, index) {
         if(owner)tick=Math.min(27-a.elapsed,dt*6);
         else if(sheltered)tick=dt*.25;
         else if(!sun)tick=dt*.5;
+      }
+      if(care.waiting && care.visit!==2 && a.elapsed<lapStart && a.elapsed+tick>=lapStart){
+        care.clock=26;
+        care.lap={};
+        a.elapsed=lapStart;
+        lapTime=0;
+        visit.sample(a,point);
+        onLap(a,0,owner);
+        return result.copy(point);
       }
       a.elapsed=Math.min(a.duration,a.elapsed+tick);
       visit.sample(a,point);

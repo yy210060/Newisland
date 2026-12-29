@@ -83,7 +83,7 @@ export function sampleVeranda(t,point,action){
 
 export function verandaVisit(){
   const site=verandaSite();
-  return {distance:site.distance,duration,
+  return {distance:site.distance,duration,center:site.center,
     sample(action,point){
       sampleVeranda(action.elapsed,point,action);
       point.add(site.center);
@@ -94,11 +94,16 @@ export function verandaVisit(){
 export function gardenDisplay(parent,invalidate,cottage){
   const {center}=verandaSite();
   let model,loading=false,refill=false;
+  const walker=new Vector3();
   return {
     refill(){refill=true;invalidate();},
     frame(eye,target,close,seconds,still,night,pet,temp){
       const range=model?.visible?36:34;
-      const near=close&&center.distanceToSquared(target)<range*range;
+      // The same non-interactive rig travels across the bridges. Keep it
+      // in range of the observer even when the cottage is out of sight.
+      const away=pet?.care?.away;
+      const near=close&&(center.distanceToSquared(target)<range*range ||
+        (away && walker.copy(center).add(away).distanceToSquared(target)<range*range));
       if(cottage)cottage.visible=!near||!model;
       if(!near){
         if(model)model.visible=false;

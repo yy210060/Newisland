@@ -1,6 +1,7 @@
+import {benchX as seatX,benchZ as seatZ,seatTop} from './cat-lap.js';
 // Local to the veranda. The northern path and the sea-facing side stay
 // open. Only furniture needs a buffer for the walker's .145 body radius.
-const seatX=-1.94,seatZ=-2.14;
+
 const boxX=1.765,boxZ=-.28;
 const fenceX=-3.23;
 const lamps=[[-3.17,-1.05],[1.76,1.48]];
@@ -44,31 +45,18 @@ export function buildCatYard({block,disc,oval,chunk,motif}){
   for(const side of [-1,1]){
     const u=x+side*.613;
     block(teal,u,.697,z-.19,.071,1.434,.077);
-    block(ink,u,.145,z+.166,.065,.33,.067);
-    block(teal,u,.307,z,.102,.074,.47);
-    block(honey,u,.453,z,.072,.048,.457);
-    block(teal,u,.374,z+.155,.047,.164,.047);
+    block(ink,u,.093,z+.166,.065,.226,.067);
+    block(teal,u,.203,z,.102,.074,.47);
+    block(honey,u,.349,z,.072,.048,.457);
+    block(teal,u,.27,z+.155,.047,.164,.047);
     block(teal,u,1.315,z,.084,.073,.70);
     block(oak,u,1.185,z-.018,.061,.327,.055,-.73);
   }
   for(let j=0;j<3;j++){
-    block(j===1?'#edaf6f':honey,x,.355,z+.128*(j-1),1.164,.052,.119);
-    block(honey,x,.459+.09*j,z-.155-.009*j,1.18,.076,.045,-.10);
+    block(j===1?'#edaf6f':honey,x,seatTop-.026,z+.128*(j-1),1.164,.052,.119);
+    block(honey,x,.355+.09*j,z-.155-.009*j,1.18,.076,.045,-.10);
   }
   block(ink,x,1.327,z-.195,1.42,.065,.09);
-  for(let j=-4;j<=4;j++){
-    const c=j%2?cream:'#4ea08b';
-    block(c,x+j*.164,1.393,z,.1636,.059,.733,.119);
-    block(c,x+j*.164,1.306,z+.36,.1636,.092,.036);
-  }
-  // A climbing vine spills over just one side of the sunshade.
-  for(let j=0;j<6;j++){
-    const k=Math.min(j,3);
-    oval(j%2?leaf:mint,x-.69+k*.095,1.43-Math.max(j-3,0)*.099,z+.385,
-      .07,.105,.043,j%2?.67:-.52,6);
-  }
-  for(const u of [0,.16,.27])oval('#e47e67',x-.68+u,1.404+u*.19,z+.432,.046,.043,.036,0,6);
-
   // A little line of cedar pickets faces the western waterline.
   for(let j=0;j<6;j++){
     const v=-.742+j*.411;
@@ -98,5 +86,19 @@ export function buildCatYard({block,disc,oval,chunk,motif}){
     disc(ink,cx,.455,cz,.041,.14,.077,8);
     disc(brass,cx,.511,cz,.023,.041,.047,8);
   }
-  return chunk('garden-yard');
+  chunk('garden-yard');
+  for(let j=-4;j<=4;j++){
+    const c=j%2?cream:'#4ea08b';
+    block(c,x+j*.164,1.393,z,.1636,.059,.733,.119);
+    block(c,x+j*.164,1.306,z+.36,.1636,.092,.036);
+  }
+  // A climbing vine spills over just one side of the sunshade.
+  for(let j=0;j<6;j++){
+    const k=Math.min(j,3);
+    oval(j%2?leaf:mint,x-.69+k*.095,1.43-Math.max(j-3,0)*.099,z+.385,
+      .07,.105,.043,j%2?.67:-.52,6);
+  }
+  for(const u of [0,.16,.27])oval('#e47e67',x-.68+u,1.404+u*.19,z+.432,.046,.043,.036,0,6);
+
+  return chunk('garden-shade');
 }

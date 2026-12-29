@@ -739,7 +739,10 @@ export function createWalkers(transit, invalidate, signals) {
       const leaf=!hidden && !indoors && !outing && !reduced && !rain && petMovement[index].leaf;
       const turning=action?.turn!=null;
       if (gait.time!==seconds || !point.equals(petNext)) {
-        advanceGait(gait, point, turning && !atGarden ? point : petNext, petStride[pet.kind] * size);
+        // A leap folds the paws under her body instead of cycling a walk
+        // in the air. The stride starts again after the landing settles.
+        const airborne=action?.jump>0;
+        advanceGait(gait, point, airborne || (turning && !atGarden) ? point : petNext, petStride[pet.kind] * size);
         gait.time=seconds;
       }
       const dx=petNext.x-point.x, dy=petNext.y-point.y, dz=petNext.z-point.z;
