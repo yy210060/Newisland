@@ -1,3 +1,4 @@
+import {deskReach} from './resident-manner.js';
 import { gestureHand } from './life-gestures.js';
 import { Vector3, MathUtils } from 'three';
 
@@ -44,7 +45,10 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
     const chair = mode === 'chair';
     const settle = chair ? 1 : gait.sit ?? 1;
     leg.solve(hip, chair ? .275 : .389 - .139 * settle, 0, hip, chair ? .111 : .05, .177 * settle);
-    arm.solve(shoulder, chair ? .535 : .675 - .10 * settle, 0, reading ? side * .138 : shoulder,
+    if(gait.home?.action==='computer'||gait.home?.action==='plant'){
+      const wrist=deskReach(gait.home,side);
+      arm.solve(shoulder,.675-.10*settle,0,wrist.x/1.45,wrist.y/1.45,wrist.z/1.45);
+    }else arm.solve(shoulder, chair ? .535 : .675 - .10 * settle, 0, reading ? side * .138 : shoulder,
       reading ? .39 : .33, reading ? .21 : .148 * settle);
   } else {
     const hold = mode === 'umbrella' && side === 1;
@@ -58,6 +62,8 @@ export function poseMapSide({ side, arm, leg }, mode, gait, motion, plant, step,
       const target = gestureHand(gait.gesture, shoulder, .381 + motion.rise + Math.abs(step.swing) * .18,
         .038 + step.swing, .675);
       arm.solve(shoulder, .675 + motion.rise, -shoulder * motion.shoulderTurn, target.x, target.y, target.z);
+    } else if (gait.home?.action==='collect'){
+      arm.solve(shoulder,.675,0,side*.11,.48+.035*gait.home.gesture,.241);
     } else if (gait.home?.playing) {
       const reach = Math.cos((gait.home.elapsed-8)*Math.PI)*(gait.home.guest?-1:1);
       arm.solve(shoulder,.675,0,side*.13,.492+reach*.06,.231+reach*.073);

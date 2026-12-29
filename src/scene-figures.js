@@ -347,10 +347,16 @@ export function makeSceneFigures(group, actors) {
       joint(0,0,0);
       strut(pants,x,.38+rise,hipZ,kneeY,kneeZ,.117);
       put(ball,pants,x,kneeY,kneeZ,.117,.113,.115);
-      strut(boot?shoe:pants,x,kneeY,kneeZ,footY+lift,reach,.105);
+      const bare=activity?.job?.barefoot;
+      strut(bare?skin:boot?shoe:pants,x,kneeY,kneeZ,footY+lift,reach,bare ? .085 : .105);
       joint(x,footY+lift,reach,pitch);
-      put(box,shoe,0,.001,.024,.118,.086,.176);
-      put(box,boot?trim:ink,0,-.031,.025,.119,.029,.178);
+      if(bare){
+        put(ball,skin,0,-.012,.023,.097,.068,.16);
+        put(ball,skin,-side*.018,-.022,.092,.053,.041,.052);
+      }else{
+        put(box,shoe,0,.001,.024,.118,.086,.176);
+        put(box,boot?trim:ink,0,-.031,.025,.119,.029,.178);
+      }
 
       if(hands){
         const [x,y,z]=side<0?hands.L:hands.R;

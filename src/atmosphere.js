@@ -4,13 +4,17 @@ import { wetWeather } from './weather.js';
 const blend = (from, to, amount) => new Color(from).lerp(new Color(to), amount);
 
 // Evaluated once per clock minute. The same exposure and haze drive land and sea.
-export function atmosphere(state, weather) {
+export function atmosphere(state, weather, season) {
   const wet = wetWeather(weather);
   const cloud = Math.max(wet ? .78 : 0, MathUtils.clamp((weather?.cloud ?? 25) / 100, 0, 1));
   const twilight = state.twilight;
   const dark = state.night ? 1 - twilight * .5 : twilight * .5;
   const morning = state.night ? state.phase > .5 : state.phase < .5;
-  const warmth = twilight * (1 - cloud * .76);
+  const autumn=season==='autumn'&&!morning;
+  const summer=season==='summer'&&!state.night;
+  const winter=season==='winter';
+  const sunshine=summer?state.altitude*(1-cloud):0;
+  const warmth = Math.min(1,twilight * (1 - cloud * .76)*(autumn?1.16:1));
   const mist = Math.max([45, 48].includes(weather?.code) ? 1 : wet ? .58 : 0,
     twilight * (morning ? .94 : .36));
   const horizon = blend('#b7e0ec', '#344c72', dark)
@@ -19,11 +23,22 @@ export function atmosphere(state, weather) {
   const zenith = blend('#469ed1', '#101c40', dark)
     .lerp(blend('#849eae', '#22344c', dark), cloud * .73)
     .lerp(new Color(morning ? '#9a9dd3' : '#835794'), warmth);
+  // Preserve warm windows and lamp colours. Only skylight, haze and the
+  // direct sun change, so winter still has a readable cool/warm contrast.
+  const direct=blend('#fff1d7','#adcaff',dark);
+  const ambient=blend('#e4f3ff','#98baff',dark);
+  if(winter){
+    ambient.lerp(new Color('#8dc4ef'),.17+.18*dark);
+    horizon.lerp(blend('#ccdeee','#49628a',dark),.23);
+    direct.lerp(new Color('#d5edff'),.14*(1-dark));
+  }
+  if(autumn)horizon.lerp(new Color('#ffbf61'),.39*warmth);
+  if(sunshine)zenith.lerp(new Color('#279ddc'),.39*sunshine);
   return {
-    wet, dark, warmth, mist, morning, horizon, zenith, rainRate: wet ? weather.rain ?? 0 : 0,
-    direct: blend('#fff1d7', '#adcaff', dark).lerp(new Color(morning ? '#ffbf80' : '#ff782e'), warmth),
-    ambient: blend('#e4f3ff', '#98baff', dark).lerp(new Color('#b5a4dc'), warmth * .72),
-    intensity: (3.05 - dark * 2.35 + warmth * .55) * (1 - cloud * .52),
+    season, wet, dark, warmth, mist, morning, horizon, zenith, rainRate: wet ? weather.rain ?? 0 : 0,
+    direct: direct.lerp(new Color(morning?'#ffbf80':autumn?'#ff9e36':'#ff782e'),warmth),
+    ambient: ambient.lerp(new Color('#b5a4dc'), warmth * .72),
+    intensity: (3.05 - dark * 2.35 + warmth * .55 + .31*sunshine) * (1 - cloud * .52),
     fill: 1.34 - dark * .18 + cloud * .52,
     // The visible body has a shallow orbit. Project real solar elevation
     // onto the same XZ radius with a low sun limit for the miniature city.

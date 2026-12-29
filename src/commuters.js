@@ -1,4 +1,8 @@
 import {Group,Vector3} from 'three';
+import {cycle,pulse} from './activity-clock.js';
+import {turnResident} from './resident-manner.js';
+import {handsets} from './handset.js';
+import {lap} from './rail-data.js';
 import {advanceGait} from './walking-animation.js';
 import {makeCozyPeople} from './cozy-people.js';
 import {createUmbrellas} from './rain-gear.js';
@@ -6,12 +10,24 @@ import {rollWheelchair} from './wheelchair-art.js';
 import {westPassengers,westPassengerSchedule,westPassengerPosition,outsideBay} from './west-bay-passengers.js';
 import {passengers,passengerPosition} from './passengers.js';
 
+// Read the overhead departure board, then lower the phone before the
+// train arrives. Keep the actual door queue and boarding times untouched.
+export function platformGesture(rider,post,railTime,reduced){
+  const g=rider.gesture??={};
+  g.wave=g.lift=g.phone=g.reach=g.pitch=g.yaw=0;
+  if(reduced||!post?.station)return;
+  const elapsed=cycle(railTime-post.station.arrival+45,lap)-45;
+  const board=post.slot?pulse(elapsed,-1.52,.45,.47):pulse(elapsed,-5.2,-2.73,.58);
+  g.phone=g.reach=post.slot?pulse(elapsed,-3.11,-1.51,.45):pulse(elapsed,-2.69,-.4,.57);
+  g.pitch=.383*g.phone-.34*board;
+  g.yaw=.151*g.phone+(post.slot ? .21 : -.21)*board;
+}
 export function makeCommuters(invalidate) {
   const group = new Group();
   group.userData.sceneryStaff = true;
   group.name = 'waiting-passengers';
   const west=westPassengerSchedule(),umbrella=createUmbrellas(group);
-  const hand=new Vector3();
+  const hand=new Vector3(),phones=handsets(group);
   const riders=passengers.concat(westPassengers).map((post,i)=>({
     usesWheelchair:Boolean(post.usesWheelchair),
     id:'commuter-'+i,kind:'scenery',point:new Vector3(0,-10000,0),
@@ -59,14 +75,18 @@ export function makeCommuters(invalidate) {
           r.angle+=Math.atan2(Math.sin(a),Math.cos(a))*.17;
         }
       }
+      turnResident(r,railTime,0,reset);
       r.point.copy(next);
     });
     art.show(positions,crop);
+    phones.start();
     riders.forEach((r,i)=>{
       if(!art.active(i))return;
+      if(passengers[i]?.station)platformGesture(r,passengers[i],railTime,reduced);
       const mode=r.usesWheelchair?'chair':r.wet?'umbrella':'walk';
       art.pose(i,r.point,r,.93,colors[i].shirt,mode,undefined,undefined,r.wet);
       if(r.wet)umbrella(i,art.grip(i,hand),r.angle,.93);
+      else if(r.gesture?.phone)phones.show(art.grip(i,hand),r.angle,.93,r.gesture.phone);
     });
   }
   return {group,update,ready:art.ready};

@@ -17,6 +17,7 @@ import { nightBatch, setNightLights } from './night-lighting.js';
 import { serviceState } from './service-clock.js';
 import { drillPoint, enginePosition, engineMoving, fireCourse, fireDoor } from './service-routes.js';
 import { shuttleTimes } from './travel-schedule.js';
+import { shuttleDoors } from './shuttle-doors.js';
 import { lap, railChannel, railFrame, railPoint, stationAccess, trainState, tunnel } from './rail-geometry.js';
 export { railPoint, trainState } from './rail-geometry.js';
 
@@ -439,6 +440,7 @@ function civicVehicles(parent, infrastructure, invalidate) {
   box(door,.035,.035,.118,.012,-.035,-.282,'#e5dcb8');
   const footboard=box(cabin,.198,.038,.39,.589,.175,.465,'#505856');
   const sirens = new Map();
+  let markersClear,markersAmber;
   const ready = mountSceneModel('atlas-fire-truck', engine, fallback, invalidate, model => {
     model.position.y = .055;
     door.position.set(.35,.461,.742);
@@ -450,6 +452,14 @@ function civicVehicles(parent, infrastructure, invalidate) {
       if (!part.isMesh) return;
       part.castShadow = true;
       for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
+        if (material.name === 'clear_markers') {
+          markersClear=material;
+          material.emissive.set('#ffe8ac');
+        }
+        if (material.name === 'road_amber') {
+          markersAmber=material;
+          material.emissive.set('#ff8c29');
+        }
         if (material.name === 'truck_siren_warm') sirens.set(material, new THREE.Color('#ff7b4d'));
         if (material.name === 'truck_siren_cool') sirens.set(material, new THREE.Color('#7baaff'));
       }
@@ -470,7 +480,7 @@ function civicVehicles(parent, infrastructure, invalidate) {
   const heading = new THREE.Vector3();
   return {
     ready,
-    update(elapsed,reduced) {
+    update(elapsed,reduced,night) {
       const fire = serviceState('fire', 0, elapsed);
       enginePosition(fire, elapsed, engine.position, heading);
       engine.rotation.y = Math.atan2(heading.x, heading.z);
@@ -485,6 +495,8 @@ function civicVehicles(parent, infrastructure, invalidate) {
         material.emissive.copy(light);
         material.emissiveIntensity = active && reduced ? .72 : active && pulse === Number(material.name.endsWith('cool')) ? 2.1 : .03;
       }
+      if(markersClear)markersClear.emissiveIntensity=night && active?1.4:.05;
+      if(markersAmber)markersAmber.emissiveIntensity=active && (reduced || !pulse)?1.1:.05;
       markers.visible = fire.phase === 'drill';
     }
   };
@@ -529,7 +541,9 @@ export function createTransit(invalidate) {
   shuttle.userData.transport = 'shuttle';
   shuttle.add(shuttleFallback);
   let shuttleMaterial, afterDark = false;
+  let entrance;
   const shuttleReady = mountSceneModel('atlas-nagoya-bus', shuttle, shuttleFallback, invalidate, model => {
+    entrance=shuttleDoors(shuttle);
     model.traverse(part => {
       if (!part.isMesh) return;
       part.castShadow = part.receiveShadow = true;
@@ -545,7 +559,7 @@ export function createTransit(invalidate) {
   let seconds = 0;
   let current = trainState(0);
   function update(time, railSeconds = time, tripSeconds = null, reduced = false) {
-    services.update(railSeconds * 1000,reduced);
+    services.update(railSeconds * 1000,reduced,afterDark);
     seconds = time;
     current = trainState(railSeconds);
     bay.update(railSeconds,reduced,afterDark);
@@ -571,6 +585,7 @@ export function createTransit(invalidate) {
       else plane.rotation.y = Math.PI / 2 + (tripSeconds >= 425 ? Math.PI * (1 - Math.min(1, (tripSeconds - 425) / 10)) : 0);
     }
     poseShuttle(shuttle, tripSeconds, reduced);
+    entrance?.(tripSeconds,reduced,afterDark);
     drift.update(reduced ? 0 : time, shuttle.position, reduced);
     const docked = duckPosition(railSeconds, duck.position, duckHeading);
     duck.rotation.y = Math.atan2(duckHeading.x, duckHeading.z);

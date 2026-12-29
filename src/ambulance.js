@@ -6,6 +6,13 @@ import {serviceState} from './service-clock.js';
 
 const white='#fffae9',red='#c44731',navy='#213949',mint='#20877d',glass='#376377',silver='#accac9';
 const paint=new T.MeshStandardMaterial({roughness:.57});
+// HDR values are limited to the powered lenses; no point lights.
+paint.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * smoothstep(1.,1.8,diffuseColor.r);
+  `);
+};
 const shapes=[new T.BoxGeometry(),new RoundedBoxGeometry(1,1,1,1,.16),new T.SphereGeometry(.5,12,10),new T.CylinderGeometry(.5,.5,1,16)];
 const smooth=T.MathUtils.smoothstep;
 export function reception(time) {
@@ -42,13 +49,17 @@ export function ambulanceBay(){
     add(0,'#f8cb56',0,1.076,-.69,.41,.135,.16),
     add(0,navy,0,.604,.849,.802,.807,.035)
   );
+  const heads=[],tails=[],beacons=[],reverse=[];
   for(const s of [-1,1]){
+    heads.push(add(0,white,s*.338,.446,-1.037,.226,.108,.037));
+    tails.push(add(0,red,s*.452,.419,.846,.061,.194,.04));
+    reverse.push(add(0,white,s*.452,.548,.846,.061,.044,.04));
+    beacons.push(add(0,red,s*.285,1.064,-.68,.186,.14,.168));
     truck.push(add(0,red,s*.515,.439,.163,.024,.115,1.319),
       add(0,red,s*.516,.791,.093,.018,.353,.114),
       add(0,red,s*.518,.791,.093,.023,.117,.359),
       add(0,glass,s*.512,.788,.588,.037,.282,.321),
-      add(0,white,s*.338,.446,-1.037,.226,.108,.037),
-      add(0,red,s*.452,.419,.846,.061,.194,.04));
+      heads.at(-1),tails.at(-1),beacons.at(-1),reverse.at(-1));
     for(const axle of [-.634,.55])truck.push(add(3,navy,s*.473,.191,axle,.381,.116,.381,0,Math.PI/2),
       add(3,silver,s*.536,.191,axle,.202,.035,.202,0,Math.PI/2));
   }
@@ -79,11 +90,31 @@ export function ambulanceBay(){
     group.add(batch);
     return batch;
   });
-  let last;
-  function update(seconds,reduced){
+  const head=new T.Color(1.86,1.61,1.02),off=new T.Color('#bdc4bb');
+  const tail=new T.Color(red),stop=new T.Color(2,.09,.035);
+  const light=(part,color)=>batches[0].setColorAt(parts[0].indexOf(part),color);
+  let last,previous;
+  function update(seconds,reduced,night=false){
     const state=serviceState('hospital',0,seconds*1000);
     const t=(seconds*1000-state.startsAt)/1000+state.offset;
     const {back,gate,handover}=reception(t);
+    // The ambulance reverses into the covered bay, brakes before
+    // handover and returns nose-first to its own stand-by position.
+    const backing=t>=2 && t<11;
+    const dispatch=backing || t>=55 && t<64;
+    const braking=t>=9 && t<12 || t>=62 && t<65;
+    const pulse=!dispatch?0:reduced?3:1+Math.floor(t/.45)%2;
+    const lights=pulse+4*backing+8*braking+16*night;
+    if(previous!==lights) {
+      previous=lights;
+      for(let i=0;i<2;i++) {
+        light(heads[i],night?head:off);
+        light(tails[i],braking?stop:tail);
+        light(reverse[i],backing?head:off);
+        light(beacons[i],pulse&(1<<i)?stop:tail);
+      }
+      batches[0].instanceColor.needsUpdate=true;
+    }
     const key=back+gate*3+handover*8;
     if(last===key)return;
     last=key;

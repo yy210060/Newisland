@@ -67,6 +67,13 @@ export function relief(id,x,z){
     const profile=.38*Math.max(0,1-peak)**2+.29*Math.max(0,1-spur)**2;
     height=Math.hypot(height,crown*(1+profile));
   }
+  if(id==='disability' && height) {
+    // Ease the eastern ridge into the automatic entrance and bus stop.
+    // Extend the flat plane by one terrain cell beyond the boarding path.
+    const edge=Math.max(.94-x,x-5.93,-4.94-z,z+.56);
+    const t=Math.min(1,Math.max(0,edge/1.03));
+    height*=t*t*(3-2*t);
+  }
   if((id==='learning-island'||id==='care-island')&&x<-10){
     // Level the western curb for the station path, feather back into the mound.
     const edge=Math.min(1,Math.max(0,(Math.abs(z)-1.68)/1.04));

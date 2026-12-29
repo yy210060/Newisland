@@ -3,7 +3,7 @@ import {windAngle} from './wind.js';
 import * as THREE from 'three';
 import { placesById } from './places.js';
 import { groundById } from './islands.js';
-import { schoolShell } from './entrances.js';
+import { campusFootprint,schoolShell } from './entrances.js';
 import { levelFor } from './terraces.js';
 
 // All street materials reuse the existing periodic mineral noise. Ground
@@ -65,7 +65,9 @@ export const swash = `
 // Sample the drip line under the modelled canopies and fabric valances.
 // Only the nearby wet district will send line segments to the renderer.
 function eaves() {
-  const rows = [];
+  // The same glass awnings used by students sheltering from the rain.
+  const campus=groundById.get('soochow'),[x,z,,depth]=campusFootprint;
+  const rows=[-1,1].map(sign=>({x:campus.x+x+sign*3.51,z:campus.z+z+depth/2+.905,y:3.33,width:3.26}));
   for (const id of ['school','hospital','office','market']) {
     const place = placesById.get(id), island = groundById.get(place.island);
     const [x,z,w,d] = id === 'school' ? schoolShell(place) : [...place.local,...place.size];
@@ -93,11 +95,11 @@ function drainLines() {
   mesh.name = '雨簷滴水';
   mesh.frustumCulled = mesh.visible = false;
   mesh.raycast = () => {};
-  function update(time, focus) {
+  function update(time, focus,compact) {
     let n = 0;
     for (const row of rows) {
       if ((row.x-focus.x)**2 + (row.z-focus.z)**2 > 24**2) continue;
-      for (let i=0; i<count; i++) {
+      for (let i=0; i<count; i+=compact?2:1) {
         const age = (time*(1.19 + .16*(i%3)) + i*.618) % 1;
         const x = row.x + row.width*((i+.5)/count - .5);
         const y = row.y - age*age*.69;
@@ -166,7 +168,7 @@ export function createWeatherLight(chance = Math.random, landmarks) {
         drift.y += (seconds-lastFrame)*wind.y;
         lastFrame=seconds;
       }
-      if (raining && !still && close) drops.update(seconds,target);
+      if (raining && !still && close) drops.update(seconds,target,compact);
       else drops.mesh.visible = false;
     }
   };

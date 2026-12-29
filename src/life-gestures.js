@@ -43,7 +43,7 @@ function standingGesture(p,seconds,index,motion,remaining) {
 export function residentGesture(gait, seconds, index, greeting, neighbour, shopping, rain, bearing = 0, wave = true, standingTime = 0) {
   const p=gait.gesture ??= {};
   p.lift=p.wave=p.reach=p.yaw=p.pitch=p.lean=0;
-  p.nod=p.watch=p.phone=0;
+  p.nod=p.watch=p.phone=p.examine=0;
   const passing=greeting!=null && greeting>=0 && greeting<1.65;
   if(standingTime>0 && gait.motion<.96 && !passing && !shopping && !neighbour && !rain) {
     standingGesture(p,seconds,index,gait.motion,standingTime);
@@ -84,6 +84,8 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
       const scan=pulse(t,.32,1,.16);
       p.yaw=.29*side*Math.sin((t-.44)*8)*scan;
       p.pitch=.13*scan;
+      p.examine=.86*pulse(t,.41,.93,.16);
+      p.pitch+=.17*p.examine;
     } else if(shopping.phase==='queue') {
       const waiting=pulse(t,.53,.79,.065);
       p.yaw=.235*side*waiting;

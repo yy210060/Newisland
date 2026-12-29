@@ -13,7 +13,9 @@ const treeColor = `
       float height=length(instanceMatrix[1].xyz);
       vec3 hue=vColor.rgb;
       if (uv.x<2.5){
-        float bloom=smoothstep(.56,.78,species)*smoothstep(.35,.85,height);
+        // Include the small ornamental cherry variety at the campus.
+        float flowering=max(smoothstep(.56,.78,species),1.-smoothstep(.024,.081,abs(species-.29)));
+        float bloom=flowering*smoothstep(.35,.85,height);
         vec3 blossom=mix(vec3(.76,.18,.28),vec3(.99,.68,.65),smoothstep(.46,1.19,uv.y));
         float change=smoothstep(.06,.72,species);
         vec3 maple=mix(vec3(.58,.088,.032),vec3(.87,.44,.082),fract(species*3.4));

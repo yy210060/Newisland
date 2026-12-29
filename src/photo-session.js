@@ -2,6 +2,7 @@ import {PerspectiveCamera, Vector3, BoxGeometry, Mesh, MeshBasicMaterial, Color,
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {passengerCabin} from './passenger-cabin.js';
 import {passengerView,chaseView,tunnelSection} from './ride-camera.js';
+import {scenes,showcaseShot} from './showcase-camera.js';
 import {cameraShot} from './cinema-camera.js';
 
 // A slim gasket and dashboard anchored to the unturned driving sightline.
@@ -55,7 +56,7 @@ export function photoSession(scene,transit,rides={}){
     yaw=angle;
     pitch=tilt;
     rideView=ride;
-    if(!vehicle||ride==='chase'){frame=null;return;}
+    if(mode==='showcase'||!vehicle||ride==='chase'){frame=null;return;}
     const key=mode+'-'+ride;
     if(!frames.has(key))frames.set(key,ride==='passenger'?passengerCabin(mode):windowTrim(mode));
     frame=frames.get(key);
@@ -64,14 +65,16 @@ export function photoSession(scene,transit,rides={}){
     if(mode!==shot){
       mode=shot;
       started=seconds;
-      vehicle=mode==='bus'?transit.bay.vehicle:mode==='train'?transit.group.getObjectByName('coastal-rail-car-0'):
+      vehicle=mode==='bus'?transit.bay.vehicle:(mode==='train'||mode==='showcase')?transit.group.getObjectByName('coastal-rail-car-0'):
         mode==='cable'?rides.cable:mode==='forest'?rides.forest:null;
     }
     turn(angle,tilt,ride);
   }
   function aim(seconds,aspect,sky){
     if(vehicle && mode==='bus')vehicle.userData.forward=transit.bay.state?.forward??true;
-    if(mode==='walk')this.street.aim(view,focus,aspect);
+    if(mode==='showcase')showcaseShot(this.showcase.index,this.showcase.progress,aspect,vehicle,view,focus,sky);
+    else if(mode==='flight')this.flight.aim(view,focus,aspect);
+    else if(mode==='walk')this.street.aim(view,focus,aspect);
     else if(vehicle && rideView==='chase')chaseView(mode,vehicle,view,focus,aspect,yaw,pitch);
     else if(vehicle && rideView==='passenger'){
       passengerView(mode,vehicle,view,focus,aspect,yaw,pitch);
@@ -91,7 +94,7 @@ export function photoSession(scene,transit,rides={}){
     view.updateMatrixWorld();
   }
   function paint(draw){
-    if(mode==='train' && rideView==='chase' && transit.infrastructure){
+    if(vehicle && transit.infrastructure && (mode==='train' && rideView==='chase' || mode==='showcase' && this.showcase.index===1)){
       if(tunnel===undefined){
         const arch=transit.infrastructure.getObjectByName('coastal-rail-tunnel');
         tunnel=arch?tunnelSection(arch):null;
@@ -106,6 +109,7 @@ export function photoSession(scene,transit,rides={}){
     finally {scene.remove(frame);vehicle.visible=visible;}
   }
   function dispose(){
+    this.flight?.dispose();
     for(const item of frames.values())item.traverse(mesh=>{
       if(!mesh.isMesh)return;
       mesh.geometry.dispose();
@@ -120,6 +124,6 @@ export function photoSession(scene,transit,rides={}){
     get walking(){return mode==='walk'?this.street:null;},
     get active(){return mode!=='free';},
     get highland(){return mode==='sunrise'||mode==='cloudbank';},
-    get scale(){return mode==='aerial'?1.8:3.9;}
+    get scale(){return mode==='showcase'?scenes[this.showcase.index].scale:mode==='aerial'?1.8:3.9;}
   };
 }

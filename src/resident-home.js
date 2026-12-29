@@ -1,3 +1,5 @@
+import {residentsById} from './citizens.js';
+
 // The cutaway has its own coordinates. Outside, all residents keep their original addresses.
 export const suiteSize = [10.4, 5.65];
 export const bedX = -1.95;
@@ -54,7 +56,7 @@ const styles = [
   { name:'自然木質', wood:'#c59362', wall:'#d3dfbf', floor:'#bd966f', trim:'#4e7959' }
 ];
 export const homeStyle = person => styles[Number(person.id.slice(-2)) % styles.length];
-export const homeLabels = { meal:'用餐', read:'在沙發閱讀', collect:'整理展示櫃', walk:'在家走動', sleep:'就寢', change:'換上居家服' };
+export const homeLabels = { meal:'用餐', read:'在沙發閱讀', collect:'整理展示櫃', plant:'照顧盆栽', computer:'使用電腦', walk:'在家走動', sleep:'就寢', change:'換上居家服' };
 
 // Split an existing stay locally. Neither the work shift nor the ledger clock changes.
 export function homeActivity(state, now) {
@@ -80,7 +82,23 @@ export function homeActivity(state, now) {
     side ? [[0,.21],[-2.68,.21],[-2.68,1.34]] :
       [[0,.21],[0,1.94],[-1.51,1.94]];
   const phase = elapsed / span - slot;
-  const t = Math.min(phase,1-phase) / .31;
+  const edge=Math.min(phase,1-phase);
+  // The existing desk has a monitor or a planter depending on the job.
+  // Approach its chair laterally, leaving the central aisle and bed clear.
+  if(action==='collect' && span>=14000){
+    const person=residentsById.get(state.id);
+    const site=person?.job.at;
+    const work=['market','village-store','village-garden'].includes(site)?'plant':
+      ['campus','office','hospital','tower','village-hall'].includes(site)?'computer':null;
+    if(work && !person.usesWheelchair){
+      if(edge<.24)return {action:'walk',...along(path,edge/.24)};
+      const gesture=.5+.5*Math.sin(elapsed*.006);
+      if(edge<.316)return {action:'collect',x:.32,z:-1.56,angle:Math.PI,sit:0,gesture};
+      if(edge<.422)return {action:'walk',...along([[.32,-1.56],[2.21,-1.48]],(edge-.316)/.106)};
+      return {action:work,x:2.21,z:-1.48,angle:Math.PI,gesture,sit:Math.min(1,(edge-.422)*span/510)};
+    }
+  }
+  const t=edge/.31;
   if (t < 1) return { action:'walk', ...along(path,t) };
   const [x,z] = path.at(-1);
   return { action, x, z, angle: action==='read' && side ? Math.PI/2 : Math.PI,

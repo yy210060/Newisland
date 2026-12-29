@@ -9,7 +9,7 @@ const tray = html.slice(html.indexOf('id="photo-tray"'),html.indexOf('id="photo-
 const translate = makeTranslator(ui);
 test('photo controls have named native choices, labelled sliders and a collapsible settings group',()=>{
   const options = tray.match(/id="photo-shot">([\s\S]*?)<\/select>/)[1];
-  assert.deepEqual([...options.matchAll(/value="(\w+)"/g)].map(m=>m[1]),['free','aerial','street','train','bus','cable','forest','sunset','yanbaru','qixing','shamao','hehuan','tashan','lookout','sunrise','cloudbank']);
+  assert.deepEqual([...options.matchAll(/value="(\w+)"/g)].map(m=>m[1]),['free','flight','aerial','street','train','bus','cable','forest','sunset','yanbaru','qixing','shamao','hehuan','tashan','lookout','sunrise','cloudbank']);
   assert.match(tray,/<label [^>]*for="photo-yaw" hidden>/);
   assert.match(tray,/id="photo-yaw" type="range" min="-180" max="180" step="1" value="0"/);
   assert.match(tray,/<label for="photo-focus">景深<\/label>/);

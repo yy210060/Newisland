@@ -7,16 +7,21 @@ export function taiwanSeason(date = new Date()) {
   return seasons[Math.floor((month + 9) % 12 / 3)];
 }
 
+// A photo may borrow another season, but not its date or timetable.
+export function viewingSeason(now,choice){
+  return seasons.includes(choice)?choice:taiwanSeason(now);
+}
+
 // Uniform order is spring, summer, autumn, winter. A running session can
 // cross a season boundary without moving any trees or rebuilding the land.
 export const landSeason = { value: new Float32Array(4) };
-let lastDay;
-export function updateLandSeason(now = Date.now()) {
-  const day = Math.floor((+now + offset) / 86400000);
-  if (day === lastDay) return;
-  lastDay = day;
-  const current = taiwanSeason(now);
-  landSeason.value.fill(0);
-  landSeason.value[seasons.indexOf(current)] = 1;
+export function updateLandSeason(now=Date.now(),choice) {
+  const current=viewingSeason(now,choice);
+  const index=seasons.indexOf(current);
+  if(landSeason.value[index]!==1){
+    landSeason.value.fill(0);
+    landSeason.value[index]=1;
+  }
+  return current;
 }
 updateLandSeason();

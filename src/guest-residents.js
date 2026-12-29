@@ -1,3 +1,4 @@
+import {deskReach} from './resident-manner.js';
 import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -154,6 +155,9 @@ export function buildGuestResident(template, person) {
           const target = gestureHand(gait.gesture, armSide, handHeight,
             shoulder.z + handReach - shoulder.x * shoulderTurn, shoulder.y, scale);
           arm.solve(target.x, target.y, target.z);
+        } else if(gait.home?.action==='computer'||gait.home?.action==='plant'){
+          const wrist=deskReach(gait.home,sign),s=bodySize*scale;
+          arm.solve(wrist.x/s,bounds.min.y+wrist.y/s,wrist.z/s);
         } else if (mode === 'seat') arm.solve(shoulder.x, shoulder.y - armLength * .7 + drop, shoulder.z + .15 * settle / scale);
         else arm.solve(armSide, handHeight, shoulder.z + handReach - shoulder.x * shoulderTurn);
       }

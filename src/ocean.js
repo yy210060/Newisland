@@ -157,7 +157,7 @@ const oceanFragment = `
       float filterLine = 1. - smoothstep(.035,.095,footprint);
       float shimmer = mix(.35,.11 + .89 * streak * streak,detail)
                     * mix(1.,.49 + 1.57 * line,filterLine);
-      float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.128 - .045*rain);
+      float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.14 - .052*rain);
       color += vec3(1.,.51,.18) * amber * (.42 + .58*closeWater);
     }
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
@@ -261,8 +261,11 @@ export function createOcean() {
         * (.36 + .64*state.altitude) * (1 - .95*uniforms.cloudCover.value) * (air.wet ? .24 : 1) : 0;
       uniforms.mist.value = air.mist;
       uniforms.sunBearing.value.set(direction.x, direction.z).normalize();
-      uniforms.waterDeep.value.set('#125e78').lerp(new THREE.Color('#0d2946'), air.dark);
-      uniforms.waterShelf.value.set('#46bdbb').lerp(new THREE.Color('#236075'), air.dark);
+      // Summer clarity is a palette adjustment, with no extra wave
+      // layers. Cloud cover and sunset damp it before night takes over.
+      const clear=air.season==='summer'&&!air.wet?(1-uniforms.cloudCover.value)*(1-air.warmth)*(1-air.dark):0;
+      uniforms.waterDeep.value.set('#125e78').lerp(new THREE.Color('#137da0'),clear).lerp(new THREE.Color('#0d2946'),air.dark);
+      uniforms.waterShelf.value.set('#46bdbb').lerp(new THREE.Color('#58d5c8'),clear).lerp(new THREE.Color('#236075'),air.dark);
       uniforms.skyReflection.value.copy(air.zenith).lerp(horizon, .20 + air.warmth * .26);
       uniforms.skyline.value.copy(horizon);
       uniforms.lightDirection.value.copy(direction);

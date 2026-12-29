@@ -31,26 +31,59 @@ export function passingSpace(boxes=obstacles){
     const fx=dx/ds,fz=dz/ds;
     const line=(last.buffers??=[{},{}])[last.parity=1-(last.parity??0)];
     line.x=p.x;line.z=p.z;line.fx=fx;line.fz=fz;line.index=index;
+    line.speed=ds/Math.max(.001,dt);
     current.push(line);
     last.active=line;
-    let space=0;
+    let space=0,lane=0;
     for(const other of previous){
-      if(index===other.index || other.fx*fx+other.fz*fz>-.78)continue;
+      if(index===other.index)continue;
       const x=other.x-p.x,z=other.z-p.z;
+      if(x*x+z*z>near*near)continue;
       const front=x*fx+z*fz, side=x*fz-z*fx;
+      const alignment=other.fx*fx+other.fz*fz;
+      if(alignment>.86){
+        // Rank overlapping walkers consistently, even when their speeds tie.
+        // Keep existing lanes if they already leave shoulder clearance.
+        if(Math.abs(side)<.79){
+          const sign=Math.abs(side)>.07?Math.sign(-side):Math.sign(index-other.index);
+          lane+=sign*(.43-.5*Math.abs(side))*(1-MathUtils.smoothstep(Math.abs(front),.24,1.14));
+        }
+        continue;
+      }
+      if(alignment>-.78){
+        // At crosswalks test the closest point in the next 1.5 seconds.
+        // Both walkers yield to their own right on a direct collision.
+        const vx=line.speed*fx-other.speed*other.fx,vz=line.speed*fz-other.speed*other.fz;
+        const closest=(x*vx+z*vz)/(vx*vx+vz*vz);
+        if(closest<-.75||closest>1.5)continue;
+        const sx=x-vx*closest,sz=z-vz*closest;
+        const clearance=Math.hypot(sx,sz);
+        if(clearance>.75)continue;
+        const turn=(fz*sx-fx*sz)>.11?-1:1;
+        const amount=.54*turn*(1-MathUtils.smoothstep(clearance,0,.75))*
+          (1-MathUtils.smoothstep(closest,.24,1.5))*MathUtils.smoothstep(closest,-.75,-.21);
+        if(Math.abs(amount)>Math.abs(space))space=amount;
+        continue;
+      }
       if(front>near || front< -1.35 || Math.abs(side)>.55)continue;
       // Choose the nearer edge. Head-on pairs both keep to their right.
       const amount=(side<-.12?1:-1)*(.41-.22*Math.abs(side))*
         (1-MathUtils.smoothstep(front,.6,near))*MathUtils.smoothstep(front,-1.35,-.36);
       if(Math.abs(amount)>Math.abs(space))space=amount;
     }
-    let offset=MathUtils.clamp(space,last.shift-ds*.61,last.shift+ds*.61);
+    if(Math.abs(lane)>Math.abs(space))space=MathUtils.clamp(lane,-.7,.7);
+    let offset=MathUtils.clamp(space,last.shift-ds*.68,last.shift+ds*.68);
     if(offset)for(const b of boxes){
       const gap=Math.max(0,b.minX-p.x,p.x-b.maxX,b.minZ-p.z,p.z-b.maxZ);
       if(gap<.86)offset*=MathUtils.smoothstep(gap,.08,.86);
     }
+    // Rotate the offset gradually around a corner instead of popping the
+    // whole body from one edge of a pavement to the other.
+    const ox=offset*fz,oz=-offset*fx;
+    const delta=Math.hypot(ox-last.ox,oz-last.oz);
+    const ease=Math.min(1,ds*.72/Math.max(delta,.00001));
     last.shift=offset;
-    last.ox=offset*fz;last.oz=-offset*fx;
+    last.ox+=ease*(ox-last.ox);last.oz+=ease*(oz-last.oz);
     p.x+=last.ox;p.z+=last.oz;
   }
   return {begin,pass};

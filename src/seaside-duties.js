@@ -133,6 +133,14 @@ export const coastScenes={
 export const coastStaff=[
   staff('beach-island','pupil',1.7,0,0,{action:'sand',perform:dig,fixture:sand,
     update:p=>{p.bend=.149+.02*Math.sin(p.time*2.7);}},1.09),
-  staff('beach-island','reader',-2.45,-1.4,0,{action:'read',seat:true,desk:[]}),
+  staff('beach-island','reader',-2.45,-1.4,0,{
+    action:'sea',seat:true,desk:[],perform({book},{t,hands,left,right}){
+      const u=cycle(t,36),rest=pulse(u,13,32,2);
+      book(.373,.241,Math.min(u,12));
+      hands.tilt=.31-.39*rest;
+      hands.look=.32*Math.sin(t*.51)*rest;
+      left(-.143,.414,.176);right(.146,.414,.176);
+    }
+  }),
   staff('harbor-island','worker',-.1,.30,0,{action:'haul',perform:haul})
 ];

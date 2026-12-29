@@ -240,7 +240,7 @@ try {
   await focused(page, '#search');
   await page.keyboard.type('同性婚姻');
   assert.equal(await page.locator('#island-count').textContent(), '1 座島嶼');
-  for (const target of ['[data-filter="all"]', '[data-filter="saved"]', '[data-filter="unread"]', '.lesson-link']) {
+  for (const target of ['[data-filter="all"]', '[data-filter="saved"]', '[data-filter="unread"]', '.filters [data-action="lesson"]', '.filters [data-action="field-book"]']) {
     await page.keyboard.press('Tab');
     await focused(page, target);
   }

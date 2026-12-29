@@ -1,8 +1,10 @@
 import {primeMapArt} from './close-models.js';
+import {cityObservations} from './city-observations.js';
 import { rangeViews } from './scenic-views.js';
 import { sceneParagraphs, sceneDescriptions } from './scene-descriptions.js';
 import { english, t } from './language.js';
-import { weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
+import {pin,records,remember,recordArticles} from './field-records.js';
+import { weeklyIssue, weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
 import { setupExploreGuide } from './explore-guide.js';
 import './explore-guide.css';
@@ -22,7 +24,7 @@ import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { textArticle } from './text-content.js';
 import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
-import { figuresById } from './citizens.js';
+import { figuresById, residentsById } from './citizens.js';
 import { memorialId, memorialSetting, memorialChapterSetting } from './memorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
 import { installPortraitAudio, pausePortraitAudio } from './figure-photos.js';
@@ -171,6 +173,7 @@ $('#north-up').addEventListener('click',()=>with3D(scene=>{
   scene.northUp();
 }));
 const weeklyNews = watchWeeklyIssues(document);
+recordArticles(weeklyIssue);
 const { begin: beginPhoto, finish: endPhoto, walk: beginWalk } = setupPhotoMode(map, with3D, announce);
 const stylePicker = $('#map-style');
 const qualityKey = 'scu-atlas-quality-v1';
@@ -581,6 +584,7 @@ function renderDetail() {
   const chapters = mapStyle === 'ink';
   const data = issueContent(island.id);
   const activeNode = data.nodes[nodeIndex];
+  const observation=cityObservations[island.id];
   const [buildingName, buildingSource, features] = landmarks[island.id];
   const guided = tourIndex >= 0;
   const memorial = island.id === memorialId;
@@ -615,6 +619,10 @@ function renderDetail() {
               <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="${saveLabel}" title="${saveLabel}">${icon('bookmark', 17)}</button>`}
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
+        ${observation?`<section class="field-stop">
+          <h3>${escapeHtml(t(observation.title))}</h3><p>${escapeHtml(t(observation.text))}</p>
+          <button type="button" class="button secondary" data-action="observe" data-site="${island.id}">${icon('focus',17)}${chapters?'以 3D 看現場':'看街道設計'}</button>
+        </section>`:''}
         ${weeklyIssueArticle(island.id)}
         ${newsArticle(island.id)}
         <div class="node-list">${data.nodes.map((node, index) => `<button type="button" data-node="${index}" class="node-row"><span><small>${escapeHtml(node[0])}${node[0] === '事件檔案' ? ' · 時間線' : ''}</small><strong>${escapeHtml(node[1])}</strong></span>${icon('chevron', 16)}</button>`).join('')}</div>
@@ -780,7 +788,7 @@ function openPlace(id, floor = null) {
     const description = sceneDescriptions.find(scene => scene.id === id);
     showDialog(vista.name, `<p class="detail-meta">${vista.caption}</p><p>${escapeHtml(description.text)}</p>
       <div class="action-row">
-        <button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+        ${pin(id)}<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
         ${id==='shamao' || id==='tashan' ? `<button class="button secondary" data-action="scenic-ride" data-site="${id}">${id==='shamao'?'搭乘烏來纜車':'搭乘阿里山林鐵'}</button>` : ''}
         <button class="button secondary" data-action="scenic-photo" data-site="${id}">從這裡取景</button>
       </div>`);
@@ -799,7 +807,7 @@ function openPlace(id, floor = null) {
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
     ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
-    <div class="action-row"><button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
+    <div class="action-row">${pin(id)}<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>
     ${id === 'lookout' ? '<button class="button secondary" data-action="scenic-photo" data-site="lookout">從這裡取景</button>' : ''}
     ${id === 'yanbaru' ? '<button class="button secondary" data-action="yanbaru-photo">從觀景台眺望</button>' : ''}
     ${['hospital','school','wheel'].includes(id) ? '<button class="button secondary" data-action="west-bay">B1 西岸生活線</button>' : ''}
@@ -1027,6 +1035,15 @@ document.addEventListener('keydown', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.pin) {
+    const id=button.dataset.pin;
+    const saved=button.getAttribute('aria-pressed')==='true';
+    remember('pins',id);
+    const marked=records().pins.includes(id);
+    button.setAttribute('aria-pressed',String(marked));
+    announce(t(marked===saved?'瀏覽器未能儲存書籤。':marked?'已收進探索手冊。':'已移除書籤。'));
+    return;
+  }
   if (button.dataset.island) {
     if (button.closest('#dialog')?.open) $('#dialog').close();
     openIsland(button.dataset.island);
@@ -1039,6 +1056,7 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.look || button.dataset.interior) {
     const id = button.dataset.look ?? button.dataset.interior;
+    remember('stops',id);
     const place = placesById.get(id);
     const inside = Boolean(button.dataset.interior);
     const service = id === 'tower' || civicServices.includes(id);
@@ -1064,10 +1082,43 @@ document.addEventListener('click', event => {
   }
   switch (button.dataset.action) {
     case 'map': goToMap(); break;
+    case 'field-book':
+      import('./field-book.js').then(({openBook})=>openBook({
+        // Supply lookups from the loaded map. A second static import in
+        // the lazy album would split out the same catalogues on cold load.
+        dialog:showDialog,visited,saved,mine:community.claimedByMe(),
+        route:lessonTopics(readLocal('scu-atlas-lesson-v1',[])),
+        topic:id=>t(topicName(islandById.get(id),mapStyle==='ink')),
+        entryFor(id){
+          const place=placesById.get(id)??(Object.hasOwn(rangeViews,id)?rangeViews[id]:null);
+          return place?{entry:place,kind:'place'}:{entry:figuresById.get(id)??residentsById.get(id),kind:'person'};
+        }
+      })).catch(()=>announce(t('手冊載入失敗，請再試一次。')));
+      break;
+    case 'observe': {
+      const id=button.dataset.site;
+      const stop=cityObservations[id];
+      if(!stop)break;
+      const index=tourIndex;
+      goToMap();
+      with3D(scene=>{
+        showMapContext(t(stop.title),t('街道觀察'),'<button type="button" class="map-button" data-action="return-observation" data-site="'+id+'" data-tour="'+index+'">'+t('回到議題')+'</button>');
+        scene.observeStreet(id,stop.local);
+      });
+      break;
+    }
+    case 'return-observation': {
+      const id=button.dataset.site;
+      const index=Number(button.dataset.tour);
+      tourIndex=activeTour?.[index]===id?index:-1;
+      openIsland(id,{guided:tourIndex>=0});
+      break;
+    }
     case 'scenic-ride':
     case 'scenic-photo':
     case 'yanbaru-photo': {
       const site = button.dataset.site ?? 'yanbaru';
+      remember('stops',site);
       $('#dialog').close();
       goToMap();
       with3D(scene => {

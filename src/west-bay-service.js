@@ -33,6 +33,9 @@ export function westService(seconds){
 export function westDepartures(seconds){
   return calls.map(({stop,arrive,leave,next},i)=>{
     const wait=((leave-seconds)%westPeriod+westPeriod)%westPeriod || westPeriod;
-    return {stop,next,wait:Math.ceil(wait),boarding:wait<=leave-arrive,terminal:i<3?3:0};
+    // One clock for departure lists and arrival displays. The countdown
+    // reaches zero only while the bus is actually at that berth.
+    const eta=Math.max(0,Math.ceil(wait-(leave-arrive)));
+    return {stop,next,wait:Math.ceil(wait),eta,boarding:eta===0,terminal:i<3?3:0};
   }).sort((a,b)=>a.wait-b.wait);
 }

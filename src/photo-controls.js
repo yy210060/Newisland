@@ -1,12 +1,17 @@
+import {keepPrint,remember} from './field-records.js';
 import {photoFrame} from './photo-frame.js';
 import {bearing,inclination,bindLensLook} from './view-turn.js';
 import { $ } from './ui.js';
 import { english, t } from './language.js';
 import './photo.css';
+import './flight-controls.css';
 
 export function setupPhotoMode(map, with3D, announce) {
   const open=$('#take-photo'), tray=$('#photo-tray'), time=$('#photo-time');
-  const sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
+  const season=$('#photo-season'),sky=$('#photo-weather'), depth=$('#photo-focus'), save=$('#photo-save');
+  const output=$('#photo-output'),border=$('#photo-border');
+  const lowMemory=navigator.deviceMemory && navigator.deviceMemory<8;
+  if(lowMemory||matchMedia('(pointer: coarse), (max-width: 760px)').matches)output.querySelector('[value="uhd"]').remove();
   const format=$('#photo-format'),grid=$('#photo-grid'),frame=$('#capture-frame');
   const zoom=$('#photo-zoom'),walkPhoto=$('#walk-photo');
   const rideView=$('#photo-ride');
@@ -14,11 +19,13 @@ export function setupPhotoMode(map, with3D, announce) {
   const settings=$('#photo-settings'), message=$('#photo-status');
   const adjustments=$('#photo-adjustments'), exit=$('#photo-exit');
   const tour=$('#tour-map'), pause=$('#tour-pause');
-  let endWalk,loadingWalk=false;
-  let active, previousTime, compact=false, quickLens=false, returnFocus, touring;
+  let endWalk,loadingWalk=false,player;
+  const reel=$('#showcase-map'),panel=$('#showcase-controls'),play=$('#showcase-play');
+  const previous=$('#showcase-prev'),next=$('#showcase-next');
+  let active, previousTime, compact=false, quickLens=false, returnFocus;
   let azimuth=0,tilt=0;
   function updateFrame(){
-    frame.hidden=!active||!!endWalk||(!grid.checked && format.value==='full');
+    frame.hidden=!active||!!player||!!endWalk||(!grid.checked && format.value==='full');
     if(frame.hidden)return;
     const canvas=map.querySelector('#viewport canvas');
     if(!canvas?.width||!canvas.height)return;
@@ -61,14 +68,18 @@ export function setupPhotoMode(map, with3D, announce) {
     active.lookAround(azimuth,tilt,rideView.value);
   }
   function reset(){
+    if(shot.value==='flight'){active.resetFlight();return;}
     if(shot.value==='free'){active.resetLens();zoom.value=100;magnify();}
     else turn(-azimuth,-tilt);
   }
-  const clearDrag=bindLensLook(map,()=>active && !endWalk && shot.value!=='free',turn,reset);
+  const clearDrag=bindLensLook(map,()=>active && !player && !endWalk && !['free','flight'].includes(shot.value),turn,reset);
   $('#photo-home').addEventListener('click',reset);
   const finish=(focus=true)=>{
     clearDrag();
     if(!active)return;
+    player=null;
+    panel.hidden=true;
+    panel.style.removeProperty('--fade');
     endWalk?.();
     endWalk=null;
     tray.hidden=true;
@@ -96,10 +107,12 @@ export function setupPhotoMode(map, with3D, announce) {
     $('#photo-level').textContent=depth.value;
     showBearing();
     depth.setAttribute('aria-valuetext',t(level===7?'移軸攝影':level?'背景柔焦 '+level+' 級':'全景清晰'));
-    active?.composePhoto(time.value,sky.value,level,shot.value,azimuth,tilt,rideView.value);
+    active?.composePhoto(time.value,sky.value,level,shot.value,azimuth,tilt,rideView.value,season.value);
   }
   function changeShot(){
     const free=shot.value==='free';
+    if(['yanbaru','qixing','shamao','hehuan','tashan','lookout'].includes(shot.value))remember('stops',shot.value);
+    if(shot.value==='sunset')remember('stops','beach');
     $('#photo-ride-field').hidden=!['train','forest','cable','bus'].includes(shot.value);
     if(['sunset','cloudbank','sunrise'].includes(shot.value)){
       previousTime??=time.value;
@@ -111,12 +124,17 @@ export function setupPhotoMode(map, with3D, announce) {
     clearDrag();
     azimuth=tilt=0;
     yaw.value=0;
-    $('#photo-yaw-field').hidden=free;
+    $('#photo-yaw-field').hidden=free||shot.value==='flight';
     adjust();
     showZoom(1,1,3);
     magnify();
     updateFrame();
     settings.scrollTop=tray.scrollTop=0;
+    if(shot.value==='flight'){
+      map.querySelector('#viewport canvas')?.focus({preventScroll:true});
+      message.textContent=t('拖曳環視，WASD 移動，Q 下降，E 上升。按 Home 回正。');
+      return;
+    }
     if(shot.value==='cable'||shot.value==='forest'){
       message.textContent=t(shot.value==='cable'
         ? '沿途可以看見瀑布和溪谷。纜車在兩端各停四秒。按 Escape 離開。'
@@ -141,7 +159,6 @@ export function setupPhotoMode(map, with3D, announce) {
       return;
     }
     active=scene;
-    touring=ride;
     pause.hidden=false;
     map.classList.toggle('touring',ride);
     tray.setAttribute('aria-label',t(ride?'沉浸觀光':'取景與拍照'));
@@ -150,7 +167,7 @@ export function setupPhotoMode(map, with3D, announce) {
     format.value='full';
     grid.checked=false;
     rideView.value='driver';
-    sky.value=time.value='auto';
+    season.value=sky.value=time.value='auto';
     depth.value=0;
     shot.value=scene.scenicPhotos===false?'free':initialShot;
     $('#photo-shot-field').hidden=scene.scenicPhotos===false;
@@ -196,18 +213,49 @@ export function setupPhotoMode(map, with3D, announce) {
       walk.removeAttribute('aria-busy');
     }
   });
+  reel.addEventListener('click',()=>with3D(scene=>{
+    if(active)return;
+    if(!scene.scenicPhotos || !scene.beginPhoto()){
+      announce(t('請先回到大地圖，再開啟沉浸觀光。'));
+      return;
+    }
+    active=scene;
+    returnFocus=reel;
+    map.classList.add('taking-photo');
+    panel.hidden=false;
+    player=scene.startShowcase((shot,index,total)=>{
+      $('#showcase-title').textContent=(index+1)+' / '+total+'　'+(english?shot.en:shot.title);
+      previous.setAttribute('aria-disabled',String(index===0));
+      next.setAttribute('aria-disabled',String(index===total-1));
+    },(paused,ended)=>{
+      play.textContent=t(ended?'重播':paused?'播放':'暫停導覽');
+    },fade=>panel.style.setProperty('--fade',fade.toFixed(3)));
+    if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
+    play.focus({preventScroll:true});
+  }));
+  const seek=button=>{
+    if(button.getAttribute('aria-disabled')!=='true')player?.seek(button===previous?-1:1);
+  };
+  for(const button of [previous,next])button.addEventListener('click',()=>seek(button));
+  play.addEventListener('click',()=>player?.pause(!player.paused));
+  $('#showcase-exit').addEventListener('click',()=>finish());
+  panel.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+    event.preventDefault();
+    seek(event.key==='ArrowLeft'?previous:next);
+  });
   walk.addEventListener('click',()=>startWalk());
   tour.addEventListener('click',()=>with3D(scene=>begin(scene,'aerial',tour,true)));
   open.addEventListener('click',()=>with3D(scene=>begin(scene)));
   shot.addEventListener('change',changeShot);
   rideView.addEventListener('change',reset);
   yaw.addEventListener('input',()=>turn(yaw.valueAsNumber-azimuth,0));
-  for(const field of [time,sky,depth])field.addEventListener('input',adjust);
+  for(const field of [time,sky,season,depth])field.addEventListener('input',adjust);
   toggle.addEventListener('click',()=>{
     expand(adjustments.hidden);
     if(!adjustments.hidden){
       settings.scrollTop=tray.scrollTop=0;
-      const target=quickLens && shot.value!=='free'?yaw:quickLens||$('#photo-shot-field').hidden?time:shot;
+      const target=quickLens && !$('#photo-yaw-field').hidden?yaw:quickLens||$('#photo-shot-field').hidden?time:shot;
       target.focus({preventScroll:true});
       target.scrollIntoView({block:'nearest',behavior:'instant'});
     }
@@ -219,7 +267,9 @@ export function setupPhotoMode(map, with3D, announce) {
     shutter.disabled=true;
     const session=active;
     try {
-      const blob=await session.takePhoto(endWalk?'full':format.value);
+      const where=endWalk?$('#walk-route').selectedOptions[0]?.textContent:shot.selectedOptions[0]?.textContent;
+      const blob=await session.takePhoto(endWalk?'full':format.value,output.value,
+        !endWalk && border.checked ? t('東吳人權島')+'   /   '+shot.selectedOptions[0].textContent : '');
       if(active!==session)return;
       if(!blob)throw Error('Photo capture failed');
       const link=document.createElement('a');
@@ -229,6 +279,7 @@ export function setupPhotoMode(map, with3D, announce) {
       setTimeout(()=>URL.revokeObjectURL(link.href),60000);
       message.textContent=t('照片已匯出為 PNG。');
       if(endWalk)announce(message.textContent);
+      void keepPrint(blob,where).catch(()=>announce(t('照片已下載，瀏覽器無法儲存手冊預覽。')));
     }catch{
       message.textContent=t('無法儲存照片，請重試。');
       announce(message.textContent);

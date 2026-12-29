@@ -1,3 +1,4 @@
+import {buildRightsScene} from './rights-scenes.js';
 import { treeMeshes } from './land-trees.js';
 import {trailShelter} from './trail-lookout.js';
 import {northHillBuilding,addHillLift} from './north-hill.js';
@@ -692,6 +693,8 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     const civic = buildCityBeautification(streetscape, island);
     const atelier = addAtelier(streetscape, island.id);
     if (atelier) clearings.push(atelier);
+    const observation=buildRightsScene(streetscape,island);
+    if (observation) clearings.push(observation);
     // Reserve the north campus walk for the morning/evening sweeper and students.
     if (island.id === "soochow") clearings.push({ local: [-1.17,-6.56], size: [13.1,1.74] });
     if (civic) clearings.push(...civic.plots);
@@ -770,6 +773,7 @@ export function makeLandmarks(invalidate, streetPostsOut = [], foliage = null, f
     }
     if (feature) addDistrictSigns(publicSpace, feature.labels);
     if (atelier) addDistrictSigns(publicSpace, atelier.labels);
+    if (observation) addDistrictSigns(publicSpace, observation.labels);
     if (civic) {
       publicSpace.name = 'urban-' + island.id;
       addDistrictSigns(publicSpace, civic.labels);

@@ -74,3 +74,45 @@
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
 }
+
+.field-stop {
+  margin: 1em 0;
+  border-inline-start: 3px solid var(--teal);
+  padding: .3em 1em;
+  background: color-mix(in srgb, var(--teal) 5%, var(--surface));
+}
+.field-stop h3 {margin-block: .3em}
+.field-stop p {line-height:1.7}
+.field-stop .button {min-height:44px; margin-bottom:.5em;white-space:normal}
+.high-contrast .field-stop {background:#fff;border-color:currentColor}
+
+/* The main overview button remains at top left. Keep the field stop and
+   its back button in the free strip between zoom and photo controls. */
+#model-controls [data-action="return-observation"] ~ [data-action="reset"] {display:none}
+@container (max-width: 920px) or (max-height: 550px) {
+  .map .map-header > .map-context-bar:has([data-action="return-observation"]) {
+    grid-column:2/3;align-content:flex-start;max-width:100%;
+    max-height:clamp(64px, 32cqh,145px);overflow:auto;
+    overscroll-behavior:contain;pointer-events:auto
+  }
+  .map-context-bar:has([data-action="return-observation"]) .map-id {white-space:normal;overflow-wrap:anywhere}
+  .map-context-bar:has([data-action="return-observation"]) small {display:none}
+  .map-context-bar [data-action="return-observation"] {white-space:normal;min-height:44px}
+}
+@container (max-width: 369px) or (max-height: 410px) {
+  .map-context-bar:has([data-action="return-observation"]) .map-id {display:none}
+}
+
+/* A disclosure temporarily covers pins. Hidden pins must also leave the
+   keyboard order until the menu is closed, without changing their layout. */
+@container (max-width:860px) or (max-height:490px) {
+  #map:has(:is(#explore-map,#collapse-tools)[aria-expanded="true"]) .map-labels {visibility:hidden}
+}
+
+@media (max-width:650px), (max-height:600px) {
+  .map-header:has(.floor-control) {--context-row:clamp(84px,26cqh,148px)}
+  .map-context-bar:has(.floor-control) .map-id {padding-block:4px}
+  .map-context-bar:has(.floor-control) .map-id small,
+  #model-controls .floor-control ~ [data-action="reset"] {display:none}
+  .model-controls .floor-control ~ .service-hud {max-height:52px;padding:5px 7px;line-height:1.45}
+}

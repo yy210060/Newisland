@@ -1,3 +1,4 @@
+import {pin} from './field-records.js';
 import { networkGuide, bindNetwork } from './network-guide.js';
 import { readJournal, clearJournal } from './resident-journal.js';
 import { journalMarkup } from './journal-view.js';
@@ -321,6 +322,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}
       <div class="action-row">
+        ${pin(item.id)}
         ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
         ${representative ? '' : button(t('生活手記'), 'journal', item.id) + button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
         ${claim?.mine ? button('布置我的家','home-goods',item.id)+button('機車行','garage',item.id) : ''}
@@ -1164,6 +1166,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   return {
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
+    claimedByMe: () => residents.filter(person=>profiles.get(person.id)?.mine)
+      .map(person=>({id:person.id,name:residentName(person)})),
     residentName, viewWestBay, shopButton, directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();

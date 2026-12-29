@@ -14,6 +14,18 @@ export function walkingStyle(person) {
   return styles[Number(person.id.slice(-2))%styles.length] ?? neutral;
 }
 
+// Rate-limit the rendered heading, not the path or the time at the door.
+// On a clock jump or scene change, take the new facing immediately.
+export function turnResident(gait,seconds,distance,still){
+  const dt=seconds-gait.lastPose;
+  if(!still && dt>=0 && dt<.46 && distance<.95){
+    const delta=gait.angle-gait.lastAngle;
+    const step=Math.min(.34,6.4*dt);
+    gait.angle=gait.lastAngle+MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-step,step);
+  }
+  gait.lastPose=seconds;
+  gait.lastAngle=gait.angle;
+}
 const smooth = MathUtils.smoothstep;
 // All times reference one continuous local clock. Panning back to an actor
 // does not restart a blink or a breath. Leave the arms free before boarding.
@@ -52,9 +64,23 @@ export function expression(gait,seconds,index,mode,reduced,wait,clock=seconds) {
 // Seat height relative to the exact walking point. Only contact poses use
 // this value. Bicycles, watercraft and wheelchairs keep their own anchors.
 export function seatHeight(seat,activity) {
+  if(activity?.action==='plant'||activity?.action==='computer')return .391;
   if(activity?.action==='meal')return activity.excursion ? .288 : .391;
   if(activity?.action==='read')return activity.shore ? .341 : .485;
   if(!seat)return;
   if(seat.site==='garden'||seat.site==='park')return .234;
   return seat.site==='airport'||seat.site==='hospital' ? .22 : .221;
+}
+
+// Local targets for the two desk layouts, measured from the chair cushion
+// toward the keyboard and the pot. Both detailed and fallback arms use them.
+export function deskReach(activity,side){
+  const {gesture,sit,action}=activity;
+  const water=action==='plant'&&side>0;
+  const key=side>0?gesture:1-gesture;
+  return {
+    x:side*(water ? .116:.089)+sit*(water?-.028:.028*(key-.5)),
+    y:.54+sit*(water ? .515+.063*gesture:.213+.032*key),
+    z:.14+sit*(water ? .251+.04*gesture:.42+.035*key)
+  };
 }

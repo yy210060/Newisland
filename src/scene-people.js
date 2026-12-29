@@ -113,6 +113,12 @@ export function makeScenePeople() {
     const night=Boolean(signals?.night);
     const hour=Number.isFinite(signals?.now)?(signals.now/3600000+8)%24:12;
     const shift=Math.floor(hour*2);
+    const raining=Boolean(signals?.rain);
+    if(raining!==day.rain){
+      day.rain=raining;
+      day.rainStarted=seconds;
+      dirty=true;
+    }
     day.positions=signals?.positions;
     day.hour=hour;
     // Skip all rig math and GPU uploads for a frozen, unchanged view.

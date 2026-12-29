@@ -92,6 +92,12 @@ try {
       await press('#explore-map');
       await press('#explore-sites');
       await press('#dialog [data-site="yanbaru"]');
+      await choose('#photo-shot','flight');
+      await page.keyboard.down('w');
+      await page.waitForTimeout(450);
+      await page.keyboard.up('w');
+      await page.screenshot({path:resolve(output,'flight.png')});
+      await press('#photo-home');
       await press('#photo-exit');
       const nearby=page.locator('#nearby-actions');
       await nearby.waitFor({state:'visible',timeout:40000});
@@ -112,6 +118,94 @@ try {
       console.log('Nearby scenic actions passed');
       continue;
     }
+    if(device==='cinema'){
+      await page.locator('#explore-map').click();
+      await page.locator('#showcase-map').click();
+      const title=page.locator('#showcase-title');
+      assert.equal(await page.locator('#showcase-play').innerText(),'播放');
+      for(let n=1;n<=9;n++){
+        if(n===3)await page.keyboard.press('ArrowRight');
+        else if(n>1)await page.locator('#showcase-next').click();
+        assert((await title.innerText()).startsWith(n+' / 9'));
+        await page.locator('#map').screenshot({path:resolve(output,'scene-'+n+'.png')});
+        console.log(await title.innerText());
+      }
+      assert.equal(await page.locator('#showcase-play').innerText(),'重播');
+      await page.locator('#showcase-play').click();
+      assert((await title.innerText()).startsWith('1 / 9'));
+      await page.locator('#showcase-play').click();
+      assert.equal(await page.locator('#showcase-play').innerText(),'播放');
+      await page.keyboard.press('Escape');
+      assert(await page.locator('#showcase-controls').isHidden());
+      assert(await page.locator('#explore-map').evaluate(el=>el===document.activeElement));
+      await page.locator('#map').screenshot({path:resolve(output,'return.png')});
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
+    if(device==='seasons'){
+      await page.locator('#take-photo').click();
+      await page.locator('#photo-toggle').click();
+      for(const [season,shot,time,sky] of [
+        ['spring','street','noon','clear'],['summer','sunset','noon','clear'],
+        ['autumn','tashan','dusk','clear'],['winter','qixing','night','rain']
+      ]){
+        for(const [field,value] of Object.entries({shot,time,weather:sky,season})){
+          await page.locator('#photo-'+field).selectOption(value);
+        }
+        await page.locator('#photo-toggle').click();
+        await page.locator('#map').screenshot({path:resolve(output,season+'.png')});
+        console.log(season,shot);
+        await page.locator('#photo-toggle').click();
+      }
+      await page.locator('#photo-exit').click();
+      await page.locator('#take-photo').click();
+      assert.equal(await page.inputValue('#photo-season'),'auto');
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
+    if(device==='design'){
+      for(const id of ['disability','gender','environment']){
+        await page.evaluate(id=>location.hash=id,id);
+        await page.locator('#issue-detail [data-action="observe"][data-site="'+id+'"]').click();
+        const back=page.locator('#map [data-action="return-observation"]');
+        await back.waitFor();
+        await page.locator('#map').screenshot({path:resolve(output,id+'.png')});
+        await back.click();
+        await page.locator('#issue-detail [data-site="'+id+'"]').waitFor();
+        console.log('returned',id);
+      }
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
+    if(device==='scenes'){
+      const press=selector=>page.locator(selector).click();
+      const visit=async(id,inside=false)=>{
+        await press('#map .dock-people');
+        await press('#dialog [data-community="tab"][data-value="places"]');
+        await press('#dialog [data-community="place"][data-value="'+id+'"]');
+        await press('#dialog [data-'+(inside?'interior':'look')+'="'+id+'"]');
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        await page.locator('#map').screenshot({path:resolve(output,id+(inside?'-inside':'')+'.png')});
+        if(id==='tower' && inside){
+          await page.selectOption('#floor-picker','4');
+          await page.locator('#map').screenshot({path:resolve(output,'tower-view.png')});
+          assert.equal(await page.inputValue('#floor-picker'),'4');
+        }
+        console.log(id,inside?'interior':'street');
+        await press('#map .map-overview');
+      };
+      await visit('park');
+      await visit('beach');
+      await visit('school');
+      await visit('school',true);
+      await visit('tower',true);
+      await page.close();
+      assert.deepEqual(issues,[]);
+      continue;
+    }
     if(device==='camera'){
       const press=id=>page.locator(id).click();
       const choose=(id,value)=>page.locator(id).selectOption(value);
@@ -125,6 +219,13 @@ try {
         console.log(name,w,h,data.length);
         assert(data.length>1500);
         if(aspect)assert.equal(w/h,aspect);
+        if(name==='passenger')assert.equal(w,1440);
+        if(name==='chase')assert.deepEqual([w,h],[1920,1080]);
+        if(name==='walk'){
+          const ratio=await page.locator('#viewport canvas').evaluate(el=>el.width/el.height);
+          assert(Math.abs(w/h-ratio)<.001);
+          assert(w*h>2050000 && w*h<2080000);
+        }
       };
       await page.evaluate(()=>document.querySelector('#map').scrollIntoView({block:'end'}));
       await page.screenshot({path:resolve(output,'map.png')});
@@ -139,6 +240,7 @@ try {
       await press('#photo-toggle');
       await choose('#photo-format','square');
       await press('#photo-grid');
+      await press('#photo-border');
       await press('#photo-toggle');
       assert(await page.locator('#capture-frame').isVisible());
       await snapshot('passenger',1);
@@ -162,6 +264,12 @@ try {
       await choose('#photo-format','wide');
       await press('#photo-toggle');
       await snapshot('chase',16/9);
+      await choose('#photo-shot','flight');
+      await page.keyboard.down('w');
+      await page.waitForTimeout(450);
+      await page.keyboard.up('w');
+      await page.screenshot({path:resolve(output,'flight.png')});
+      await press('#photo-home');
       await press('#photo-exit');
       await press('#explore-map');
       await press('#walk-map');

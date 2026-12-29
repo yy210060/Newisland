@@ -1,3 +1,4 @@
+import { everydayStaff } from './everyday-scenes.js';
 import { streetStaff } from './street-shifts.js';
 import { visitors } from './ridge-visitors.js';
 import {theaterStaff} from './theater-life.js';
@@ -22,7 +23,7 @@ export const scenes={
   soochow:campus,
   ...serviceScenes,
 };
-export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff];
+export const additions=[...mountainStaff,...villageStaff,...coastStaff,...townStaff,...serviceStaff,...theaterStaff,...visitors,...streetStaff,...everydayStaff];
 export function prepareActivity(actor){
   const job=actor.job??scenes[actor.island]?.[Number(actor.id.split('-').at(-1))];
   return job?prepareStation(actor,job):null;
@@ -47,7 +48,7 @@ export function activity(actor,job,time,still,trip=null,signals=null){
   const boarding=!still && trip!==null && trip>=49 && trip<60;
   const arriving=!still && trip>=425 && trip<436;
   const local=gate && !still ? (boarding?trip-60:arriving?trip-425:32):time;
-  const p=stationPose(actor,job,local,still);
+  const p=stationPose(actor,job,job.action==='shelter'?local-(signals?.rainStarted??0):local,still);
   if(gate){
     p.hidden=!still && trip!==null && trip>=60 && trip<425;
     p.time=still?0:time;p.beat=still?0:((time%480)+480)%480;

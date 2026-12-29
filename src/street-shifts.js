@@ -30,16 +30,18 @@ function serve({D,mug},{hands,left,right,t}){
   hands.tilt=.08+.16*offer;
 }
 
-function chat({mug},{hands,left,right,p,t}){
+function chat({mug,book},{hands,left,right,p,t}){
   const lead=p.job.lead;
   const beat=cycle(t,12),wave=pulse(beat,lead?1:6,lead?5:10,.6);
   const sip=pulse(beat,lead?7:2,lead?10:5,1);
-  hands.tilt=.058*Math.sin(t*3)*(1-wave)-.055*sip;
-  hands.look=.072*Math.sin(t);
-  p.speech=wave;
-  left(-.133,.376+.182*wave,.176+.044*wave);
-  right(.15-.052*sip,.39+.152*sip,.187-.048*sip);
-  mug(.115-.085*sip,.426+.154*sip,.185-.033*sip);
+  const reading=lead?pulse(cycle(t,36),11,18,1.1):0;
+  if(lead)book(.378,.256,cycle(t,36)-12);
+  hands.tilt=.058*Math.sin(t*3)*(1-wave)-.055*sip+.31*reading;
+  hands.look=.072*Math.sin(t)*(1-reading);
+  p.speech=wave*(1-reading);
+  left(-.133,.427+.155*p.speech,.176+.044*reading);
+  right(.254-.178*sip,.411+.132*sip,.208-.12*sip);
+  mug(.217-.178*sip,.424+.126*sip,.208-.12*sip);
 }
 
 function prepareFood({B,D,O},{p,hands,left,right,t,wave}){

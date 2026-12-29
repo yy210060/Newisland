@@ -46,7 +46,8 @@ export function westBaySign(group) {
     ctx.fillStyle = white;
     ctx.font = 'bold 44px sans-serif';
     ctx.fillText(english ? waiting+' waiting' : '候車 '+waiting+' 人',545,47,206);
-    const {terminal,wait} = westDepartures(second).find(call=>call.stop===1);
+    const {terminal,boarding,wait:departure,eta}=westDepartures(second).find(call=>call.stop===1);
+    const wait=boarding?departure:eta;
     const mm = String(Math.floor(wait/60)).padStart(2,'0');
     const ss = String(wait%60).padStart(2,'0');
     ctx.fillStyle = navy;
@@ -54,9 +55,10 @@ export function westBaySign(group) {
     ctx.fillStyle = white;
     ctx.font = 'bold 53px sans-serif';
     ctx.fillText((english ? 'To ' : '往 ')+t(stops[terminal].name),16,137,405);
-    ctx.fillStyle = amber;
+    ctx.fillStyle = boarding ? amber : '#80f4d7';
     ctx.font = 'bold 41px sans-serif';
-    ctx.fillText(english ? 'Departs in' : '發車倒數',438,137,138);
+    ctx.fillText(boarding ? (english ? 'Departs in' : '發車倒數') :
+      (english ? 'Arrives in' : '到站倒數'),438,137,138);
     ctx.font = 'bold 60px monospace';
     ctx.fillText(mm+':'+ss,586,137,166);
     map.needsUpdate = true;

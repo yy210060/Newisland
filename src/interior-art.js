@@ -582,7 +582,7 @@ function tower(p,w,d,floor) {
       p.box(s * w *.22,.56,-d*.41,w*.41,1.12,.043,'#8fadb3','glass');
       p.box(s * w *.22,1.18,-d*.41,w*.42,.088,.10,'#bdc8be','metal');
       for (let i=-2;i<=2;i++) p.box(s*w*.22+i*w*.073,.55,-d*.37,.061,1.11,.052,'#c3cac0','metal');
-      bench(p,s*w*.24,d*.11,w*.28,paint);
+      bench(p,s*w*.24,s<0 ? -d*.143 : d*.11,w*.28,paint);
       p.round(s*w*.31,.49,-d*.28,.046,.64,metal,'metal');
       screen(p,s*w*.31,.84,-d*.28,.26,.14);
     }
@@ -593,8 +593,9 @@ function tower(p,w,d,floor) {
     for(const s of [-1,1]) {
       rug(p,s*w*.25,-d*.06,w*.34,d*.62,s>0?'#7e9a83':'#b69991');
       bench(p,s*w*.26,-d*.28,w*.25,paint);
-      table(p,s*w*.25,d*.06,1.08,.62,.39);
-      p.round(s*w*.25,.461,d*.06,.15,.087,cream,'stone');
+      const tableZ=s<0 ? -d*.146 : d*.06;
+      table(p,s*w*.25,tableZ,1.08,.62,.39);
+      p.round(s*w*.25,.461,tableZ,.15,.087,cream,'stone');
     }
     plant(p,0,-d*.31,0,1.4);
     return;
@@ -602,9 +603,11 @@ function tower(p,w,d,floor) {
   for (const side of [-1,1]) {
     if (floor === 1) {
       shelf(p,side*w*.26,-d*.29,w*.29,1.19,side+3);
-      table(p,side*w*.28,d*.03,1.26,.70,.69);
-      notebook(p,side*w*.28,.724,d*.05,'#b7987d');
-      taskLight(p,side*w*.28+.39,.724,d*.03);
+      // The west lift discharges towards the centre aisle on every floor.
+      const readingZ=side<0 ? -d*.146 : d*.03;
+      table(p,side*w*.28,readingZ,1.26,.70,.69);
+      notebook(p,side*w*.28,.724,readingZ+d*.02,'#b7987d');
+      taskLight(p,side*w*.28+.39,.724,readingZ);
     } else {
       // An illuminated display niche sits wholly on the existing shop counter.
       const cx = side*w*.24, cz = -d*.23;

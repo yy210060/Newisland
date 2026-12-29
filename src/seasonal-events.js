@@ -6,6 +6,8 @@ import { placesById } from './places.js';
 import { campusFootprint, schoolShell } from './entrances.js';
 import { levelFor } from './terraces.js';
 import { elevation } from './terrain.js';
+import { viewingSeason } from './land-seasons.js';
+import { cloudDrift } from './weather-light.js';
 import { flowerBeds } from './pocket-details.js';
 
 const taipei = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',year:'numeric'});
@@ -151,10 +153,10 @@ const exhibits = {
 export function createSeasonalEvents() {
   const group = new THREE.Group();
   let active,finish;
-  function update(now,night) {
+  function update(now,night,choice) {
     const date = taipei.formatToParts(now);
     const m = +date.find(p=>p.type==='month').value, d = +date.find(p=>p.type==='day').value;
-    const key = m===12 && d===10 ? 'rights' : ['winter','spring','summer','autumn'][Math.floor(m%12/3)];
+    const key=m===12&&d===10?'rights':viewingSeason(now,choice);
     if (active!==key) {
       for (const mesh of group.children) {
         mesh.geometry.dispose();
@@ -169,6 +171,21 @@ export function createSeasonalEvents() {
       const art=display(group);
       build(art,island);
       finish=art.finish();
+      if(key==='summer'){
+        // Keep the strings anchored to the rack and each tail attached.
+        // Reuse the cloud wind clock, which freezes with reduced motion.
+        finish.customProgramCacheKey=()=> 'summer-kites';
+        finish.onBeforeCompile=shader=>{
+          shader.uniforms.cloudDrift=cloudDrift;
+          shader.vertexShader='uniform vec4 cloudDrift;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            float lift=smoothstep(2.43,6.2,position.y);
+            float gust=dot(cloudDrift.xy,vec2(.97,.68))+position.x*.41;
+            transformed.xz+=lift*vec2(.25*sin(gust),.118*cos(1.5*gust));
+            transformed.y+=.121*lift*sin(gust*.61);
+          `);
+        };
+      }
       active=key;
     }
     if (active==='winter') finish.color.setScalar(night ? 3.8 : 1);

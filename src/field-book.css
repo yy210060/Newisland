@@ -1,0 +1,18 @@
+#field-book {line-height:1.65;overflow-wrap:anywhere}
+#field-book section {padding-block:14px;border-top:1px solid var(--line)}
+#field-book h3 {margin:0 0 .55em}
+#field-book p {margin:6px 0}
+#field-book a {color:var(--teal-deep);text-decoration:underline}
+.field-photos {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:10px}
+.field-photos figure {margin:0;padding:8px;border:1px solid var(--line);background:var(--surface);border-radius:8px}
+.field-photos img {object-fit:contain;display:block;width:100%;max-height:14rem}
+.field-photos figcaption {padding-top:6px}
+.field-links {display:flex;flex-wrap:wrap;gap:6px}
+.field-links button,.field-photos button {
+  color:var(--teal-deep);background:var(--surface);border:1px solid currentColor;border-radius:8px;
+  font:inherit;line-height:1.3;padding:6px 11px;min-height:44px;max-width:100%;white-space:normal
+}
+.field-links button:hover,.field-photos button:hover {text-decoration:underline}
+#dialog [data-pin][aria-pressed=true]::before {content:'✓ ';font-weight:700}
+#dialog [data-pin][aria-pressed=true] {background:var(--teal-deep);color:white}
+.high-contrast #dialog [data-pin][aria-pressed=true] {border:3px double currentColor}

@@ -44,7 +44,8 @@ export function laneMarks(beam, deckPoint) {
 // one unlit batch. Stationary traffic uses exactly the same batch as daytime.
 export function bridgeSignals(box,beam,deckPoint,parkingBay) {
   const laneLights = 4+2*bayCount;
-  const lamps=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial({toneMapped:false}),laneLights+16);
+  const walkLights=laneLights+16;
+  const lamps=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial({toneMapped:false}),walkLights+4*6);
   lamps.name='潮弧大橋・行人警示燈與停車格';
   const amber=new Color('#ffb926'), dark=new Color('#463d36'), clear=new Color('#4eae9c');
   const red=new Color('#ff5745'), green=new Color('#68ffd2'), idle=new Color('#2c4047');
@@ -54,6 +55,7 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
     lamps.setColorAt(i,color);
   }
   const zones=crossings.map(({z,slope,post},i)=>{
+    const figures=[];
     for(const side of [-1,1]) {
       const center=deckPoint(post,side*.99);
       const at=(x,y,d)=>center.clone().set(center.x+x,center.y+y,post+d);
@@ -69,22 +71,27 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
       lamp(start,at(0,1.454,0),.201,.058,.107,idle);
       lamp(start+1,at(0,1.276,0),.048,.142,.107,green);
       for(const arm of [-1,1])lamp(start+(arm===1?2:3),at(arm*.029,1.319,0),.046,.124,.109,green,arm*.785);
-      // Walk symbol on both faces is legible even with flashing disabled.
-      for(const face of [-1,1]) {
-        const p=(x,y)=>at(x*face,.94+y,.046*face);
-        const line=(x,y,u,v)=>beam(p(x,y),p(u,v),.025,.019,paint);
-        box(p(.018,.095),.046,.046,.015,paint);
-        line(.012,.061,-.019,-.017);
-        line(-.019,-.017,.064,-.098);
-        line(-.019,-.017,-.078,-.096);
-        line(-.074,.013,.006,.045);
-        line(.006,.045,.076,-.003);
-      }
+      // A red waiting figure stands still. The mint figure strides.
+      // Extrude through both faces of the sign and reuse the mast batch.
+      const index=walkLights+6*(2*i+Number(side===1));
+      const figure=walking=>{
+        const tint=walking?green:red;
+        const stride=walking?.56:.06;
+        const lean=walking?.29:0;
+        lamp(index,at(lean*.063,1.035,0),.047,.047,.1,tint);
+        lamp(index+1,at(0,.963,0),.034,.084,.1,tint,-lean);
+        for (const dir of [-1,1]) {
+          lamp(index+(dir===1?2:3),at(dir*(walking?.047:.036),.954,0),.024,.083,.101,tint,dir*(walking?1.05:.18));
+          lamp(index+(dir===1?4:5),at(dir*(walking?.032:.019),.881,0),.024,.106,.101,tint,dir*stride);
+        }
+      };
+      figures.push(figure);
+      figure(false);
       const x=side*.46;
       const end=u=>deckPoint(z+u*slope+side*1.19,u,.009);
       beam(end(x-.346),end(x+.346),.079,.012,paint);
     }
-    return {x:deckPoint(z).x,z,slope,busy:false,lit:false};
+    return {x:deckPoint(z).x,z,slope,figures,busy:false,lit:false};
   });
   const occupied=new Array(bayCount).fill(null);
   for(const home of [false,true]) for(let i=0;i<bayCount;i++) {
@@ -121,6 +128,8 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
           lamps.setColorAt(start,zone.busy?red:idle);
           for(let arm=1;arm<4;arm++) lamps.setColorAt(start+arm,zone.busy?idle:green);
         }
+        for(const figure of zone.figures)figure(zone.busy);
+        lamps.instanceMatrix.needsUpdate=true;
         lamps.instanceColor.needsUpdate=true;
       }
       const lit=zone.busy && (reduced || (seconds-zone.arrival)%.86<.52);
@@ -132,13 +141,14 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
   }
   function crossingAhead(point,forward) {
     if(!forward || Math.abs(forward.z)<.55)return Infinity;
+    let nearest=Infinity;
     for(const zone of zones) {
       if(!zone.busy)continue;
       const dx=point.x-zone.x;
       const distance=(zone.z+zone.slope*dx-point.z)*Math.sign(forward.z);
-      if(Math.abs(dx)<1.45 && distance>.99)return distance;
+      if(Math.abs(dx)<1.45 && distance>.99)nearest=Math.min(distance,nearest);
     }
-    return Infinity;
+    return nearest;
   }
   function crossingBrake(point,forward){
     const distance=crossingAhead(point,forward);

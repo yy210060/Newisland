@@ -1,5 +1,6 @@
 import { reusePose, shiftParts } from './pose-budget.js';
-import { expression, seatHeight, walkingStyle } from './resident-manner.js';
+import { expression, seatHeight, walkingStyle, turnResident } from './resident-manner.js';
+import {residentProps} from './resident-props.js';
 import { handsets } from './handset.js';
 import { mountainVisits } from './ridge-trips.js';
 import { scenicShuttle } from './sky-shuttle.js';
@@ -167,6 +168,7 @@ export function createWalkers(transit, invalidate, signals) {
   const petArt = makeCozyPets(group, animals, invalidate);
   const setUmbrella = createUmbrellas(group);
   const phones = handsets(group);
+  const props=residentProps(group,count);
   const hand = new THREE.Vector3();
   const peopleArt = makeCozyPeople(group, people, appearances, invalidate);
   const coats = animals.map(petAppearance);
@@ -253,6 +255,7 @@ export function createWalkers(transit, invalidate, signals) {
     transfers.clear();
     passBall.visible = false;
     phones.start();
+    props.start();
     caseItem.visible = false;
     for (const [index, person] of people.entries()) {
       const point = peopleAt.get(person.id);
@@ -355,7 +358,8 @@ export function createWalkers(transit, invalidate, signals) {
           passBall.visible=true;
         }
       }
-      if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal' ? 'sit' : 'ground';
+      const desk=activity?.action==='computer'||activity?.action==='plant';
+      if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal'||desk ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const entrance = (travel || meeting?.shore) && !atSuite && !motor && !aboard && entranceAt(next);
       if (person.kind==='resident' && travel && !cutaway && state && !meeting &&
@@ -412,8 +416,12 @@ export function createWalkers(transit, invalidate, signals) {
         gait.angle = activity.angle * (atSuite ? roomDirection(cutaway.occupant) : 1);
         gait.sit = activity.sit;
       }
-      const stairs = !person.usesWheelchair && stairRhythm(entrance,point,gait);
+      const stairApproach = entrance && !person.usesWheelchair;
+      const stairs = stairApproach && stairRhythm(entrance,point,gait);
       if (service) gait.angle = dutyFacing(service,now,gait.angle);
+      // Let the landing and stair solver align each shoe with its tread.
+      // A second turn limit here would rotate the foot after placement.
+      if(person.kind==='resident')turnResident(gait,seconds,travelDistance,reduced || gait.inBed || stairApproach);
       const angle = gait.angle;
       const scale = person.kind === 'representative' ? 1.11 : 1;
       let outfit = outfits[profile?.outfit ?? person.outfit]?.color ?? '#a39e7a';
@@ -478,10 +486,20 @@ export function createWalkers(transit, invalidate, signals) {
         ? (state.endsAt-now)/1000 : 0;
       const gesture = residentGesture(gait,seconds,index,age,meeting,shopping,rain && (!!meeting || umbrella),
         greeting ? greeting.bearing : bearing, greeting?.familiar && !rain && mode==='walk', standingTime);
+      if(gesture.examine)gesture.reach=gesture.examine;
       const wait=waitingForTrain ? trip.platform : returning && west.sheltered && west.route.steps.find(s=>s.type==='wait' &&
         now>=epoch+s.start*1000 && now<epoch+s.end*1000);
       expression(gait,seconds,index,mode,reduced,wait,(now-epoch)/1000);
       if(service) dutyGesture(service,now,gesture);
+      if(desk){
+        gesture.pitch=activity.sit*(activity.action==='computer' ? .12+.07*activity.gesture:.24);
+        gesture.tilt=.17*activity.sit;
+      }
+      const carrying=activity?.action==='collect'?'cloth':
+        activity?.action==='plant' && activity.sit>.7?'plant':
+        shopping?.phase==='exit'?'tote':
+        shopping?.phase==='browse' && gesture.reach>.48?'sample':null;
+      const grip=gesture.phone || umbrella || carrying || service?.id==='police';
       const motion = walking ? bodyStep(gait.phase, swing) : { rise: 0, hipTurn: 0, shoulderTurn: 0 };
       if (gesture.crouch) motion.rise-=.115*gesture.crouch;
       const low = (seated ? .10 * gait.sit : cycle ? .10 : wheelchair ? .14 : 0) - motion.rise;
@@ -607,7 +625,7 @@ export function createWalkers(transit, invalidate, signals) {
         bone(arms, outfit, .094, arm.root, arm.joint);
         bone(forearms, outfit, .080, arm.joint, arm.end);
         local(hands, leg, skin, .080, .084, .084, arm.end.x, arm.end.y, arm.end.z);
-        if ((gesture.phone || umbrella || service?.id==='police') && side === 1) hand.copy(temp.position);
+        if (grip && side === 1) hand.copy(temp.position);
         local(shoes, leg, '#464e50', .126, .092, .193, lower.end.x, lower.end.y,
           lower.end.z + (resting ? 0 : .041), angle, resting ? -Math.PI / 2 : step ? (step.pitch - Math.atan(gait.grade)) * (1 - plant.stair) : 0);
       }
@@ -619,8 +637,10 @@ export function createWalkers(transit, invalidate, signals) {
           (!gesture.blink || gait.inBed) && gait.sit===1 && travelDistance<.23;
         peopleArt.pose(index, point, gait, bodySize, outfit, mode, walking ? gait.feet : undefined,
           guestOutfit, umbrella, lightPose ? seconds : null);
-        if (gesture.phone || umbrella || service?.id==='police') peopleArt.grip(index, hand);
+        if(grip)peopleArt.grip(index,hand);
       }
+      if(carrying && (detailed||simpleBody) && !distant(person.id,point))
+        props.show(carrying,hand,angle,bodySize,activity?.gesture);
       if(gesture.phone && (detailed||simpleBody))phones.show(hand,angle,bodySize,gesture.phone);
       if (service?.id==='police' && (detailed || simpleBody || ['patrol','respond'].includes(service.phase))) {
         positionCase(caseItem,service,now,hand,angle);
@@ -630,6 +650,7 @@ export function createWalkers(transit, invalidate, signals) {
       }
     }
     ball.visible = playing;
+    props.finish();
     for (const [index, pet] of animals.entries()) {
       const point = petsAt.get(pet.id);
       const companion = companions.get(pet.id);

@@ -83,6 +83,7 @@
                   <option value="fine">精緻</option><option value="ultra">極致</option>
                 </select></label>
                 <button type="button" class="map-button" data-action="map-access" aria-haspopup="dialog">無障礙與閱讀設定</button>
+                <button type="button" class="map-button" data-action="field-book" aria-haspopup="dialog">探索手冊</button>
                 <button type="button" class="map-button" id="explore-guide-open" data-map-3d aria-haspopup="dialog">操作教學</button>
                 <button type="button" class="map-button" data-action="describe-scenes" data-map-3d aria-haspopup="dialog">場景描述</button>
                 <button class="map-button" data-map-3d data-action="orbit" aria-pressed="false">環繞</button>
@@ -125,6 +126,7 @@
           <div id="explore-menu" role="group" aria-label="探索方式">
             <button class="map-button" type="button" id="walk-map" aria-controls="walk-tray"><span data-icon="walk"></span><span>街道漫遊</span></button>
             <button class="map-button" type="button" id="tour-map" aria-controls="photo-tray"><span data-icon="binocular"></span><span>沉浸觀光</span></button>
+            <button class="map-button" type="button" id="showcase-map" aria-controls="showcase-controls"><span data-icon="play"></span><span>欣賞群島</span></button>
             <button class="map-button" type="button" id="explore-rides" aria-haspopup="dialog"><span data-icon="train"></span>全島交通與轉乘</button>
             <button class="map-button" type="button" id="explore-sites" aria-haspopup="dialog"><span data-icon="map"></span>景點導覽</button>
           </div>
@@ -160,6 +162,7 @@
             <button class="filter" data-filter="saved" aria-pressed="false">收藏</button>
             <button class="filter" data-filter="unread" aria-pressed="false">未探索</button>
             <button class="plain lesson-link" type="button" data-action="lesson">課堂路線</button>
+            <button class="plain lesson-link" type="button" data-action="field-book" aria-haspopup="dialog">探索手冊</button>
           </div>
           <div id="issue-list" class="issue-list" tabindex="-1"></div>
         </div>
@@ -198,10 +201,19 @@
           </div>
         </div>
         <div id="capture-frame" aria-hidden="true" hidden></div>
+        <div id="showcase-controls" role="group" aria-label="一分鐘群島風景" hidden>
+          <div class="showcase-caption"><span id="showcase-title" role="status" aria-atomic="true"></span></div>
+          <div class="showcase-bar">
+            <button class="map-button" type="button" id="showcase-prev" aria-label="上一景"><span aria-hidden="true">‹</span></button>
+            <button class="map-button" type="button" id="showcase-play">暫停導覽</button>
+            <button class="map-button" type="button" id="showcase-next" aria-label="下一景"><span aria-hidden="true">›</span></button>
+            <button class="map-button" type="button" id="showcase-exit">離開</button>
+          </div>
+        </div>
         <div id="photo-tray" role="group" aria-label="取景與拍照" hidden>
           <div id="photo-settings">
             <label id="photo-shot-field">鏡頭<select id="photo-shot">
-              <option value="free">自由取景</option><option value="aerial">空中巡航</option>
+              <option value="free">自由取景</option><option value="flight">自由飛行</option><option value="aerial">空中巡航</option>
               <option value="street">東吳街景</option><option value="train">環島列車</option>
               <option value="bus">西灣 B1 公車</option>
               <option value="cable">烏來纜車</option><option value="forest">阿里山列車</option>
@@ -226,10 +238,18 @@
                 <option value="auto">目前</option><option value="clear">晴朗</option><option value="cloud">多雲</option>
                 <option value="rain">雨天</option><option value="fog">薄霧</option>
               </select></label>
+              <label>季節<select id="photo-season">
+                <option value="auto">台灣當季</option><option value="spring">春季</option>
+                <option value="summer">夏季</option><option value="autumn">秋季</option><option value="winter">冬季</option>
+              </select></label>
               <label>照片比例<select id="photo-format">
                 <option value="full">原畫面</option><option value="wide">橫式 16∶9</option>
                 <option value="portrait">直式 3∶4</option><option value="square">方形 1∶1</option>
               </select></label>
+              <label>輸出畫質<select id="photo-output">
+                <option value="screen">螢幕原寸</option><option selected value="hd">Full HD</option><option value="uhd">4K</option>
+              </select></label>
+              <label class="photo-check"><input type="checkbox" id="photo-border">紀念相框</label>
               <label class="photo-check"><input type="checkbox" id="photo-grid">九宮格</label>
               <div id="photo-zoom-field">
                 <label for="photo-zoom">鏡頭倍率</label> <b id="photo-magnification">1×</b>

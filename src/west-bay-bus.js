@@ -204,7 +204,7 @@ export function westBayBus() {
   const open = vestibule(vehicle), lamps = shelters(group);
   destinationSigns(group,vehicle);
   const lens = new T.InstancedMesh(new T.BoxGeometry(.173,.065,.031),
-    new T.MeshBasicMaterial({toneMapped:false}),10);
+    new T.MeshBasicMaterial({toneMapped:false}),14);
   lens.name = 'west-bus-lights';
   const matrix = new T.Matrix4();
   for (const [i,end] of signs.entries()) for(const [j,side] of signs.entries())
@@ -216,28 +216,42 @@ export function westBayBus() {
     lens.setMatrixAt(4+3*i+j,matrix.makeScale(.014/.173,.74,length/.031)
       .setPosition(.631*wall,1.026,(j-1)*.365));
   }
+  // Four small amber lenses beside the running lights. The bus runs
+  // both directions so the same side must blink at both ends.
+  for(const [i,end] of signs.entries()) for(const [j,wall] of signs.entries())
+    lens.setMatrixAt(10+2*i+j,matrix.makeScale(.4,.94,1).setPosition(.475*wall,.392,1.709*end));
   vehicle.add(lens);
   group.traverse(object=>{object.userData.transport = 'west-bus';});
   const white = new T.Color('#fff6d3'), red = new T.Color('#d82829'), brake = new T.Color('#ff674d');
   const dark=new T.Color('#294759'),amber=new T.Color('#ffb330'),mint=new T.Color('#50ffcd');
-  let lastForward, lastStopped, lastDoor;
-  function update({x,z,yaw,side,door,velocity,forward,roll=0}, reduced, night) {
+  let lastForward, lastBrake, lastDoor, lastTurn;
+  function update({x,z,yaw,side,door,velocity,forward,roll=0,t=0,leave,end,next,atStop}, reduced, night) {
     vehicle.position.set(x,roadY,z);
     vehicle.rotation.set(0, yaw, reduced ? 0 : roll, 'YXZ');
     const stopped = Math.abs(velocity)<.0001;
     const amount = stopped ? T.MathUtils.clamp(door,0,1) : 0;
     open(side,reduced ? Number(amount>=.5) : amount);
     lamps.visible = Boolean(night);
+    lens.material.color.setScalar(night?1.32:1);
     const doorSignal=amount===1?2*side:amount>0?side:0;
-    if (forward!==lastForward || stopped!==lastStopped || doorSignal!==lastDoor) {
-      for(let i=0;i<4;i++) lens.setColorAt(i,(i>=2)===forward ? white : stopped ? brake : red);
+    // Follow the route's four-second acceleration / deceleration ramps.
+    // Signal towards the kerb when entering and away before pulling out.
+    const braking=stopped || (!atStop && end-t<=4);
+    const turning=!atStop && braking ? (next===0?1:-1) :
+      (atStop && leave-t<=1.4 || !atStop && t-leave<3) ? -side :
+      Math.abs(roll)>.012 ? Math.sign(roll) : 0;
+    const turn=turning && (reduced || Math.cos(t*7.5)>0) ? turning : 0;
+    if (forward!==lastForward || braking!==lastBrake || doorSignal!==lastDoor || turn!==lastTurn) {
+      for(let i=0;i<4;i++) lens.setColorAt(i,(i>=2)===forward ? white : braking ? brake : red);
+      for(let i=0;i<4;i++) lens.setColorAt(10+i,signs[i%2]===turn?amber:dark);
       for(const [i,wall] of signs.entries())for(let j=0;j<3;j++){
         const lit=wall===Math.sign(doorSignal) && (Math.abs(doorSignal)===2)===(j===1);
         lens.setColorAt(4+3*i+j,lit?(j===1?mint:amber):dark);
       }
       lens.instanceColor.needsUpdate = true;
       lastForward = forward;
-      lastStopped = stopped;
+      lastBrake = braking;
+      lastTurn = turn;
       lastDoor = doorSignal;
     }
   }

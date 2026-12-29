@@ -19,6 +19,8 @@ export function westTimetable(state) {
     english ? 'Train arrives in ' + wait : '列車還有 ' + wait + ' 到站';
   const destination = stopNames[here.terminal];
   const time = duration(here.wait);
+  const arrival=here.boarding ? t('停靠中') :
+    english ? 'Arrives in '+duration(here.eta) : duration(here.eta)+' 後到站';
   const status = atStop ?
     (english ? 'At ' + stopNames[stop] + ' · departs in ' : '停靠' + stopNames[stop] + '，發車倒數 ') :
     (english ? 'Next stop · ' + stopNames[next] + ' in ' : '下一站' + stopNames[next] + '，抵達倒數 ');
@@ -28,7 +30,7 @@ export function westTimetable(state) {
   return {
     current: status + duration(remaining) + people,
     next: (paused ? t('地圖時間已暫停') + ' · ' : '') +
-      (english ? 'From West Bay to ' + destination + ' in ' + time : '西灣往' + destination + '，' + time + ' 後發車'),
+      (english ? 'From West Bay to ' + destination + ' in ' + time : '西灣往' + destination + '，' + time + ' 後發車') + ' · ' + arrival,
     transfer: t(train.name) + ' · ' + transfer,
     rows: departures.map(row => ({
       id: row.stop + '-' + row.terminal,

@@ -1,3 +1,4 @@
+import {cityObservations} from './city-observations.js';
 import { sceneParagraphs } from './scene-descriptions.js';
 import { weeklyIssueArticle } from './weekly-issue.js';
 import { newsArticle } from './historical-news.js';
@@ -26,6 +27,7 @@ export function textArticle(english=false) {
     ${island.id === memorialId ? contentNotice(memorialId, '<a class="source-link" href="#text-expression">略過本展，前往言論自由島</a>', true) : ''}
     <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
     ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
+    ${cityObservations[island.id] ? `<h3 ${textBlock}>${esc(cityObservations[island.id].title)}</h3><p ${textBlock}>${esc(cityObservations[island.id].text)}</p>` : ''}
     ${island.id === memorialId ? '' : weeklyIssueArticle(island.id, { selectable:true })}
     ${newsArticle(island.id, false)}
     ${content[island.id].nodes.map(([type, title, body, source, date, notes]) => `<div class="text-node"><h3${type === '生活情境' ? ` id="text-${island.id}-scenario"` : ''} ${textBlock}>${esc(type)}｜${esc(title)}</h3>
