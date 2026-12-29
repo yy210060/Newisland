@@ -1,3 +1,5 @@
+import { addAnjuApproach } from './anju-approach.js';
+import { coastalDepth, coastalWalk, coastalSpan } from './coastal-walk.js';
 import { fitLift, headroom, thresholdMaterial } from './bridge-lift.js';
 import { bridgeSurface } from './bridge-surfaces.js';
 import * as THREE from 'three';
@@ -29,7 +31,7 @@ const bridgeWidth = to => to === 'red-tile-village' ? 2.6 : districtDestinations
 const centerline = Array.from({ length: 720 }, (_, i) => railPoint(i / 720));
 // Angular offset from the span axis and fractional shoreline radius.
 // Keep the tower clear of the adjacent station ramp and align with the loop.
-const liftSites = {
+const districtSites = {
   migration:[-.28,.90], 'airport-island':[0,.84],
   disability:[-.30,.90], 'care-island':[-.04,.91],
   children:[-.28,.90], 'learning-island':[.12,.91],
@@ -39,7 +41,8 @@ const liftSites = {
   housing:[-.11,.90], 'housing-services-island':[-.02,.91],
   environment:[-.50,.86], 'beach-island':[.26,.86]
 };
-export const bridgeLobbies = new Map(districtLinks.flatMap(([from, to]) => {
+export const liftLinks = districtLinks.filter(([,to])=>to!=='beach-island');
+export const bridgeLobbies = new Map(liftLinks.flatMap(([from, to]) => {
   const points = bridgePath(from, to);
   const axis = points[2].clone().sub(points[1]).normalize();
   return [[from,{ base:points[0], axis }],[to,{ base:points[3], axis:axis.clone().negate() }]];
@@ -59,7 +62,7 @@ export function bridgePath(fromId, toId) {
   const from = groundById.get(fromId), to = groundById.get(toId);
   const approaches = (a, b) => {
     if (districtDestinations.has(fromId) || districtDestinations.has(toId)) {
-      const [offset,scale] = liftSites[a.id];
+      const [offset,scale] = districtSites[a.id];
       const angle = Math.atan2((b.z-a.z)/a.along,b.x-a.x) + offset;
       const r = shore(angle,a.radius,a.seed)*scale;
       return new THREE.Vector3(a.x+r*Math.cos(angle),1.65,a.z+r*Math.sin(angle)*a.along);
@@ -69,6 +72,8 @@ export function bridgePath(fromId, toId) {
     return point;
   };
   const start = approaches(from, to), end = approaches(to, from);
+  if (toId === 'beach-island') return coastalWalk(start,end);
+  if (fromId === 'beach-island') return coastalWalk(end,start).reverse();
   if (districtDestinations.has(fromId) || districtDestinations.has(toId)) {
     return [start, start.clone().setY(elevation), end.clone().setY(elevation), end];
   }
@@ -94,7 +99,7 @@ export function bridgeStreetEnds(island) {
   return spans.filter(span => span.includes(island.id)).map(([from, to]) => {
     const path = bridgePath(from, to);
     if (to === island.id) path.reverse();
-    const lifted = districtDestinations.has(to);
+    const lifted = districtDestinations.has(to) && to!=='beach-island';
     const first = path[0];
     if (lifted) {
       // Follow the same axis as pedestrians. Reach full width at the
@@ -176,18 +181,9 @@ export const housingTransfer=transferWalk();
 
 function addTransfer(group,deck,surface,lamps){
   const {path,joint,axis}=housingTransfer;
-  const ramp=path.slice(1,-1);
-  addRibbon(group,ramp,1.55,surface.deck,[]).name='housing-station-ramp';
-  for(const side of [-1,1]){
-    addRibbon(group,ramp,.08,surface.rail,[],{offset:side*.72,rise:.39,thickness:.39});
-  }
+  addAnjuApproach(group,path.slice(1,-1),lamps);
   for(const [a,b] of [[deck[0],joint.clone().addScaledVector(axis,-.82)],[joint.clone().addScaledVector(axis,.82),deck[1]]]){
     addRibbon(group,[a,b],.12,surface.rail,[],{offset:-liftWidth/2+.07,rise:.24,thickness:.24});
-  }
-  for(const t of [.28,.63,1]){
-    const pos=ramp[0].clone().lerp(ramp[1],t);
-    post(group,pos,pos.y-.23);
-    lamps.push({x:pos.x-.72,y:pos.y+.42,z:pos.z,w:.09,h:.07,d:.35,paint:'#ffdc93'});
   }
 }
 
@@ -198,7 +194,8 @@ export function makeBridges() {
   for (const [from, to] of spans) {
     const points = bridgePath(from, to);
     const surface = bridgeSurface(from, to);
-    const raised = districtDestinations.has(to);
+    const coastal = to==='beach-island';
+    const raised = districtDestinations.has(to) && !coastal;
     const channel = isPlazaChannel(from, to);
     const village = to === 'red-tile-village';
     const width = bridgeWidth(to);
@@ -211,12 +208,12 @@ export function makeBridges() {
       lifts.push(lift(group, points[0], direction, land[0], to, lamps),
         lift(group, points.at(-1), direction.clone().negate(), land[1], to, lamps));
     }
-    const design = makeBridgeDesign(to, deck, width);
+    const design = makeBridgeDesign(to, coastal ? coastalSpan(deck) : deck, width);
     if (design) group.add(design);
-    const ribbon = raised ? deck : extendToLand(deck);
+    const ribbon = raised || coastal ? deck : extendToLand(deck);
     const coastlines = raised ? [] : land;
     const finish = raised ? thresholdMaterial(surface.deck, deck[0].distanceTo(deck[1])) : surface.deck;
-    const floor = addRibbon(group, ribbon, width, finish, coastlines);
+    const floor = addRibbon(group, ribbon, width, finish, coastlines, coastal ? {underside:true,thickness:coastalDepth} : undefined);
     floor.name = 'bridge-deck:' + from + ':' + to;
     if (design) floor.userData.bridge = to;
     for (const side of [-1, 1]) {
@@ -226,6 +223,30 @@ export function makeBridges() {
       }
       addRibbon(group, ribbon, .12, surface.rail, coastlines,
         { offset: side * (width / 2 - .07), rise: .24, thickness: .24 });
+    }
+    if (coastal) {
+      for (const top of coastalSpan(deck)) post(group,top,top.y-coastalDepth+.02);
+      const uprights=new THREE.InstancedMesh(box,surface.rail,deck.length*2);
+      uprights.castShadow=uprights.receiveShadow=true;
+      uprights.name='coastal-balusters';
+      const part=new THREE.Object3D();
+      let index=0;
+      for (const side of [-1,1]) {
+        const offset=side*(width/2-.07);
+        addRibbon(group,deck,.083,surface.rail,[],{offset,rise:.68,thickness:.074,underside:true});
+        addRibbon(group,deck,.032,surface.rail,[],{offset,rise:.44,thickness:.034,underside:true});
+        for(const [i,p] of deck.entries()){
+          const before=deck[Math.max(0,i-1)],after=deck[Math.min(i+1,deck.length-1)];
+          const tangent=after.clone().sub(before).setY(0).normalize();
+          part.position.copy(p).addScaledVector(new THREE.Vector3(tangent.z,0,-tangent.x),offset);
+          part.position.y+=.413;
+          part.rotation.y=Math.atan2(tangent.x,tangent.z);
+          part.scale.set(.072,.49,.072);
+          part.updateMatrix();
+          uprights.setMatrixAt(index++,part.matrix);
+        }
+      }
+      group.add(uprights);
     }
     if (raised) {
       const length = deck[0].distanceTo(deck[1]);
@@ -239,7 +260,10 @@ export function makeBridges() {
     for (let index = 1; index < deck.length; index++) {
       const a = deck[index - 1], b = deck[index];
       const offset = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
-      if (!channel && !raised && (!village || index < deck.length - 1)) post(group, village ? b : a.clone().lerp(b, .68), 1.48);
+      if (coastal) {
+        if (index!==deck.length/2 && index%5===0 && centerline.every(p=>Math.hypot(p.x-a.x,p.z-a.z)>3.4)) post(group,a,a.y-coastalDepth+.02);
+      } else if (!channel && !raised && (!village || index < deck.length - 1)) post(group, village ? b : a.clone().lerp(b, .68), 1.48);
+      if(coastal && index%2)continue;
       const count = Math.max(1, Math.round(a.distanceTo(b) / 3.15));
       const angle = Math.atan2(b.x - a.x, b.z - a.z);
       for (let slot = 0; slot < count; slot++) {

@@ -189,7 +189,7 @@ export function createWalkers(transit, invalidate, signals) {
   const mapCenter = new THREE.Vector3();
   const distant = (id,point) => compactMap && id!==tracking && id!==outfitPreview?.id &&
     point.distanceToSquared(mapCenter)>18*18;
-  let cutaway = null;
+  let cutaway = null, streetVisitor = null;
   let encounters = new Map();
   const showShuttle = scenicShuttle(group);
   const greetings = streetGreetings();
@@ -375,8 +375,8 @@ export function createWalkers(transit, invalidate, signals) {
       point.copy(next);
       const onboard = meeting?.onboard ? 'air-taxi' : localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
       const linkHidden = (cutaway?.id === 'fire' || cutaway?.id === 'police') && onCivicLink(point);
-      const otherFloor = cutaway?.occupant ? !atSuite : linkHidden || cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
-        Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8;
+      const otherFloor = streetVisitor===person.id || (cutaway?.occupant ? !atSuite : linkHidden || cutaway && Math.abs(point.x - cutaway.x) <= cutaway.size[0] / 2 &&
+        Math.abs(point.z - cutaway.z) <= cutaway.size[1] / 2 && Math.abs(point.y - cutaway.y) > .8);
       peopleArt.setVisible(index, !onboard && !otherFloor && !motor);
       setUmbrella(index, null);
       if (onboard || otherFloor || motor) {
@@ -843,6 +843,7 @@ export function createWalkers(transit, invalidate, signals) {
       cutaway = view;
       for (const target of targets.slice(people.length)) target.hidden = !!view?.occupant;
     },
+    setStreetVisitor(id) { streetVisitor=id; },
     setProfiles(records) { profiles = new Map(records.map(profile => [profile.id, profile])); },
     previewOutfit(id, outfit) { outfitPreview = id ? { id, outfit } : null; },
     companionKind(id) {

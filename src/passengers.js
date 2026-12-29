@@ -3,7 +3,7 @@ import {stations,lap,dwell} from './rail-data.js';
 import {stationAccess} from './rail-geometry.js';
 import {busStops,shuttleStep} from './okinawa.js';
 import {shuttleTimes} from './travel-schedule.js';
-import {walkPosition} from './routes.js';
+import {footPath,pathDistance,walkPosition} from './routes.js';
 
 // Local +x points landward on both shores. Use the actual door pair and
 // station clock instead of placing people on a second, approximate rail path.
@@ -19,10 +19,17 @@ function stationQueue(station) {
   right.multiplyScalar(sign);
   const door = boardingDoor(position.clone().sub(platform).dot(along));
   const at = (x,z) => platform.clone().addScaledVector(right,x).addScaledVector(along,z);
-  return [0,1].map(slot=>({
-    station,slot,origin:shore, landing, wait:at(-.32,slot ? 1.12 : -1.12),
-    line:at(-.58,door), threshold:at(-1.04,door)
-  }));
+  return [0,1].map(slot=>{
+    // At Haven Station passengers arrive from opposite lift doors, then
+    // share the same bridge junction and sloping path as the residents.
+    const approach=station.island==='housing'
+      ? footPath('housing:housing-services-island:'+(slot+1),'ramp-housing')
+      : [shore,landing];
+    return {
+      station,slot,origin:approach[0],landing,approach,walk:pathDistance(approach)/1.17,
+      wait:at(-.32,slot ? 1.12 : -1.12),line:at(-.58,door),threshold:at(-1.04,door)
+    };
+  });
 }
 
 export const passengers = stations.flatMap(stationQueue);
@@ -72,14 +79,15 @@ function shuttlePassenger(post,time,point,reduced) {
 
 export function passengerPosition(post, railTime, tripTime, point, reduced) {
   if (!post.station) return shuttlePassenger(post,tripTime,point,reduced);
-  const elapsed = MathUtils.euclideanModulo(railTime-post.station.arrival+45,lap)-45;
+  // The longer approach starts more than 45 seconds before arrival.
+  const elapsed = MathUtils.euclideanModulo(railTime-post.station.arrival-dwell,lap)+dwell-lap;
   const arrival = -8 + post.slot * 2.25;
-  const walk = post.origin.distanceTo(post.landing) / 1.17;
+  const walk = post.walk;
   const start = arrival - walk;
   const queue = .42 + post.slot * 1.28;
   if (elapsed < start || elapsed > queue+1.24 || elapsed >= dwell-.28) return false;
   if (reduced) point.copy(post.wait);
-  else if (elapsed < arrival) point.copy(post.origin).lerp(post.landing,(elapsed-start)/walk);
+  else if (elapsed < arrival) walkPosition(post.approach,(elapsed-start)/walk,point);
   else if (elapsed < arrival+2.5) point.copy(post.landing).lerp(post.wait,(elapsed-arrival)/2.5);
   else if (elapsed < queue) point.copy(post.wait);
   else if (elapsed < queue+.83) point.copy(post.wait).lerp(post.line,(elapsed-queue)/.83);

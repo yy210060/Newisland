@@ -3,6 +3,7 @@
 import {MathUtils,Vector3} from 'three';
 import {footPath,pathDistance} from './routes.js';
 import {lap} from './rail-data.js';
+import {stationFeeder} from './rail-geometry.js';
 import {passengers} from './passengers.js';
 import {approaches,deckY,gates,stops,hallPoint,bayBounds} from './west-bay.js';
 import {calls,westPeriod} from './west-bay-service.js';
@@ -145,8 +146,7 @@ function transfer(trip){
   // Match the height where the feeder meets the sloping station walk.
   const axis=railPost.origin.clone().sub(landing);
   const bend=landing.clone().addScaledVector(axis,(east.x-landing.x)/axis.x);
-  const seam=bend.clone();
-  seam.z-=.4*Math.hypot(1,axis.z/axis.x);
+  const seam=stationFeeder(railPost.origin,landing);
   const refuge=point(east.x,east.z+1.6,MathUtils.lerp(low,seam.y,.78/(seam.z-east.z-.82)));
   trip.walk([after,refuge],'platform');
   const reach=trip.time+(refuge.distanceTo(seam)+seam.distanceTo(bend)+bend.distanceTo(landing))/trip.speed;

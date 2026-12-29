@@ -46,7 +46,8 @@ export function layoutConstraints(island) {
     boxes.push([x, z, 2.4, 2.4]);
   }
   const station = stations.find(stop => stop.island === id);
-  if (station) {
+  // Haven Station now joins the raised bridge and has no shore entrance.
+  if (station && id !== 'housing') {
     const { shore, landing, platform } = stationAccess(station);
     for (const point of [shore, landing, platform]) boxes.push([...worldToLocal(island, point), 2.4, 2.4]);
   }

@@ -93,6 +93,10 @@ const notes = new Map([
     '跑馬燈讓一則留言被許多人看見。回應別人的觀點時，不轉貼對方的姓名和聯絡方式，也是在尊重隱私。',
     'The ticker brings each comment to a wide audience. Respecting privacy means replying without reposting the writer’s name or contact details.'
   ]],
+  ['west-bay', [
+    '西灣轉運中心的人行通道連接車站與公車月台。讓搭電梯的乘客也趕得上轉乘，班次安排和通道設計同樣重要。',
+    'At West Bay, a walkway links the station to the bus bays. Transfer times need to account for passengers taking the lift.'
+  ]],
   ['qixing', [
     '沿著豎崎路的階梯可以走到昇平戲院。字幕和口述影像讓更多人能欣賞同一部電影，參與地方文化生活。',
     'The steps on Shuqi Road lead to Shengping Theater. Captions and audio description let more people enjoy the same film and share in local culture.'

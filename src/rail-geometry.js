@@ -32,6 +32,9 @@ export function trainState(seconds) {
   return { stopped: elapsed < dwell, station: a, next: b, turn: (a.turn + span * transitPace(progress)) % 1 };
 }
 
+export const stationWalkwayWidth = 1.8;
+export const stationWalkwayClearance = 1.5;
+
 export function stationAccess(station) {
   const { position, forward } = railFrame(station.turn);
   const island = islandById.get(station.island);
@@ -40,4 +43,17 @@ export function stationAccess(station) {
   const shore = shorePoint(island, platform, .82);
   const landing = platform.clone().addScaledVector(inward, .85);
   return { position, forward, platform, shore, landing };
+}
+
+// The north edge of Childhood station's walk meets the West Bay lift.
+// The feeder runs due south. Project its edge back to the inclined centre
+// line for the height, preserving the join when the walk changes width.
+export function stationFeeder(shore, landing, offset = 0) {
+  const dx = shore.x - landing.x, dz = shore.z - landing.z;
+  const run = Math.hypot(dx, dz), side = stationWalkwayWidth / 2;
+  const t = (2.1 + offset - side * dz / run) / dx;
+  const seam = landing.clone().lerp(shore, t);
+  seam.x += side * dz / run;
+  seam.z -= side * dx / run;
+  return seam;
 }

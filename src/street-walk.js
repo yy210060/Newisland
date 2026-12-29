@@ -6,6 +6,8 @@ import {approachPoint,liftPosition} from './north-hill.js';
 import {jiufenStreets,jiufenHeight} from './jiufen-lookout.js';
 import {samplePath} from './mountain-scenery.js';
 import {dailyLinks,groundById,regularIslands,ranges,okinawa} from './islands.js';
+import {bridgePath} from './bridges.js';
+import {coastalSpan} from './coastal-walk.js';
 import {footPath,walkLoop} from './routes.js';
 import {placesById} from './places.js';
 import {terraces} from './terraces.js';
@@ -50,9 +52,10 @@ export function streetTrails(){
     }
     return points;
   }
-  add('soochow','校園鐘樓前',route('soochow:3','campus',false),'campus');
+  add('soochow','外雙溪校門',route('soochow:3','campus',false),'campus');
   for(const island of regularIslands)add(island.id,island.name,walkLoop(island.id));
   add('plaza','想法廣場',route('duck-plaza-pier','plaza'),'plaza');
+  add('environment','碧潭吊橋',coastalSpan(bridgePath('environment','beach-island')),null,'跨島步道','bitan');
   for(const [from,to] of dailyLinks){
     const start=from+':0';
     const place={
@@ -61,7 +64,7 @@ export function streetTrails(){
       'mall-island':'tower','housing-services-island':'villa','beach-island':'beach',
       'red-tile-village':'village-hall'
     }[to];
-    add(to,placesById.get(place).name,route(start,place),place,'過橋與搭電梯');
+    add(to,placesById.get(place).name,route(start,place),place,'跨島步道');
   }
   for(const [start,end] of [['campus','park'],['school','court'],['tower','villa-east'],
     ['hospital','police'],['tower','market'],
@@ -76,7 +79,7 @@ export function streetTrails(){
   add('okinawa',placesById.get('kokusai').name,highStreet.map(([x,z])=>
     new Vector3(okinawa.x+x,groundHeight(x,z)+.03,okinawa.z+z)),'kokusai','設施之間');
   for(const {name,island} of stations){
-    add(island,name,route(island+':0','station-'+island),null,'走到月台','station-'+island);
+    add(island,name,route(island+':0','station-'+island),null,'環島車站','station-'+island);
   }
   const jiufen=ranges.find(r=>r.profile==='qixing');
   const ground=terrainSampler(jiufen);

@@ -43,7 +43,7 @@ test('directional ribs lead to the lift sill and end in transverse warning dots'
     assert.equal(complete.geometry.index.count-plain.geometry.index.count,17*5*6);
     assert.equal(complete.children.length,0);
   }
-  assert.equal(count,15);
+  assert.equal(count,14);
 });
 
 test('drain slots are recessed within the kerb and neither beach nor memorial receives fittings',()=>{

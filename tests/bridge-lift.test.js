@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { islandFootways } from '../src/routes.js';
-import { bridgeLobbies, bridgePath, makeBridges } from '../src/bridges.js';
-import { districtLinks, groundById } from '../src/islands.js';
+import { bridgeLobbies, bridgePath, makeBridges, liftLinks } from '../src/bridges.js';
+import { groundById } from '../src/islands.js';
 import { outdoorFootprints, distanceToFootway } from '../src/outdoor-paths.js';
 import { stationAccess } from '../src/rail-geometry.js';
 import { stations } from '../src/rail-data.js';
 
 test('each bridge lift has a straight clear approach with no lateral pedestrian or station crossings',()=>{
-  assert.equal(bridgeLobbies.size,16);
+  assert.equal(bridgeLobbies.size,14);
   for (const [id,{base,axis}] of bridgeLobbies) {
     const lines = islandFootways(id);
     const landing = base.clone().addScaledVector(axis,-1.54);
@@ -34,8 +34,8 @@ test('each bridge lift has a straight clear approach with no lateral pedestrian 
 test('lift cars travel with the rider, gate pairs open only at their stops and return after clearing the deck',()=>{
   const bridges=makeBridges();
   const towers=bridges.group.children.filter(o=>o.name.startsWith('lift:'));
-  assert.equal(towers.length,16);
-  for(const [i,link] of districtLinks.entries()) for(const end of [0,1]) {
+  assert.equal(towers.length,14);
+  for(const [i,link] of liftLinks.entries()) for(const end of [0,1]) {
     const root=towers[2*i+end], points=bridgePath(...link);
     if(end) points.reverse();
     const [base,up,far]=points;
@@ -61,7 +61,7 @@ test('lift cars travel with the rider, gate pairs open only at their stops and r
 test('a street viewer can seek to either open gate despite a call or rider on the opposite level',()=>{
   const bridges=makeBridges();
   const towers=bridges.group.children.filter(o=>o.name.startsWith('lift:'));
-  for(const [i,link] of districtLinks.entries())for(const end of [0,1]){
+  for(const [i,link] of liftLinks.entries())for(const end of [0,1]){
     const points=bridgePath(...link);
     if(end)points.reverse();
     const [base,up,far]=points,axis=far.clone().sub(up).normalize(),rise=up.y-base.y;

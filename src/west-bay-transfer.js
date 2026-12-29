@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {stationAccess} from './rail-geometry.js';
+import {stationAccess, stationFeeder} from './rail-geometry.js';
 import {stations} from './rail-data.js';
 import {nightBatch} from './night-lighting.js';
 import {bridgeRibbon} from './bridge-deck.js';
@@ -105,8 +105,16 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
   panels.boundingSphere=new T.Sphere(point(x,z,(top+bottom)/2),3.3);
   const m=new T.Object3D();
   group.add(panels);
-  return time=>{
-    const level=westLiftY(time,bottom);
+  const centre=bayLifts[index];
+  let previous;
+  return (time,feet)=>{
+    // Bring the car to the doorway before crossing the fixed threshold.
+    // Override only this shaft. The other car keeps its passenger clock.
+    const riding=feet && feet.y>=bottom-.08 && feet.y<=y+.08 &&
+      Math.hypot(feet.x-centre.x,feet.z-centre.z)<1.30;
+    const level=riding ? T.MathUtils.clamp(feet.y,bottom,y) : westLiftY(time,bottom);
+    if(previous===level)return;
+    previous=level;
     cabin.position.y=level;
     let n=0;
     for(const {height,dir,px,pz,sin,cos} of gates){
@@ -166,14 +174,7 @@ export function westTransfer(){
     group.add(deck);
   };
   addDeck(upper,1.58,'#efdfc3','west-bay-overpass');
-  // Terminate against the existing raised edge of the sloping station walk.
-  // Clip to its north edge analytically rather than overlapping both faces.
-  const along=shore.clone().sub(landing), slope=along.z/along.x;
-  function join(x){
-    const u=(x-landing.x)/along.x;
-    return point(x,landing.z+along.z*u-.4*Math.hypot(1,slope),landing.y+along.y*u);
-  }
-  const l=join(eastX-.69),r=join(eastX+.69);
+  const l=stationFeeder(shore,landing,-.69),r=stationFeeder(shore,landing,.69);
   const lower=point(eastX,32.82,landing.y);
   const deck=new T.BufferGeometry();
   const a=point(l.x,lower.z,lower.y), b=point(r.x,lower.z,lower.y);
@@ -223,5 +224,16 @@ export function westTransfer(){
   }
   finish();
   group.add(nightBatch(lights));
-  return {group,update(time){for(const lift of lifts)lift(time);}};
+  let viewer, seconds=0;
+  function sync(){for(const lift of lifts)lift(seconds,viewer);}
+  return {
+    group,
+    update(time){seconds=time;sync();},
+    // The walk frame also ticks when animation and the rail clock are paused.
+    setWalkViewer(feet){
+      if(!feet && !viewer)return;
+      viewer=feet;
+      sync();
+    }
+  };
 }

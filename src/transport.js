@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeInshoreBoat, makeInshoreWake, poseInshoreBoat } from './boat-art.js';
 import { civicIslandId, groundById } from './islands.js';
 import { stations } from './rail-data.js';
+import { stationWalkways } from './station-walkways.js';
 import { placesById } from './places.js';
 import { airportGate, flightPosition, nahaGate } from './flight.js';
 import { shopStop, shuttleRoadPoint } from './okinawa.js';
@@ -94,7 +95,7 @@ function track(parent, invalidate, displays) {
   }
   const ready = [loadModularTrack(group, fallback, coastalAlignment(), coastalRailArt, invalidate)];
   for (const station of stations) {
-    const { platform, forward, shore, landing, position } = stationAccess(station);
+    const { platform, forward, shore, position } = stationAccess(station);
     const inland = shore.clone().sub(platform).setY(0).normalize();
     const right = new THREE.Vector3(forward.z, 0, -forward.x);
     const angle = Math.atan2(forward.x, forward.z) + (right.dot(inland) < 0 ? Math.PI : 0);
@@ -136,16 +137,8 @@ function track(parent, invalidate, displays) {
         model.position.y = .14;
       }));
     }
-
-    // The walking segment ends at the platform surface; the beam sits beneath it.
-    const deck = beam(group, shore.clone().add(new THREE.Vector3(0, -.11, 0)),
-      landing.clone().add(new THREE.Vector3(0, -.11, 0)), .80, '#a99a85');
-    deck.scale.y = .22;
-    const slope = landing.clone().sub(shore);
-    deck.rotation.set(-Math.atan2(slope.y, Math.hypot(slope.x, slope.z)), Math.atan2(slope.x, slope.z), 0, 'YXZ');
-    const post = shore.clone().lerp(landing, .40);
-    box(group, .32, post.y + .25, .30, post.x, (post.y - .25) / 2, post.z, '#818779');
   }
+  group.add(stationWalkways());
   return Promise.allSettled(ready);
 }
 

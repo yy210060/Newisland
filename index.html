@@ -288,26 +288,30 @@
         <div id="viewport" class="viewport"></div>
         <div id="walk-tray" role="group" aria-label="街道漫遊" hidden>
           <div class="walk-bar">
-            <select id="walk-route" aria-label="步行路線與交通工具" aria-describedby="walk-help"></select>
+            <select id="walk-route" aria-label="快速前往或搭車"></select>
+            <button type="button" class="map-button" id="walk-view">第一人稱</button>
             <button type="button" class="map-button" id="walk-exit">回全景</button>
-            <div class="walk-tools">
-              <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="camera"></span></button>
-              <select id="walk-ride" aria-label="乘車視角" hidden><option value="driver">前窗</option><option value="passenger">乘客</option><option value="chase">車外</option></select>
-              <button type="button" class="map-button" id="walk-place">查看設施</button>
-              <button type="button" class="map-button" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" hidden>沿路觀察</button>
-              <button type="button" class="map-button" id="walk-help-button" aria-controls="walk-help" aria-expanded="false">操作</button>
-            </div>
+            <select id="walk-ride" aria-label="乘車視角" hidden><option value="driver">前窗</option><option value="passenger">乘客</option><option value="chase">車外</option></select>
             <p id="walk-reading" tabindex="0" hidden></p>
-            <p id="walk-help" tabindex="0" hidden>按住前進或後退沿步道移動，拖曳畫面轉頭。鍵盤 W、S 移動，A、D 轉頭，Home 回到起點，Escape 離開。進度桿可跳到沿途位置。</p>
+            <p id="walk-help" tabindex="0" hidden>拖曳畫面環視，用左下方向盤或 WASD 移動。左右鍵轉身，Q、R 俯仰，Shift 快走，V 切換視角，E 搭電梯或查看設施，Home 回到起點，Escape 離開。</p>
             <span id="walk-status" class="visually-hidden" role="status"></span>
           </div>
           <div class="walk-controls">
-            <input type="range" id="walk-progress" min="0" max="1000" step="1" value="0" aria-label="路線進度">
-            <button type="button" class="map-button" data-walk="left" aria-label="向左轉頭">↶</button>
-            <button type="button" class="map-button" data-walk="back" aria-label="後退">↓</button>
-            <button type="button" class="map-button" data-walk="forward" aria-label="前進">↑</button>
-            <button type="button" class="map-button" data-walk="right" aria-label="向右轉頭">↷</button>
-            <button type="button" class="map-button" id="walk-forward-view" aria-label="面向前方">◎</button>
+            <div id="walk-pad" role="group" aria-label="移動方向">
+              <button type="button" data-walk="forward" aria-label="前進">↑</button>
+              <button type="button" data-walk="left" aria-label="向左側移">←</button>
+              <button type="button" data-walk="right" aria-label="向右側移">→</button>
+              <button type="button" data-walk="back" aria-label="後退">↓</button>
+              <span aria-hidden="true"></span>
+            </div>
+            <div class="walk-tools">
+              <button type="button" class="map-button" id="walk-place" hidden>查看設施</button>
+              <div class="walk-shortcuts">
+                <button type="button" class="map-button icon-only" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" aria-label="沿路觀察" title="沿路觀察"><span data-icon="book"></span></button>
+                <button type="button" class="map-button icon-only" id="walk-help-button" aria-controls="walk-help" aria-expanded="false" aria-label="操作" title="操作">?</button>
+                <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="camera"></span></button>
+              </div>
+            </div>
           </div>
         </div>
         <div id="capture-frame" aria-hidden="true" hidden></div>

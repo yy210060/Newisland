@@ -108,6 +108,8 @@ for(let z=walkwayStart+.25; z<walkwayEnd; z+=.5) {
 connect(prior,attachPromenade('housing-services-island',12,walkwayEnd));
 connect(point(westExit.id,westExit.point),westExit.node);
 
+const housingJoint='housing-transfer-joint';
+let beachLanding;
 for (const [from, to] of [...links, ...dailyLinks]) {
   const path = bridgePath(from, to);
   const ident = `${from}:${to}`;
@@ -125,9 +127,14 @@ for (const [from, to] of [...links, ...dailyLinks]) {
   }
   connectEnd(from,0);
   if (from !== memorialId && to !== memorialId) {
-    for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i]);
+    // Keep the original lift node ids and split only the elevated span.
+    const crossing=ident==='housing:housing-services-island'
+      ? [...nodes.slice(0,2),point(housingJoint,housingTransfer.joint),...nodes.slice(2)]
+      : nodes;
+    for (let i = 1; i < crossing.length; i++) connect(crossing[i - 1], crossing[i]);
   }
   connectEnd(to,path.length-1);
+  if(to==='beach-island')beachLanding=nodes.at(-1);
   if (from === 'justice' && to === 'soochow') {
     const island = groundById.get(from);
     const portico = point('justice-portico', new THREE.Vector3(island.x - .5, 1.65, island.z + .35));
@@ -144,6 +151,13 @@ for (const place of places) {
   const approach = access.approach ? toWorld(access.approach) : door;
   const start = access.approach ? point(id + '-approach', approach) : id;
   connectInside(island, start, nearest(island.id, place.model === 'village-home' ? door : approach), id);
+  if(id==='beach'){
+    // Keep the arrival on the dry crest. Turn west of the beach furniture
+    // instead of circling the swimming area through the shallows.
+    const crest=point('beach-crest',new THREE.Vector3(island.x,1.65,island.z-1.5));
+    connectInside(island,beachLanding,crest);
+    connectInside(island,crest,start);
+  }
   // East residents can reach the west lift along the courtyard.
   // Keep their waterfront and quiet reading route on the original ring.
   if(id==='villa-east'){
@@ -170,6 +184,19 @@ for (const [id, land] of [['campus', 'soochow'], ['plaza', inset.id]]) {
 
 const stationNode = station => 'station-' + station.island;
 for (const station of stations) {
+  if(station.island==='housing'){
+    // The station has a single entrance on the Guandu Bridge deck. Both
+    // lift lobbies share this spur, including the turn and the flush kerb.
+    const {path}=housingTransfer;
+    let last=point(stationNode(station),path[0]);
+    for(let i=1;i<path.length-1;i++){
+      const next=point(i===1?'ramp-housing':'housing-transfer-'+i,path[i]);
+      connect(last,next);
+      last=next;
+    }
+    connect(last,housingJoint);
+    continue;
+  }
   const { shore, landing, platform } = stationAccess(station);
   const bank = point('bank-' + station.island, shore);
   const ramp = point('ramp-' + station.island, landing);
@@ -329,13 +356,7 @@ export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, r
   const availableUntil = state.endsAt - exitSeconds * 1000;
   const bestLegs = (id, reverse) => stations.map((station, index) => {
     const key = stationNode(station);
-    let path = reverse ? footPath(key, id,true,ramp) : footPath(id, key,true,ramp);
-    if(station.island==='housing' && ['villa','villa-east'].includes(id)){
-      const east='housing:housing-services-island:2';
-      const spur=reverse?[...housingTransfer.path,...footPath(east,id,true,ramp)]:
-        [...footPath(id,east,true,ramp),...housingTransfer.path.slice().reverse()];
-      if(pathDistance(spur)<pathDistance(path))path=spur;
-    }
+    const path = reverse ? footPath(key, id,true,ramp) : footPath(id, key,true,ramp);
     return { station, index, path, seconds: pathDistance(path) / feederSpeed };
   }).filter(leg => leg.path.length).sort((a, b) => a.seconds - b.seconds).slice(0, 2);
   let best = null;

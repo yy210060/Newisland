@@ -22,6 +22,7 @@ export function westBayCenter(){
 
   return {
     group, vehicle:bus.vehicle,
+    setWalkViewer:transfer.setWalkViewer,
     useResidentTrips(plans){journeys=plans;},
     setOpen(value){ inside=value; syncRoof(); },
     setFollowing(value){

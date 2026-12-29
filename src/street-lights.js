@@ -77,7 +77,8 @@ export function makeStreetLights(posts, railLights) {
   for (const [from, to] of [...links, ...dailyLinks]) {
     const points = bridgePath(from, to);
     const raised = points.length === 4;
-    const middle = points[1].clone().lerp(points[2], .5);
+    const center = Math.floor(points.length/2);
+    const middle = points[center].clone().lerp(points[points.length-1-center], .5);
     anchors.push([middle.x, middle.y + .025, middle.z, raised ? 2.15 : 1.22]);
   }
 

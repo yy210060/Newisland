@@ -289,8 +289,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
 
   for (const [from, to] of dailyLinks) {
     const points = bridgePath(from, to);
-    const mid = points[0].clone().lerp(points.at(-1), .5);
-    mid.y = points[1].y + (to === 'harbor-island' ? 1.45 : 2.5);
+    const center = Math.floor(points.length/2);
+    const mid = points[center].clone().lerp(points[points.length-1-center], .5);
+    mid.y += to === 'harbor-island' ? 1.45 : 2.5;
     bridgeAnchors.set(to, mid);
     const button = document.createElement('button');
     button.className = 'place-pin bridge-pin';
@@ -340,6 +341,18 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const flags = makeWindFlags();
   scenery.add(flags.group);
   scene.add(walkers.group);
+  let walkProfile;
+  function refreshWalkAvatar(){
+    const session=photo?.session;
+    if(!session?.street)return;
+    const walker=session.street;
+    walker.avatar?.dispose();
+    const avatar=session.createAvatar(walkProfile,invalidate);
+    walker.setAvatar(avatar);
+    scene.add(avatar.group);
+    walkers.setStreetVisitor(session.walking?.avatar?.id);
+    primeLife=shadowDirty=true;
+  }
   const weather = createWeather(invalidate);
   scene.add(weather.group);
   await onBuildStage?.(5);
@@ -1282,10 +1295,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const running = !paused && !isReduced && !document.hidden && !film?.paused;
     const walker=photo?.session.walking;
     if(photo?.session.flight && !document.hidden && photo.session.flight.step(frame,isReduced))invalidate();
-    if(walker?.held.size && !document.hidden){
-      walker.step(frame);
-      invalidate();
-    }
+    if(walker && !document.hidden && walker.step(frame,isReduced))invalidate();
     // A stationary view still accepts keyboard, wheel and touch input. The
     // controls' change listener schedules a redraw if damping moves the camera.
     if (!running && !sceneDirty && !primeLife && !animation && !screen.playing &&
@@ -1371,7 +1381,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras?.update(dutySeconds, isReduced, tripSeconds,activitySignals);
       updateDoors(extras?.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, running ? frame : 0, isReduced || !nearArt);
-      syncCivicLift(walkers.positions, running ? frame : 0, isReduced || !nearArt);
+      if(walker?.area!=='civic-services-island')syncCivicLift(walkers.positions, running ? frame : 0, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
         updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);
@@ -1403,6 +1413,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     }
     if(walker && sceneDirty){
       bridges.syncLifts(walkers.positions,frame,walker.feet);
+      transit.bay.setWalkViewer(walker.area==='west-bay'?walker.feet:null);
+      if(walker.area==='civic-services-island')syncCivicLift([walker.feet,...walkers.positions],frame,isReduced);
       if(hillLift && walker.hillRide!==null){
         const [x,y,z]=liftPosition(0),[dx,dy]=liftPosition(15);
         hillLift.position.set(THREE.MathUtils.lerp(x,dx,walker.hillRide),THREE.MathUtils.lerp(y,dy,walker.hillRide),z);
@@ -1720,7 +1732,16 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       refreshHomeDisplay();
       invalidate();
     },
-    setProfiles(records) { walkers.setProfiles(records); primeLife = true; invalidate(); },
+    setProfiles(records) {
+      walkers.setProfiles(records);
+      const mine=records.find(profile=>profile.mine);
+      if(mine?.id!==walkProfile?.id || mine?.outfit!==walkProfile?.outfit){
+        walkProfile=mine;
+        refreshWalkAvatar();
+      }
+      primeLife = true;
+      invalidate();
+    },
     setCompanions(records) { walkers.setCompanions(records); refreshHomeDisplay(); primeLife = true; invalidate(); },
     get scenicPhotos(){return !interior && !model && !westView && !memorial;},
     beginPhoto(onMagnification) {
@@ -1752,6 +1773,11 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         photo.session.flight=null;
       }
       photo.session.set(this.scenicPhotos ? shot : 'free',yaw,activitySeconds,pitch,rideView);
+      if(photo.session.street){
+        if(!photo.session.walking)transit.bay.setWalkViewer(null);
+        walkers.setStreetVisitor(photo.session.walking?.avatar?.id);
+        if(!photo.session.walking)photo.session.street.avatar.group.visible=false;
+      }
       controls.enabled=photo.controlsEnabled && !photo.session.active;
       const lightingChanged=photo.time!==time || photo.sky!==sky || photo.season!==season;
       Object.assign(photo, {time, sky, depth, season});
@@ -1769,8 +1795,14 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     resetLens() {
       if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
     },
-    setStreet(controller) {
-      if(photo)photo.session.street=controller;
+    get walkLandmarks(){return landmarks;},
+    get walkSolids(){return [islandGroup,terrain,streetLights.group];},
+    get walkReduced(){return isReduced;},
+    setStreet(controller,createAvatar) {
+      if(!photo)return;
+      photo.session.street=controller;
+      photo.session.createAvatar=createAvatar;
+      refreshWalkAvatar();
     },
     redrawStreet(){ if(photo?.session.walking)invalidate(); },
     streetOverview(){ onReset?.(); },
@@ -1805,6 +1837,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       measureOverview();
       previous.save?.(null);
       controls.enabled=previous.controlsEnabled;
+      if(previous.session.street){
+        transit.bay.setWalkViewer(null);
+        previous.session.street.avatar?.dispose();
+        walkers.setStreetVisitor(null);
+        primeLife=shadowDirty=true;
+      }
       previous.session.dispose();
       previous.lens?.dispose();
       followed = previous.followed;

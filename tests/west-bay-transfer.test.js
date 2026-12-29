@@ -98,3 +98,37 @@ test('B1 follow mode clears the canopy and never overrides a requested station v
   bay.setOpen(false);
   assert.ok(roof.visible);
 });
+
+test('walkers summon either West Bay car, ride with the doors shut and release it back to the passenger clock',()=>{
+  const cars = bayLifts.map((_,i)=>transfer.getObjectByName('west-bay-lift-'+i));
+  const feeds = bayLifts.map((_,i)=>transfer.getObjectByName('lift-screens-'+i));
+  const closed=i=>Math.abs(feeds[i].instanceMatrix.array[0])**2+
+    Math.abs(feeds[i].instanceMatrix.array[2])**2 > .1;
+  for(const [i,{x,z,bottom,lowDoor}] of bayLifts.entries()){
+    const feet=new Vector3(x,bottom,z);
+    bay.update(7,true,false);
+    assert.equal(cars[i].position.y,4.6);
+    bay.setWalkViewer(feet.clone().add(new Vector3(Math.sin(lowDoor),0,Math.cos(lowDoor))));
+    assert.equal(cars[i].position.y,bottom);
+    assert.ok(!closed(i));
+    bay.setWalkViewer(feet);
+    feet.y=(bottom+4.6)/2;
+    bay.setWalkViewer(feet);
+    assert.equal(cars[i].position.y,feet.y);
+    assert.ok(closed(i));
+    bay.update(1,false,false);
+    assert.equal(cars[i].position.y,feet.y);
+    assert.equal(cars[1-i].position.y,bayLifts[1-i].bottom);
+    // Reduced motion jumps directly to the destination, even while paused.
+    feet.y=4.6;
+    bay.setWalkViewer(feet);
+    assert.equal(cars[i].position.y,4.6);
+    bay.setWalkViewer(feet.clone().add(new Vector3(1.7,0,0)));
+    assert.equal(cars[i].position.y,bottom);
+    bay.setWalkViewer(feet);
+    bay.setWalkViewer(null);
+    assert.equal(cars[i].position.y,bottom);
+    bay.update(7,false,false);
+    assert.equal(cars[i].position.y,4.6);
+  }
+});

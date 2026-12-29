@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { airportIslandId, dailyIslands, dailyLinks, districtLinks, groundById, inset, islands, links, mainMapIslands, okinawa, ranges, village } from '../src/islands.js';
 import { airportRunway, flightPosition } from '../src/flight.js';
 import { okinawaRunway } from '../src/okinawa.js';
-import { bridgePath, makeBridges } from '../src/bridges.js';
+import { bridgePath, liftLinks, makeBridges } from '../src/bridges.js';
 import { clearCameraDepth, legacyMapSize, mapOffset, mapTarget, overviewFrame, overviewHalfSize } from '../src/map-view.js';
 import { places } from '../src/places.js';
 import { railPoint, tunnel } from '../src/rail-geometry.js';
@@ -49,7 +49,7 @@ test('daily facilities occupy distinct district land reached from the campus', (
 
 test('raised bridges connect grounded lifts across a clear railway corridor', () => {
   const bridges = makeBridges();
-  for (const [inner, outer] of districtLinks) {
+  for (const [inner, outer] of liftLinks) {
     const [entry, up, across, exit] = bridgePath(inner, outer);
     assert.equal(entry.x, up.x);
     assert.equal(entry.z, up.z);
@@ -66,7 +66,7 @@ test('raised bridges connect grounded lifts across a clear railway corridor', ()
     assert.ok(crossesRail.length > 0, outer);
     assert.ok(crossesRail.every(turn => turn + .01 < tunnel.start || turn - .01 > tunnel.end), outer);
   }
-  assert.equal(bridges.group.children.filter(part => part.geometry?.type === 'BoxGeometry' && part.material.transparent).length, 32);
+  assert.equal(bridges.group.children.filter(part => part.geometry?.type === 'BoxGeometry' && part.material.transparent).length, 28);
   assert.equal(new Set(bridges.group.children.filter(part => part.isGroup && part.userData.bridge).map(part => part.userData.bridge)).size, 10);
 });
 
@@ -101,10 +101,10 @@ test('bridge lifts have a separate ground landing and meet the deck at the upper
   const platforms = bridges.group.children.filter(mesh => mesh.name === 'bridge-lift-platform');
   const landings = bridges.group.children.filter(mesh => mesh.name === 'bridge-lift-landing');
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
-  assert.equal(platforms.length, 16);
+  assert.equal(platforms.length, 14);
   assert.equal(landings.length, platforms.length);
   assert.ok(platforms.every(mesh => !mesh.visible));
-  for (const [index, [from, to]] of districtLinks.entries()) {
+  for (const [index, [from, to]] of liftLinks.entries()) {
     const [baseA, up, across, baseB] = bridgePath(from, to);
     const pair = platforms.slice(index * 2, index * 2 + 2);
     bridges.syncLifts([baseA, baseB]);
