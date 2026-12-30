@@ -105,7 +105,7 @@ async function loadWorld() {
     world = await createWorld($('#viewport'), islands, { onSelect: openIsland,
       onAudioError: () => announce(t('自然音景載入失敗，請檢查網路連線。')),
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
-      onHomeActivity: community.homeStatus,
+      onHomeActivity: community.homeStatus, onVisitSuite: community.visitSuite,
       nearbyActions: {
         photo: (shot,trigger,ride) => beginPhoto(world,shot,trigger,ride),
         walk: beginWalk, person: community.person, personName: community.residentName,

@@ -1,7 +1,14 @@
+import {designedLook} from './look-design.js';
 const hairStyles = ['tousled', 'bob', 'curly', 'braids', 'buns', 'long', 'ponytail', 'spiky'];
 const faces = ['sunny', 'cheeky', 'dreamy', 'scamp'];
 
 export function cozyLook(person, index) {
+  const design=designedLook(person);
+  if(design)return {
+    body:design.body,face:design.face,hair:design.hair,bottom:design.bottom,shoes:design.shoes,
+    top:design.top==='cardigan'?'sweater':design.top==='jersey'?'tshirt':design.top,
+    accessory:null,design
+  };
   const staff = person.kind === 'service' || person.kind === 'staff';
   const representative = person.kind === 'representative';
   return {

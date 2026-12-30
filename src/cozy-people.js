@@ -1,6 +1,9 @@
 import {deskReach, supperReach} from './resident-manner.js';
 import { holdResident } from './pose-budget.js';
-import { wardrobePart, shadeWardrobe } from './wardrobe-finish.js';
+import {addAccessories,disposeAccessories,fittedHair} from './look-accessories.js';
+import {lookTint,occasionLook,designedLook} from './look-design.js';
+import {residentAppearance} from './resident-appearance.js';
+import { wardrobePart, shadeWardrobe, shirtPattern } from './wardrobe-finish.js';
 import { gestureHand } from './life-gestures.js';
 import { Box3, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { loadCloseModel } from './close-models.js';
@@ -27,6 +30,9 @@ export function buildCozyPerson(template, person, look, appearance) {
   if (person.kind !== 'staff' && person.kind !== 'scenery') model.userData.person = person;
   const selected = ['body_' + look.body, 'head_' + look.face, 'hair_' + look.hair,
     'top_' + look.top, 'bottom_' + look.bottom, 'shoes_' + look.shoes, look.accessory];
+  const design=look.design;
+  if(design?.glasses&&design.glasses!=='none')selected.push('face_glasses');
+  if(design?.beard==='full')selected.push('face_beard');
   const shirts = [], eyelids = [];
   const palette = new Map();
   const skeletons = new Map();
@@ -40,23 +46,31 @@ export function buildCozyPerson(template, person, look, appearance) {
       const part = wardrobePart(source, id, role);
       const isTop = id.startsWith('top_') && role === 'primary';
       const uniformHat = id.startsWith('hat_') && role === 'primary';
-      const tint = role === 'skin' ? appearance.skin : role === 'hair' || uniformHat ? appearance.hair :
+      const trim=!design?null:
+        role==='eyes'?lookTint('eyes',design.eyes):
+        role==='primary'&&id.startsWith('bottom_')?lookTint('pants',design.pants):
+        role==='primary'&&id.startsWith('shoes_')?lookTint('shoeColor',design.shoeColor):
+        role==='accent'||uniformHat?lookTint('accent',design.accent):
+        id==='face_glasses'&&design.glasses!=='gold'?'#2c2633':null;
+      const tint = trim??(role === 'skin' ? appearance.skin : role === 'hair' || uniformHat ? appearance.hair :
         role === 'eyes' ? ['#623c29','#3f4943','#513333','#61442e'][appearance.index%4] :
         isTop ? appearance.shirt : id==='shoes_sneakers' && role==='primary' ?
-          ['#ab604b','#588485','#9a7555','#625478','#5a7592'][appearance.index%5] : null;
+          ['#ab604b','#588485','#9a7555','#625478','#5a7592'][appearance.index%5] : null);
       let material = source.material;
       if (tint) {
-        const key = isTop ? 'shirt' : uniformHat ? 'hat' : part.kind ?? role;
+        const key = trim?role+':'+tint:isTop ? 'shirt' : uniformHat ? 'hat' : part.kind ?? role;
         if (!palette.has(key)) {
           const colored = material.clone();
           colored.color.set(tint);
           shadeWardrobe(colored, part, role);
+          if(design&&isTop)shirtPattern(colored,design.top);
           palette.set(key, colored);
           if (isTop) shirts.push(colored);
         }
         material = palette.get(key);
       }
-      const mesh = new SkinnedMesh(part.geometry, material);
+      const geometry=design&&id.startsWith('hair_')?fittedHair(part.geometry,design.hat):part.geometry;
+      const mesh = new SkinnedMesh(geometry, material);
       if(mesh.morphTargetDictionary?.blink===0)eyelids.push(mesh);
       // Use the moving silhouette, skipping tiny facial and clothing details.
       mesh.castShadow = role === 'skin' || role === 'hair' || role === 'primary';
@@ -82,7 +96,9 @@ export function buildCozyPerson(template, person, look, appearance) {
   }
   if (!model.children.some(child => child.isSkinnedMesh)) return null;
   model.updateMatrixWorld(true);
-  const bounds = new Box3().setFromObject(model, true);
+  // Authored heads have the same bind height. Hair and hats must not
+  // shorten an avatar or alter its stride when the clothing changes.
+  const bounds = design?{min:{y:0},max:{y:1.065}}:new Box3().setFromObject(model, true);
   const bone = (label, side = '') => bonesRoot.getObjectByName(label + side);
   const hips = bone('hips'), chest = bone('chest'), head = bone('head');
   const start = hips.position.clone();
@@ -98,12 +114,18 @@ export function buildCozyPerson(template, person, look, appearance) {
   });
   const armLengths = forEachSide.map(side => bone('lowerArm', side).position.length() + bone('hand', side).position.length());
   const height = bounds.max.y - bounds.min.y;
-  return { model, eyelids, chestY:chest.position.y, grip: bone('hand', 'L'), hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
+  const rig={ model, accessories:[], eyelids, chestY:chest.position.y, grip: bone('hand', 'L'), hips, spine: bone('spine'), chest, neck: bone('neck'), head, start, legs, arms, shoulder, armLengths, shirts,
     skeletons: [...new Set(skeletons.values())], materials: [...palette.values()], scale: 1.075 / height, ground: bounds.min.y, color: new Color() };
+  if(design){
+    addAccessories(rig,design,person.usesWheelchair);
+    if(design.bag!=='none')rig.bag=rig.chest.getObjectByName('studio-bag');
+  }
+  return rig;
 }
 
 export function disposeCozyPerson(rig) {
   rig.model.removeFromParent();
+  disposeAccessories(rig);
   for (const skeleton of rig.skeletons) skeleton.dispose();
   for (const material of rig.materials) material.dispose();
 }
@@ -114,7 +136,13 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
   const rigs = new Map();
   let selected = new Set();
   const fallback = new Set();
-  const looks = people.map((person, index) => cozyLook(person, appearances[index].index ?? index));
+  // Keep private dress snapshots. Roster polls often replace every object
+  // despite all the selected garments being the same. Compare IDs only on
+  // changes, and rebuild only the affected on-screen skeleton.
+  const clothes=people.map((person,i)=>({
+    look:cozyLook(person,appearances[i].index??i),design:person.design,wardrobe:person.wardrobe,
+    mode:'daily',signature:JSON.stringify(appearances[i].design)
+  }));
   const bounds = new Sphere(new Vector3(), 1.8);
 
   function request(name) {
@@ -143,7 +171,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
     if (!rig) {
       if (!templates.has(modelName)) return;
       const template = templates.get(modelName);
-      if (template) rig = buildCozyPerson(template, person, looks[index], appearances[index]);
+      if (template) rig = buildCozyPerson(template, person, clothes[index].look, appearances[index]);
     }
     if (!rig) {
       fallback.add(index);
@@ -182,11 +210,40 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         changed = select(index, next) || changed;
       }
       for (const index of selected) {
-        if (!next.has(index)) rigs.get(index).model.visible = false;
+        if (!next.has(index) && rigs.has(index)) rigs.get(index).model.visible = false;
       }
       changed ||= selected.size !== next.size || [...next].some(i => !selected.has(i));
       selected = next;
       return changed;
+    },
+    dress(index,mode){
+      const cached=clothes[index],person=people[index];
+      if(cached.design===person.design&&cached.wardrobe===person.wardrobe&&cached.mode===mode)return;
+      cached.design=person.design;
+      cached.wardrobe=person.wardrobe;
+      cached.mode=mode;
+      const design=occasionLook(designedLook(person),mode,person.wardrobe)??undefined;
+      const signature=JSON.stringify(design);
+      if(signature===cached.signature)return;
+      cached.signature=signature;
+      const mannequin={...person,design};
+      appearances[index]=residentAppearance(mannequin);
+      cached.look=cozyLook(mannequin,appearances[index].index);
+      const previous=rigs.get(index);
+      if(!previous)return;
+      const visible=previous.model.visible;
+      disposeCozyPerson(previous);
+      rigs.delete(index);
+      if(!selected.has(index))return;
+      create(index);
+      const rig=rigs.get(index);
+      if(rig){
+        rig.model.visible=visible;
+        if(person.usesWheelchair&&templates.has(wheelchairModel)){
+          mountWheelchair(rig,templates.get(wheelchairModel));
+          rig.chairChecked=true;
+        }
+      }
     },
     grip(index, out) {
       const wrist = rigs.get(index)?.grip;
@@ -207,6 +264,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
     pose(index, point, gait, bodySize, outfit, mode, feet, guestOutfit, umbrella, distantTime) {
       const rig = rigs.get(index);
       if (!rig || !selected.has(index)) return false;
+      if (rig.bag) rig.bag.visible=!gait.home&&!gait.inBed;
       rig.model.visible = true;
       if (distantTime!=null) {
         if (holdResident(rig,distantTime,index,point,gait,mode,outfit,guestOutfit)) return true;

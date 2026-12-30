@@ -1,3 +1,4 @@
+import {residents as neighbours} from './citizens.js';
 import {parkID} from './play/site.js';
 import {observatory} from './observatory-site.js';
 import {bearing,inclination} from './view-turn.js';
@@ -106,7 +107,14 @@ export function openStreet(map,scene,overview,finish,routeId){
   const roomTools=document.createElement('div');
   roomTools.className='walk-room-tools';
   study.before(roomTools);
-  roomTools.append(rest,study);
+  const visitSuite=document.createElement('button');
+  visitSuite.type='button';visitSuite.className='map-button';visitSuite.hidden=true;
+  visitSuite.textContent=english?'Visit a room':'走進住戶房間';
+  visitSuite.onclick=()=>{
+    if(!rooms.inside||riding)return;
+    release();focus();scene.visitSuite(rooms.inside.id);
+  };
+  roomTools.append(visitSuite,rest,study);
   function restLabel(){
     const sitting=walker.pose==='sit';
     const label=sitting?(english?'Stand up':'起身'):(english?'Sit down':'坐下');
@@ -141,6 +149,8 @@ export function openStreet(map,scene,overview,finish,routeId){
   function showAction(room,activated=false){
     const next=riding?null:visitHere()??hall.interaction?.(walker.feet)??exhibits?.interaction(walker.feet,walker.area)??
       fishing.get(fishingSiteAt(walker.feet,walker.area));
+    const hideSuite=riding||!rooms.inside||!neighbours.some(p=>p.home===rooms.inside.id&&p.homeKey);
+    if(visitSuite.hidden!==hideSuite)visitSuite.hidden=hideSuite;
     if(!activated && next?.id===item?.id && room===inHall)return;
     item=next;
     interact.hidden=!item;
@@ -295,7 +305,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     rideAngle=tilt=0;
     shownArea=near=atLift=atGate=inHall=undefined;
     item=null;
-    study.hidden=interact.hidden=feedback.hidden=true;
+    visitSuite.hidden=study.hidden=interact.hidden=feedback.hidden=true;
     if(riding){
       hall.update(null);rooms.update(null);walker.openBuilding=null;walker.insideRoom=false;
       exhibits?.update(null);

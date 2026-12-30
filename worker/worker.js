@@ -1,3 +1,5 @@
+import {studio} from './resident-studio.js';
+import {validateStyle} from '../src/studio-data.js';
 import { weeklyNewsResponse } from './weekly-news.js';
 import { editionLimit, observatory } from './observatory.js';
 import { decorate, withHomes } from './home-store.js';
@@ -56,13 +58,15 @@ function claimProfile(kind, value) {
 // A release and a new claim can share a millisecond. Older profiles predate
 // revisions and receive a UUID on their next write, without a data migration.
 const claimVersion = "COALESCE(json_extract(profile, '$.revision'), 'legacy:' || updated)";
+// Editing a biography or moving an admin listing must preserve the studio.
+const retainStudio = "json_patch(?, CASE WHEN json_type(profile,'$.studio')='object' THEN json_object('studio',json_extract(profile,'$.studio')) ELSE '{}' END)";
 const serializeClaim = profile => JSON.stringify({ ...profile, revision: crypto.randomUUID() });
 
 async function claims(request, db, kind) {
   if (request.method === 'GET') {
     const { owner } = await ownerFor(request);
     const query = kind === 'resident'
-      ? 'SELECT item, owner, profile FROM claims WHERE kind = ? ORDER BY item'
+      ? 'SELECT item, owner, profile, updated FROM claims WHERE kind = ? ORDER BY item'
       : `SELECT c.item, c.owner, c.profile, r.item AS companion
          FROM claims AS c LEFT JOIN claims AS r ON r.owner = c.owner AND r.kind = 'resident'
          WHERE c.kind = ? ORDER BY c.item`;
@@ -70,6 +74,12 @@ async function claims(request, db, kind) {
     return json({ records: results.map(row => {
       const profile = JSON.parse(row.profile);
       delete profile.mobility;
+      if(kind==='resident'&&profile.studio){
+        const {home,style}=profile.studio;
+        if(home)profile.homeKey=home==='default'?'default':String(row.updated);
+        if(style)profile.style=style;
+        delete profile.studio;
+      }
       delete profile.revision;
       return { id: row.item, ...profile, mine: row.owner === owner,
         ...(kind === 'animal' ? { companion: row.companion } : {}) };
@@ -88,6 +98,11 @@ async function claims(request, db, kind) {
   }
   const profile = claimProfile(kind, value);
   if (!profile) return reject('請輸入暱稱。');
+  if(kind==='resident'&&request.method==='POST'&&value.createStudio===true){
+    const style=value.style==null?null:validateStyle(catalog.get(value.id),value.style);
+    if(value.style!=null&&!style)return reject('角色設計資料不正確。');
+    profile.studio={home:'default',...(style?{style}:{})};
+  }
   const serialized = serializeClaim(profile);
   if (request.method === 'POST') {
     const result = await db.prepare('INSERT OR IGNORE INTO claims(kind, item, owner, profile, updated) VALUES (?, ?, ?, ?, ?)')
@@ -95,7 +110,7 @@ async function claims(request, db, kind) {
     if (!result.meta.changes) return reject(kind === 'resident' ? '這位居民已有人認領，或你已認領另一位居民。' : '這隻毛孩已被認領。', 409);
     return json({ ok: true, id: value.id }, 201, setCookie ? { 'set-cookie': setCookie } : {});
   }
-  const result = await db.prepare('UPDATE claims SET profile = ?, updated = ? WHERE kind = ? AND item = ? AND owner = ?')
+  const result = await db.prepare(`UPDATE claims SET profile = ${retainStudio}, updated = ? WHERE kind = ? AND item = ? AND owner = ?`)
     .bind(serialized, Date.now(), kind, value.id, owner).run();
   return result.meta.changes ? json({ ok: true, id: value.id }) : reject('只有認領者可編輯。', 403);
 }
@@ -137,7 +152,7 @@ async function manageClaims(request, db) {
     return reject('請選擇同類別的角色。');
   // A single conditional update keeps the owner and companion links intact.
   // The primary key prevents overwriting a newly claimed destination.
-  const result = await db.prepare(`UPDATE OR IGNORE claims SET item = ?, profile = ?, updated = ?
+  const result = await db.prepare(`UPDATE OR IGNORE claims SET item = ?, profile = ${retainStudio}, updated = ?
     WHERE kind = ? AND item = ? AND ${claimVersion} = ?`)
     .bind(target, serialized, Date.now(), kind, id, value.version).run();
   return result.meta.changes ? json({ ok: true, id: target }) : conflict();
@@ -302,6 +317,10 @@ export default {
           return (await response.json()).states.find(s=>s.id===input.id)?.balance;
         });
         return json(result,result.error?409:200);
+      }
+      if (url.pathname === '/api/studio') {
+        const {owner}=await ownerFor(request);
+        return await studio(request,url,env.DB,owner,json,reject,claimVersion);
       }
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');

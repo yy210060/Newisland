@@ -177,8 +177,9 @@ export function shoreCompanion(meeting,point) {
   return walkPosition(trip.path, Math.min(1,meeting.progress)-.70/trip.length,point);
 }
 
-export function visitPosition(meeting,view,point) {
+export function visitPosition(meeting,view,point,visitor) {
   if (!meeting.location || view?.occupant?.id!==meeting.location) return false;
+  if(view.suite?.visit)return view.suite.visit(meeting,view,point,visitor);
   point.set(view.x+meeting.x*roomDirection(view.occupant),view.y,view.z+meeting.z);
   return true;
 }

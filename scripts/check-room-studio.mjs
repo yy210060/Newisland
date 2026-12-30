@@ -1,0 +1,133 @@
+// After npm run build:pages, run node scripts/check-room-studio.mjs [mobile|desktop].
+// Only local assets and an isolated SQLite fixture are used, including for claims.
+import {database} from './qa-database.mjs';
+import worker from '../worker/worker.js';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+import {chromium} from 'playwright';
+import {residents} from '../src/citizens.js';
+import {residentPhase} from '../src/life-data.js';
+import news from '../content/weekly-news.json' with {type:'json'};
+
+const assets=resolve(process.env.ATLAS_QA_DIST??'artifacts/cloudflare-pages');
+const output=resolve(process.env.ATLAS_QA_ARTIFACTS??'artifacts/qa/studio');
+await mkdir(output,{recursive:true});
+const origin='http://atlas.test';
+const now=Date.parse('2026-12-28T06:12:00Z');
+const fixtures={
+  '/api/observatory':{recommended:'hk',items:['hk','kr','ua','ps','ir','mm','jp','tw'].map(id=>({id,key:id})),archives:[]},
+  '/api/weekly-news':news,'/api/weather':{cloud:28,isDay:true,temp:24,code:2,rain:0,wind:7,windDirection:242,
+    sunrise:'2026-12-28T06:18',sunset:'2026-12-28T17:08',fetchedAt:now},
+  '/api/life':{now,epoch:now-2000,states:residents.map((item,i)=>residentPhase(item,i,now-2000,now)),entries:[]},
+  '/api/promo':{items:[],canSignIn:false,canManage:false},'/api/animals':{records:[]},
+  '/api/residents':{records:[]},'/api/plaza':{entries:[]}
+};
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE??'/usr/bin/chromium',
+  args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']});
+const devices=process.argv.slice(2);
+try {
+  for(const device of devices.length?devices:['mobile','desktop']){
+    const db=database(),mobile=device!=='desktop';
+    let cookie;
+    const changes=[];
+    const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1040,height:720},deviceScaleFactor:1,
+      isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce'});
+    const issues=[],requests=[];
+    page.on('pageerror',e=>console.log('pageError',e.stack)||issues.push(e.message));
+    page.on('console',line=>{if(line.type()==='error'&&/shader|webgl|three/i.test(line.text()))issues.push(line.text());});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin)return route.abort();
+      const name=url.pathname;
+      if(name==='/api/residents'||name==='/api/studio'){
+        const req=route.request(),method=req.method();
+        const res=await worker.fetch(new Request(req.url(),{
+          method,headers:cookie?{cookie}:{},body:req.postData()
+        }),{DB:db});
+        if(res.headers.has('set-cookie'))cookie=res.headers.get('set-cookie').split(';')[0];
+        if(method!=='GET')changes.push([method,name,res.status]);
+        return route.fulfill({status:res.status,json:await res.json()});
+      }
+      if(Object.hasOwn(fixtures,name))return route.fulfill({json:fixtures[name]});
+      const path=resolve(assets,name==='/'?'index.html':'.'+decodeURIComponent(name));
+      if(!path.startsWith(assets+sep)||path.endsWith('_worker.js'))return route.abort();
+      requests.push(name);
+      return route.fulfill({path});
+    });
+    page.setDefaultTimeout(90000);
+    await page.goto(origin+(mobile?'/#map':'/?lang=en#map'));
+    await page.waitForSelector('[data-action="people"]:visible');
+    const click=async sel=>{console.log('click',sel);await page.locator(sel).first().click();};
+    const c=id=>click('[data-community="'+id+'"]:visible');
+    async function shot(name){
+      await page.waitForTimeout(500);
+      const overflow=await page.locator('.island-studio[open],.studio-main,.studio-list,.studio-panel').evaluateAll(
+        els=>els.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className));
+      assert.deepEqual(overflow,[],name);
+      await page.screenshot({path:resolve(output,device+'-'+name+'.jpg'),type:'jpeg',quality:90});
+    }
+    try{
+      await click('[data-action="people"]:visible');
+      await click('[data-community="tab"][data-value="unclaimed"]');
+      await click('[data-community="person"][data-value="resident-02"]');
+      await c('claim-resident');
+      await page.fill('#claim-form input[name=nickname]','Demo');
+      await c('draft-style');
+      await page.waitForSelector('.studio-view canvas');await shot('draft');
+      assert.equal(await page.locator('[data-mode] [value=night]').textContent(),mobile?'睡衣':'Sleep');
+      assert.equal(await page.locator('[data-mode] [value=swim]').textContent(),mobile?'游泳':'Swim');
+      await click('[data-key=height][data-value=tall]');
+      await click('[data-tab=clothes]');await click('[data-key=shirt][data-value=tea]');
+      await click('.studio-commit');
+      assert.equal(db.sql.prepare('select count(*) n from claims').get().n,0);
+      await click('#claim-form [name=save]');
+      await page.waitForSelector('[data-community=home-studio]');
+      assert.ok(!requests.some(s=>s.includes('furniture-cards')||s.includes('/room-studio-')));
+      await c('home-studio');await page.waitForSelector('.studio-view canvas');await shot('editor');
+      assert.ok(!requests.some(s=>s.includes('furniture-cards')));
+      await click('[data-empty]');
+      await page.waitForSelector('[data-add=bed1]');
+      await click('[data-add=bed1]');
+      await click('[data-ui=undo]');await click('[data-ui=undo]');
+      await click('[data-tab=themes]');
+      await click('[data-theme=coast]');await click('[data-night]');await shot('night');
+      await click('[data-night]');await click('[data-tab=catalog]');await shot('catalog');
+      assert.ok(requests.some(s=>s.includes('furniture-cards')));
+      await page.selectOption('[data-category]','plant');
+      await click('[data-add=plant9]');await shot('edit');
+      await click('[data-ui=undo]');await click('[data-ui=redo]');
+      await page.keyboard.press('Escape');
+      await click('[data-ui=resume]');
+      assert.equal(changes.length,1);
+      await click('[data-tab=finish]');await page.fill('[data-color=wall]','#bdebe1');
+      await click('.studio-commit');await page.waitForSelector('.studio-room',{state:'detached'});
+      await c('visit-suite');await page.waitForSelector('[data-dest]');await shot('visit');
+      await page.selectOption('[data-dest]','0');
+      await click('[data-use]');await shot('sleep');
+      await click('[data-rest]');
+      const {studio}=JSON.parse(db.sql.prepare("SELECT profile FROM claims WHERE item='resident-02'").get().profile);
+      const shelf=studio.home.items.findIndex(p=>/^storage[4-8]$/.test(p.id));
+      assert.ok(shelf>=0);
+      await page.selectOption('[data-dest]',String(shelf));
+      await click('[data-use]');
+      await page.waitForSelector('.studio-lesson button');await shot('read');
+      await click('.studio-lesson button');await click('[data-zoom]');
+      await shot('zoom');
+      await click('.studio-commit');
+      assert.equal(studio.style.daily.height,'tall');
+      assert.equal(studio.style.daily.shirt,'tea');
+      assert.equal(studio.home.wall,'#bdebe1');
+      assert.equal(studio.home.items.at(-1).id,'plant9');
+      assert.equal(studio.home.theme,'coast');
+      await c('resident-room');
+      await page.waitForSelector('#floor-picker');await page.waitForTimeout(4200);await shot('cut');
+      await page.selectOption('#floor-picker','resident-01');await page.waitForTimeout(1500);await shot('other');
+      assert.deepEqual(changes,[['POST','/api/residents',201],['PUT','/api/studio',200]]);
+      assert.equal(await page.locator('[data-island-studio]').count(),0);
+      console.log(device,'checked creation, save, visit, lesson and floor switch');
+      assert.deepEqual(issues,[]);
+    }catch(e){console.log((await page.locator('body').innerText()).slice(-350));await shot('error');throw e;}
+    await page.close();
+  }
+}finally{await browser.close()}

@@ -3,6 +3,8 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {residentsById} from './citizens.js';
 import {loadCloseModel} from './close-models.js';
 import {cozyLook} from './cozy-looks.js';
+import {lookHeight,occasionLook} from './look-design.js';
+import {roomAvatar} from './room-avatar.js';
 import {buildCozyPerson, disposeCozyPerson, poseCozyPerson} from './cozy-people.js';
 import {guestResident} from './guest-resident-looks.js';
 import {buildGuestResident} from './guest-residents.js';
@@ -18,7 +20,7 @@ const visitorLook={body:'classic',face:'sunny',hair:'tousled',top:'sweater',bott
 const visitorColours={index:3,shirt:'#288683',skin:'#e8b189',hair:'#51362b'};
 const origin=new Vector3();
 const turn=Math.PI*2;
-const height=1.28;
+const roomActions=['sleep','read','meal','computer','plant'];
 function ignorePointer(){}
 
 // Draw one tapered rod, reel and crank in a single batch. The last joint
@@ -176,10 +178,12 @@ function visitorPack(chest){
 
 // This is a separate skeleton, never a reparented life-simulation actor.
 // No credentials, nicknames, schedules or visitor records enter the scene.
-export function createWalkAvatar(profile,invalidate){
+export function createWalkAvatar(profile,invalidate,outfitMode){
   const resident=profile?.mine!==false && residentsById.get(profile?.id);
   const person=resident || visitor;
-  const appearance=resident?residentAppearance(person,profile.outfit):visitorColours;
+  const height=1.28*lookHeight(person);
+  let appearance=resident?residentAppearance(person,profile.outfit):visitorColours;
+  let action,roomProp,wardrobeTemplate,chairTemplate,pack,occasion='daily';
   const guest=guestResident(person);
   const group=new Group();
   group.name='walk-avatar';
@@ -233,6 +237,21 @@ export function createWalkAvatar(profile,invalidate){
     right(mesh.position.x*scale,mesh.position.y*scale,mesh.position.z*scale);
   }}};
 
+  function dress(mode){
+    if(!wardrobeTemplate||!person.design||guest||occasion===mode)return;
+    const mannequin={...person,design:occasionLook(person.design,mode,person.wardrobe)};
+    const next=residentAppearance(mannequin);
+    const dressed=buildCozyPerson(wardrobeTemplate,mannequin,cozyLook(mannequin,next.index),next);
+    if(!dressed)return;
+    if(chairTemplate)mountWheelchair(dressed,chairTemplate);
+    disposeCozyPerson(rig);
+    rig=dressed;occasion=mode;appearance=next;
+    arms=rig.arms;shoulder=rig.model.getObjectByName('upperArmL');
+    delete rig.model.userData.person;
+    rig.model.traverse(node=>{if(node.isMesh)node.raycast=ignorePointer;});
+    group.add(rig.model);
+  }
+
   function pose(){
     if(!group.visible)return;
     if(rod)rod.mesh.visible=fishing;
@@ -249,15 +268,22 @@ export function createWalkAvatar(profile,invalidate){
       stool.visible=gait.sit>0&&!gait.anchored;
       stool.scale.y=Math.min(1,gait.sit*1.7);
     }
-    const mode=rig.chair?'chair':gait.sit?'seat':'walk';
+    if(pack)pack.visible=!gait.inBed;
+    if(person.design)dress(gait.inBed?'night':outfitMode?.()??'daily');
+    if(rig.bag)rig.bag.visible=!action&&!fishing;
+    const mode=gait.inBed?'rest':rig.chair?'chair':gait.sit?'seat':'walk';
     expression(gait,seconds,appearance.index,mode,reduced);
     const lift=fishing?MathUtils.smoothstep(castMotion?.pitch??.32,.26,1.22):0;
-    gait.gesture.pitch=fishing?.13-.15*lift:0;
+    gait.gesture.pitch=fishing?.13-.15*lift:action==='read'?.21:action&&!gait.inBed?.09:0;
     gait.gesture.reach=fishing?1:0;
     gait.gesture.tilt+=fishing?.11-.17*lift:gait.run*.13;
     group.updateWorldMatrix(true,false);
     if(rig.pose)rig.pose(origin,gait,height/guest.height,profile.outfit?appearance.shirt:null,mode,plants);
     else poseCozyPerson(rig,origin,gait,height/1.075,appearance.shirt,mode,plants);
+    if(action){
+      roomProp??=roomAvatar(group);
+      roomProp.enact(action,rig,arms,shoulder,seconds,reduced);
+    }else roomProp?.hide();
     if(fishing)cast();
   }
 
@@ -280,7 +306,11 @@ export function createWalkAvatar(profile,invalidate){
       const look=resident?cozyLook(person,appearance.index):visitorLook;
       if(wardrobe)rig=buildCozyPerson(wardrobe,person,look,appearance);
       if(rig && chair)mountWheelchair(rig,chair);
-      if(rig && !resident)removePack=visitorPack(rig.chest);
+      if(rig&&resident){wardrobeTemplate=wardrobe;chairTemplate=chair;}
+      if(rig && !resident){
+        removePack=visitorPack(rig.chest);
+        pack=rig.chest.getObjectByName('campus-satchel');
+      }
     }
     if(rod)rod.mesh.removeFromParent();
     if(rig){
@@ -310,9 +340,11 @@ export function createWalkAvatar(profile,invalidate){
     group.rotation.y=Math.PI-heading;
     reduced=still;
     seconds+=dt;
+    action=roomActions.includes(motion?.pose)?motion.pose:null;
+    gait.inBed=action==='sleep';
     fishing=motion?.pose==='fish';
     castMotion=motion?.castMotion;
-    gait.sit=motion?.sit??0;
+    gait.sit=gait.inBed?0:motion?.sit??0;
     gait.seatHeight=motion?.seatHeight;
     gait.anchored=motion?.anchored;
     const distance=!fishing && !gait.sit && distanceMoved>0 && distanceMoved<1?distanceMoved:0;
@@ -341,6 +373,7 @@ export function createWalkAvatar(profile,invalidate){
       disposed=true;
       group.removeFromParent();
       group.visible=false;
+      roomProp?.dispose();
       removePack?.();
       if(stool){stool.removeFromParent();stool.geometry.dispose();stool.material.dispose();stool.dispose();}
       if(rod){

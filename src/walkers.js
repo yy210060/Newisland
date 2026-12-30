@@ -23,6 +23,7 @@ import { createUmbrellas } from './rain-gear.js';
 import { bikeProgress, bikeTopSpeed } from './commute.js';
 import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walkingRate } from './walking-animation.js';
 import { bodyStep, humanStep } from './human-gait.js';
+import { lookHeight } from './look-design.js';
 import { residentAppearance } from './resident-appearance.js';
 import { followLeaf, petPosture } from './pet-activities.js';
 import { lookUp } from './pet-recognition.js';
@@ -114,7 +115,7 @@ function personAt(person, index, now, activitySeconds, state, result, trip) {
 
 // Model scale is an identity property, independent of the clock, camera and pose.
 export function residentScale(person) {
-  return person.usesWheelchair ? 1 : standingScale;
+  return (person.usesWheelchair ? 1 : standingScale)*lookHeight(person);
 }
 
 export function roadBlocked(id,point,forward,positions,modes) {
@@ -192,7 +193,7 @@ export function createWalkers(transit, invalidate, signals) {
   const temp = new THREE.Object3D();
   const color = new THREE.Color();
   const next = new THREE.Vector3(), heading = new THREE.Vector3();
-  let epoch, travelEpoch, localEpoch, rain = false, lightRain = false, states = new Map(), profiles = new Map(), companions = new Map();
+  let epoch, travelEpoch, localEpoch, rain = false, lightRain = false, cold = false, states = new Map(), profiles = new Map(), companions = new Map();
   let outfitPreview = null;
   let compactMap=false, tracking;
   const mapCenter = new THREE.Vector3();
@@ -367,7 +368,7 @@ export function createWalkers(transit, invalidate, signals) {
       parking.position(bay,motor,travel && trip?.plan && motorTime>=trip.plan.park);
       if (aboard) { next.y += .30; railRiders.push(person.id); }
       if (meeting?.point) next.copy(meeting.point);
-      const atSuite = meeting ? visitPosition(meeting,cutaway,next) :
+      const atSuite = meeting ? visitPosition(meeting,cutaway,next,person) :
         cutaway?.occupant?.id === person.id && state && positionInSuite(state, now, cutaway, next,
           trip ? (trip.enter+trip.exit)*1000 : undefined);
       if (meeting && cutaway?.occupant?.id===person.id) cutaway.activity=meeting;
@@ -383,7 +384,7 @@ export function createWalkers(transit, invalidate, signals) {
         }
       }
       const desk=activity?.action==='computer'||activity?.action==='plant';
-      if (activity) pose = activity.action === 'read' ? 'read' : activity.action === 'meal'||desk ? 'sit' : 'ground';
+      if (activity) pose = activity.standing ? 'ground' : activity.action === 'read' ? 'read' : activity.action === 'meal'||desk ? 'sit' : 'ground';
       const gait = peopleGait[index];
       const entrance = (travel || meeting?.shore) && !atSuite && !motor && !aboard && entranceAt(next);
       const onboard = meeting?.onboard ? 'air-taxi' : localTransit ?? (aboard ? 'rail' : pose === 'wheel' ? 'wheel' : null);
@@ -455,7 +456,7 @@ export function createWalkers(transit, invalidate, signals) {
       gait.inBed = activity ? activity.action === 'sleep' : state?.phase === 'sleep';
       if (gait.inBed) gait.angle = Math.PI;
       const seat = state && seatOf(state);
-      gait.seatHeight=seatHeight(seat,activity);
+      gait.seatHeight=activity?.seat??seatHeight(seat,activity);
       gait.sit = 1;
       if (seat) {
         const time = seatProgress(state, now);
@@ -488,6 +489,11 @@ export function createWalkers(transit, invalidate, signals) {
       else if (resting) outfit = '#9db4a8';
       else if (state?.phase === 'work' && !profile?.outfit && !service) outfit = ['#88a88d', '#b69b6e', '#78a3ab'][index % 3];
       if (exposed && !umbrella) outfit = '#d7ae62';
+      const special=person.design;
+      const modeName=!special?'daily':gait.inBed?'night':pose==='swim'?'swim':exposed?'rain':
+        cycle||pose==='dribble'||pose==='shot'||pose==='row'?'sport':cold&&!sheltered&&!atSuite?'cold':'daily';
+      peopleArt.dress(index,modeName);
+      if(appearances[index].design)outfit=appearances[index].shirt;
       if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
       const wheelchair = person.usesWheelchair;
       const chairSeated = wheelchair && !resting && !(activity && seated);
@@ -755,7 +761,9 @@ export function createWalkers(transit, invalidate, signals) {
       if (sleeper) {
         sleeper.visible = !!sleeping;
         if (sleeping) {
-          sleeper.position.set(cutaway.x-4.12*roomDirection(suite),cutaway.y+.179,cutaway.z+1.89);
+          const mat=cutaway.suite?.petPoint;
+          if(mat)sleeper.position.set(cutaway.x+mat.x,cutaway.y+cutaway.suite.petHeight,cutaway.z+mat.z);
+          else sleeper.position.set(cutaway.x-4.12*roomDirection(suite),cutaway.y+.179,cutaway.z+1.89);
           sleeper.userData.breathe(reduced ? 0 : seconds);
         }
       }
@@ -769,7 +777,9 @@ export function createWalkers(transit, invalidate, signals) {
         const untilSleep = (state.endsAt-state.startsAt)*.68 + 3000 - elapsed;
         const shift = asleep || reduced ? 0 : (.5 + .5 * Math.sin(seconds * .52)) *
           THREE.MathUtils.smoothstep(untilSleep, 0, 3000);
-        petNext.set(cutaway.x - (4.12 - .23 * shift)*roomDirection(suite),
+        const step=cutaway.suite?.petStep?.(shift);
+        if(step)petNext.set(cutaway.x+step.x,cutaway.y+cutaway.suite.petHeight*Math.max(0,1-shift*2),cutaway.z+step.z);
+        else petNext.set(cutaway.x - (4.12 - .23 * shift)*roomDirection(suite),
           cutaway.y + .137 * Math.max(0,1-shift*2),cutaway.z + 1.89 - shift*1.48);
       }
       const gait = animalGait[index];
@@ -910,6 +920,7 @@ export function createWalkers(transit, invalidate, signals) {
       if (meeting) return meeting.location === id ? meeting.action : null;
       const state = present.get(id)??states.get(id);
       if (state?.phase === 'commute-home' && now >= state.endsAt - Math.min(7000,(state.endsAt-state.startsAt)*.3)) return 'walk';
+      if(cutaway?.suite?.position&&cutaway.occupant?.id===id)return cutaway.activity?.action;
       return homeActivity(state,now)?.action;
     },
     setLife(data) {
@@ -935,7 +946,7 @@ export function createWalkers(transit, invalidate, signals) {
       return kind;
     },
     setCompanions(records) { companions = new Map(records.filter(record => record.companion).map(record => [record.id, record.companion])); },
-    setRain(on,light=false) { rain = on; lightRain = light; },
+    setRain(on,light=false,temp) { rain = on; lightRain = light; cold = Number.isFinite(temp)&&temp<18; },
     get passengers() { return railRiders; },
     railBookings,
     get westRides() { return b1.departures; },

@@ -126,6 +126,20 @@ node scripts/check-loading-cache.mjs artifacts/cloudflare-pages mobile
 
 執行 `npm run build:pages`，再以 `npx vite preview --outDir artifacts/cloudflare-pages --host 127.0.0.1 --port 4196` 提供本機網頁。另開終端執行 `node scripts/check-claim-admin.mjs`，使用記憶體資料庫測試桌機與手機，不碰正式資料。
 
+## 角色造型室與自由布置房間
+
+- 「島民」→「等待認領」→ 選擇居民 →「認領這位居民」→「從頭設計角色」。可以先看站姿、走路、坐姿，調整穿搭與居家喜好，再把設計帶回認領單。確認認領才會公開。三位使用獨立模型的居民保留原造型。
+- 使用原認領瀏覽器從「已認領居民」進入自己的居民頁，選擇「角色造型室」或「自由布置房間」。造型與房間分別儲存。舊認領不會因為查看或試穿而改版。
+- 選擇整套配置或從空房間開始。在家具目錄搜尋物品。點選家具後可拖曳、用方向鍵移動，或在「擺放」分頁調整。選取桌子後再加入小物，會優先嘗試放上桌面。每間最多 48 件。門口、通道、牆面和桌面都會檢查。可在「材質」套用已換上的家居選物配色與對應擺飾。
+- 「走進房間」支援點地板或方向鍵移動，亦可從選單挑家具並按動作鍵。已儲存的新房間可供訪客參觀。離開房間時不會帶走或儲存訪客操作。舊版房間仍能透過「查看房間」觀看。
+
+### 資料與驗收
+
+`/api/studio` 沿用現有認領權限。只有認領者可更新自己的 `style` 或 `home`，儲存時必須符合讀取時的版本。這兩欄隨認領解除而清除。房間的家具清單只在需要時取得，公開名冊不包含配置明細。無需變更資料表。
+
+使用 Node 22 以上版本執行 `node --test tests/resident-studio.test.js tests/look-*.test.js tests/suite-*.test.js tests/furnishings.test.js`。建置 `npm run build:pages` 後，執行 `node scripts/check-room-studio.mjs mobile desktop` 可用 Chromium 和本機暫存資料庫走過完整認領、編輯和參觀流程。調整家具模型後執行 `node scripts/furniture-atlas.mjs` 重畫卡片圖集。
+
+
 ## 模型美術檢查
 
 執行 `node scripts/audit-models.mjs` 產生 `artifacts/model-review/models.json` 和 `day-night.png`。可用 `CHROMIUM_EXECUTABLE` 指定 Chromium 路徑。只需 GLB 清單時可加 `--inventory-only`。三角面與材質統計涵蓋檔案內的原始網格，實際渲染量會受服裝組合、模型重用與相機距離影響。

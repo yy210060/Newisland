@@ -56,7 +56,7 @@ import { dailyIslands, dailyLinks, groundById, inset, mainMapIslands, okinawa, o
 import { memorialId } from './memorial.js';
 import { satellitesByIsland } from './satellite-buildings.js';
 import { districtDetail, makeLandmarks, makeInterior, makeSatelliteBuilding } from './models.js';
-import { places, placesById } from './places.js';
+import { buildingAccess, places, placesById } from './places.js';
 import { createPromoScreen, promoDisplay, promoIsland } from './promo-screen.js';
 import { createPlazaBoard } from './plaza-board.js';
 import { makeMapAudio } from './map-audio.js';
@@ -90,7 +90,7 @@ const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 
-export async function createWorld(root, islands, { onBuildStage, terrain:terrainJob, contacts, streets, nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, onAudioError, reduced = false, quality = 'standard' } = {}) {
+export async function createWorld(root, islands, { onBuildStage, terrain:terrainJob, contacts, streets, nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onVisitSuite, onInterior, onAudioError, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   const handset = matchMedia(handsetQuery);
@@ -375,13 +375,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   campusGarden.add(cottage);
   islandGroup.add(campusGarden);
   const garden=gardenDisplay(walkers.group,invalidate,cottage);
-  let walkProfile;
+  let walkProfile, suiteBuilder;
   function refreshWalkAvatar(){
     const session=photo?.session;
     if(!session?.street)return;
     const walker=session.street;
     walker.avatar?.dispose();
-    const avatar=session.createAvatar(walkProfile,invalidate);
+    const avatar=session.createAvatar(walkProfile,invalidate,()=>
+      walker.openBuilding?'daily':wetWeather(weatherNow)?'rain':
+      Number.isFinite(weatherNow?.temp)&&weatherNow.temp<18?'cold':'daily');
     walker.setAvatar(avatar);
     scene.add(avatar.group);
     walkers.setStreetVisitor(session.walking || walker.onBoard ? avatar.id : null);
@@ -590,7 +592,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   function configureWeather(data) {
     weatherNow = data;
     weather.configure(data);
-    walkers.setRain(wetWeather(data), Boolean(data && (data.rain ?? 0) < 5 && [51,53,55,61,63,80].includes(data.code)));
+    walkers.setRain(wetWeather(data), Boolean(data && (data.rain ?? 0) < 5 && [51,53,55,61,63,80].includes(data.code)),data?.temp);
     weather.update(isReduced ? 0 : activitySeconds);
     ocean.weather(data, wetWeather(data));
     marine.weather(data);
@@ -964,7 +966,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     for (const [layer, visible] of interior.userData.backdrop ?? []) layer.visible = visible;
     scene.remove(interior);
     interior.getObjectByName('room-shade')?.removeFromParent();
-    interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+    if(interior.userData.dispose)interior.userData.dispose();
+    else interior.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
     landmarks.traverse(part => {
       if (part.userData.exterior === interior.userData.cutaway) part.visible = true;
     });
@@ -975,7 +978,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
 
   function homeSignature(id) {
     const state = lifeStates.get(id);
-    return JSON.stringify([state?.decor?.selected,walkers.companionKind(id),state?.souvenirs?.map(s=>s.item)]);
+    return JSON.stringify([residents.find(p=>p.id===id)?.homeKey,state?.decor?.selected,walkers.companionKind(id),state?.souvenirs?.map(s=>s.item)]);
   }
 
   function refreshHomeDisplay() {
@@ -1036,7 +1039,13 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const collection = [];
       if (occupant) collection[occupant.room - 1] = lifeStates.get(occupant.id)?.souvenirs ?? [];
       room = occupant?.room;
-      interior = makeInterior(place, island, floor, collection, occupant);
+      if(suiteBuilder&&occupant?.roomDesign){
+        const base=buildingAccess(place,floor).room[1];
+        interior=suiteBuilder(occupant.roomDesign);
+        interior.position.set(x,base,z);
+        interior.userData.floorHeight=base;
+        interior.userData.size=[10.4,5.65];
+      }else interior = makeInterior(place, island, floor, collection, occupant);
       onInterior?.(true);
       if (occupant) {
         interior.userData.occupant = occupant;
@@ -1046,7 +1055,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         for (const layer of layers) layer.visible = false;
       }
       walkers.setCutaway({ id, x: interior.position.x, z: interior.position.z,
-        size: interior.userData.size, y: interior.userData.floorHeight, occupant });
+        size: interior.userData.size, y: interior.userData.floorHeight, occupant, suite:interior.userData });
       primeLife = true;
       interior.userData.cutaway = id;
       interior.userData.staffFloor = floor;
@@ -1060,7 +1069,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         interior.userData.groundOpening = island.id;
       }
       controls.maxZoom = (room ? 34 : 26) * focusScale;
-      setNightLights(interior, Boolean(nightActive));
+      if(interior.userData.setNight)interior.userData.setNight(+!!nightActive);
+      else setNightLights(interior, Boolean(nightActive));
       landmarks.traverse(part => { if (part.userData.exterior === id) part.visible = false; });
       scene.add(interior);
       scenery.visible = false;
@@ -1353,6 +1363,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     return {night:!!nightActive,rain:!!wetWeather(weatherNow),wind:Math.min(1.35,(weatherNow?.wind??8)/28)};
   }
   function renderFrame(time) {
+    // The modal has its own demand-rendered canvas. Avoid drawing two worlds.
+    if(document.documentElement.dataset.islandStudio){lastFrame=time;return;}
     const deadline = frameDeadline(time, nextFrame, budget.interval);
     if (deadline === null) return;
     nextFrame = deadline;
@@ -1508,7 +1520,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         }
         const lit = Boolean(nightActive && action && action !== 'sleep');
         if (interior.userData.lit !== lit) {
-          setNightLights(interior, lit);
+          if(interior.userData.setNight){
+            if(!interior.userData.lighting||interior.userData.lighting==='auto')interior.userData.setNight(nightActive?(lit?1:.65):0);
+          }else setNightLights(interior, lit);
           interior.userData.lit = lit;
         }
       }
@@ -1565,7 +1579,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     // Local switches affect only the cutaway. Apply after automatic night
     // and occupancy changes, including when the simulation is paused.
     const lighting=interior?.userData.lighting;
-    if(lighting&&lighting!=='auto'){
+    if(lighting&&lighting!=='auto'&&!interior.userData.setNight){
       const lamp=interior.children.find(part=>part.isPointLight);
       if(lamp && lamp.visible!==(lighting==='read'))setNightLights(interior,lighting==='read');
     }
@@ -1904,7 +1918,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     setProfiles(records) {
       walkers.setProfiles(records);
       const mine=records.find(profile=>profile.mine);
-      if(mine?.id!==walkProfile?.id || mine?.outfit!==walkProfile?.outfit){
+      if(mine?.id!==walkProfile?.id || mine?.outfit!==walkProfile?.outfit || JSON.stringify(mine?.style)!==JSON.stringify(walkProfile?.style)){
         walkProfile=mine;
         refreshWalkAvatar();
       }
@@ -2009,12 +2023,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const sphere=gallery.getObjectByName('observatory-globe');
       return Boolean(sphere&&raycaster.intersectObject(sphere,false).length);
     },
+    enableSuites(build){suiteBuilder=build;},
+    visitSuite(id){return onVisitSuite?.(id);},
     streetPlace(id){ onPlace?.(id); },
     streetIsland(id){ onSelect(id); },
     setRoomLighting(mode){
       if(!interior?.userData.cutaway)return;
       interior.userData.lighting=mode;
-      if(mode==='auto')setNightLights(interior,Boolean(interior.userData.lit??nightActive));
+      if(interior.userData.setNight){
+        interior.userData.setCurtain(mode==='open'||(mode==='auto'&&!nightActive));
+        interior.userData.setNight(mode==='read'?1:mode==='rest'?.65:mode==='open'?0:+!!nightActive);
+      }else if(mode==='auto')setNightLights(interior,Boolean(interior.userData.lit??nightActive));
       invalidate();
     },
     get walkNight(){return nightActive;},

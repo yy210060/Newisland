@@ -33,7 +33,9 @@ function swatch(kind) {
       const diamond=Math.abs(2*((u*9)%1)-1)+course*10;
       const border=kind==='knit' && (Math.abs(course-.128)<.012 || Math.abs(diamond-.85)<.15);
       const band=kind==='jersey' && (Math.abs(v-.268)<.019 || Math.abs(v-.216)<.009);
-      const cloth=(border || band ? .66 : .898)+rib;
+      const jersey=kind==='sport'&&(Math.abs(v-.27)<.023 || Math.abs(v-.335)<.014 || Math.abs(u-.5)<.014);
+      const plaid=kind==='check'&&((Math.floor(u*11)%2) !== (Math.floor(v*12)%2));
+      const cloth=(jersey?.39:plaid?.60:border||band?.66:.898)+rib;
       r=g=b=cloth;
     }
     pixels[i*4]=Math.round(255*clamp(r));
@@ -168,4 +170,9 @@ export function shadeWardrobe(material,part,role) {
     material.roughness=.31;
     material.emissive.copy(material.color).multiplyScalar(.08);
   } else if(part.map) material.roughness=.92;
+}
+
+export function shirtPattern(material,top){
+  if(top==='jersey')material.map=swatch('sport');
+  else if(top==='cardigan')material.map=swatch('check');
 }

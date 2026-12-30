@@ -1,3 +1,4 @@
+import {designedLook,lookTint} from './look-design.js';
 import { outfits, representatives, residents, servicePeople } from './citizens.js';
 
 const people = [...representatives, ...residents, ...servicePeople];
@@ -11,6 +12,16 @@ const hairShapes = [
 
 export function residentAppearance(person, outfit = person.outfit) {
   const index = order.get(person.id) ?? 0;
+  const design=designedLook(person);
+  if(design){
+    const style=['tousled','bob','curly','braids','buns','long','ponytail','spiky'].indexOf(design.hair);
+    return {
+      index,skin:lookTint('skin',design.skin),hair:lookTint('hairColor',design.hairColor),
+      style:hairShapes[style]??hairShapes[0],shirt:lookTint('shirt',design.shirt),
+      glasses:design.glasses!=='none',part:[0,1,5,6].includes(style),wheelchair:Boolean(person.usesWheelchair),
+      design
+    };
+  }
   const uniform = person.kind === 'service' ? person.facility === 'fire' ? '#a4754f' : '#4e6c87' : null;
   return {
     index,

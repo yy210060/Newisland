@@ -3,7 +3,7 @@ import {residentsById} from './citizens.js';
 // The cutaway has its own coordinates. Outside, all residents keep their original addresses.
 export const suiteSize = [10.4, 5.65];
 export const bedX = -1.95;
-export const roomDirection = person => person.room % 2 ? 1 : -1;
+export const roomDirection = person => person.roomDesign || person.room % 2 ? 1 : -1;
 
 const displays = {
   park: '野餐籃', school: '彩色筆筒', beach: '帆船模型', garden: '精裝書',
@@ -17,6 +17,7 @@ export function homeItem(person) {
 }
 
 export function positionInSuite(state, now, view, point, travel = Math.min(7000, (state.endsAt - state.startsAt) * .30)) {
+  if(view.suite?.position)return view.suite.position(state,now,view,point,travel);
   view.activity = homeActivity(state,now);
   if (view.activity) {
     const {action,x,z} = view.activity;

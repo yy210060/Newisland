@@ -1,3 +1,5 @@
+import {applyRoster,presetStyle} from './studio-data.js';
+import {canDesign} from './look-design.js';
 import {pin} from './field-records.js';
 import { networkGuide, bindNetwork } from './network-guide.js';
 import { readJournal, clearJournal } from './resident-journal.js';
@@ -124,7 +126,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (refreshLife) nextLifeAt = now + lifeRefreshMs;
     const outcomes = await Promise.allSettled([api('residents'), api('animals'), refreshLife ? api('life') : null]);
     const [people, animals, activity] = outcomes;
-    if (people.status === 'fulfilled') profiles = new Map(people.value.records.map(item => [item.id, item]));
+    if (people.status === 'fulfilled') {
+      profiles = new Map(people.value.records.map(item => [item.id, item]));
+      applyRoster(residents,profiles);
+    }
     if (animals.status === 'fulfilled') pets = new Map(animals.value.records.map(item => [item.id, item]));
     if (activity.status === 'fulfilled' && activity.value) {
       lastLife = activity.value;
@@ -317,7 +322,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <div><dt>行程方式</dt><dd>${esc(modeLabels[world()?.residentMode(item.id)] ?? '目前停留中')}</dd></div>
       ${parked?`<div><dt>機車位置</dt><dd>${esc(parked)}</dd></div>`:''}
       <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
-      <p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>
+      ${item.homeKey?'<p>'+local('可以走進這間住宅，點選家具或地板來探索。','Visit this home and select furniture or a spot on the floor.')+'</p>':
+        `<p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>`}
       ${meeting ? `<p translate="no">${esc(named('同行鄰居　{name}', residentName(meeting.partner)))}</p>
         ${meeting.guest && !meeting.point ? button('到用餐的家看看','resident-room',meeting.host.id) : ''}` : ''}
       ${renderCollection(snapshot?.souvenirs)}
@@ -326,7 +332,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         ${pin(item.id)}
         ${item.staticExhibit ? '' : button('跟著走', 'follow', item.id, 'primary')}
         ${representative ? '' : button(t('生活手記'), 'journal', item.id) + button('島幣帳本', 'ledger', item.id) + button('查看房間', 'resident-room', item.id)}
-        ${claim?.mine ? button('布置我的家','home-goods',item.id)+button('機車行','garage',item.id) : ''}
+        ${item.homeKey ? button(local('走進房間','Visit room'),'visit-suite',item.id) : ''}
+        ${claim?.mine ? (canDesign(item)?button(local('角色造型室','Character studio'),'style-studio',item.id,'primary'):'')
+          +button(local('自由布置房間','Room studio'),'home-studio',item.id,'primary')
+          +button(local('家居選物','Home shop'),'home-goods',item.id)+button('機車行','garage',item.id) : ''}
         ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
         ${button('返回名冊', 'directory', tab)}
       </div>`, 'person', Boolean(nameFor(claim)));
@@ -373,32 +382,116 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <label>造型願望 <input name="wishes" maxlength="180" value="${esc(previous?.wishes)}" placeholder="例如想佩戴某種樣式的帽子"></label>`}`;
   }
 
+  const local=(zh,en)=>english?en:zh;
+  const drafts=new WeakMap();
+  let openingStudio=false;
+  async function launch(id,part,form){
+    if(openingStudio||document.querySelector('.island-studio[open]'))return;
+    const target=residentsById.get(id),mine=profiles.get(id)?.mine;
+    if(!target||(!mine&&!form&&part!=='visit'))return;
+    openingStudio=true;
+    const trigger=document.activeElement;
+    trigger?.setAttribute('aria-busy','true');
+    const failed=local('設計載入失敗，請再試一次。','Could not open the studio. Please retry.');
+    try{
+      const data=mine&&!form?await api('studio?id='+id):null;
+      if(mine&&!form&&!data?.version)throw Error(failed);
+      const save=async value=>{
+        try{
+          await api('studio','PUT',{id,version:data.version,part,value});
+        }catch(error){
+          throw Error(english?(error.status===409?'Your design changed. Reopen the studio.':'Save failed. Check your connection and ownership.'):error.message);
+        }
+        await refreshShared();
+        if(view==='person'&&root.open)person(target);
+        const picker=$('#floor-picker');
+        if(picker?.value===id)picker.dispatchEvent(new Event('change'));
+        toast(local('設計已儲存','Design saved'));
+      };
+      if(part==='style'){
+        const {styleStudio}=await import('./style-studio.js');
+        if(form&&(!form.isConnected||!root.open))return;
+        const initial=form?drafts.get(form):data.style;
+        styleStudio({person:target,en:english,initial,draft:!!form,apply:form?(style,image)=>{
+          drafts.set(form,style);
+          const selector=form.elements.outfit;
+          selector.closest('label').hidden=true;
+          selector.value=Object.hasOwn(outfits,style.daily.shirt)?style.daily.shirt:target.outfit;
+          const preview=$('#outfit-art');
+          preview.dataset.outfit='custom';
+          if(image){
+            const img=new Image(72,81);img.src=image;img.alt='';preview.replaceChildren(img);
+          }else preview.innerHTML=residentPortrait({...target,design:style.daily},selector.value,true);
+          $('#outfit-current').textContent=local('自訂造型・尚未認領','Custom look · not claimed yet');
+          world()?.previewOutfit(null);
+        }:save});
+      }else{
+        const {roomStudio,resolveRoom}=await import('./room-studio.js');
+        const personData={...target,companionKind:companion(id),decor:life.get(id)?.decor?.selected};
+        const room=await resolveRoom(personData,api,data);
+        if(part==='visit'&&!room)throw Error(local('此住戶保留原本的房間，請使用「查看房間」。','This resident kept their original room. Choose View room.'));
+        roomStudio({person:personData,room,en:english,apply:part==='home'?save:null,
+          resident:residents.find(p=>profiles.get(p.id)?.mine),name:residentName(target),
+          night:!!world()?.walkNight,profile:[...profiles.values()].find(p=>p.mine),
+          wardrobe:()=>launch(id,'style')});
+      }
+    }catch(error){toast(error.status&&!english?error.message:failed);console.warn('Studio did not open',error.name);}
+    finally{openingStudio=false;trigger?.removeAttribute('aria-busy');}
+  }
+  function companion(id){
+    const pet=[...pets.values()].find(p=>p.companion===id);
+    return pet&&animalsById.get(pet.id)?.kind;
+  }
+  function visitSuite(home){
+    const people=residents.filter(p=>p.home===home&&p.homeKey);
+    const own=people.find(p=>profiles.get(p.id)?.mine);
+    const first=own??people[0];
+    if(!first)return;
+    if(people.length===1)return launch(first.id,'visit');
+    present(local('拜訪住戶','Visit a neighbour'),`<div class="action-row">${[first,...people.filter(p=>p!==first)].map(p=>
+      button(esc(residentName(p))+' · '+(p.floor+1)+'F '+p.room,'visit-suite',p.id)).join('')}</div>`,'suite-picker');
+  }
+
+
   function claimForm(kind, id) {
     const pet = kind === 'animal';
     const item = (pet ? animalsById : residentsById).get(id);
     const previous = (pet ? pets : profiles).get(id);
     if (!item || (previous && !previous.mine)) return;
-    const initialOutfit = previous?.outfit ?? item.outfit;
+    const draft=!pet&&!previous?presetStyle(item):null;
+    const initialOutfit = previous?.outfit ?? (outfits[draft?.daily.shirt]?draft.daily.shirt:item.outfit);
     present(previous ? '編輯認領資料' : (pet ? '認領毛孩' : '認領居民'), `
       <p>${esc(item.name)}的暱稱與你填寫的資料會公開在新版群島。</p>
       <form id="claim-form" class="stack-form" data-kind="${kind}" data-id="${id}" data-edit="${Boolean(previous)}">
         ${pet ? '' : `<div class="outfit-preview"><div id="outfit-art">${residentPortrait(item, initialOutfit, true)}</div>
           <div><span>服裝預覽</span><strong id="outfit-current" role="status">${esc(outfits[initialOutfit]?.name)}</strong></div></div>`}
+        ${draft?button(local('從頭設計角色','Design my character'),'draft-style',id,'primary')+
+          '<small>'+local('也可直接保留目前造型，確認認領後再換裝。','You can also keep this look and change it after claiming.')+'</small>':''}
         ${claimFields(item, previous)}
         <p class="form-status" role="status"></p>
         <div class="action-row"><button class="button primary" name="save">${previous ? '儲存更改' : '確認認領'}</button>
           ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', pet ? 'animal' : 'person', id)}</div>
       </form>`, 'claim');
-    if (!pet) updateOutfitPreview(item, initialOutfit);
+    if (!pet){
+      const form=$('#claim-form');
+      if(draft)drafts.set(form,draft);
+      if(previous?.style||draft&&!outfits[draft.daily.shirt])form.elements.outfit.closest('label').hidden=true;
+      form.elements.outfit.value=initialOutfit;
+      updateOutfitPreview(item, initialOutfit);
+    }
   }
 
   function updateOutfitPreview(person, outfit) {
     const preview = $('#outfit-art');
     if (!preview || !outfits[outfit]) return;
+    const style=drafts.get($('#claim-form'));
+    if(style)person={...person,design:style.daily};
     preview.dataset.outfit = outfit;
     preview.innerHTML = residentPortrait(person, outfit, true);
-    $('#outfit-current').textContent = outfits[outfit].name;
-    world()?.previewOutfit(person.id, outfit);
+    $('#outfit-current').textContent = $('#claim-form').elements.outfit.closest('label').hidden?
+      local('個人穿搭','Custom wardrobe'):outfits[outfit].name;
+    if($('#claim-form').elements.outfit.closest('label').hidden)world()?.previewOutfit(null);
+    else world()?.previewOutfit(person.id, outfit);
     void import('./cozy-preview.js').then(({ cozyOutfitImage }) => cozyOutfitImage(person, outfit)).then(src => {
       if (!src || !root.open || !preview.isConnected || preview.dataset.outfit !== outfit) return;
       const image = document.createElement('img');
@@ -438,7 +531,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     save.disabled = true;
     notice.textContent = '正在儲存…';
     try {
-      await api(pet ? 'animals' : 'residents', form.dataset.edit === 'true' ? 'PUT' : 'POST', { ...Object.fromEntries(data), interests, id: form.dataset.id });
+      const creation=pet||form.dataset.edit==='true'?{}:{createStudio:true,style:drafts.get(form)};
+      await api(pet ? 'animals' : 'residents', form.dataset.edit === 'true' ? 'PUT' : 'POST', { ...Object.fromEntries(data), ...creation, interests, id: form.dataset.id });
       await refreshShared();
       if (view !== 'claim') return;
       if (pet) animal(form.dataset.id); else person(residentsById.get(form.dataset.id));
@@ -573,9 +667,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       if (entry) Object.assign(entry,updates);
       publishWorld();
       const person = residentsById.get(id);
+      const picker=$('#floor-picker');
+      if(person.homeKey==='default'&&picker?.value===id)picker.dispatchEvent(new Event('change'));
       const reaction = !item ? '已換回原款。' : favorite(person,item) ?
         `{name}笑著說「這款${item.name}正是我喜歡的！」` : `已換上${item.name}。`;
-      const message = named((result.paid?'已扣除 '+result.paid+' 島幣。':'')+reaction, residentName(person));
+      const tip=person.homeKey&&person.homeKey!=='default'?local(' 自訂房間請在「材質」套用家居選物。',' Apply your purchases under Finish in the Room studio.'):'';
+      const message = named((result.paid?'已扣除 '+result.paid+' 島幣。':'')+reaction, residentName(person))+tip;
       if (root.open && view==='home-store' && activeShopper===id) store(id,message);
       announceLiteral(message);
     } catch (error) {
@@ -586,7 +683,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   function homeStatus(person, action) {
     if (document.getElementById('floor-picker')?.value !== person.id) return;
     const activity = homeLabels[action] ?? (action==='away' ? '外出中' : action);
-    document.getElementById('map-subheading').textContent = homeStyle(person).name + ' · ' + activity;
+    document.getElementById('map-subheading').textContent = (person.roomLabel??homeStyle(person).name) + ' · ' + t(activity);
   }
 
   function openHome(home, selected) {
@@ -605,11 +702,44 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const choices = tenants.map(p => `<option translate="no" value="${p.id}" ${p.id === selected?.id ? 'selected' : ''}>${esc(named(`${p.floor + 1} 樓 ${p.room} 室 · {name}`, residentName(p)))}</option>`);
     showMapContext(placesById.get(home).name, '', `<label class="floor-control room-picker">住戶<select id="floor-picker">${choices.join('')}</select></label>`,home);
     const picker = document.getElementById('floor-picker');
-    function visit() {
-      const p = residentsById.get(picker.value);
-      document.getElementById('map-subheading').textContent = homeStyle(p).name + ' · ' + homeItem(p);
-      with3D(scene => scene.focusPlace(home, p.floor, p.room));
-      announceLiteral(named(`{name}的房間，第 ${p.floor + 1} 樓 ${p.room} 室，陳列著${homeItem(p)}`, residentName(p)));
+    const menu=$('#room-lighting');
+    menu?.addEventListener('change',event=>{
+      const part=menu.value;
+      if(!['visit','home'].includes(part))return;
+      event.stopImmediatePropagation();menu.value='';
+      void launch(picker.value,part);
+    },true);
+    let visitNumber=0;
+    async function visit() {
+      const p = residentsById.get(picker.value),token=++visitNumber;
+      const valid=()=>picker.isConnected&&picker.value===p.id&&token===visitNumber;
+      for(const option of menu?.querySelectorAll('[data-suite]')??[])option.remove();
+      for(const [key,label,allow] of [['visit',local('走進房間','Visit room'),p.homeKey],['home',local('自由布置房間','Room studio'),profiles.get(p.id)?.mine]]){
+        if(menu&&allow){const entry=new Option(label,key);entry.dataset.suite='';menu.add(entry,1);}
+      }
+      let build;
+      if(p.homeKey){
+        try{
+          const rooms=await import('./suite-load.js');
+          const room=await rooms.resolveRoom({...p,companionKind:companion(p.id),decor:life.get(p.id)?.decor?.selected},api);
+          if(!valid())return;
+          p.roomDesign=room;
+          p.roomLabel=rooms.roomLabel(room,english);
+          build=rooms.buildSuite;
+        }catch{
+          if(!valid())return;
+          toast(local('房間暫時無法載入，請再試一次。','Could not load this room. Please retry.'));
+          return;
+        }
+      }
+      const info=p.roomLabel??(homeStyle(p).name+' · '+t(homeItem(p)));
+      document.getElementById('map-subheading').textContent=info;
+      with3D(scene => {
+        if(!valid())return;
+        if(build)scene.enableSuites(build);
+        scene.focusPlace(home,p.floor,p.room);
+      });
+      announceLiteral(residentName(p)+' · '+info);
     }
     picker.onchange = visit;
     visit();
@@ -1068,6 +1198,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const person = residentsById.get(event.target.form.dataset.id);
       const next = event.target.value;
       if (!person || !outfits[next]) return;
+      const draft=drafts.get(event.target.form);
+      if(draft)draft.daily.shirt=next;
       updateOutfitPreview(person, next);
       return;
     }
@@ -1093,6 +1225,10 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'animal': animal(id); break;
       case 'place': view = ''; openPlace(id); break;
       case 'island': root.close(); goToMap(); openIsland(id); break;
+      case 'draft-style': void launch(id,'style',item.form);break;
+      case 'style-studio': void launch(id,'style');break;
+      case 'home-studio': void launch(id,'home');break;
+      case 'visit-suite': if(view==='suite-picker')root.close();void launch(id,'visit');break;
       case 'claim-resident': claimForm('resident', id); break;
       case 'claim-animal': claimForm('animal', id); break;
       case 'confirm-release': confirmRelease(id); break;
@@ -1182,7 +1318,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     manageClaims: () => claimManagement({ api, show: (title, body) => present(title, body, 'claim-management'), claimFields, refreshShared }),
     claimedByMe: () => residents.filter(person=>profiles.get(person.id)?.mine)
       .map(person=>({id:person.id,name:residentName(person)})),
-    residentName, viewWestBay, shopButton, directory, openHome, homeStatus, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
+    residentName, viewWestBay, shopButton, directory, openHome, homeStatus, visitSuite, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
       void refreshShared();
       void refreshPlazaBoard();

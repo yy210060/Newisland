@@ -1,0 +1,147 @@
+dialog.island-studio{
+  --sea:#145754;--coal:#153b3e;--brass:#ffda7d;--hairline:#ced8cf;
+  --white:#fffef8;--mist:#edf4ec;
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1130px,96vw);
+  height:min(780px,93dvh);max-width:100vw;max-height:100dvh;
+  border:1px solid #45706a;border-radius:24px;color:var(--coal);background:#faf8ef;
+  box-shadow:0 20px 85px #00171f70;overflow:hidden;user-select:text;touch-action:auto;
+  font:500 calc(.93rem * var(--reading-scale,1))/1.45 var(--sans,system-ui);
+  pointer-events:auto;overscroll-behavior:contain;text-align:start;
+}
+.island-studio[open]{display:flex;flex-direction:column}
+.island-studio::backdrop{background:#001e2aca;backdrop-filter:blur(4px)}
+.island-studio *{box-sizing:border-box;min-width:0}
+.island-studio [hidden]{display:none!important}
+.island-studio :is(button,select,input){font:inherit;color:inherit;letter-spacing:normal;line-height:1.26}
+.island-studio :is(button,select){min-height:44px;max-width:100%;padding:7px 12px;border:1px solid #8aa49a;background:var(--white);border-radius:13px;cursor:pointer;font-weight:650;touch-action:manipulation;overflow-wrap:anywhere;white-space:normal}
+.island-studio button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.island-studio :is(button,select):hover{border-color:var(--sea);background:var(--mist)}
+.island-studio button[aria-pressed=true],.island-studio .studio-commit{background:var(--sea);border-color:var(--sea);color:white;box-shadow:0 2px 0 #062b29}
+.island-studio button:disabled{opacity:.55;cursor:default}
+.island-studio :focus-visible{outline:3px solid #1b62a0;outline-offset:1px;box-shadow:0 0 0 3px white}
+.island-studio svg{display:block;flex:none;width:21px;height:21px}
+.studio-head,.studio-foot{display:flex;align-items:center;gap:10px;padding:12px 18px;flex:none}
+.studio-head{background:var(--coal);color:white}
+.studio-head small{font-weight:700;color:var(--brass);font-size:.72em;letter-spacing:.12em}
+.studio-head>div{margin-inline-end:auto}
+.studio-head h2{font:800 1.4em/1.25 var(--serif);margin:0;overflow-wrap:anywhere}
+.studio-emblem{background:var(--brass);color:var(--coal);border-radius:50%;padding:11px}
+.island-studio .studio-icon{flex:none;padding:0;width:44px;height:44px;background:#ffffff14;color:inherit;border-color:#fffe}
+.island-studio .studio-icon:hover{background:#fff3}
+.studio-main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(355px,1fr);flex:1;min-height:0}
+.studio-room .studio-main,.studio-visit .studio-main{grid-template-columns:minmax(0,1.85fr) minmax(340px,1fr)}
+.studio-stage{position:relative;isolation:isolate;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 41%,#fff9e3,#d4e4d7 62%,#a0c5bb);min-height:0;overflow:hidden}
+.studio-view{flex:1;min-height:0;position:relative}
+.studio-view canvas{display:block;width:100%;height:100%;touch-action:none}
+.studio-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;padding:7px;z-index:1}
+.studio-tools :is(button,select){box-shadow:0 2px 5px #234c4529;min-width:44px}
+.studio-panel{display:flex;flex-direction:column;min-height:0;border-inline-start:1px solid var(--hairline)}
+.studio-tabs{display:grid;gap:10px;padding:14px;border-bottom:1px solid var(--hairline);background:var(--white);max-height:50%;overflow:auto}
+.studio-row,.studio-row label,.studio-pills{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.studio-row{justify-content:space-between}
+.studio-row label{font-weight:700}
+.studio-switch{display:flex;flex-wrap:wrap;gap:3px;padding:4px;background:#e6eee5;border-radius:15px}
+.studio-switch button{flex:1 0 auto;background:transparent;border:0;padding:6px}
+.studio-list{flex:1;padding:17px;overflow-y:auto;scrollbar-width:thin;scroll-padding:10px;overscroll-behavior:contain}
+.studio-list fieldset{margin:0 0 18px;padding:0;border:0}
+.studio-list legend,.studio-list h3{margin:0 0 9px;padding:0;font-size:1.06em;font-weight:800}
+.studio-list p{margin:.4em 0 .75em}
+.studio-chip{width:1.2em;height:1.2em;flex:none;border-radius:50%;background:var(--chip);border:1px solid #192d3b44;box-shadow:0 0 0 1px #fff9}
+.studio-foot{background:var(--white);border-top:1px solid var(--hairline)}
+.studio-foot p{margin:0;font-size:.95em;flex:1;overflow-wrap:anywhere;max-height:12dvh;overflow:auto}
+.studio-foot .warn{color:#93391e;font-weight:700}
+.studio-foot .studio-commit{padding-inline:21px;max-width:50%}
+.studio-confirm{position:absolute;inset:0;z-index:3;display:flex;justify-content:center;align-content:center;flex-wrap:wrap;gap:8px;background:#fffdf1f2;text-align:center;padding:12px}
+.studio-confirm p{flex-basis:100%;font-weight:800}
+.studio-confirm [data-ui=resume]{background:var(--sea);color:white}
+@media(max-width:760px) and (orientation:portrait), (max-width:565px){
+  dialog.island-studio{border:0;inset:0;margin:0;border-radius:0;width:100vw;height:100dvh;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+  .island-studio .studio-main{grid-template-columns:1fr;grid-template-rows:minmax(0,45%) minmax(0,55%)}
+  .studio-head,.studio-foot{gap:6px;padding:8px 10px}
+  .studio-head h2{font-size:1.14em}
+  .studio-emblem{display:none}
+  .studio-head small{font-size:.68em}
+  .studio-tabs,.studio-list{padding:8px 11px;gap:5px}
+  .studio-tools{gap:4px;padding:5px 3px}
+  .island-studio button,.island-studio select{padding-inline:8px}
+  .studio-foot .studio-commit{padding-inline:9px}
+  .studio-switch{padding:2px}
+  .studio-switch button{padding-inline:4px}
+  .studio-panel{border:0}
+}
+@media(max-height:550px) and (min-width:566px){
+  dialog.island-studio{width:100vw;height:100dvh;border-radius:0}
+  .island-studio .studio-main{grid-template-columns:1.2fr 1fr}
+  .studio-head,.studio-foot,.studio-list,.studio-tools,.studio-tabs{padding:4px 8px;gap:4px}
+  .studio-head :is(small,.studio-emblem){display:none}
+  .studio-head h2{font-size:1em}
+  .island-studio button,.island-studio select{padding-inline:6px}
+}
+:root.high-contrast .island-studio,:root.high-contrast .island-studio :is(header,small,footer,button,select,p,.studio-emblem,.studio-panel,.studio-switch,.studio-tabs,.studio-confirm){
+  color:#081e32!important;background:#fff!important;box-shadow:none!important;border-color:#081e32!important
+}
+:root.high-contrast .island-studio [aria-pressed=true]{outline:2px solid currentColor;text-decoration:underline}
+:root.high-contrast .island-studio button:disabled{opacity:1;text-decoration:line-through}
+[data-enlarged-text] .studio-head small{display:none}
+[data-enlarged-text] .studio-head h2{font-size:1em}
+[data-enlarged-text] .studio-tools{overflow:auto;max-height:40%}
+@media(prefers-reduced-motion:no-preference){.island-studio button{transition:background .14s,border-color .14s}}
+
+.studio-stage.studio-dark{background:radial-gradient(ellipse at center,#425565,#192e41 72%)}
+.studio-filter input{min-height:44px;padding:6px 10px;border-radius:13px;background:white;border:1px solid #8aa49a;flex:1}
+.studio-filter select{max-width:48%}
+.studio-list .studio-caption{margin:0 0 11px;font-size:.94em}
+.studio-cards,.studio-themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.4em),1fr));gap:7px}
+.studio-themes{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.2em),1fr))}
+.studio-cards button,.studio-themes button{flex-direction:column;justify-content:flex-start;padding:6px 6px 10px;font-size:.94em}
+.studio-themes i{width:100%;height:2.7em;display:block;border-radius:8px;border:1px solid #132d2e27}
+.studio-cards i{width:min(100%,105px);aspect-ratio:1;display:block;background:#f4efe3 url('/art/furniture-cards.webp') no-repeat;background-size:1800% 1700%;border-radius:8px}
+.studio-choice{display:block;font-weight:750}
+.studio-choice :is(select,input){width:100%;margin:5px 0 8px;min-height:44px}
+.studio-paint{border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;gap:10px;align-items:center;padding-block:8px;margin-bottom:8px}
+.studio-paint input{width:6em;height:44px;border-radius:10px;border:1px solid #8aa49a;padding:3px;background:white;cursor:pointer}
+.studio-nudge{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;max-width:230px;margin:5px auto 9px}
+.studio-nudge button{font-size:1.1em}
+.studio-nudge button:nth-child(1){grid-area:1/2}
+.studio-nudge button:nth-child(2){grid-area:2/1}
+.studio-nudge button:nth-child(3){grid-area:2/3}
+.studio-nudge button:nth-child(4){grid-area:3/2}
+.studio-nudge button:nth-child(5){grid-area:2/2;background:#f7d58a}
+.studio-lesson button{display:block;text-align:start;margin-block:9px;width:100%}
+.studio-lesson a{display:inline-block;min-height:44px}
+.studio-visit .studio-row:has([data-dest]) label{flex:1}
+.studio-visit [data-dest]{flex:1}
+.studio-visit [data-use]{max-width:40%}
+.island-studio [data-fine]{min-width:1.3em;height:1.3em;accent-color:var(--sea)}
+.island-studio .studio-row:has([data-fine]) label{min-height:44px}
+:root.high-contrast .island-studio .studio-filter input{background:#fff!important;color:#081e32!important}
+@media(max-width:480px){
+  .studio-tools :is(button,select){font-size:.94em}
+  .studio-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,6.15em),1fr))}
+  [data-enlarged-text] .studio-head h2{font-size:.8em}
+  [data-enlarged-text] .studio-tabs{display:flex;flex-direction:column}
+  [data-enlarged-text] .studio-tabs>*{flex-shrink:0}
+}
+
+/* When text is enlarged the tabs and choices form a single scrolling
+   column, so a large control cannot squeeze the next group out of view. */
+[data-enlarged-text] .studio-panel{overflow-y:auto;overscroll-behavior:contain}
+[data-enlarged-text] .studio-panel :is(.studio-tabs,.studio-list){max-height:none;flex:none;overflow:visible}
+[data-enlarged-text] .studio-tabs .studio-row:has([data-dest]) label{flex-basis:100%}
+[data-enlarged-text] .studio-visit [data-use]{max-width:100%}
+[data-enlarged-text] .studio-tools{flex-wrap:nowrap;justify-content:safe center}
+[data-enlarged-text] .studio-tools>*{flex:none}
+[data-enlarged-text] .studio-tools select{max-width:calc(100% - 100px)}
+.studio-head h2{max-height:2.5em;overflow:auto}
+body.reduce-motion .island-studio button{transition:none}
+
+@media(max-width:800px){
+  .studio-tools button svg{display:none}
+  [data-enlarged-text] .studio-tools button svg{display:block}
+  [data-enlarged-text] .studio-tools button span{display:none}
+  [data-enlarged-text] .studio-tools button{padding-inline:6px}
+}
+@media(max-width:365px){
+  .studio-tools button svg{display:block}
+  .studio-tools button span{display:none}
+}
