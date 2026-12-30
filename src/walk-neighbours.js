@@ -58,7 +58,7 @@ export function nearbySpeaker(scene,walker,previous=null){
 
 // The only input surface is the same walk toolbar on desktop and mobile.
 // The scene actors remain scenery, with no personal profiles or hit targets.
-export function bindNeighbours({scene,walker,tray,on,english,talk,enabled}){
+export function bindNeighbours({scene,walker,tray,on,english,talk,enabled,meet}){
   let current=null,last=-Infinity,x,z,heading,area;
   const button=document.createElement('button');
   button.id='walk-talk';
@@ -111,6 +111,7 @@ export function bindNeighbours({scene,walker,tray,on,english,talk,enabled}){
   walker.tickNeighbours=tick;
   function greet(){
     if(!current||!enabled()||nearbySpeaker(scene,walker,current)!==current)return;
+    if(current.person?.kind==='resident')meet?.(current.person);
     talk(conversation(current,english));
   }
   on(button,'click',greet);

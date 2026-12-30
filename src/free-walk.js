@@ -55,7 +55,8 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
   // The drive vector controls travel. The model can finish turning without
   // steering the player's camera or sending momentum through a closed door.
   let speed=0,direction=0,settle=0;
-  const seatedEye=new Vector3();
+  const seatedEye=new Vector3(),aisle=new Vector3();
+  let chair;
   const motion={speed:0,pose:null,sit:0,seatHeight:.234,
     sample:(x,z)=>ground.sample(x,z,feet.y,area)?.y};
   function stop(){
@@ -64,9 +65,22 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
   }
   // Seat height is measured above the floor at the visitor's feet. A
   // sightline can turn independently of a seated visitor or fishing rod.
-  function setPose(mode,seatHeight=.234,facing=yaw){
+  function setPose(mode,seatHeight=.234,facing=yaw,seat){
     if(ride || (mode!==null&&mode!=='sit'&&mode!=='fish'))return;
     stop();
+    if(chair && !mode && !reduced){
+      motion.pose=null;
+      return;
+    }
+    if(chair)feet.copy(aisle);
+    chair=mode==='sit' && !actor?.usesWheelchair ? seat : null;
+    if(chair){
+      aisle.copy(feet);
+      seatHeight=chair.height;
+      facing=chair.heading;
+      if(reduced)feet.set(chair.x,feet.y,chair.z);
+    }
+    motion.anchored=!!chair;
     motion.pose=mode;
     if(mode){
       motion.seatHeight=seatHeight;
@@ -81,7 +95,8 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
   }
   function reset(){
     stop();
-    motion.pose=null;
+    motion.pose=chair=null;
+    motion.anchored=false;
     motion.sit=settle=0;
     ride=null;
     setAt(anchor.point);
@@ -123,7 +138,8 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
     ride={from,to:lift,u:0,seconds:MathUtils.clamp(feet.distanceTo(lift)/2.2,1,5)};
     setAt({...from,area:from.area??area});
     stop();
-    motion.pose=null;
+    motion.pose=chair=null;
+    motion.anchored=false;
     motion.sit=settle=0;
     if(reduced)advanceLift(ride.seconds);
     else changed();
@@ -158,6 +174,15 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
       motion.sit=MathUtils.smoothstep(settle,0,1);
     }
     if(magnitude)motion.pose=null;
+    if(chair){
+      if(magnitude||!seating&&!motion.sit){
+        // Leave the chair collision volume before attempting a ground step.
+        feet.copy(aisle);
+        chair=null;
+      }else feet.set(MathUtils.lerp(aisle.x,chair.x,motion.sit),aisle.y,
+        MathUtils.lerp(aisle.z,chair.z,motion.sit));
+    }
+    if(!motion.pose&&!motion.sit)motion.anchored=false;
     const target=(held.has('fast')?2.46:1.42)*Math.min(1,magnitude);
     const angle=magnitude?yaw+Math.atan2(s,f):direction;
     // Start at a fraction of walking pace so a short press still moves the

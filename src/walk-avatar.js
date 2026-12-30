@@ -161,9 +161,9 @@ export function createWalkAvatar(profile,invalidate){
       return;
     }
     if(!rig)return;
-    if(gait.sit&&!person.usesWheelchair&&!stool){stool=foldingSeat();group.add(stool);}
+    if(gait.sit&&!gait.anchored&&!person.usesWheelchair&&!stool){stool=foldingSeat();group.add(stool);}
     if(stool){
-      stool.visible=gait.sit>0;
+      stool.visible=gait.sit>0&&!gait.anchored;
       stool.scale.y=Math.min(1,gait.sit*1.7);
     }
     const mode=rig.chair?'chair':gait.sit?'seat':'walk';
@@ -231,6 +231,7 @@ export function createWalkAvatar(profile,invalidate){
     fishing=motion?.pose==='fish';
     gait.sit=motion?.sit??0;
     gait.seatHeight=motion?.seatHeight;
+    gait.anchored=motion?.anchored;
     const distance=!fishing && !gait.sit && distanceMoved>0 && distanceMoved<1?distanceMoved:0;
     const pace=distance?(motion?.speed??1.42):0;
     gait.run=MathUtils.smoothstep(pace,1.46,2.46);

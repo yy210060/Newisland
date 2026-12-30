@@ -947,11 +947,15 @@ export function makeInterior(place, island, floor, collection = [], occupant = n
   const y = island.id === okinawa.id ? Math.max(1.63, groundHeight(...place.local) + .05) : buildingAccess(place, floor).room[1];
   const fixtures = [];
   const k = kit(true, { floor: y, fixtures });
+  if(obstacles)k.visitorSeats=[];
   const shell = interiorShell(place);
   buildInterior(k, place, y, floor, collection, keepsake, shell);
   const group = k.build();
   group.position.set(island.x + shell.local[0], 0, island.z + shell.local[1]);
-  if (obstacles) obstacles.push(...fixtures);
+  if (obstacles) {
+    obstacles.push(...fixtures);
+    group.userData.visitorSeats=k.visitorSeats;
+  }
   const shade = roomShade(...shell.size, fixtures);
   shade.position.y = y + .036;
   group.add(shade);

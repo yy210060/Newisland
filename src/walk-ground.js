@@ -1,3 +1,5 @@
+import {parkFloor,parkID,parkBridge,parkOrigin} from './play/site.js';
+import {parkBlocked} from './play/block.js';
 import {observatory,onObservatory} from './observatory-site.js';
 import {gardenSurface} from './campus-garden.js';
 import {cinemaAisle} from './walk-cinema.js';
@@ -173,6 +175,7 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   }
   ribbon(housingTransfer.path,stationWalkwayWidth/2-.285,'housing');
   westBay(ribbon,lift);
+  ribbon(parkBridge,.86,'learning-island',parkID);
   const walkway=[];
   for (let z=walkwayStart; z<walkwayEnd; z+=.36) walkway.push(walkwayPoint(z));
   walkway.push(walkwayPoint(walkwayEnd));
@@ -239,6 +242,7 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   // down from a skywalk cannot drop a walker onto an overlapping road.
   function sample(x,z,nearY,areaHint) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    if(parkFloor(x,z))return parkBlocked(x-parkOrigin.x,z-parkOrigin.z)||Number.isFinite(nearY)&&Math.abs(nearY-1.7)>maxStep?null:{area:parkID,y:1.7};
     if(onObservatory(x,z) && (!Number.isFinite(nearY)||Math.abs(nearY-1.7)<=maxStep))
       return {area:observatory.id,y:1.7};
     const id=key(cell(x),cell(z));

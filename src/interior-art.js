@@ -13,6 +13,9 @@ const colors = ['#b78572', '#7e9d8b', '#ab915f', '#7695a8', '#9a7990'];
 
 function pieces(k, y, offsetZ = 0) {
   return {
+    seat(x,z,height,facing){
+      k.visitorSeats?.push({x,z:z+offsetZ,height,facing});
+    },
     box(x, up, z, w, h, d, color, surface = 'paint') {
       k.part('box', x, y + up, z + offsetZ, w, h, d, color, 0, 0, surface);
     },
@@ -40,7 +43,9 @@ function table(p, x, z, w, d, height = .66, wood = oak, surface = 'timber') {
   }
 }
 
-function chair(p, x, z, paint, facing = 1, width = .36, drop = 0) {
+function chair(p, x, z, paint, facing = 1, width = .36, drop = 0, available=true) {
+  // Tiny decorative chairs and the occupied classroom desks are not public seats.
+  if(available&&width>=.36)p.seat(x,z,.391-drop,facing);
   p.soft(x, .35 - drop, z, width, .082, .36, paint);
   p.box(x, .299 - drop, z, width*.96, .038, .33, walnut, 'timber');
   p.soft(x, .53 - drop, z - facing * .182, width, .33, .068, paint);
@@ -80,6 +85,8 @@ function shelf(p, x, z, w, height, seed, books = true) {
 }
 
 function bench(p, x, z, w, paint, back = true, drop = 0) {
+  const count=Math.max(1,Math.floor(w/.62));
+  for(let i=0;i<count;i++)p.seat(x+w*((i+.5)/count-.5),z,.382-drop,1);
   p.soft(x, .34 - drop, z, w, .084, .33, paint);
   if (back) p.soft(x, .53 - drop, z - .18, w, .29, .065, paint);
   for (const side of [-1, 1]) {
@@ -405,7 +412,8 @@ function campusOrSchool(p, place, w, d) {
     for (const [x, seatZ, facing] of seatsFor('school', w, d)) {
       const z = seatZ - .38;
       table(p, x, z, w * .15, .33, .54);
-      chair(p, x, seatZ, '#729690', facing, .51, .17);
+      const publicSeat=schoolSeating(w).residents.some(([u,v])=>u===x&&v===seatZ);
+      chair(p, x, seatZ, '#729690', facing, .51, .17,publicSeat);
       notebook(p,x+.06,.574,z,'#c58d53');
     }
   } else {
@@ -663,6 +671,7 @@ export function buildVillageShopFurniture(k, floor) {
   p.round(tea.x, .689, tea.z, .137, .14, '#74a19a', 'stone');
   p.round(tea.x, .774, tea.z, .087, .035, '#bbd2bd', 'stone');
   for (const [x, z] of stools) {
+    p.seat(x,z,.3435,tea.z>z?1:-1);
     p.round(x, .315, z, .29, .057, '#af7759', 'timber');
     p.round(x, .147, z, .084, .29, walnut, 'timber');
     p.round(x, .033, z, .215, .051, walnut, 'timber');

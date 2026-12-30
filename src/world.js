@@ -1341,6 +1341,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     return transit.followPoint(id) ?? walkers.social(id)?.focus ?? walkers.lookup(id);
   }
 
+  let sportPark,parkLoading;
+  function ensurePark(){
+    return parkLoading??=import('./play/district.js').then(({district})=>{
+      sportPark=district(scene,beach,invalidate);
+      invalidate();
+      return sportPark;
+    }).catch(error=>{parkLoading=null;throw error;});
+  }
+  function playWeather(){
+    return {night:!!nightActive,rain:!!wetWeather(weatherNow),wind:Math.min(1.35,(weatherNow?.wind??8)/28)};
+  }
   function renderFrame(time) {
     const deadline = frameDeadline(time, nextFrame, budget.interval);
     if (deadline === null) return;
@@ -1366,7 +1377,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const running = !paused && !isReduced && !document.hidden && !film?.paused;
     let walker=photo?.session.walking;
     if(photo?.session.flight && !document.hidden && photo.session.flight.step(frame,isReduced))invalidate();
-    if(walker && !document.hidden && walker.step(frame,isReduced))invalidate();
+    if(walker?.play&&(walker.play.ended||walker.play.paused)&&!sceneDirty)return;
+    if(walker?.play&&!document.hidden)invalidate();
+    else if(walker&&!walker.playOpen&&!document.hidden&&walker.step(frame,isReduced))invalidate();
     // A stationary view still accepts keyboard, wheel and touch input. The
     // controls' change listener schedules a redraw if damping moves the camera.
     if (!running && !sceneDirty && !primeLife && !animation && !screen.playing &&
@@ -1389,6 +1402,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       }
     }
     const shot = photo?.session.active ? photo.session : null;
+    // A self-contained room needs only its own lights and geometry. Keep
+    // the original camera, GPU context, pixel ratio and saved street position.
+    if(walker?.play?.scene){
+      const game=walker.play;
+      if(!document.hidden)game.step(frame);
+      game.aim(shot.view,shot.focus,aspect);
+      renderer.render(game.scene,shot.view);
+      game.afterDraw(renderer.domElement);
+      sceneDirty=false;
+      return;
+    }
     const now = clockNow + (residentClock?.skew ?? 0);
     const trip = !memorial && residentClock && activeTrip(residentClock.epoch, residentClock.travelEpoch, originalResidents.length, now);
     const railSeconds = residentClock ? (now - residentClock.epoch) / 1000 : activitySeconds;
@@ -1397,15 +1421,23 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const rideAdvanced = shot && (running || primeLife);
     if (rideAdvanced) advanceTransit(railSeconds,tripSeconds);
     if(shot?.street){
-      if(!document.hidden)shot.street.tickTransit(railSeconds,paused||isReduced);
+      if(!document.hidden&&!walker?.playOpen)shot.street.tickTransit(railSeconds,paused||isReduced);
       // A door can open on this frame. Use the new observer for the lens,
       // sound and lift controls, including on a return from the background.
       walker=shot.walking;
     }
-    if(shot)shot.aim(activitySeconds,aspect,sky.direction);
+    if(walker?.play){
+      if(walker.avatar)walker.avatar.group.visible=false;
+      if(!document.hidden)walker.play.step(frame);
+      walker.play.aim(shot.view,shot.focus,aspect);
+    }else if(shot){
+      shot.view.far=950;
+      shot.aim(activitySeconds,aspect,sky.direction);
+    }
     const frameFocus = shot?.focus ?? controls.target;
     const eye = shot?.view ?? camera;
     const detailScale = shot?.scale ?? camera.zoom / focusScale;
+    sportPark?.update(frameFocus,detailScale,!!(model||interior||memorial),activitySeconds,!running,walker?.play,playWeather());
     // Give close models a separate exit threshold during pinch and wheel zoom.
     nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
     eye.updateMatrixWorld();
@@ -1641,7 +1673,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       panorama.show(eye.position,air,sky.direction);
     } else if(panorama) panorama.mesh.visible=false;
     if(onFirstFrame)prelink(scene);
-    const light=walker?.lighting;
+    const light=walker?.play?null:walker?.lighting;
     try {
       light?.begin(renderer,hemisphere,air,wetness,walker,frame,still||paused);
       if (photo?.save) {
@@ -1654,6 +1686,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       else renderer.render(scene, camera);
     } finally {
       light?.end();
+      walker?.play?.afterDraw(renderer.domElement);
     }
     screen.project(camera, overviewViewport, !photo && !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
@@ -1690,6 +1723,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     if (onFirstFrame) {
       onFirstFrame();
       onFirstFrame = null;
+      setTimeout(()=>ensurePark().catch(()=>{}),350);
       paving.afterDraw();
       void prepareGallery();
     }
@@ -1931,6 +1965,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
     },
     refillBowl(){garden.refill();},
+    get playWorld(){return {scene,transit,alishan,ensurePark,weather:playWeather};},
     get walkLandmarks(){return landmarks;},
     get walkResidents(){return walkers.targets;},
     get walkPassengers(){return commuters?.contacts;},

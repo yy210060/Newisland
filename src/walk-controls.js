@@ -1,3 +1,4 @@
+import {parkID,parkLanding} from './play/site.js';
 import {observatory,globeLanding} from './observatory-site.js';
 import {bearing,inclination} from './view-turn.js';
 import {streetTrails} from './street-walk.js';
@@ -41,11 +42,13 @@ const directions={forward:[0,1],back:[0,-1],left:[-1,0],right:[1,0]};
 export function openStreet(map,scene,overview,finish,routeId){
   const get=id=>map.querySelector('#walk-'+id);
   const tray=get('tray'),select=get('route'),place=get('place'),view=get('view');
+  get('play').textContent=english?'Activities':'玩設施';
   const canvas=map.querySelector('#viewport canvas'),status=get('status');
   const describedBy=canvas.getAttribute('aria-describedby');
   const notes=get('notes'),reading=get('reading'),help=get('help-button'),guide=get('help');
   const rideView=get('ride'),pad=get('pad'),knob=pad.querySelector('span');
-  const walkHelp=guide.textContent;
+  const originalHelp=guide.textContent;
+  const walkHelp=originalHelp+(english?' Press F for activities.':'按 F 開啟設施活動。');
   const setup=new AbortController();
   function on(element,type,action,capture=false){
     element.addEventListener(type,action,{signal:setup.signal,capture});
@@ -68,6 +71,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   }
   select.replaceChildren();
   add('互動體驗',observatory.name,observatory.id);
+  add('互動體驗',english?'Sports Park':'共融運動公園',parkID);
   add('互動體驗','教室研讀','classroom');
   add('互動體驗',english?'Everyday rights in practice':'生活中的人權抉擇','scenarios');
   add('互動體驗','臺灣魚類圖鑑','fishbook');
@@ -75,6 +79,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   trails.push({id:'cinema',island:'qixing',arrival:cinemaDoor,points:[]});
   for(const site of fishingSites)add('漁港釣魚',english?site.en:site.name,site.id);
   for(const route of trails)add(route.group,route.name,route.id);
+  trails.push({id:parkID,island:parkID,arrival:parkLanding,points:[]});
   trails.push({id:observatory.id,island:observatory.id,arrival:globeLanding,points:[]});
   for(const arrival of [lectern,...fishingSites]){
     trails.push({id:arrival.id??'classroom',island:arrival.area,arrival,points:[]});
@@ -121,8 +126,15 @@ export function openStreet(map,scene,overview,finish,routeId){
   walker.lighting=createWalkLighting(rooms,hall);
   const ticket=walkTicket({get,on,walker,scene,ground,focus,embark,land});
   const unbindNeighbours=bindNeighbours({scene,walker,tray,on,english,
+    meet:person=>import('./play/passport.js').then(async({passport})=>{
+      const book=await passport();
+      if(!book.profile.friends.includes(person.id)){
+        book.profile.friends.push(person.id);
+        book.save();
+      }
+    }),
     talk:dialogue=>{release();focus();activities.talk(dialogue);},
-    enabled:()=>!riding&&!rooms.inside&&!inHall&&!activities.open&&!walker.ridingLift&&!atGate});
+    enabled:()=>!walker.playOpen&&!riding&&!rooms.inside&&!inHall&&!activities.open&&!walker.ridingLift&&!atGate});
   const rest=document.createElement('button');
   rest.type='button';rest.id='walk-rest';rest.className='map-button';rest.hidden=true;
   const roomTools=document.createElement('div');
@@ -137,12 +149,13 @@ export function openStreet(map,scene,overview,finish,routeId){
   function sit(){
     if(rest.hidden)return;
     release();focus();
-    walker.setPose(walker.pose==='sit'?null:'sit',.266);
+    walker.setPose(walker.pose==='sit'?null:'sit',.266,walker.heading,rooms.seat(walker.feet,scene.walkResidents,scene.walkStaff,hall.hall));
     restLabel();scene.redrawStreet();
   }
   on(rest,'click',sit);
   function focus(){canvas.focus({preventScroll:true});}
   function location(){
+    if(walker.area===parkID)return english?'Sports Park':'共融運動公園';
     if(walker.area===observatory.id)return t(observatory.name);
     return t(groundById.get(walker.area)?.name??(walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路'));
   }
@@ -212,7 +225,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     if(shownArea!==walker.area){
       shownArea=walker.area;
       status.textContent=location();
-      reading.textContent=walkNote(shownArea,english);
+      reading.textContent=shownArea===parkID?(english?'Everyone has a right to recreation. A level entrance and open sidelines make it easier to join a team.':'每個人都有參與休閒活動的權利。平坦的入口與留空的球場邊線，讓更多人能一起上場。'):walkNote(shownArea,english);
       // Keep the original quick jumps intact when crossing into another area.
       here.textContent=location();
       select.value=shownArea===trail.island?trail.id:here.value;
@@ -229,6 +242,7 @@ export function openStreet(map,scene,overview,finish,routeId){
       door=placesById.get(trail.place);
     if(walker.area===observatory.id)door=observatory;
     const gate=nearMemorialGate(walker.feet);
+    get('play').hidden=!!gate||walker.ridingLift;
 
     exhibits?.update(walker.feet,walker.area);
     walker.fishingShore=markers?.update(walker.feet,walker.area);
@@ -295,6 +309,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     walker.setPose(null);
     rest.hidden=true;
     riding=aboard;
+    get('play').hidden=aboard;
     for(const id of ['fishbook','scenarios'])select.querySelector('[value="'+id+'"]').disabled=aboard;
     tray.classList.toggle('riding',riding);
     notes.hidden=riding;
@@ -446,8 +461,9 @@ export function openStreet(map,scene,overview,finish,routeId){
     on(pad,type,e=>{if(stick?.id===e.pointerId){stick=null;setStick(0,0);}});
   }
   on(document,'keydown',e=>{
-    if(activities.open||e.target.closest?.('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
+    if(walker.playOpen||activities.open||e.target.closest?.('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey||!map.contains(e.target)||e.target.matches('p,select,input,textarea'))return;
     const key=e.key.toLowerCase();
+    if(key==='f'&&!get('play').hidden){e.preventDefault();if(!e.repeat)get('play').click();return;}
     if(key==='c'&&!rest.hidden){e.preventDefault();if(!e.repeat)sit();return;}
     if(key==='home'){
       e.preventDefault();
@@ -488,6 +504,20 @@ export function openStreet(map,scene,overview,finish,routeId){
   on(window,'blur',release);
   on(document,'visibilitychange',release);
   on(map,'focusout',e=>{if(!map.contains(e.relatedTarget))release();});
+  let playUI,closed=false;
+  on(get('play'),'click',async()=>{
+    if(riding||walker.playOpen||activities.open||walker.ridingLift||atGate)return;
+    release();
+    try{
+      const {bindPlay}=await import('./play/ui.js');
+      if(closed||riding||walker.playOpen)return;
+      playUI??=bindPlay({tray,walker,scene,en:english,button:get('play')});
+      playUI.open(near?.id??(byCinema(walker.feet,walker.area)?'cinema':null));
+    }catch{
+      feedback.hidden=false;
+      feedback.textContent=english?'Could not load activities. Please retry.':'活動載入失敗，請再試一次。';
+    }
+  });
   scene.setStreet(walker,createWalkAvatar);
   tray.hidden=false;
   canvas.setAttribute('aria-describedby','walk-help');
@@ -495,9 +525,10 @@ export function openStreet(map,scene,overview,finish,routeId){
   change();
   if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
   return ()=>{
+    closed=true;playUI?.dispose();
     removeMap();
     unbindNeighbours();roomTools.replaceWith(study);setup.abort();activities.dispose();markers?.dispose();ticket.clear();exhibits?.dispose();rooms.dispose();hall.dispose();release();show(help,false);show(notes,false);
-    guide.textContent=walkHelp;
+    guide.textContent=originalHelp;
     if(describedBy)canvas.setAttribute('aria-describedby',describedBy);
     else canvas.removeAttribute('aria-describedby');
     tray.hidden=true;

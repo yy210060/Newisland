@@ -187,6 +187,38 @@ export function createWalkRooms(landmarks,street){
     if(Math.abs(u)>r.w/2-.23||v< -r.d/2+.23||blocked(model.solids,u,v))return null;
     return {area,y:r.floor};
   }
+  // Seats are registered by the same builders as the cushions. Look only
+  // in the current room and reject occupied seats and approaches across
+  // tables or partitions. Nothing is added to the per-step collision loop.
+  function seat(feet,residents,staff,hall){
+    const campus=!inside&&hall?.visible;
+    const shell=inside?model.interior:campus?hall.children.find(c=>c.userData.visitorSeats):null;
+    if(!shell || Math.abs(feet.y-shell.userData.floorHeight)>.18)return;
+    const area=campus?'soochow':active.island.id;
+    const baseX=shell.position.x+(campus?hall.position.x:0);
+    const baseZ=shell.position.z+(campus?hall.position.z:0);
+    let best,distance=.98;
+    for(const mark of shell.userData.visitorSeats){
+      const x=baseX+mark.x,z=baseZ+mark.z;
+      const dx=feet.x-x,dz=feet.z-z;
+      const gap=Math.hypot(dx,dz);
+      if(gap>=distance)continue;
+      const occupied=target=>{
+        const p=target.feet;
+        return !target.hidden && p && Math.abs(p.y-feet.y)<.45 &&
+          (p.x-x)**2+(p.z-z)**2<.49**2;
+      };
+      if(residents?.some(occupied)||staff?.some(occupied))continue;
+      let blocked=false;
+      for(let d=gap;d>.52;d-=.05){
+        if(!sample(x+dx*d/gap,z+dz*d/gap,feet.y,area)){blocked=true;break;}
+      }
+      if(blocked)continue;
+      best={x,z,height:mark.height,heading:mark.facing>0?Math.PI:0};
+      distance=gap;
+    }
+    return best;
+  }
   // The new room may appear after the static camera index was built.
   // Clip the shoulder boom locally against the real walls and ceiling.
   function clip(anchor,dir,reach){
@@ -201,7 +233,7 @@ export function createWalkRooms(landmarks,street){
     }
     return reach;
   }
-  return {ground:{...street,sample},update,clip,dispose:clear,get inside(){return inside;},
+  return {ground:{...street,sample},update,clip,seat,dispose:clear,get inside(){return inside;},
     get place(){return active?.place;},get shell(){return model?.interior;},
     tight:feet=>active?1-MathUtils.smoothstep(feet.z-active.z,active.d/2-1,active.front+.6):0};
 }

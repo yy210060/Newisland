@@ -1,3 +1,4 @@
+import {parkOrigin} from './play/site.js';
 import {observatory} from './observatory-site.js';
 import {Vector3} from 'three';
 import {groundById,ranges} from './islands.js';
@@ -54,6 +55,10 @@ function chart(ctx,ribbons){
   const bank=new Path2D();
   bank.roundRect(center.x-3.5,center.z-3.2,5.8,6.4,1.4);
   line(roads,[[.3,entry],[.3,0]],center.x,center.z);
+  const stadium=new Path2D(),track=new Path2D(),courts=new Path2D();
+  stadium.roundRect(parkOrigin.x-13,parkOrigin.z-16,26,32,2);
+  track.roundRect(parkOrigin.x-10.3,parkOrigin.z-13,13,26,6.5);
+  for(const z of [-10.35,0,10.35])courts.rect(parkOrigin.x+5.5,parkOrigin.z+z-4,6.4,8);
   const quay=new Path2D();
   quay.arc(observatory.x,observatory.z,observatory.radius,0,Math.PI*2);
   const regions=[...groundById.values(),...ranges];
@@ -89,10 +94,14 @@ function chart(ctx,ribbons){
     const visible=(p,r)=>Math.abs(p.x-x)<width/2+r&&Math.abs(p.z-z)<width/2+r;
     const nearby=regions.filter(g=>visible(g,g.radius*Math.max(1,g.along)*1.2)).map(district);
     const ground=contrast?'#fff':'#cbe2b7';
-    for(const {rim} of [...nearby,{rim:hall},{rim:bank},{rim:quay}]){
+    for(const {rim} of [...nearby,{rim:hall},{rim:bank},{rim:quay},{rim:stadium}]){
       if(contrast)stroke(rim,.72,ink);
       else {stroke(rim,2.4,'#79c4c9');stroke(rim,.85,paper);}
       fill(rim,ground);
+    }
+    if(visible(parkOrigin,22)){
+      stroke(track,3.4,contrast?ink:'#b15a45');stroke(track,.22,paper);
+      stroke(courts,.48,ink);fill(courts,contrast?paper:'#74c4cb');
     }
     if(visible(observatory,12)){
       const {x:u,z:v}=observatory;
