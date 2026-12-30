@@ -258,7 +258,7 @@ export function bindPlay({tray,walker,scene,en,button}){
     device(root,game.input,bindings.signal,view,pause);
   }
   window.addEventListener('keydown',e=>{
-    if(!walker.playOpen)return;
+    if(root.hidden||!walker.playOpen)return;
     if(e.key==='Escape'){
       e.preventDefault();e.stopImmediatePropagation();
       if(game&&!game.paused&&!game.ended)pause();else close();

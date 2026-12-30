@@ -126,9 +126,11 @@ export function createFishingShore(marker){
   return {
     place,
     get area(){return site.area;},
+    // Retain the shoal and wake, but hide the wayfinding sign and its perch.
+    casting(active){marker.material.visible=!active;},
     draw(cast,t,rain){
       shoal(cast.fish,t);
-      seabird(cast,rain?0:t);
+      if(marker.material?.visible!==false)seabird(cast,rain?0:t);
       if(!rain&&!tight&&site.habitat!=='offshore')flutter(cast,t);
       surf.update(t,x,z+.42,span+.26);
     },

@@ -7,7 +7,7 @@ const plots=[
   ['angling','海灣漁港島・南棧橋','Bay Fishing Harbor Island · South Pier','harbor','harbor-island',.1,3.65,1.65,180],
   ['angling-beach','人權海灘・西沙灘','Human Rights Beach · West Sands','sand','beach-island',-2.45,3.63,.408,180],
   ['angling-village','紅瓦村島・東南礁岸','Red Tile Village Island · Southeast Reef','reef','red-tile-village',14.37,11.21,1.65,128],
-  ['angling-offshore','潮港海外島・西岸乘船出海','Tideport Island · Offshore by boat','offshore','okinawa',-24.8,8.76,1.64,251],
+  ['angling-offshore','潮港海外島・西岸外海','Tideport Island · West Coast','offshore','okinawa',-24.8,8.76,1.64,251],
   ['angling-park','醫療與共融島・共融公園南灣','Health & Inclusion Island · Park Bay','harbor','care-island',3.50,12.26,1.65,164],
   ['angling-court','教育與運動島・球場東礁','Education & Sports Island · East Reef','reef','learning-island',8.41,11.17,1.65,143]
 ];

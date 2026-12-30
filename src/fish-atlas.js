@@ -2,11 +2,10 @@ import {species} from './fish-species.js';
 import {fishJournal,fishStars,reefSurvey,habitatPools,streamSurvey} from './fish-journal.js';
 import {fishingSites} from './fishing-sites.js';
 
-export function fishAtlas(root,site,english){
+export function fishAtlas(root,english){
   const tr=(zh,en)=>english?en:zh;
   const journal=fishJournal(species,fishingSites),stars=fishStars();
   const name=f=>english?f.en:f.name;
-  const open=root.querySelector('#fish-book'),play=root.querySelector('.fish-play');
   const page=document.createElement('section');
   page.className='fish-atlas';
   page.hidden=true;
@@ -42,16 +41,15 @@ export function fishAtlas(root,site,english){
     <a class="field-source" target="_blank" rel="noopener noreferrer">${tr('臺灣魚類資料庫原文 ↗','Fish Database of Taiwan ↗')}</a>
     </article>
     <p class="fish-storage"></p>
-    </div><button class="field-continue" type="button"></button>`;
+    </div>`;
   root.append(page);
   const section=page.querySelector('.fish-game'),library=page.querySelector('.fish-directory');
   const all=page.querySelector('#fish-directory'),game=page.querySelector('#fish-models');
-  const find=s=>section.querySelector(s),canvas=find('canvas'),choose=find('select'),back=page.querySelector('.field-continue');
+  const find=s=>section.querySelector(s),canvas=find('canvas'),choose=find('select');
   const plate=find('.fish-plate'),tools=find('.fish-tools');
-  let preview,loading,closed=false,current,previous;
+  let preview,loading,closed=false,current;
   function count(){
     const score=journal.count+' / '+species.length;
-    if(open)open.textContent=tr('臺灣魚類圖鑑','Taiwan fish guide')+' · '+score;
     find('label').textContent=tr('已收藏 ','Recorded ')+score;
     choose.replaceChildren(...species.map(f=>new Option((journal.entry(f.id)?'✓ ':'')+name(f),f.id)));
   }
@@ -174,50 +172,10 @@ export function fishAtlas(root,site,english){
   }
   all.onclick=showLibrary;
   game.onclick=()=>showModel((current??species.find(f=>journal.entry(f.id))??species[0]).id);
-  function show(f,trigger){
-    previous=trigger;
-    if(play)play.hidden=open.hidden=true;
-    find('article').prepend(plate);
-    tools.hidden=!preview;
+  function browse(fish){
     page.hidden=false;
-    if(f)showModel(f.id);
+    if(fish)showModel(fish.id);
     else showLibrary();
-    back.hidden=!play;
-    back.textContent=tr('返回釣點','Back to fishing');
-    back.onclick=()=>{
-      page.hidden=true;play.hidden=open.hidden=false;
-      if(landed)showCatch(landed);
-      previous.focus();
-    };
-    page.closest('dialog').scrollTop=0;
   }
-  let landed;
-  function showCatch(f){
-    landed=f;
-    if(!f){find('article').prepend(plate);return;}
-    root.querySelector('.fish-landing').append(plate);
-    display(f.id);
-  }
-  function browse(){show(site?(landed??current??species.find(f=>journal.entry(f.id))??species[0]):null,open);}
-  if(open)open.onclick=browse;
-  const survey=root.querySelector('#fish-survey');
-  if(site?.habitat==='reef'){
-    survey.hidden=false;
-    let cursor=0;
-    survey.onclick=()=>{
-      const id=reefSurvey.find(s=>!journal.entry(s))??reefSurvey[cursor];
-      const f=species.find(f=>f.id===id);
-      cursor=(reefSurvey.indexOf(id)+1)%reefSurvey.length;
-      record(f,f.length+Math.floor(Math.random()*(f.span??9)));
-      show(f,survey);
-    };
-  }
-  function record(f,cm){
-    current=f;
-    const first=journal.record(f.id,cm,site.id);
-    count();
-    return first;
-  }
-  return {record,browse,showCatch,get open(){return !page.hidden;},
-    dispose(){closed=true;preview?.dispose();}};
+  return {browse,dispose(){closed=true;preview?.dispose();}};
 }

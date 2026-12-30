@@ -1,0 +1,50 @@
+/* Leave the water, the angler and the line visible between the two controls. */
+#walk-tray.shore-active > :not(#shore-fishing){display:none!important}
+#shore-fishing{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:space-between;pointer-events:auto;touch-action:pan-y;
+  padding:10px max(9px,env(safe-area-inset-right)) max(11px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left));
+  color:#fff;line-height:1.45;overflow:auto;overscroll-behavior:contain;
+}
+.shore-tools,.shore-actions{
+  width:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+}
+#shore-fishing button{
+  min-width:44px;background:#fff9e8;color:#103839;border:2px solid #174749;
+  font:inherit;font-weight:750;line-height:1.26;border-radius:15px;
+  padding:6px 12px;box-shadow:0 2px 0 #0c2e36,0 3px 9px #0c2e363b;
+  cursor:pointer;touch-action:manipulation;
+}
+#shore-fishing button:active{transform:translateY(1px)}
+#fish-exit{margin-inline-end:auto}
+#fish-exit span{font-size:1.35em;line-height:0}
+.shore-strip{
+  width:min(100%,38rem);padding:11px 14px 13px;overflow-y:auto;
+  background:rgb(9 42 51 / .95);border:1px solid #dbf6edaa;
+  border-radius:19px;box-shadow:0 4px 19px #0a2d3440;
+  max-height:49%;scroll-padding:8px;
+}
+#fish-place{color:#ffe197;letter-spacing:.04em}
+#shore-fishing #fish-update{font-size:1.05em;line-height:1.45;margin:3px 0 5px;padding:0;text-wrap:pretty}
+#fish-meter meter{display:block;width:100%;height:15px;margin:2px auto 6px}
+.shore-actions label{display:flex;align-items:center;gap:5px;margin-inline-end:auto;cursor:pointer;min-height:44px}
+#fish-calm{width:1.3em;height:1.3em;accent-color:#f7cc62;margin:0}
+#fish-count{color:#bfeae0;margin-inline-end:7px}
+#shore-fishing #fish-act{min-width:min(100%,7em);background:#ffda79}
+#shore-fishing #fish-act.biting,#shore-fishing button[aria-pressed=true]{background:#a73411;color:#fff;border-color:#fff}
+#shore-fishing[data-phase=bite] #fish-update{color:#ffe197;font-weight:700}
+:root.high-contrast #shore-fishing :is(.shore-strip,#fish-place,#fish-update,#fish-count,button){
+  color:#081e32;background:white;box-shadow:none;border-color:currentColor;
+}
+:root.high-contrast #shore-fishing :is(.biting,[aria-pressed=true]){text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:420px){
+  #shore-fishing button{padding-inline:8px}
+  .shore-strip{padding:8px 10px 10px}
+  #shore-fishing #fish-act{min-width:5.5em}
+}
+@media(min-width:820px), (max-height:560px) and (min-width:540px){
+  #shore-fishing{padding-block:5px max(6px,env(safe-area-inset-bottom))}
+  .shore-strip{width:min(100%,52rem);display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:7px 12px}
+  .shore-actions{max-width:46vw;justify-content:flex-end}
+  #shore-fishing #fish-update{margin:0}
+}

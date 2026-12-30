@@ -25,28 +25,15 @@ dialog.walk-activity{
 .walk-activity :focus-visible{outline:3px solid #ba6000;outline-offset:3px}
 .walk-activity .field-explanation{margin-top:.85em;padding:.8em;background:#ffedce;border-inline-start:4px solid #99401d}
 .walk-activity .field-explanation[data-correct=true]{border-color:#1a6253;background:#def0e3}
-.walk-activity .field-continue,.walk-activity #fish-act{background:#146355;color:white;border-color:#146355}
+.walk-activity .field-continue{background:#146355;color:white;border-color:#146355}
 .walk-activity .field-continue{margin-top:1em;width:100%}
-.walk-activity .angling-bay{width:100%;height:auto;display:block;border-radius:12px;max-height:36dvh}
-.walk-activity .fish-console,.walk-activity .fish-keys{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5em}
-.walk-activity .fish-console{margin:.35em 0;font-size:.93em}
-.fish-console input{accent-color:#146355;margin-inline:0 .55em;width:1.32em;height:1.32em}
-.walk-activity #fish-update{font-weight:600;min-height:3em}
-.walk-activity #fish-meter span{display:none}
-.walk-activity #fish-meter meter{display:block;width:100%;height:26px;accent-color:#146355}
-.fish-keys{margin-top:.86em}
-.walk-activity .fish-keys button{flex:1;min-height:50px}
-.walk-activity #fish-act.biting{background:#ffdb83;color:#103837}
 .walk-activity [hidden]{display:none!important}
 :root.high-contrast .walk-activity :is(header,small,button,a,.field-explanation),
 :root.high-contrast dialog.walk-activity{background:#fff!important;color:#081e32!important;border-color:#081e32!important}
 @media(max-width:480px),(max-height:500px){
   .walk-activity .field-body,.walk-activity header{padding:.75em}
-  .walk-activity .fish-console{margin-block:.16em}
-  .walk-activity #fish-update{min-height:0}
 }
 
-/* Use the same specimen viewer for a catch and for the field guide. */
 .walk-activity .fish-index{display:flex;align-items:center;gap:.6em;margin-bottom:.7em;flex-wrap:wrap}
 .fish-index label{font-weight:700;font-size:.92em}
 .fish-index select{min-width:0;max-width:100%;flex:1 1 12em;min-height:44px;border:1px solid #3e716c;border-radius:9px;color:#13444b;background:white;font:inherit;padding:.4em;text-overflow:ellipsis}
@@ -71,7 +58,6 @@ dialog.walk-activity{
 .walk-activity .fish-log{background:#e2f0e7;border-radius:9px;padding:.65em .8em;margin-top:.68em;white-space:pre-line}
 .walk-activity .fish-offline{padding:3.5em 1em 2em}
 .walk-activity .fish-storage{font-size:.89em;color:#48595c}
-.walk-activity :is(#fish-book,#fish-survey){width:100%;margin-top:.54em}
 :root.high-contrast .walk-activity :is(.fish-log,.fish-number,.fish-tag,.fish-atlas i,select,.fish-storage){background:#fff!important;color:#081e32!important;border-color:currentColor!important}
 @media(max-width:440px){
   .walk-activity .fish-index{gap:0}

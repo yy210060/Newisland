@@ -8,6 +8,7 @@ import {guestResident} from './guest-resident-looks.js';
 import {buildGuestResident} from './guest-residents.js';
 import {residentAppearance} from './resident-appearance.js';
 import {expression, walkingStyle} from './resident-manner.js';
+import {makeLimb} from './character-rig.js';
 import {humanStep} from './human-gait.js';
 import {entranceAt,stairFoot,stairRhythm} from './terrace-motion.js';
 import {mountWheelchair, rollWheelchair, wheelchairModel} from './wheelchair-art.js';
@@ -20,31 +21,69 @@ const turn=Math.PI*2;
 const height=1.28;
 function ignorePointer(){}
 
-// One hand-held batch, created only when the visitor actually fishes.
-// Its pivot is the forward hand, so breathing and wheelchair seating cannot
-// separate the rod from the fingers.
+// Draw one tapered rod, reel and crank in a single batch. The last joint
+// is also the line socket, in the unrotated coordinates of the grip.
 function fishingRod(){
-  const rod=new InstancedMesh(new CylinderGeometry(.5,.5,1,10),new MeshStandardMaterial({roughness:.57}),9);
-  rod.name='walk-fishing-rod';
-  rod.raycast=ignorePointer;
-  const part=new Object3D(),tint=new Color();
-  rod.count=0;
-  function tube(z,length,width,color,reel=false){
-    part.position.set(reel?-.031:0,reel?-.05:0,z);
-    part.rotation.set(Math.PI/2,0,reel?Math.PI/2:0);
+  const mesh=new InstancedMesh(new CylinderGeometry(.5,.5,1,10),new MeshStandardMaterial({roughness:.52}),28);
+  mesh.name='walk-fishing-rod';
+  mesh.raycast=ignorePointer;
+  mesh.frustumCulled=false;
+  const part=new Object3D(),tint=new Color(),tip=new Vector3(),crank=new Vector3();
+  const graphite='#162f43',gold='#ffba50',coral='#ef5429',cork='#c78746';
+  const half=Math.PI/2;
+  let index=0,previousLoad,previousReel;
+  function tube(x,y,z,length,width,pitch,roll,color){
+    part.position.set(x,y,z);
+    part.rotation.set(pitch,0,roll);
     part.scale.set(width,length,width);
     part.updateMatrix();
-    rod.setMatrixAt(rod.count,part.matrix);
-    rod.setColorAt(rod.count++,tint.set(color));
+    mesh.setMatrixAt(index,part.matrix);
+    if(previousLoad===undefined)mesh.setColorAt(index,tint.set(color));
+    index++;
   }
-  tube(-.032,.32,.037,'#ba7b47');
-  tube(-.17,.04,.043,'#362d2a');
-  tube(-.066,.063,.084,'#31465d',true);
-  for(let i=0;i<3;i++){
-    tube(.335+.42*i,.425,.023-.005*i,'#234058');
-    tube(.531+.42*i,.036,.027-.005*i,'#f3b844');
+  tube(0,0,-.022,.294,.04,half,0,cork);
+  tube(0,0,-.158,.036,.049,half,0,graphite);
+  tube(0,0,-.126,.012,.044,half,0,gold);
+  tube(0,0,.099,.048,.046,half,0,graphite);
+  tube(0,0,.124,.012,.043,half,0,gold);
+  // Spinning reel under the cork and an axle facing the other wrist.
+  tube(0,-.024,-.065,.043,.021,0,0,graphite);
+  tube(-.019,-.043,-.065,.119,.069,0,half,graphite);
+  tube(-.04,-.043,-.065,.042,.073,0,half,gold);
+  tube(-.076,-.043,-.065,.014,.083,0,half,coral);
+  const fixed=index;
+  function shape(pitch,load,reel){
+    mesh.rotation.x=-pitch;
+    const dy=.024*Math.cos(reel),dz=.024*Math.sin(reel);
+    crank.set(-.127,-.043+dy,-.065+dz);
+    if(reel!==previousReel){
+      index=fixed;
+      tube(-.085,-.043+dy/2,-.065+dz/2,.036,.016,reel,0,graphite);
+      tube(crank.x,crank.y,crank.z,.084,.024,0,half,cork);
+    }
+
+    // Bend progressively toward the water under load, without shortening
+    // the shaft. The red tip and line move together as tension changes.
+    if(previousLoad!==load){
+      index=fixed+2;
+      tip.set(0,0,.13);
+      for(let i=0;i<8;i++){
+        const angle=(.095+.68*load/100)*((i+1)/8)**2;
+        const dy=-.18*Math.sin(angle),dz=.18*Math.cos(angle);
+        const width=.028-.0021*i;
+        tube(0,tip.y+dy/2,tip.z+dz/2,.18,width,half+angle,0,graphite);
+        tip.y+=dy;tip.z+=dz;
+        if(i%2)tube(0,tip.y-dy*.11,tip.z-dz*.11,.0396,width+.005,half+angle,0,i===7?coral:gold);
+      }
+      mesh.count=index;
+    }
+    if(previousLoad!==load||previousReel!==reel)mesh.instanceMatrix.needsUpdate=true;
+    previousLoad=load;
+    previousReel=reel;
+    mesh.updateMatrix();
+    crank.applyMatrix4(mesh.matrix);
   }
-  return rod;
+  return {mesh,tip,crank,shape};
 }
 
 // Match foot contacts to the same stair treads as the residents. A player
@@ -149,14 +188,58 @@ export function createWalkAvatar(profile,invalidate){
   // changes with the visitor's sprint speed.
   const style=walkingStyle(person), shoes=[{step:{}},{step:{}}],probe=new Vector3();
   const gait={angle:0,phase:0,motion:0,grade:0,style:{...style},gesture:{wave:0,lift:0}};
-  let plants,rod,stool,fishing=false;
+  let plants,rod,stool,fishing=false,castMotion;
+  const elbowL=new Vector3(.35,-1,-.2),elbowR=new Vector3(-.35,-1,-.2);
+  const joint=new Vector3();
+  let arms,shoulder;
   let rig,loading,removePack,standIn,disposed=false,seconds=0,reduced=false;
+
+  function cast(){
+    if(!rod){
+      rod=fishingRod();
+      group.add(rod.mesh);
+    }
+    const {mesh,crank}=rod;
+    const bob=reduced?0:Math.sin(2.1*seconds);
+    const pitch=castMotion?.pitch??.32+.025*bob;
+    const load=MathUtils.clamp(castMotion?.load??0,0,100);
+    const lift=MathUtils.smoothstep(pitch,.26,1.22);
+    mesh.position.set(.083,.59+.012*bob+.104*lift,.247);
+    if(rig){
+      // The shoulder travels forward in a wheelchair and its height varies
+      // between imported skeletons. Solve both wrists in that rig's axes.
+      group.worldToLocal(shoulder.getWorldPosition(joint));
+      mesh.position.set(.079+.004*lift,joint.y-.047+.087*lift+.009*bob,
+        joint.z+.218-.035*lift);
+      rig.model.worldToLocal(group.localToWorld(joint.copy(mesh.position)));
+      arms[0].solve(joint.x,joint.y,joint.z,null,elbowL);
+      group.worldToLocal(rig.grip.getWorldPosition(mesh.position));
+    }
+    rod.shape(pitch,load,castMotion?.reel??0);
+    if(rig){
+      rig.model.worldToLocal(group.localToWorld(joint.copy(crank)));
+      arms[1].solve(joint.x,joint.y,joint.z,null,elbowR);
+    }
+  }
+  function rodTip(target){
+    if(!rod)return group.localToWorld(target.set(.083,1.05,1.75));
+    return rod.mesh.localToWorld(target.copy(rod.tip));
+  }
+  // Keep the procedural stand-in attached to the same gear on GLB failure.
+  const backupHands={beat:0,job:{perform(_tools,{left,right}){
+    const scale=.96/height;
+    const {mesh,crank}=rod;
+    left(crank.x*scale,crank.y*scale,crank.z*scale);
+    right(mesh.position.x*scale,mesh.position.y*scale,mesh.position.z*scale);
+  }}};
 
   function pose(){
     if(!group.visible)return;
+    if(rod)rod.mesh.visible=fishing;
+    if(!rig&&fishing)cast();
     if(standIn){
       standIn.begin();
-      standIn.pose(0,origin,0,gait.phase,gait.motion,0,reduced?0:seconds);
+      standIn.pose(0,origin,0,gait.phase,gait.motion,0,reduced?0:seconds,null,fishing?backupHands:null);
       standIn.end();
       return;
     }
@@ -168,25 +251,14 @@ export function createWalkAvatar(profile,invalidate){
     }
     const mode=rig.chair?'chair':gait.sit?'seat':'walk';
     expression(gait,seconds,appearance.index,mode,reduced);
-    gait.gesture.pitch=fishing?.13:0;
+    const lift=fishing?MathUtils.smoothstep(castMotion?.pitch??.32,.26,1.22):0;
+    gait.gesture.pitch=fishing?.13-.15*lift:0;
     gait.gesture.reach=fishing?1:0;
-    gait.gesture.tilt+=fishing?.11:gait.run*.13;
+    gait.gesture.tilt+=fishing?.11-.17*lift:gait.run*.13;
     group.updateWorldMatrix(true,false);
     if(rig.pose)rig.pose(origin,gait,height/guest.height,profile.outfit?appearance.shirt:null,mode,plants);
     else poseCozyPerson(rig,origin,gait,height/1.075,appearance.shirt,mode,plants);
-    if(rod)rod.visible=fishing;
-    if(fishing){
-      if(!rod){rod=fishingRod();group.add(rod);}
-      const bob=reduced?0:Math.sin(2.1*seconds);
-      if(rig.arms){
-        const inverse=1/rig.model.scale.y;
-        const y=rig.ground+(.59+.012*bob)*inverse;
-        rig.arms[0].solve(.081*inverse,y,.294*inverse);
-        rig.arms[1].solve(-.012*inverse,y-.066*inverse,.248*inverse);
-      }
-      group.worldToLocal(rig.grip.getWorldPosition(rod.position));
-      rod.rotation.x=-.32-.025*bob;
-    }
+    if(fishing)cast();
   }
 
   async function load(){
@@ -196,6 +268,12 @@ export function createWalkAvatar(profile,invalidate){
     ]);
     if(disposed)return;
     if(guest && template)rig=buildGuestResident(template,person);
+    if(rig){
+      // Imported walkers expose the grip but keep their normal walk solvers
+      // private. Capture bind rotations before the first gait update.
+      const bone=name=>rig.model.getObjectByName(name);
+      arms=['L','R'].map(side=>makeLimb(rig.model,bone('upperArm'+side),bone('lowerArm'+side),bone('hand'+side),elbowL));
+    }
     if(!rig){
       const wardrobe=guest?await loadCloseModel('cozy-wardrobe'):template;
       if(disposed)return;
@@ -204,7 +282,10 @@ export function createWalkAvatar(profile,invalidate){
       if(rig && chair)mountWheelchair(rig,chair);
       if(rig && !resident)removePack=visitorPack(rig.chest);
     }
+    if(rod)rod.mesh.removeFromParent();
     if(rig){
+      arms??=rig.arms;
+      shoulder=rig.model.getObjectByName('upperArmL');
       delete rig.model.userData.person;
       group.add(rig.model);
     }else{
@@ -213,6 +294,7 @@ export function createWalkAvatar(profile,invalidate){
       if(disposed || !cast)return;
       standIn=cast.makeSceneFigures(group,[{role:'student',scale:height/.96}]);
     }
+    if(rod)group.add(rod.mesh);
     group.traverse(node=>{if(node.isMesh)node.raycast=ignorePointer;});
     pose();
     invalidate?.();
@@ -229,6 +311,7 @@ export function createWalkAvatar(profile,invalidate){
     reduced=still;
     seconds+=dt;
     fishing=motion?.pose==='fish';
+    castMotion=motion?.castMotion;
     gait.sit=motion?.sit??0;
     gait.seatHeight=motion?.seatHeight;
     gait.anchored=motion?.anchored;
@@ -251,7 +334,7 @@ export function createWalkAvatar(profile,invalidate){
   }
 
   return {
-    group,update,id:resident?.id??null,usesWheelchair:!!person.usesWheelchair,
+    group,update,rodTip,id:resident?.id??null,usesWheelchair:!!person.usesWheelchair,
     get ready(){return loading??=(disposed?Promise.resolve():load());},
     dispose(){
       if(disposed)return;
@@ -261,10 +344,10 @@ export function createWalkAvatar(profile,invalidate){
       removePack?.();
       if(stool){stool.removeFromParent();stool.geometry.dispose();stool.material.dispose();stool.dispose();}
       if(rod){
-        rod.removeFromParent();
-        rod.geometry.dispose();
-        rod.material.dispose();
-        rod.dispose();
+        rod.mesh.removeFromParent();
+        rod.mesh.geometry.dispose();
+        rod.mesh.material.dispose();
+        rod.mesh.dispose();
       }
       if(rig)disposeCozyPerson(rig);
       if(standIn){

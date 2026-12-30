@@ -1,11 +1,9 @@
-import {goFishing} from './angling-view.js';
-import {fishingSites} from './fishing-sites.js';
 import {fishAtlas} from './fish-atlas.js';
 import {fieldLesson,roomLesson} from './field-lessons.js';
 import './field-activities.css';
 
 // Native focus containment keeps movement keys off the street while a
-// visitor reads or fishes. Keeping this inside the map also supports fullscreen.
+// visitor reads. Keeping this inside the map also supports fullscreen.
 export function fieldActivities(parent,english=false,interior=false,practice){
   const tr=(zh,en)=>english?en:zh;
   const panel=document.createElement('dialog');
@@ -15,10 +13,12 @@ export function fieldActivities(parent,english=false,interior=false,practice){
     <button type="button" class="field-back">${interior?tr('返回室內','Back to room'):tr('返回漫遊','Back to walk')}</button></header><div class="field-body"></div>`;
   const body=panel.querySelector('.field-body'),title=panel.querySelector('h2');
   const close=panel.querySelector('.field-back');
+  const defaultClose=close.textContent;
   let cleanup;
   function clear(){
     cleanup?.();
     cleanup=null;
+    close.textContent=defaultClose;
     panel.classList.remove('walk-dialogue');
     body.replaceChildren();
   }
@@ -91,24 +91,20 @@ export function fieldActivities(parent,english=false,interior=false,practice){
     });
     display();
   }
-  function fish(reduced,site=fishingSites[0]){
-    start(tr('臺灣沿海　／　釣起再放流','COASTAL TAIWAN   /   CATCH AND RELEASE'),english?site.en:site.name);
-    cleanup=goFishing(body,english,reduced,site);
-    display();
-  }
-  function book(){
+  function book({fish,fromShore=false}={}){
     start(tr('海岸觀察　／　個人收藏','COASTAL LIFE   /   MY RECORDS'),tr('臺灣魚類圖鑑','Taiwan fish guide'));
-    const atlas=fishAtlas(body,null,english);
+    if(fromShore)close.textContent=tr('返回釣點','Back to fishing');
+    const atlas=fishAtlas(body,english);
     cleanup=()=>atlas.dispose();
     display();
-    atlas.browse();
+    atlas.browse(fish);
   }
   function dispose(){
     if(panel.open)panel.close();
     clear();
     panel.remove();
   }
-  return {study,fish,book,talk,dispose,get open(){return panel.open;}};
+  return {study,book,talk,dispose,get open(){return panel.open;}};
 }
 
 

@@ -1427,7 +1427,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       walker=shot.walking;
     }
     if(walker?.play){
-      if(walker.avatar)walker.avatar.group.visible=false;
+      if(walker.avatar&&!walker.play.usesStreetAvatar)walker.avatar.group.visible=false;
       if(!document.hidden)walker.play.step(frame);
       walker.play.aim(shot.view,shot.focus,aspect);
     }else if(shot){
@@ -1673,7 +1673,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       panorama.show(eye.position,air,sky.direction);
     } else if(panorama) panorama.mesh.visible=false;
     if(onFirstFrame)prelink(scene);
-    const light=walker?.play?null:walker?.lighting;
+    const light=walker?.play&&!walker.play.usesStreetAvatar?null:walker?.lighting;
     try {
       light?.begin(renderer,hemisphere,air,wetness,walker,frame,still||paused);
       if (photo?.save) {

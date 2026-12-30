@@ -1,7 +1,7 @@
-import {parkID,parkLanding} from './play/site.js';
-import {observatory,globeLanding} from './observatory-site.js';
+import {parkID} from './play/site.js';
+import {observatory} from './observatory-site.js';
 import {bearing,inclination} from './view-turn.js';
-import {streetTrails} from './street-walk.js';
+import {walkDestinations,rides} from './walk-destinations.js';
 import {freeWalker,nearbyDoor} from './free-walk.js';
 import {createWalkGround} from './walk-ground.js';
 import {fishingSites,fishingSiteAt} from './fishing-sites.js';
@@ -10,7 +10,7 @@ import {fieldActivities} from './field-activities.js';
 import {walkTicket,stopId} from './walk-ticket.js';
 import {walkStops,stopLanding} from './walk-stops.js';
 import {createWalkExhibits} from './walk-exhibits.js';
-import {walkRooms,createWalkRooms} from './walk-rooms.js';
+import {createWalkRooms} from './walk-rooms.js';
 import {campusOnApproach} from './walk-campus.js';
 import {createWalkRailings} from './walk-railings.js';
 import {nearMemorialGate,memorialBlocked} from './bridges.js';
@@ -27,13 +27,12 @@ import {walkCrowd} from './walk-crowd.js';
 import {bindNeighbours} from './walk-neighbours.js';
 import {scenarios} from './walk-scenarios.js';
 import {walkVisits} from './walk-visits.js';
-import {cinemaDoor,byCinema} from './walk-cinema.js';
+import {byCinema} from './walk-cinema.js';
 import {createWalkLighting} from './walk-lighting.js';
 import {walkNote} from './walk-notes.js';
 import {walkMinimap} from './walk-minimap.js';
 import './walk.css';
 
-const rides=['train','bus','forest','cable'];
 const preference='atlas-walk-third';
 const keyActions={w:'forward',s:'back',a:'left',d:'right',shift:'fast',q:'down',r:'up',
   arrowup:'forward',arrowdown:'back',arrowleft:'turnLeft',arrowright:'turnRight'};
@@ -55,52 +54,19 @@ export function openStreet(map,scene,overview,finish,routeId){
   }
   const activities=fieldActivities(map,english,false,id=>activities.talk(scenarios(english,id)));
   const visits=walkVisits(english);
-  const trails=streetTrails();
-  const campus=groundById.get('soochow');
-  const lectern={x:campus.x,y:2.09,z:campus.z-2.04,heading:0,area:campus.id};
+  const {trails,groups}=walkDestinations(english,t);
   const fishing=new Map(fishingSites.map(site=>[site,{id:site.id,label:t('開始釣魚'),site}]));
-  const groups=new Map();
-  function add(group,name,value){
-    if(!groups.has(group)){
-      const el=document.createElement('optgroup');
-      el.label=t(group);
-      select.append(el);
-      groups.set(group,el);
-    }
-    groups.get(group).append(new Option(t(name),value));
-  }
   select.replaceChildren();
-  add('互動體驗',observatory.name,observatory.id);
-  add('互動體驗',english?'Sports Park':'共融運動公園',parkID);
-  add('互動體驗','教室研讀','classroom');
-  add('互動體驗',english?'Everyday rights in practice':'生活中的人權抉擇','scenarios');
-  add('互動體驗','臺灣魚類圖鑑','fishbook');
-  add('互動體驗',english?'Shengping Theater':'昇平戲院','cinema');
-  trails.push({id:'cinema',island:'qixing',arrival:cinemaDoor,points:[]});
-  for(const site of fishingSites)add('漁港釣魚',english?site.en:site.name,site.id);
-  for(const route of trails)add(route.group,route.name,route.id);
-  trails.push({id:parkID,island:parkID,arrival:parkLanding,points:[]});
-  trails.push({id:observatory.id,island:observatory.id,arrival:globeLanding,points:[]});
-  for(const arrival of [lectern,...fishingSites]){
-    trails.push({id:arrival.id??'classroom',island:arrival.area,arrival,points:[]});
-  }
-  for(const {place,landing} of walkRooms){
-    const known=trails.find(route=>route.id===place.id);
-    if(known){known.arrival=landing;continue;}
-    add('室內入口',place.name,place.id);
-    trails.push({id:place.id,place:place.id,island:place.island,arrival:landing,points:[]});
+  for(const [label,options] of groups){
+    const el=document.createElement('optgroup');
+    el.label=label;
+    for(const {name,id} of options)el.append(new Option(name,id));
+    select.append(el);
   }
   select.value=trails[0].id;
-  for(const stop of walkStops)if(stop.kind==='bus'){
-    const id=stopId(stop);
-    add('B1 公車站',stop.name,id);
-    trails.push({id,name:stop.name,island:stop.area,points:[stop.point]});
-  }
-  ['環島列車','西灣 B1 公車','阿里山列車','烏來纜車'].forEach((name,i)=>add('沿線觀光',name,rides[i]));
   let riding=false,trail,rideAngle=0,tilt=0,drag=null,stick=null;
-  const here=new Option();
+  const here=new Option(english?'Current location':'目前位置','current-location');
   here.hidden=true;
-  here.value='current-location';
   select.append(here);
   let shownArea,near,atLift,atGate,inHall;
   const inputs=new Map();
@@ -192,15 +158,23 @@ export function openStreet(map,scene,overview,finish,routeId){
       if(!activated)status.textContent=item.label;
     }
   }
+  async function castAt(site){
+    // Keep the street lens and the walker alive throughout the cast.
+    if(walker.playOpen||activities.open)return;
+    try{
+      const {goFishing}=await import('./angling-view.js');
+      if(closed||walker.playOpen||activities.open||riding||item?.site!==site)return;
+      goFishing({tray,walker,scene,activities,english,site,button:interact});
+    }catch{
+      feedback.hidden=false;
+      feedback.textContent=english?'Could not load fishing. Please retry.':'釣魚載入失敗，請再試一次。';
+    }
+  }
   function activate(){
     if(!item||riding)return;
     release();
     focus();
-    if(item.site){
-      walker.setPose('fish',.234,item.site.heading);
-      scene.redrawStreet();
-      return activities.fish(scene.walkReduced,item.site);
-    }
+    if(item.site)return castAt(item.site);
     if(item.visit){
       const name=placesById.get(item.visit)?.name;
       return activities.talk(visits.open(item.visit,name,scene.walkReduced,activities.study));
@@ -525,7 +499,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   change();
   if(!map.classList.contains('is-full-map'))map.scrollIntoView({block:'nearest',behavior:'instant'});
   return ()=>{
-    closed=true;playUI?.dispose();
+    closed=true;playUI?.dispose();walker.play?.dispose();
     removeMap();
     unbindNeighbours();roomTools.replaceWith(study);setup.abort();activities.dispose();markers?.dispose();ticket.clear();exhibits?.dispose();rooms.dispose();hall.dispose();release();show(help,false);show(notes,false);
     guide.textContent=originalHelp;
