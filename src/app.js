@@ -7,6 +7,7 @@ import {cityObservations} from './city-observations.js';
 import { rangeViews } from './scenic-views.js';
 import { sceneParagraphs, sceneDescriptions } from './scene-descriptions.js';
 import { english, t } from './language.js';
+import { setupEnglishPhone } from './english-phone.js';
 import {pin,records,remember,recordArticles} from './field-records.js';
 import { weeklyIssue, weeklyIssueArticle, watchWeeklyIssues } from './weekly-issue.js';
 import { setupPhotoMode } from './photo-controls.js';
@@ -148,6 +149,7 @@ async function loadWorld() {
 
 document.body.insertAdjacentHTML('afterbegin', enamelArt);
 installIcons();
+if (english) setupEnglishPhone(() => updateNavigationLabels(mapStyle === 'ink'));
 installPortraitAudio();
 setupMapDock();
 $('#collapse-tools').addEventListener('click', () => {
@@ -282,6 +284,27 @@ function focusInk(id, smooth = false) {
   inkMap?.focus(id, { ...readingFrame(), smooth: smooth && !reduceMotion() });
 }
 
+function updateNavigationLabels(ink) {
+  const compact = document.documentElement.hasAttribute('data-en-phone');
+  const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
+  const indexLabel = ink ? '篇章索引' : '議題索引';
+  $('[data-tour-start]').textContent = compact ? 'Start tour' : '開始' + tourLabel;
+  $('[data-tour-label]').textContent = compact ? 'Tour' : tourLabel;
+  $('[data-action="tour"]', map).setAttribute('aria-label', '開始' + tourLabel);
+  for (const label of map.querySelectorAll('[data-index-label]')) {
+    label.textContent = compact && label.closest('.index-jump') ? (ink ? 'Chapters' : 'Topics') : indexLabel;
+  }
+  indexPanel.setAttribute('aria-label', ink ? '篇章目錄' : '議題目錄');
+  $('#skip-index').textContent = '跳到' + indexLabel;
+  $('[data-people-label]').textContent = compact ? 'Directory' : ink ? '居民與設施' : '島民與設施';
+  $('[data-residents-label]').textContent = ink ? '居民' : '島民';
+  if (english) {
+    const tour = $('.intro [data-action="tour"]');
+    if (compact) tour.setAttribute('aria-label', ink ? 'Start tour of 11 chapters' : 'Start tour of 11 islands');
+    else tour.removeAttribute('aria-label');
+  }
+}
+
 function selectMapStyle(style, remember = false) {
   if (style !== 'ink' && style !== '3d') return;
   if (remember) storeLocal(mapStyleKey, style);
@@ -310,16 +333,7 @@ function selectMapStyle(style, remember = false) {
   $('[data-overview-label]').textContent = ink ? '回到學程' : '群島全景';
   $('.map-overview [data-icon]').innerHTML = badge(ink ? 'gate' : 'boat');
   $('[data-action="switch-map-style"] [data-icon]').innerHTML = badge(ink ? 'stack' : 'scroll');
-  const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
-  const indexLabel = ink ? '篇章索引' : '議題索引';
-  $('[data-tour-start]').textContent = '開始' + tourLabel;
-  $('[data-tour-label]').textContent = tourLabel;
-  $('[data-action="tour"]', map).setAttribute('aria-label', '開始' + tourLabel);
-  for (const label of map.querySelectorAll('[data-index-label]')) label.textContent = indexLabel;
-  indexPanel.setAttribute('aria-label', ink ? '篇章目錄' : '議題目錄');
-  $('#skip-index').textContent = '跳到' + indexLabel;
-  $('[data-people-label]').textContent = ink ? '居民與設施' : '島民與設施';
-  $('[data-residents-label]').textContent = ink ? '居民' : '島民';
+  updateNavigationLabels(ink);
   $('#viewport').hidden = ink;
   inkView.hidden = !ink;
   renderList();
@@ -956,7 +970,7 @@ function returnMap() {
     if (selected === memorialId && !indexPanel.hidden && !$('#issue-detail').hidden) world?.focus(memorialId, readingFrame());
     void initWorld();
   }
-  $('[data-action="map"]').focus();
+  ($('#phone-menu') ?? $('[data-action="map"]')).focus();
 }
 
 function syncActivity() {

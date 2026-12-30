@@ -180,6 +180,14 @@ try {
         await loc(selector).waitFor({state:'attached'});
     };
     const click = async selector => {
+      if (await loc('#phone-menu').count()) {
+        const disclosure = await page.evaluate(selector => {
+          const target = document.querySelector(selector);
+          if (target?.closest('.main-nav') && !target.offsetWidth) return '#phone-menu';
+          if (target?.closest('#tool-panel[hidden]')) return '#collapse-tools';
+        }, selector);
+        if (disclosure) await loc(disclosure).click();
+      }
       const clicked=await page.evaluate(selector=>{
         const el=document.querySelector(selector);
         if (!el?.getClientRects().length) return false;
@@ -230,6 +238,22 @@ try {
       await wait(ready);
       await settle();
     };
+    async function checkPhoneDock(full) {
+      const layout = await page.evaluate(() => {
+        const buttons = [...document.querySelectorAll('.map-footer > button')].filter(el => el.offsetWidth);
+        const rects = buttons.map(el => el.getBoundingClientRect());
+        return {
+          names: buttons.map(el => el.innerText.trim().replace(/\s+/g, ' ')),
+          rows: new Set(rects.map(rect => Math.round(rect.top))).size,
+          small: rects.some(rect => rect.width < 44 || rect.height < 44),
+          clipped: buttons.some(el => el.scrollWidth > el.clientWidth + 1)
+        };
+      });
+      const names = ['Topics', 'Trains', 'Transit', 'Residents'];
+      if (full) names.unshift('Tour', 'Ideas Plaza');
+      if (layout.names.join('|') !== names.join('|') || layout.small || layout.clipped ||
+          layout.rows !== (full && width < 382 ? 2 : 1)) error('Unexpected phone dock: '+JSON.stringify(layout));
+    }
     async function checkToggle(label) {
       if (baseline) return;
       for (const lang of ['zh','en']) {
@@ -259,6 +283,18 @@ try {
     try {
       await goto('/','#viewport[data-mock-world]');
       await take('home','body',true);
+      if (!baseline && mobile) {
+        await checkPhoneDock(false);
+        await loc('#phone-menu').focus();
+        await page.keyboard.press('Enter');
+        await take('phone-menu','.site-header');
+        if (!await loc('.main-nav').isVisible()) error('Menu did not open');
+        await page.keyboard.press('Escape');
+        if (await loc('.main-nav').isVisible() || !await loc('#phone-menu').evaluate(el => el === document.activeElement))
+          error('Menu did not close and return focus');
+        if (await loc('#tool-panel').isVisible() || await loc('#tool-panel [data-action=weather]').count() !== 1)
+          error('Expected weather in closed settings');
+      } else if (await loc('#phone-menu').count()) error('Phone menu leaked into desktop or Chinese layout');
       if(!baseline && await loc('#map-field-trip').count()){
         const compact=await loc('#explore-map').isVisible();
         if(compact)await click('#explore-map');
@@ -304,14 +340,17 @@ try {
       if (await loc('#tool-panel').isVisible()) await click('#collapse-tools');
       await click(act('sound'));
       await click(act('night'));
+      if (await loc('#tool-panel').isVisible()) await click('#collapse-tools');
       await take('manual-day');
       await click(act('full-map'));
       await wait('#map.is-full-map');
       await take('fullscreen','#map');
+      if (!baseline && mobile) await checkPhoneDock(true);
       await click(act('full-map'));
       await loc('#map.is-full-map').waitFor({state:'detached'});
       await modal('weather',act('weather'));
       await close();
+      if (await loc('#tool-panel').isVisible()) await click('#collapse-tools');
       await modal('rail',act('rail'),'#rail-end');
       await loc('#dialog details').evaluateAll(details=>details.forEach(el=>el.open=true));
       await take('rail-open','#dialog');
@@ -328,6 +367,20 @@ try {
       await loc('#access-form select[name=size]').selectOption('max');
       await click('#access-form [type=submit]');
       await take('contrast-max');
+      if (!baseline && mobile) {
+        await click(act('full-map'));
+        await wait('#map.is-full-map');
+        await click('#collapse-tools');
+        await settle();
+        await take('large-phone-tools','#map');
+        const panel = await loc('#tool-panel').boundingBox();
+        const explore = await loc('#explore-map').boundingBox();
+        if (!panel || !explore || (panel.x + panel.width > explore.x && panel.y < explore.y + explore.height))
+          error('Settings and Explore need separate space with enlarged text');
+        await click('#collapse-tools');
+        await click(act('full-map'));
+        await loc('#map.is-full-map').waitFor({state:'detached'});
+      }
       await click('#promo-close');
       await click('.index-jump');
       await click('#issue-list [data-island="gender"]');
@@ -385,6 +438,8 @@ try {
       await click('#index-home '+act('close-detail'));
       await click('.intro '+act('switch-map-style'));
       await take('ink','body',true);
+      if (!baseline && mobile && (await loc('.index-jump').textContent()).trim() !== 'Chapters')
+        error('Ink scroll did not switch to chapters');
       await click('.index-jump');
       await settle();
       await take('ink-index','#index');
@@ -446,6 +501,8 @@ try {
       await click(act('return-map'));
       await checkToggle('map');
       await goto('/text.html','#text-access-fields select');
+      // The server renders the local-language catalog before fetching the English exhibits.
+      if (!baseline) await page.waitForFunction(() => document.querySelector('#text-exhibitions h4')?.textContent === 'What happened');
       await take('text','body',true);
       await click('#text-access summary');
       await loc('#text-access select[name=size]').selectOption('large');

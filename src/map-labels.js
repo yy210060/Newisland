@@ -162,9 +162,16 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
         .filter(({ screen }) => onScreen(screen, width, height));
       entry.sizes = new Map();
     }
+    const phone = far && longNames && map.ownerDocument?.documentElement.hasAttribute('data-en-phone');
+    const hub = islands.find(entry => entry.islandId === 'soochow');
     const area = ({ hull }) => hull ? hull.w * hull.h : 0;
     const priority = ({ islandId }) => islandId === 'soochow' ? 2 : islandId === 'plaza' ? 1 : 0;
-    islands.sort((a, b) => priority(b) - priority(a) || area(a) - area(b));
+    if (phone && hub) {
+      // Reserve the campus, then place labels north to south on each side.
+      islands.sort((a, b) => Number(b === hub) - Number(a === hub) || a.source.y - b.source.y);
+    } else {
+      islands.sort((a, b) => priority(b) - priority(a) || area(a) - area(b));
+    }
 
     function dimensions(entry, mode) {
       if (entry.sizes.has(mode)) return entry.sizes.get(mode);
@@ -180,11 +187,37 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
       return size;
     }
 
+    // In English the title can be wider than the island. Try an outward
+    // mooring on the nearest coast before covering the island with the text.
+    // Only solve with a settled camera. Drags still reuse the last offsets.
+    function* coastalPositions(entry, w, h, mode) {
+      const {source, hull, shore} = entry;
+      const side = source.x < hub.source.x ? -1 : 1;
+      const start = side < 0 ? hull.x - w : hull.x + hull.w;
+      const gap = width > height ? 68 : 18;
+      const spread = Math.round(Math.max(-24, Math.min(24, (source.y - hub.source.y) * .3)));
+      for (const inset of [gap, 0, -12]) {
+        const x = Math.min(width - w - 5, Math.max(5, start + side * inset));
+        for (let i = 0; i <= 24; i++) {
+          const dy = spread + Math.ceil(i / 2) * (i % 2 ? -4 : 4);
+          const box = { x, y: source.y + dy - h / 2, w, h };
+          if (box.y < 4 || box.y + h > height - 4 || controls.some(item => overlaps(box, item))) continue;
+          const cx = x + w / 2, cy = source.y + dy;
+          if (islands.some(other => containsPoint(other.hull, cx, cy))) continue;
+          const anchor = closestShore(shore, box, limit);
+          if (anchor) yield { box, placement: { dx: cx - source.x, dy, w, h, anchor, mode } };
+        }
+      }
+    }
+
     function* candidates(entry, mode, reuse) {
       const { islandId, source, label, hull } = entry;
       const { w, h } = dimensions(entry, mode);
+      if (phone && hub && entry !== hub && hull) {
+        yield* coastalPositions(entry, w, h, mode);
+      }
       const previous = placements.get(islandId);
-      const moves = longNames && mode === 'tight' ? extended : offsets;
+      const moves = longNames && (mode === 'tight' || phone) ? extended : offsets;
       const positions = reuse && previous?.mode === mode ? [[previous.dx, previous.dy], ...moves] : moves;
       for (const onIsland of [true, false]) {
         for (const [dx, dy] of positions) {
@@ -249,7 +282,11 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
       return fit(options) ? next : null;
     }
 
-    placements = pack(compact ? ['compact'] : ['full', 'compact']) ??
+    // On very narrow screens mixing the two widths can push the last
+    // labels past their neighbours. Give both sides an even track instead.
+    const modes = phone ? (width < 360 ? ['tight'] : ['compact', 'tight'])
+      : compact ? ['compact'] : ['full', 'compact'];
+    placements = pack(modes) ??
       pack(['tight'], { reuse: false }) ?? packCrowded() ?? pack(['tight'], { allowMissing: true });
     for (const entry of islands) {
       const placed = placements.get(entry.islandId);

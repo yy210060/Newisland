@@ -1,0 +1,168 @@
+/* English touch layouts only. Use the same paper, ink and focus styles as
+   the rest of the game. The nav opens in flow, never over the playfield. */
+html[data-en-phone] .header-inner {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  min-height: 54px;
+  gap: 4px;
+  padding: 5px 10px;
+}
+html[data-en-phone] .brand { width: auto; min-width: 0; min-height: 44px; gap: 7px; margin: 0; }
+html[data-en-phone] .brand img { width: 32px; height: 32px; flex: none; }
+html[data-en-phone] .brand strong { max-width: none; font-size: calc(.9rem * var(--reading-scale)); text-wrap: balance; }
+html[data-en-phone] .header-actions { grid-column: 2; grid-row: 1; gap: 0; }
+html[data-en-phone] .header-actions .plain { min-height: 44px; min-width: 44px; padding: 4px; justify-content: center; }
+html[data-en-phone] .header-actions .language-switch { font-size: calc(.75rem * var(--reading-scale)); }
+html[data-en-phone] .header-actions [data-action="about"] { display: none; }
+html[data-en-phone] .header-actions [data-action="access"] svg { width: 21px; height: 21px; }
+html[data-en-phone] .access-label,
+html[data-en-phone] .intro-actions p {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+#phone-menu { grid-column: 3; grid-row: 1; padding-inline: 11px; font-size: calc(.8125rem * var(--reading-scale)); }
+#phone-menu::after { content:''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-1px) rotate(45deg); }
+#phone-menu[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+html[data-en-phone] #phone-menu[aria-expanded="false"] + .main-nav { display: none; }
+html[data-en-phone] .header-inner .main-nav {
+  grid-area: 2 / 1 / 3 / -1;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  padding: 6px 0;
+  gap: 8px;
+}
+html[data-en-phone] .main-nav :is(.tab,.plain) { min-height: 44px; justify-content: center; white-space: normal; font-size: calc(.875rem * var(--reading-scale)); }
+html[data-en-phone] .main-nav .promo-entry { grid-column: 1 / -1; text-decoration: underline; }
+html[data-en-phone] .intro { min-height: 0; padding: 10px 5px 12px; gap: 8px; align-items: center; }
+html[data-en-phone] .intro .kicker { display: none; }
+html[data-en-phone] .intro h1 { font-size: calc(clamp(1.3rem,6.6vw,1.75rem) * var(--reading-scale)); }
+html[data-en-phone] .intro-actions { max-width: none; padding: 0; }
+html[data-en-phone] .intro-buttons .button { min-height: 44px; font-size: calc(.8125rem * var(--reading-scale)); }
+html[data-en-phone] .explore-welcome { margin-bottom: 5px; }
+@media (max-width: 650px) {
+  html[data-en-phone] .intro { flex-direction: column; }
+}
+@media (min-width: 651px) {
+  html[data-en-phone] .intro { flex-flow: row wrap; justify-content: space-between; padding-block: 4px 8px; }
+  html[data-en-phone] .intro h1 { font-size: calc(1.35rem * var(--reading-scale)); }
+  html[data-en-phone] .intro-actions { flex: 1 1 auto; align-items: end; }
+  html[data-en-phone] .intro-buttons { justify-content: end; }
+  html[data-en-phone] .intro-buttons .ticket-stub { display: none; }
+}
+@media (max-width: 369px) {
+  html[data-en-phone] .brand img { display: none; }
+}
+html[data-en-phone][data-enlarged-text] .brand { grid-area: 1 / 1 / 2 / -1; }
+html[data-en-phone][data-enlarged-text] .header-actions { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
+html[data-en-phone][data-enlarged-text] #phone-menu { grid-row: 2; }
+html[data-en-phone][data-enlarged-text] .header-inner .main-nav { grid-row: 3; }
+
+/* Navigation and time-critical actions stay on the map. Weather, lighting
+   and audio share the first group in the existing settings sheet. */
+html[data-en-phone] #map .map-header-actions { width: auto; grid-template-columns: 1fr; gap: 5px; }
+html[data-en-phone] #map .map-quick-actions .map-button,
+html[data-en-phone] #map .phone-settings .icon-only {
+  min-width: 44px; width: 44px; min-height: 44px;
+}
+html[data-en-phone] #map .tool-panel {
+  position: absolute;
+  z-index: 3;
+  inset: var(--tools-top, min(40cqw, 160px)) auto auto 52px;
+  inline-size: min(17rem, 100cqw - 142px);
+  max-block-size: max(72px, 100cqh - var(--tools-top, min(40cqw, 160px)) - var(--panel-bottom, 64px) - 18px);
+  padding: 7px;
+  gap: 7px;
+  border: 1px solid currentColor;
+  border-radius: 13px;
+  box-shadow: 0 4px 16px #072f3859;
+  scroll-padding: 6px;
+}
+html[data-en-phone] #map .tool-panel :is(.map-button,select) { min-height: 44px; font-size: calc(.8125rem * var(--reading-scale)); }
+html[data-en-phone] #map .tool-text-size { font-size: calc(.75rem * var(--reading-scale)); }
+/* At 200% the Explore button extends farther toward the centre. */
+html[data-en-phone][data-enlarged-text] #map .tool-panel {
+  inline-size: min(17rem, 100cqw - 112px - 1.75rem * var(--reading-scale));
+}
+.phone-settings { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; }
+html[data-en-phone] #map .phone-settings .sky-button { flex: 1 1 auto; white-space: normal; }
+@container (max-height: 420px) and (min-width: 500px) {
+  html[data-en-phone] #map .map-header-actions { grid-template-columns: auto auto; }
+  html[data-en-phone] #map .tool-panel,
+  html[data-en-phone][data-enlarged-text] #map .tool-panel {
+    --tools-top: min(26cqh, 96px);
+    left: 118px;
+    inline-size: min(26rem, 100cqw - 272px);
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .phone-settings { grid-column: 1 / -1; }
+}
+html[data-en-phone] #map[data-map-style="ink"] .phone-settings [data-action="sound"] { display: none; }
+@container (max-width: 360px) {
+  html[data-en-phone] #map .phone-settings .sky-button { flex-basis: 100%; }
+  html[data-en-phone][data-enlarged-text] #map .tool-panel { padding-inline: 4px; }
+  html[data-en-phone][data-enlarged-text] #map .tool-text-size { padding-inline: 0; }
+  html[data-en-phone][data-enlarged-text] #map .tool-panel select { font: inherit; padding-inline: 1px; }
+}
+
+/* Keep the map key at overview scale. With a closer camera the enamel
+   illustrations return. Let longer proper names use two balanced lines. */
+html[data-en-phone] .map-labels .island-pin.compact-pin:not(.tight-pin) {
+  min-height: 24px;
+  font-size: calc(.6875rem * var(--reading-scale));
+  line-height: 1.12;
+}
+html[data-en-phone] .map-labels .island-pin.compact-pin:not(.tight-pin) [data-island-name] { max-width: 8.3em; }
+html[data-en-phone] .map-labels .island-pin.compact-pin:is(.hub-pin,[data-island-id="observatory"]) [data-island-name] { max-width: 10.1em; }
+html[data-en-phone] .map-labels .island-pin.tight-pin { font-size: calc(.625rem * var(--reading-scale)); min-height: 23px; }
+
+/* Keep all four destinations in reach. Full screen adds the tour and
+   plaza, so use wider tracks for the long words and wrap on small phones. */
+html[data-en-phone] #map:not([data-map-style="ink"]) .map-footer > .map-button {
+  min-height: 44px;
+  min-width: 44px;
+  margin: 0;
+  padding-inline: 6px;
+  font-size: calc(.75rem * var(--reading-scale));
+  line-height: 1.18;
+  white-space: normal;
+}
+@container (max-width: 710px) {
+  html[data-en-phone] #map:not([data-map-style="ink"]) .map-footer {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.2fr);
+    align-items: stretch;
+    gap: 5px;
+  }
+  html[data-en-phone] #map:not([data-map-style="ink"]) .map-footer > .map-button {
+    padding-inline: 3px;
+    overflow-wrap: normal;
+  }
+  html[data-en-phone] #map .map-footer > .map-button [data-icon] { display: none; }
+  html[data-en-phone] #map.is-full-map:not([data-map-style="ink"]) .map-footer {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  html[data-en-phone][data-enlarged-text] #map:not([data-map-style="ink"]) .map-footer {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  html[data-en-phone][data-enlarged-text] #map.is-full-map:not([data-map-style="ink"]) .map-footer {
+    grid-template-columns: repeat(auto-fit, minmax(max(31%, calc(4rem * var(--reading-scale))), 1fr));
+  }
+  html[data-en-phone][data-enlarged-text] #map:not([data-map-style="ink"]) .map-footer > .map-button {
+    overflow-wrap: anywhere;
+  }
+}
+@container (min-width: 380px) and (max-width: 710px) {
+  html[data-en-phone]:not([data-enlarged-text]) #map.is-full-map:not([data-map-style="ink"]) .map-footer {
+    grid-template-columns: .85fr .96fr .98fr .96fr 1.04fr 1.31fr;
+  }
+}
+@container (min-width: 711px) {
+  html[data-en-phone] #map.is-full-map:not([data-map-style="ink"]) .map-footer {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
