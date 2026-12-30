@@ -1,0 +1,234 @@
+<svg id="enamel-art" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+  <symbol id="enamel-train" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-7 24 24)">
+    <path d="M14 36 5 43m26-7 9 7M8 41h27" stroke-width="2.6"/>
+    <path d="M14 10 22 5h10l5 6" fill="#209785"/>
+    <path d="M7 13Q7 9 13 9h20l8 6v18l-9 5H10q-4-1-4-6Z" fill="#fff6db"/>
+    <path d="M32 10l9 5v18l-9 5Z" fill="#c55b37"/>
+    <path d="M32 27 6 26v6q0 4 5 4h21Z" fill="#ed6640"/>
+    <rect x="9" y="14" width="20" height="10" rx="2" fill="#326776"/>
+    <path d="M19 14v10" stroke="#fff6db" stroke-width="1.8"/>
+    <path d="M13 20l2-3m8 3 2-3" stroke="#96dbdd" stroke-width="1.8"/>
+    <path d="M35 15l4 2v7l-4-1Z" fill="#133941"/>
+    <circle cx="12" cy="30" r="2.3" fill="#ffec93"/>
+    <circle cx="26" cy="30" r="2.3" fill="#ffec93"/>
+    <rect x="13" y="34" width="12" height="4" rx="1" fill="#133941"/>
+    <path d="M11 11.6h15" stroke="#ffc857" stroke-width="1.8"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-scroll" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-7 24 24)">
+    <rect x="6" y="10" width="36" height="27" rx="3" fill="#fff6db"/>
+    <path d="M8 32 18 17l7 10 5-6 9 11Z" fill="#55ab94"/>
+    <path d="M12 32 21 24l7 8 6-4 5 4Z" fill="#23786f"/>
+    <circle cx="31" cy="16.8" r="3.8" fill="#ed6640" stroke="none"/>
+    <path d="M19 20l1.7 2" stroke="#fff6db" stroke-width="1.8"/>
+    <g transform="translate(6 0)">
+    <rect x="-1" y="5" width="3" height="37" rx="1" fill="#ffc857"/>
+    <rect x="-3" y="8" width="7" height="31" rx="2" fill="#e8bc6c"/>
+    <path d="M-1 11v17" stroke="#fff6db" stroke-width="1.8"/>
+    </g>
+    <g transform="translate(39 0)">
+    <rect x="-1" y="5" width="3" height="37" rx="1" fill="#ffc857"/>
+    <rect x="-3" y="8" width="7" height="31" rx="2" fill="#e8bc6c"/>
+    <path d="M-1 11v17" stroke="#fff6db" stroke-width="1.8"/>
+    </g>
+    <path d="M14 34h9m3 0h4" stroke="#3f9b98" stroke-width="1.2"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-duck" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-5 24 24)">
+    <path d="M5 31q8 2 12-5l8 1q-6-2-6-10a10 10 0 0 1 20-1q1 7-5 10 7 4 4 10c-4 10-32 10-33-5Z" fill="#ffc857"/>
+    <path d="M34 20q6 0 10-2 1 6-9 6Z" fill="#f28637"/>
+    <circle cx="32" cy="15.4" r="2" fill="#133941"/>
+    <circle cx="32.5" cy="14.9" r="0.6" fill="#fff6db" stroke="none"/>
+    <path d="M10 31q5 3 11-2t9 4q-12 9-20-2Z" fill="#ffdf83"/>
+    <path d="M23 12q2-4 6-3" stroke="#fff7c4" stroke-width="2.5"/>
+    <path d="M6 40q5-3 9 0t9 0q5-3 9 0t9 0v3H6Z" fill="#7edcd2"/>
+    <path d="M2 43h11m11 1h9" stroke="#62bfc2" stroke-width="1.8"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-camera" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(5 24 24)">
+    <rect x="7" y="10" width="9" height="6" rx="1" fill="#ed6640"/>
+    <path d="M4 18q0-4 4-4h9l3-6h12l3 6h5q4 0 4 4v17q0 4-4 4H8q-4 0-4-4Z" fill="#fff6db"/>
+    <path d="M4 21h40v13H4Z" fill="#318e85"/>
+    <rect x="36" y="16" width="5" height="3" rx="1" fill="#ed6640" stroke-width="1.3"/>
+    <circle cx="24" cy="27" r="11" fill="#ffc857"/>
+    <circle cx="24" cy="27" r="8.1" fill="#133941"/>
+    <circle cx="24" cy="27" r="5.4" fill="#27627a" stroke="none"/>
+    <circle cx="22" cy="25" r="2" fill="#fff6db" stroke="none"/>
+    <path d="M8 18h5" stroke="#ffc857" stroke-width="1.8"/>
+    <path d="M24 11h5" stroke-width="1.8"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-globe" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(10 24 24)">
+    <path d="M20 36v5h-7v3h22v-3h-8v-6" fill="#ffc857"/>
+    <path d="M11 7C-10 30 26 52 40 25" stroke-width="4.6"/>
+    <path d="M11 7C-10 30 26 52 40 25" stroke="#ffc857" stroke-width="1.9"/>
+    <circle cx="23" cy="19" r="15" fill="#59bacc"/>
+    <path d="M12 10l4 1 4 6-4 2-1 5-4-2-2-5M35 10l-6 1-3-2-5 3 3 6 4 1-3 3 3 9 5-3 1-6 3-4" fill="#a8d880" stroke-width="1.3"/>
+    <path d="M13 9q5-5 12-4" stroke="#fff6db" stroke-width="1.8"/>
+    <g transform="rotate(-10 34 10)">
+    <path d="M34 21q-7-8-7-12a7 7 0 0 1 14 0q0 4-7 12Z" fill="#ed6640"/>
+    <circle cx="34" cy="9" r="3" fill="#fff6db" stroke-width="1.2"/>
+    </g>
+    </g>
+  </symbol>
+  <symbol id="enamel-walk" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-7 24 24)">
+    <rect x="16" y="4" width="14" height="12" rx="5" stroke-width="3.5"/>
+    <rect x="6" y="23" width="36" height="16" rx="4" fill="#c87731"/>
+    <rect x="9" y="9" width="30" height="34" rx="8" fill="#ee9844"/>
+    <path d="M10 24Q6 10 16 9h15q8 0 7 15l-14 3Z" fill="#ffc857"/>
+    <rect x="14" y="30" width="20" height="10" rx="3" fill="#fed57f"/>
+    <rect x="14" y="21" width="4.5" height="8" rx="1" fill="#b06639"/>
+    <rect x="29" y="21" width="4.5" height="8" rx="1" fill="#b06639"/>
+    <rect x="20" y="13" width="8" height="6" rx="1" fill="#fff6db"/>
+    <path d="M14 14h4m-1 19h14" stroke="#fff6db" stroke-width="1.8"/>
+    <g transform="rotate(19 39 24)">
+    <rect x="37" y="24" width="6" height="11" rx="2" fill="#209785"/>
+    <rect x="38" y="21" width="4" height="3" rx="1" fill="#fff6db"/>
+    </g>
+    </g>
+  </symbol>
+  <symbol id="enamel-gate" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 37H43V16H30v-5L24 5l-6 6v5H5Z" fill="#dd8053"/>
+    <path d="M2 16h15l7-11 7 11h15M14 16h21" fill="#209785"/>
+    <rect x="19" y="12" width="10" height="15" rx="1" fill="#ed6640"/>
+    <circle cx="24" cy="16" r="4.4" fill="#fff6db"/>
+    <path d="M24 14v2l2 1" stroke-width="1.2"/>
+    <rect x="7.5" y="20" width="3" height="13" rx="0.5" fill="#133941"/>
+    <rect x="12.5" y="20" width="3" height="13" rx="0.5" fill="#133941"/>
+    <rect x="32.5" y="20" width="3" height="13" rx="0.5" fill="#133941"/>
+    <rect x="37.5" y="20" width="3" height="13" rx="0.5" fill="#133941"/>
+    <path d="M8 42V26h32v16h-5v-6Q24 28 13 36v6Z" fill="#fff6db"/>
+    <circle cx="24" cy="29" r="2.5" fill="#ffc857"/>
+    <path d="M4 42h40" stroke-width="2.2"/>
+  </symbol>
+  <symbol id="enamel-map" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-5 24 24)">
+    <path d="M4 12 17 7l13 5 14-5v30l-14 5-13-5-13 5Z" fill="#fff6db"/>
+    <path d="M5 19l8-7 8 5 6-2 6 6 10-3v12l-5 4-11-7-13 4-9-3Z" fill="#77b899" stroke="none"/>
+    <path d="M5 36q7-7 13-5t8-4q1-6 9-5t8-4" stroke="#399ebb" stroke-width="3.2"/>
+    <path d="M17 8v28m13-24v29" stroke="#7c8561" stroke-width="1.1"/>
+    <path d="M27 29q-10-11-10-17a10 10 0 0 1 20 0q0 6-10 17Z" fill="#ed6640"/>
+    <circle cx="27" cy="12" r="4" fill="#fff6db"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-room" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 22 24 7l20 15v18H4Z" fill="#fff6db"/>
+    <path d="M2 20 23 4h2l21 16-4 4-18-14L6 24Z" fill="#ed6640"/>
+    <rect x="11" y="24" width="10" height="16" rx="0.7" fill="#4d9e91"/>
+    <circle cx="18" cy="32" r="1" fill="#ffc857" stroke="none"/>
+    <rect x="26" y="24" width="10" height="10" rx="1" fill="#94d4dd"/>
+    <path d="M31 24v10m-5-5h10M2 41h44" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="enamel-stack" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 31 24 22l21 9-21 10Z" fill="#4ba8c0"/>
+    <path d="M3 24 24 15l21 9-21 10Z" fill="#f7bc5e"/>
+    <path d="M3 17 24 8l21 9-21 10Z" fill="#95c881"/>
+    <path d="M11 17 23 12l5 4 7-1-5 5-8-2-6 1Z" fill="#368678" stroke="none"/>
+    <path d="M26 14v-12l11 4-11 4" fill="#ed6640"/>
+  </symbol>
+  <symbol id="enamel-boat" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 35q19-13 40 0v4l-20 4-20-4Z" fill="#62bfc2"/>
+    <path d="M8 31 20 9l8 12 5-4 8 14Z" fill="#65b38c"/>
+    <path d="M15 30 23 20l9 11Z" fill="#209785"/>
+    <circle cx="35" cy="10" r="5" fill="#ffc857"/>
+    <path d="M8 36h8m11 3h10" stroke="#fff6db" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="enamel-book" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 10q10-5 21 2 9-7 21-2v29q-11-4-21 2-10-6-21-2Z" fill="#60bdb3"/>
+    <path d="M6 6q9-4 18 2 9-6 18-2v28q-10-3-18 2-9-5-18-2Z" fill="#fff6db"/>
+    <path d="M24 9v26M10 14h9m-9 5h8m-8 5h6M30 23h8m-8 4h7" stroke="#617f75" stroke-width="1.55"/>
+    <path d="M30 5v14l4-4 3 3V4Z" fill="#ed6640"/>
+  </symbol>
+  <symbol id="enamel-moon" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 31A16 16 0 0 1 18 8a17 17 0 1 0 22 22Z" fill="#ffc857"/>
+    <path d="M33 6l2 7 6 3-6 2-2 7-2-7-6-2 6-3Z" fill="#fff6db"/>
+  </symbol>
+  <symbol id="enamel-compass" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="20" fill="#fff6db"/>
+    <g>
+    <path d="M24 7 31 24h-14Z" fill="#ed6640"/>
+    <path d="M24 41 31 24h-14Z" fill="#209785"/>
+    <circle cx="24" cy="24" r="3" fill="#ffc857"/>
+    </g>
+  </symbol>
+  <symbol id="enamel-people" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 24q12-2 15 11v4H20V28Z" fill="#209785"/>
+    <circle cx="33" cy="17" r="8" fill="#f9ce9a"/>
+    <path d="M25 17q-1-9 7-9t9 8l-4-1-3-4-5 5Z" fill="#805245"/>
+    <path d="M4 42v-5q2-10 14-10t15 10v5Z" fill="#ed6640"/>
+    <path d="M13 28l5 6 5-6Z" fill="#fff6db"/>
+    <circle cx="18" cy="17" r="10" fill="#ffd7a6"/>
+    <path d="M8 18q-2-13 10-13 10 0 11 12l-9-6-5 5-2-3Z" fill="#133941"/>
+    <circle cx="15" cy="19" r="0.7" fill="#133941"/>
+    <circle cx="22" cy="19" r="0.7" fill="#133941"/>
+  </symbol>
+  <symbol id="enamel-bus" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="7" y="6" width="34" height="35" rx="6" fill="#ffc857"/>
+    <rect x="11" y="13" width="26" height="13" rx="2" fill="#2b6579"/>
+    <rect x="11" y="38" width="5" height="5" rx="1" fill="#133941"/>
+    <rect x="32" y="38" width="5" height="5" rx="1" fill="#133941"/>
+    <path d="M7 28H41V36H7Z" fill="#ed6640"/>
+    <circle cx="14" cy="32" r="2.7" fill="#fff6db"/>
+    <circle cx="34" cy="32" r="2.7" fill="#fff6db"/>
+    <path d="M20 10h8M15 21l4-5m4 3 2-3" stroke="#fff6db" stroke-width="1.8"/>
+    <path d="M7 16H3v7m38-7h4v7M21 32h6"/>
+  </symbol>
+  <symbol id="enamel-binocular" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="14" width="36" height="13" rx="5" fill="#ed6640"/>
+    <g transform="translate(13 0)">
+    <rect x="-5" y="6" width="10" height="8" rx="2" fill="#ffc857"/>
+    <path d="M-6 11h12l4 18h-20Z" fill="#209785"/>
+    <circle cx="0" cy="31" r="10.4" fill="#ffc857"/>
+    <circle cx="0" cy="31" r="7" fill="#246281"/>
+    <path d="M-4 30l3-3M0 31l1-1" stroke="#fff6db" stroke-width="1.8"/>
+    </g>
+    <g transform="translate(35 0)">
+    <rect x="-5" y="6" width="10" height="8" rx="2" fill="#ffc857"/>
+    <path d="M-6 11h12l4 18h-20Z" fill="#209785"/>
+    <circle cx="0" cy="31" r="10.4" fill="#ffc857"/>
+    <circle cx="0" cy="31" r="7" fill="#246281"/>
+    <path d="M-4 30l3-3M0 31l1-1" stroke="#fff6db" stroke-width="1.8"/>
+    </g>
+    <circle cx="24" cy="21" r="3" fill="#fff6db"/>
+  </symbol>
+  <symbol id="enamel-showcase" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="9" width="40" height="30" rx="5" fill="#285e71"/>
+    <rect x="9" y="13" width="30" height="22" rx="2" fill="#fff6db"/>
+    <path d="M20 17l11 7-11 7Z" fill="#ed6640"/>
+    <path d="M13 10h4m14 0h4" stroke="#ffc857" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="enamel-sun" viewBox="0 0 48 48" fill="none" stroke="#133941" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="24" cy="24" r="12" fill="#ffc857"/>
+    <g>
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(45 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(90 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(135 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(180 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(225 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(270 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <g transform="rotate(315 24 24)">
+    <path d="M24 3v4" stroke-width="3"/>
+    </g>
+    <path d="M17 21q0-3 6-5" stroke="#fff6db" stroke-width="2.5"/>
+  </symbol>
+</svg>

@@ -1,0 +1,139 @@
+/* Shared finish for the chart, main navigation and contextual actions.
+   The recessed line and the lip don't change the measured hit boxes. */
+:root {
+  --key-paper: #faefd5;
+  --key-edge: #123e42;
+  --key-text: #10383d;
+  --key-rule: #baab85;
+  --key-lip: #baa887;
+  --key-radius: 12px;
+  --key-depth: 2px;
+  --key-art: 24px;
+}
+:is(.main-nav .tab, .intro-buttons .button, #map .map-button, .button, .icon-button) .enamel-icon {
+  width: var(--key-art);
+  height: var(--key-art);
+  flex: none;
+  pointer-events: none;
+}
+.main-nav .tab { --key-art: 23px; }
+.main-nav .tab.active { --key-paper: #e3f1dd; --key-lip: #8fae97; --key-rule: #9fb9a2; }
+:is(.button.primary, .map-overview, #map-field-trip, [data-action="field-trip"]:not([data-site]),
+    #photo-save, #walk-view, #walk-board, #showcase-exit,
+    .map-button:is([aria-expanded="true"], [aria-pressed="true"]), .icon-button.is-saved) {
+  --key-paper: #155c59;
+  --key-edge: #072f38;
+  --key-text: #fffce9;
+  --key-rule: #85b4a4;
+  --key-lip: #0a4142;
+}
+:is(.intro-buttons [data-action="tour"], #take-photo, #walk-interact, .map-footer [data-action="tour"]) {
+  --key-paper: #ffd06a;
+  --key-edge: #173c3d;
+  --key-text: #10343a;
+  --key-lip: #cf8635;
+  --key-rule: #cc913e;
+}
+:is(.map-button.icon-only, .icon-button) {
+  --key-radius: 50%;
+  --key-depth: 1.5px;
+}
+#map .map-controls, .map-quick-actions { --key-depth: 2px; }
+.intro-buttons { gap: 10px; }
+.intro-buttons .button { --key-art: 34px; --key-radius: 15px; --key-depth: 3px; gap: 9px; padding: 6px 16px 6px 10px; min-height: 50px; }
+.intro-buttons [data-action="tour"] { padding-right: 8px; }
+.ticket-stub { border-inline-start: 1px dashed #8d591c; padding-inline: 9px 2px; height: 30px; }
+.intro-buttons .ticket-stub svg { width: 20px; height: 20px; stroke-width: 2.25; }
+.map-overview { gap: 5px; }
+#north-up [data-icon] { margin: 0; --key-art: 29px; }
+#north-up span:last-child { color: var(--key-text); font-size: 8px; top: 0; }
+#north-up .enamel-icon { margin-top: 4px; }
+#map .map-footer > button { --key-art: 23px; }
+#map .lens-dock .map-button { --key-art: 26px; }
+#map .sky-button { --key-art: 21px; }
+#map .map-quick-actions .enamel-icon { --key-art: 25px; }
+#map .model-controls .enamel-icon { --key-art: 21px; }
+#map .lens-dock #explore-menu .map-button { justify-content: flex-start; }
+#map .map-button:not(.icon-only) { font-weight: 700; }
+#map .map-controls .map-button { min-height: 40px; width: 40px; }
+#map .map-quick-actions .map-button { min-width: 40px; min-height: 40px; }
+@media (pointer: coarse), (max-width: 650px) {
+  #map .map-controls .map-button { min-height: 44px; width: 44px; }
+}
+@media (max-width: 1080px), (max-height: 600px) {
+  .intro-buttons .button { --key-art: 28px; min-height: 44px; padding: 5px 10px; gap: 6px; }
+  .intro-buttons .ticket-stub { padding-inline: 5px 0; height: 24px; }
+  .main-nav .tab { --key-art: 20px; }
+}
+@media (max-width: 650px) {
+  .intro-buttons { width: 100%; gap: 8px; }
+  .intro-buttons .button {
+    --key-art: 24px; --key-depth: 2px; --key-radius: 11px;
+    flex: 1 1 auto; gap: 6px; padding-inline: 7px;
+    font-size: calc(.75rem * var(--reading-scale));
+  }
+  .intro-buttons .ticket-stub { display: none; }
+  .main-nav .tab { --key-art: 17px; --key-radius: 9px; }
+}
+@container (max-width: 860px) or (max-height: 490px) {
+  #map .lens-dock > button.map-button { --key-art: 21px; }
+  #map .map-footer > button { --key-art: 18px; }
+  #map .model-controls .enamel-icon { display: none; }
+}
+@container (max-width: 650px) {
+  .map-overview [data-icon], #map .sky-button [data-icon] { display: none; }
+  #map .map-footer > button { --key-radius: 10px; }
+}
+[data-enlarged-text] :is(.ticket-stub, .map-overview [data-icon], .sky-button [data-icon]) { display: none; }
+
+/* Avoid filters and continuous repaints over WebGL. Inset shadows leave an
+   opaque, contrast-testable fill under every text label. */
+@media (forced-colors: none) {
+  html:not(.high-contrast) :is(.main-nav .tab, .button, .icon-button, #map button.map-button:not(.nearby-close)) {
+    position: relative;
+    background: var(--key-paper);
+    color: var(--key-text);
+    border: 1.5px solid var(--key-edge);
+    border-radius: var(--key-radius);
+    box-shadow: 0 var(--key-depth) 0 -1px var(--key-lip),
+      0 calc(var(--key-depth) + 1px) 0 var(--key-edge),
+      0 4px 6px #082f382e, inset 0 2px #fff6, inset 0 9px 10px #ffffff12, inset 0 -6px 9px #8d560b0d;
+  }
+  html:not(.high-contrast) :is(.main-nav .tab, .button, .icon-button, #map button.map-button:not(.nearby-close))::before {
+    content: '';
+    position: absolute;
+    border: 1px solid var(--key-rule);
+    inset: 3px;
+    border-radius: calc(var(--key-radius) - 3px);
+    opacity: .75;
+    pointer-events: none;
+  }
+  html:not(.high-contrast) :is(.main-nav .tab, .button, .icon-button, #map button.map-button):focus-visible {
+    outline: 3px solid #153f94;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px white, 0 0 0 6px white;
+  }
+  html:not(.high-contrast) :is(.button,.icon-button,#map .map-button):disabled { border-style: dashed; box-shadow: none; }
+  html:not(.high-contrast) :is(.main-nav .tab, .button, .icon-button, #map button.map-button):active:enabled {
+    box-shadow: inset 0 3px 5px #0e35372b;
+  }
+  @media (hover: hover) {
+    html:not(.high-contrast) :is(.main-nav .tab, .button, .icon-button, #map button.map-button):hover:not(:disabled) {
+      background: color-mix(in srgb, var(--key-paper), white 6%);
+      --key-rule: var(--key-text);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduce-motion) :is(.tab, .button, .map-button, .icon-button) .enamel-icon:not(#north-up *) {
+    transition: transform 160ms ease-out;
+  }
+  body:not(.reduce-motion) :is(.main-nav .tab, .button, .map-button, .icon-button):active:enabled {
+    translate: 0 var(--key-depth);
+  }
+  @media (hover: hover) {
+    body:not(.reduce-motion) :is(.tab, .button, .map-button, .icon-button):hover:not(:disabled) .enamel-icon:not(#north-up *) {
+      transform: rotate(-6deg) scale(1.06);
+    }
+  }
+}

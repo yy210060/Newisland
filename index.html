@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/explore.css">
   <link rel="stylesheet" href="/src/island-opening.css">
+  <link rel="stylesheet" href="/src/enamel.css">
+  <link rel="stylesheet" href="/src/signage.css">
   <title>東吳人權島｜台灣人權探索圖冊</title>
 </head>
 <body>
@@ -33,10 +35,10 @@
         <span><strong>東吳人權島</strong><small lang="en">SOOCHOW HUMAN RIGHTS ISLAND</small><span class="visually-hidden">首頁</span></span>
       </a>
       <nav aria-label="主要選單" class="main-nav">
-        <button class="tab active" data-action="map"><span data-icon="map"></span>探索地圖</button>
-        <button class="tab" data-action="people"><span data-icon="users"></span><span data-people-label>島民與設施</span></button>
-        <button class="tab" data-action="plaza"><span data-icon="message"></span>想法廣場</button>
-        <a class="tab program-link" href="https://lass.artsoc.scu.edu.tw/subabout/2/10" target="_blank" rel="noopener noreferrer">學程官網</a>
+        <button class="tab active" data-action="map"><span data-icon="enamel-map"></span>探索地圖</button>
+        <button class="tab" data-action="people"><span data-icon="enamel-people"></span><span data-people-label>島民與設施</span></button>
+        <button class="tab" data-action="plaza"><span data-icon="enamel-duck"></span>想法廣場</button>
+        <a class="tab program-link" href="https://lass.artsoc.scu.edu.tw/subabout/2/10" target="_blank" rel="noopener noreferrer"><span data-icon="enamel-gate"></span>學程官網</a>
       </nav>
       <div class="header-actions">
         <a class="plain language-switch" href="?lang=en" data-language="en" lang="en" hreflang="en">English</a>
@@ -56,8 +58,8 @@
       <div class="intro-actions">
         <p>從東吳人權學程出發，循著台灣群島的地景，<br class="desktop-only">探索十一個和日常生活相連的人權議題。</p>
         <div class="intro-buttons">
-          <button class="button primary" type="button" data-action="tour"><span data-icon="play"></span><span data-tour-start>開始十一島導覽</span></button>
-          <button class="button secondary" type="button" data-action="switch-map-style" aria-controls="map"><span data-icon="map"></span><span data-map-style-label>山水長卷</span></button>
+          <button class="button primary" type="button" data-action="tour"><span data-icon="enamel-train"></span><span data-tour-start>開始十一島導覽</span><span class="ticket-stub" data-icon="arrow" aria-hidden="true"></span></button>
+          <button class="button secondary" type="button" data-action="switch-map-style" aria-controls="map"><span data-icon="enamel-scroll"></span><span data-map-style-label>山水長卷</span></button>
         </div>
       </div>
     </section>
@@ -67,12 +69,12 @@
         <p id="map-keyboard-help" class="visually-hidden">地圖取得焦點後，用方向鍵旋轉，＋和－縮放，Home 返回全景。用 Tab 離開地圖，從議題索引或島民名冊閱讀地圖內容。</p>
         <div class="map-header">
           <div class="map-hud-left">
-            <button type="button" class="map-button map-overview" data-action="reset">群島全景</button>
+            <button type="button" class="map-button map-overview" data-action="reset"><span data-icon="enamel-boat"></span><span data-overview-label>群島全景</span></button>
             <div id="tool-dock" class="tool-dock" role="group" aria-label="地圖工具">
               <div id="map-controls" class="map-controls">
                 <button class="map-button icon-only" data-map-3d data-action="zoom-in" aria-label="放大地圖" title="放大"><span data-icon="plus"></span></button>
                 <button class="map-button icon-only" data-map-3d data-action="zoom-out" aria-label="縮小地圖" title="縮小"><span data-icon="minus"></span></button>
-                <button type="button" id="north-up" class="map-button icon-only" data-map-3d aria-label="轉回正北" title="轉回正北"><span data-icon="navigation"></span><span aria-hidden="true">N</span></button>
+                <button type="button" id="north-up" class="map-button icon-only" data-map-3d aria-label="轉回正北" title="轉回正北"><span data-icon="enamel-compass"></span><span aria-hidden="true">N</span></button>
                 <button id="collapse-tools" class="map-button icon-only" type="button" aria-label="更多地圖工具" title="更多地圖工具" aria-expanded="false" aria-controls="tool-panel"><span data-icon="settings"></span></button>
               </div>
               <div id="tool-panel" class="tool-panel" hidden>
@@ -103,9 +105,9 @@
             <button type="button" data-promo="next" class="promo-control promo-arrow" aria-label="下一張" title="下一張" hidden><span data-icon="chevron"></span></button>
           </section>
           <div class="map-header-actions">
-            <button class="map-button sky-button" data-action="weather" title="台北天氣"><span data-icon="sun"></span><span id="weather-label">台北天氣</span></button>
+            <button class="map-button sky-button" data-action="weather" title="台北天氣"><span data-icon="enamel-sun"></span><span id="weather-label">台北天氣</span></button>
             <div class="map-quick-actions">
-              <button class="map-button icon-only" data-map-3d data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="moon"></span></button>
+              <button class="map-button icon-only" data-map-3d data-action="night" aria-label="切換日夜" aria-pressed="false" title="切換日夜"><span data-icon="enamel-moon"></span></button>
               <button class="map-button icon-only map-full-toggle" type="button" data-action="full-map" aria-label="全螢幕地圖" title="全螢幕地圖"><span data-icon="maximize"></span></button>
             </div>
             <div class="map-quick-actions" data-map-3d>
@@ -122,16 +124,16 @@
           </div>
         </div>
         <div class="lens-dock" data-map-3d role="group" aria-label="拍照與探索">
-          <button class="map-button" type="button" id="take-photo" aria-label="拍照模式" title="拍照模式" aria-controls="photo-tray"><span data-icon="camera"></span><span>拍照</span></button>
-          <button class="map-button" type="button" id="explore-map" aria-expanded="false" aria-controls="explore-menu"><span data-icon="discover"></span><span>探索</span></button>
+          <button class="map-button" type="button" id="take-photo" aria-label="拍照模式" title="拍照模式" aria-controls="photo-tray"><span data-icon="enamel-camera"></span><span>拍照</span></button>
+          <button class="map-button" type="button" id="explore-map" aria-expanded="false" aria-controls="explore-menu"><span data-icon="enamel-compass"></span><span>探索</span></button>
           <div id="explore-menu" role="group" aria-label="探索方式">
-            <button class="map-button" type="button" id="walk-map" aria-controls="walk-tray"><span data-icon="walk"></span><span>街道漫遊</span></button>
-            <button type="button" class="map-button" id="explore-world" data-action="observatory" aria-haspopup="dialog"><span data-icon="globe"></span><span>世界人權</span></button>
-            <button class="map-button" type="button" id="tour-map" aria-controls="photo-tray"><span data-icon="binocular"></span><span>沉浸觀光</span></button>
-            <button class="map-button" type="button" id="map-field-trip" data-action="field-trip" aria-controls="field-trip-tray"><span data-icon="book"></span><span>從校門出發</span></button>
-            <button class="map-button" type="button" id="showcase-map" aria-controls="showcase-controls"><span data-icon="play"></span><span>欣賞群島</span></button>
-            <button class="map-button" type="button" id="explore-rides" aria-haspopup="dialog"><span data-icon="train"></span>全島交通與轉乘</button>
-            <button class="map-button" type="button" id="explore-sites" aria-haspopup="dialog"><span data-icon="map"></span>景點導覽</button>
+            <button class="map-button" type="button" id="walk-map" aria-controls="walk-tray"><span data-icon="enamel-walk"></span><span>街道漫遊</span></button>
+            <button type="button" class="map-button" id="explore-world" data-action="observatory" aria-haspopup="dialog"><span data-icon="enamel-globe"></span><span>世界人權</span></button>
+            <button class="map-button" type="button" id="tour-map" aria-controls="photo-tray"><span data-icon="enamel-binocular"></span><span>沉浸觀光</span></button>
+            <button class="map-button" type="button" id="map-field-trip" data-action="field-trip" aria-controls="field-trip-tray"><span data-icon="enamel-gate"></span><span>從校門出發</span></button>
+            <button class="map-button" type="button" id="showcase-map" aria-controls="showcase-controls"><span data-icon="enamel-showcase"></span><span>欣賞群島</span></button>
+            <button class="map-button" type="button" id="explore-rides" aria-haspopup="dialog"><span data-icon="enamel-train"></span>全島交通與轉乘</button>
+            <button class="map-button" type="button" id="explore-sites" aria-haspopup="dialog"><span data-icon="enamel-map"></span>景點導覽</button>
           </div>
         </div>
         <div id="island-opening">
@@ -245,13 +247,13 @@
         </div>
         <div class="map-footer">
           <div class="map-legend" data-map-3d><i></i> 學程主島 <i></i> 議題島 <i></i> 交通路線</div>
-          <button class="map-button full-map-action" type="button" data-action="tour" aria-label="開始十一島導覽"><span data-icon="play"></span><span data-tour-label>十一島導覽</span></button>
-          <button class="map-button full-map-action" type="button" data-action="plaza" aria-label="開啟想法廣場"><span data-icon="message"></span>想法廣場</button>
-          <button class="map-button index-jump" data-action="index" aria-expanded="false" aria-controls="index"><span data-icon="book"></span><span data-index-label>議題索引</span></button>
-          <button class="map-button rail-button" data-map-3d data-action="rail"><span data-icon="train"></span> 沿線列車</button>
-          <button class="map-button" type="button" data-map-ink data-action="return-3d"><span data-icon="layers"></span>回到 3D</button>
-          <button class="map-button dock-network" type="button" data-action="network" aria-label="全島交通與轉乘" title="全島交通與轉乘" aria-haspopup="dialog"><span data-icon="routes"></span><span>交通</span></button>
-          <button class="map-button dock-people" type="button" data-action="people" aria-haspopup="dialog"><span data-icon="users"></span><span data-residents-label>島民</span></button>
+          <button class="map-button full-map-action" type="button" data-action="tour" aria-label="開始十一島導覽"><span data-icon="enamel-train"></span><span data-tour-label>十一島導覽</span></button>
+          <button class="map-button full-map-action" type="button" data-action="plaza" aria-label="開啟想法廣場"><span data-icon="enamel-duck"></span>想法廣場</button>
+          <button class="map-button index-jump" data-action="index" aria-expanded="false" aria-controls="index"><span data-icon="enamel-book"></span><span data-index-label>議題索引</span></button>
+          <button class="map-button rail-button" data-map-3d data-action="rail"><span data-icon="enamel-train"></span> 沿線列車</button>
+          <button class="map-button" type="button" data-map-ink data-action="return-3d"><span data-icon="enamel-stack"></span>回到 3D</button>
+          <button class="map-button dock-network" type="button" data-action="network" aria-label="全島交通與轉乘" title="全島交通與轉乘" aria-haspopup="dialog"><span data-icon="enamel-bus"></span><span>交通</span></button>
+          <button class="map-button dock-people" type="button" data-action="people" aria-haspopup="dialog"><span data-icon="enamel-people"></span><span data-residents-label>島民</span></button>
           <div class="map-hint" data-map-3d><span data-icon="mouse"></span> 拖曳旋轉 · 滾輪或雙指縮放</div>
           <div class="ink-scroll-tools" data-map-ink role="group" aria-label="展卷方向">
             <button class="map-button icon-only" type="button" data-action="ink-left" aria-label="向左展卷">←</button>
@@ -317,9 +319,9 @@
               <button type="button" class="map-button" id="walk-interact" hidden></button>
               <button type="button" class="map-button" id="walk-place" hidden>查看設施</button>
               <div class="walk-shortcuts">
-                <button type="button" class="map-button icon-only" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" aria-label="沿路觀察" title="沿路觀察"><span data-icon="book"></span></button>
+                <button type="button" class="map-button icon-only" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" aria-label="沿路觀察" title="沿路觀察"><span data-icon="enamel-book"></span></button>
                 <button type="button" class="map-button icon-only" id="walk-help-button" aria-controls="walk-help" aria-expanded="false" aria-label="操作" title="操作">?</button>
-                <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="camera"></span></button>
+                <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="enamel-camera"></span></button>
               </div>
             </div>
           </div>

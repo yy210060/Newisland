@@ -1,3 +1,5 @@
+import { badge } from './enamel.js';
+
 const paths = {
   globe:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M3 9h18M3 15h18"/>',
   camera: '<path d="m4 7 3 0 2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>',
@@ -41,5 +43,8 @@ const paths = {
 };
 export const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? ''}</svg>`;
 export function installIcons(root = document) {
-  for (const el of root.querySelectorAll('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
+  for (const el of root.querySelectorAll('[data-icon]')) {
+    const name = el.dataset.icon;
+    el.innerHTML = name.startsWith('enamel-') ? badge(name.slice(7)) : icon(name);
+  }
 }

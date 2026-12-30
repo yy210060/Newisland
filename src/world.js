@@ -79,6 +79,7 @@ import { duckStops } from './plaza-ferry.js';
 import { icon } from './icons.js';
 import { setNightLights, windowSchedule } from './night-lighting.js';
 import { makeIslandLabelLayout } from './map-labels.js';
+import { islandMark, placeMark } from './signage.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
@@ -259,7 +260,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     button.type = 'button';
     button.className = 'place-pin';
     button.dataset.placePin = place.id;
-    button.textContent = t(place.name);
+    button.innerHTML = placeMark(place);
+    button.append(t(place.name));
     button.addEventListener('click', () => place.id === 'west-bay' ? onTransport?.(place.id) : onPlace?.(place.id === village.id ? 'village-hall' : place.id));
     const label = pinLabel(button);
     const pinHeight = recreationPins[place.id];
@@ -301,7 +303,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const button = document.createElement('button');
     button.className = 'place-pin bridge-pin';
     button.type = 'button';
-    button.textContent = t(bridgeDesigns[to].name);
+    button.innerHTML = placeMark({ id: 'bridge' });
+    button.append(t(bridgeDesigns[to].name));
     button.addEventListener('click', () => onBridge?.(to));
     const label = pinLabel(button);
     label.position.copy(mid);
@@ -535,7 +538,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const name = t(island.name);
     button.setAttribute('aria-label', name);
     button.title = name;
-    button.innerHTML = '<span class="pin-dot"></span><span data-island-name></span>';
+    button.innerHTML = islandMark(island.id) + '<span data-island-name></span>';
     button.lastElementChild.textContent = name;
     button.addEventListener('click', () => island===observatory || island.id===inset.id ? onPlace?.(island.id) : onSelect(island.id));
     const label = pinLabel(button);

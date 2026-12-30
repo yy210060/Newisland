@@ -52,6 +52,10 @@ const getFixture = (url, admin) => {
   const mod = url.pathname.startsWith('/api/promo/');
   const screen = url.searchParams.get('channel') === 'screen';
   switch (url.pathname) {
+    case '/api/observatory': return {
+      recommended: 'hk', archives: [],
+      items: ['hk','kr','ua','ps','ir','mm','jp','tw'].map(id => ({ id, key:id }))
+    };
     case '/api/weekly-news': return weekly;
     case '/api/weather': return {cloud:28, isDay:true, temp:24, code:2, rain:0, wind:7,
       high:30, low:20, windDirection:242, modelTime:'2026-12-27T12:00', fetchedAt:now};

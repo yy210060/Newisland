@@ -64,12 +64,24 @@ function closestShore(points, box, limit) {
   return closest;
 }
 
-function drawLeader(button, box, anchor, limit) {
+// A connector can miss a neighbouring label even when their bounding boxes
+// overlap. Test both screen axes and the connector normal, with room for its
+// high-contrast outline. Coordinates are doubled to avoid midpoint objects.
+export function crossesPin(box, x, y, dx, dy) {
+  const u = 2 * (box.x - x) + box.w - dx, v = 2 * (box.y - y) + box.h - dy;
+  const w = box.w + 4, h = box.h + 4;
+  return Math.abs(u) <= w + Math.abs(dx) && Math.abs(v) <= h + Math.abs(dy) &&
+    Math.abs(u * dy - v * dx) <= w * Math.abs(dy) + h * Math.abs(dx);
+}
+
+function drawLeader(button, box, anchor, limit, pins) {
   const x = Math.min(box.w, Math.max(0, anchor.x - box.x));
   const y = Math.min(box.h, Math.max(0, anchor.y - box.y));
   const dx = anchor.x - box.x - x, dy = anchor.y - box.y - y;
   const length = Math.hypot(dx, dy);
-  button.style.setProperty('--leader-length', `${length > 5 && length <= limit ? length : 0}px`);
+  const clear = length > 5 && length <= limit &&
+    !pins.some(pin => pin !== box && crossesPin(pin, box.x + x, box.y + y, dx, dy));
+  button.style.setProperty('--leader-length', `${clear ? length : 0}px`);
   button.style.setProperty('--leader-x', `${x}px`);
   button.style.setProperty('--leader-y', `${y}px`);
   button.style.setProperty('--leader-angle', `${Math.atan2(dy, dx)}rad`);
@@ -92,10 +104,10 @@ function setPinSize(button, mode) {
   button.classList.toggle('tight-pin', mode === 'tight');
 }
 
-// Fit longer English place and bridge names around permanent labels.
+// Fit signed facilities and bridges around permanent labels in both languages.
 // Measure only when the camera has settled, never during a drag.
 function positionPlaces(labels, project, width, height, occupied) {
-  const places = [];
+  const places = [], positioned = [];
   for (const label of labels) {
     if (label.userData.permanent || !label.visible) continue;
     const p = project(label.position), button = label.element;
@@ -120,17 +132,19 @@ function positionPlaces(labels, project, width, height, occupied) {
     if (found) {
       button.style.left = found[0] + 'px';
       button.style.top = found[1] + 'px';
+      positioned.push({ label, dx: x - p.x + found[0], dy: y - p.y + found[1], w, h });
     }
   }
+  return positioned;
 }
 
-export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false) {
+export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false) {
   const map = viewport.parentElement;
   // Explore wider offsets only in a crowded view with full English names.
-  const extended = fitPlaces && displacementGrid(176, 132, 8, 6);
-  const leaderLimit = (width, height) => fitPlaces ? (width > height ? 102 : 84) : (width < 480 ? 24 : 28);
+  const extended = longNames && displacementGrid(176, 132, 8, 6);
+  const leaderLimit = (width, height) => longNames ? (width > height ? 102 : 84) : (width < 480 ? 24 : 28);
   const shores = new Map(outlineGroups.filter(({ id }) => id).map(({ id, land }) => [id, land]));
-  let placements = new Map();
+  let placements = new Map(), sites = [];
   let initialized = false, far = false;
 
   function solve(entries, project, rect, compact, labels) {
@@ -170,7 +184,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false
       const { islandId, source, label, hull } = entry;
       const { w, h } = dimensions(entry, mode);
       const previous = placements.get(islandId);
-      const moves = fitPlaces && mode === 'tight' ? extended : offsets;
+      const moves = longNames && mode === 'tight' ? extended : offsets;
       const positions = reuse && previous?.mode === mode ? [[previous.dx, previous.dy], ...moves] : moves;
       for (const onIsland of [true, false]) {
         for (const [dx, dy] of positions) {
@@ -210,7 +224,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false
     }
 
     function packCrowded() {
-      if (fitPlaces) {
+      if (longNames) {
         // The zoom controls occupy the upper left. Fill that corner first
         // when enlarged text has used up the space around the hub.
         const order = [...islands].sort((a, b) => a.source.x + a.source.y - b.source.x - b.source.y);
@@ -237,19 +251,18 @@ export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false
 
     placements = pack(compact ? ['compact'] : ['full', 'compact']) ??
       pack(['tight'], { reuse: false }) ?? packCrowded() ?? pack(['tight'], { allowMissing: true });
-    if (fitPlaces) {
-      for (const entry of islands) {
-        const placed = placements.get(entry.islandId);
-        if (placed) controls.push(labelBox(entry.source, placed));
-      }
-      positionPlaces(labels, project, width, height, controls);
+    for (const entry of islands) {
+      const placed = placements.get(entry.islandId);
+      if (placed) controls.push(labelBox(entry.source, placed));
     }
+    sites = positionPlaces(labels, project, width, height, controls);
   }
 
   return {
     clear() {
       initialized = false;
       placements.clear();
+      sites = [];
     },
     position(camera, labels, zoom, settled) {
       const rect = viewport.getBoundingClientRect();
@@ -268,6 +281,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false
         initialized = true;
       }
 
+      const pins = [], leaders = [];
       for (const entry of entries) {
         const { button, source, islandId } = entry;
         const placement = placements.get(islandId);
@@ -282,9 +296,21 @@ export function makeIslandLabelLayout(viewport, outlineGroups, fitPlaces = false
         const left = placement.dx + 'px', top = placement.dy + 'px';
         if (button.style.left !== left) button.style.left = left;
         if (button.style.top !== top) button.style.top = top;
-        if (placement.anchor) drawLeader(button, labelBox(source, placement), project(placement.anchor), leaderLimit(width, height));
+        const box = labelBox(source, placement);
+        pins.push(box);
+        if (placement.anchor) leaders.push({ button, box, anchor: project(placement.anchor) });
         else button.style.setProperty('--leader-length', '0px');
       }
+      if (!leaders.length) return;
+      // Reproject already measured offsets during a drag. No DOM reads or
+      // label displacement in response to a line crossing the text.
+      for (const { label, dx, dy, w, h } of sites) {
+        if (!label.visible) continue;
+        const p = project(label.position);
+        pins.push({ x: p.x + dx, y: p.y + dy, w, h });
+      }
+      const limit = leaderLimit(width, height);
+      for (const { button, box, anchor } of leaders) drawLeader(button, box, anchor, limit, pins);
     }
   };
 }

@@ -1,4 +1,5 @@
 import { littoralMist } from './district-weather.js';
+import { waveField, ripples } from './water-surface.js';
 import { waterLights } from './water-lights.js';
 import { atmosphere } from './atmosphere.js';
 import { reefBed, shoals } from './littoral.js';
@@ -58,7 +59,8 @@ const oceanFragment = `
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
   #endif
-  uniform sampler2D dockLights;
+  uniform sampler2D dockLights, waveField;
+  uniform bool fineRipples;
   uniform float moonlight;
   uniform float time, dark, cloudCover, windForce, warmth, mist, rain;
   uniform vec2 hazeDepth, sunBearing;
@@ -101,10 +103,12 @@ const oceanFragment = `
     waves += wave(warped, normalize(wind + across * 1.24), .73, .93, .044, 2.39);
     waves += wave(warped, normalize(wind - across * .89), 1.63, 1.72, .017, 4.2);
     if (highWaves) waves += wave(p, normalize(wind + across * 1.90), 3.74, 2.35, .0075, .8);
+    ${ripples}
     float slope = windForce * mix(.25, .69, closeWater);
-    vec3 normal = normalize(vec3(-waves.x * slope, 1., -waves.y * slope));
+    vec2 tilt = -waves.xy * slope + windForce * (wind * roughness * .105 + across * (chop-crest) * .033);
+    vec3 normal = normalize(vec3(tilt.x, 1., tilt.y));
     vec3 eye = isOrthographic ? normalize(eyeDirection) : normalize(cameraPosition - seaPoint);
-    float cosine = max(0., dot(normal, eye));
+    float cosine = clamp(dot(normal, eye),0.,1.);
     float fresnel = .024 + .976 * pow(1. - cosine, 4.25);
     float highlight = max(0., dot(reflect(-lightDirection, normal), eye));
     float gloss = pow(highlight, 108.);
@@ -112,18 +116,22 @@ const oceanFragment = `
     float waveShade = .98 + (waves.z * .17 + dot(waves.xy, wind) * .12) * (.24 + .76 * closeWater);
     waveShade += .019 * sin(warped.x*.039 + time*.058) * cos(warped.y*.072 - time*.045);
     float sunlight = (1. - cloudCover*.8) * (1. - dark);
-    vec3 color = waterDeep * waveShade;
-    // Broad blue-green depth shifts carry across the overview. Only the
-    // few facets facing the wind pick up a fine glint at reading distance.
-    float current = .5 + .5*sin(warped.x*.105 - time*.074)*cos(warped.y*.163 + time*.11);
-    color = mix(color, waterShelf, sunlight*(.02+.072*current));
-    float glimmer = smoothstep(.095,.153,waves.z + dot(waves.xy,wind)*.46);
-    color += skyReflection * glimmer * closeWater * sunlight * .072;
+    // A cool trough and a shallower blue-green shelf keep the current
+    // legible at map scale without whitening the whole sea in overcast light.
+    float clarity = (1.-cloudCover*.55) * (1.-rain*.46);
+    vec3 color = mix(waterDeep, waterShelf, depthBand * clarity * mix(.30,.12,dark));
     #ifdef COAST
+      vec3 offshore = color;
       ${shoals}
+      float sandEdge = smoothstep(.07,.95,bedProfile.x+.10*roughness);
+      vec3 lagoon = mix(waterShelf,offshore,sandEdge);
+      float through = (.12+.20*shatter + .22*closeWater*reef)*(1.-sandEdge);
+      color = mix(lagoon,color,through);
     #endif
-    color = mix(color, skyReflection, min(.81, .13 + fresnel * .65));
-    color += lightTint * (gloss * .084 + sheen * .014) * (1. - cloudCover * .80) * mix(1., .38, dark);
+    color *= waveShade * (1.+.34*roughness*windForce);
+    color = mix(color,skyReflection,min(.84, .04 + fresnel*.81));
+    color += skyReflection * .22 * smoothstep(.15,.44,roughness) * clarity;
+    color += lightTint * (gloss*.125 + sheen*.018) * (1.-cloudCover*.80) * mix(1.,.38,dark);
     // Orthographic rays are parallel. Shape the glitter path in world space,
     // narrowing the bright flecks toward the direction of the setting sun.
     float along = dot(p, sunBearing);
@@ -133,15 +141,21 @@ const oceanFragment = `
     float glitterPhase = along * 2.6 + 18. * waves.z - time * 1.32;
     float detail = (1. - smoothstep(.09, .48, footprint)) * (1. - smoothstep(.58, 2.3, fwidth(glitterPhase)));
     vec3 glitterWave = mix(swell, waves, detail);
-    float lane = (side + 43. * glitterWave.z + 9. * glitterWave.x) / (24. + .12 * abs(along));
+    float lane = (side + 7.*(eddy-.5) + 43. * glitterWave.z + 9. * glitterWave.x) / (24. + .12 * abs(along));
     float path = exp(-lane * lane) * smoothstep(-110., 58., along);
+    // At grazing angles favour the reflected solar direction. Orthographic
+    // views keep a narrow path of short-lived glints in world coordinates.
+    float spark = smoothstep(.325,.564,.61*(capillary-.5)+.87*(spray-.5)+.25*(crest-.5)+.19*(chop-.5));
+    float glint = (.035+.57*max(path,sheen)) * spark * surfaceDetail * surfaceDetail;
+    color += lightTint * glint * sunlight * clarity;
     float facets = smoothstep(.018, .085, glitterWave.z + dot(glitterWave.xy, sunBearing) * .63);
     float streak = .5 + .5 * sin(glitterPhase);
-    float sparkle = mix(.055 + facets * .075, facets * streak * streak, detail);
+    float broken = mix(.35, .12+1.36*shatter, surfaceDetail);
+    float sparkle = mix(.055 + facets * .075, facets * streak * streak * broken, detail);
     color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
     // Share the filtered swell path with the moon, without leaving bright
     // dashes in the overview. Moon and sun use the same sky bearing.
-    color += vec3(.40,.68,1.) * moonlight * path * (.024 + sparkle * (.031 + .084 * closeWater));
+    color += vec3(.40,.68,1.) * moonlight * (path * (.024 + sparkle * (.031 + .084 * closeWater)) + .24*glint);
     if (dark > .50) {
       // Reverse-project two samples toward the waterfront from this water
       // pixel. Pitch shortens the reflection; swell splits the highlights.
@@ -155,7 +169,7 @@ const oceanFragment = `
       float crossWave = sin(dot(p,vec2(7.5,9.2)) + time*1.37 + 29. * waves.z);
       float line = smoothstep(.03,1.20,sin(band + crossWave) + .59*sin(.613*band - 2.*crossWave));
       float filterLine = 1. - smoothstep(.035,.095,footprint);
-      float shimmer = mix(.35,.11 + .89 * streak * streak,detail)
+      float shimmer = mix(.35,.12 + .79 * shatter * shatter,detail)
                     * mix(1.,.49 + 1.57 * line,filterLine);
       float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.14 - .052*rain);
       color += vec3(1.,.51,.18) * amber * (.42 + .58*closeWater);
@@ -163,7 +177,7 @@ const oceanFragment = `
     color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     #ifdef COAST
       ${swash}
-      color = mix(color,spindrift,breaker*(1.-.944*dark));
+      color = mix(color,spindrift,breaker*shatter*(1.-.944*dark));
       float sandFade=1.;
       vec2 bay=p-beachSurf.xz;
       if (abs(bay.x)<5. && abs(bay.y)<2.) {
@@ -177,7 +191,7 @@ const oceanFragment = `
         float flecks=(1.-smoothstep(.009,.085,abs(toe-.22+.048*sin(bay.x*7.+time))))*.24;
         float lace=clamp(froth+flecks,0.,1.)*channel;
         float edge=smoothstep(-1.39,-1.10,bay.y);
-        sandFade=mix(1.,edge*(.32*wet+.68*thin+.55*lace),sandy);
+        sandFade=mix(1.,edge*(.19*wet+.81*thin+.55*lace),sandy);
         color=mix(color,vec3(.095,.103,.089)*(1.-dark*.65),sandy*(1.-thin)*.71);
         color=mix(color,vec3(.92,.98,.90)*(1.-dark*.76),sandy*lace*.96);
       }
@@ -212,6 +226,7 @@ const oceanFragment = `
 
 export function createOcean() {
   const uniforms = {
+    waveField: { value: waveField() }, fineRipples: { value: true },
     moonlight: { value: 0 }, dockLights: { value: null },
     rain: { value: 0 }, warmth: { value: 0 }, mist: { value: 0 }, sunBearing: { value: new THREE.Vector2(0, -1) },
     hazeDepth: { value: new THREE.Vector2(150, 600) },
@@ -239,7 +254,14 @@ export function createOcean() {
   let surface;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), oceanMaterial);
   mesh.frustumCulled = false;
-  mesh.onBeforeRender = (_, scene) => {
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    // In a parallel projection every pixel shares the same footprint. Skip
+    // both fine texture lookups when even the shortest axis is undersampled.
+    if (camera?.isOrthographicCamera) {
+      const height = renderer.getRenderTarget?.()?.height ?? renderer.domElement.height;
+      const pixel = (camera.top-camera.bottom) / (camera.zoom*height);
+      uniforms.fineRipples.value = pixel < .33 * Math.SQRT1_2;
+    } else uniforms.fineRipples.value = true;
     if (uniforms.dark.value > .5 && !uniforms.dockLights.value)
       uniforms.dockLights.value = waterLights(scene);
   };
@@ -264,8 +286,8 @@ export function createOcean() {
       // Summer clarity is a palette adjustment, with no extra wave
       // layers. Cloud cover and sunset damp it before night takes over.
       const clear=air.season==='summer'&&!air.wet?(1-uniforms.cloudCover.value)*(1-air.warmth)*(1-air.dark):0;
-      uniforms.waterDeep.value.set('#125e78').lerp(new THREE.Color('#137da0'),clear).lerp(new THREE.Color('#0d2946'),air.dark);
-      uniforms.waterShelf.value.set('#46bdbb').lerp(new THREE.Color('#58d5c8'),clear).lerp(new THREE.Color('#236075'),air.dark);
+      uniforms.waterDeep.value.set('#085376').lerp(new THREE.Color('#086c8d'),clear).lerp(new THREE.Color('#0d2946'),air.dark);
+      uniforms.waterShelf.value.set('#23a3a2').lerp(new THREE.Color('#37bfb5'),clear).lerp(new THREE.Color('#236075'),air.dark);
       uniforms.skyReflection.value.copy(air.zenith).lerp(horizon, .20 + air.warmth * .26);
       uniforms.skyline.value.copy(horizon);
       uniforms.lightDirection.value.copy(direction);

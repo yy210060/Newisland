@@ -26,6 +26,8 @@ import { placesById } from './places.js';
 import { civicServices } from './service-clock.js';
 import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
+import { badge } from './enamel.js';
+import enamelArt from './enamel.svg?raw';
 import { textArticle } from './text-content.js';
 import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
 import { figuresById, residentsById } from './citizens.js';
@@ -144,6 +146,7 @@ async function loadWorld() {
   }
 }
 
+document.body.insertAdjacentHTML('afterbegin', enamelArt);
 installIcons();
 installPortraitAudio();
 setupMapDock();
@@ -180,7 +183,7 @@ $('#explore-sites').addEventListener('click',()=>{
   const sites = [['yanbaru','北丘遠眺'],['lookout','山徑眺海'],['qixing','九份燈籠街'],
     ['shamao','烏來觀瀑'],['hehuan','武嶺遠景'],['tashan','阿里山林鐵']];
   showDialog('景點導覽','<div class="scenic-list">'+sites.map(([id,name])=>
-    '<button class="button secondary" type="button" data-action="scenic-photo" data-site="'+id+'">'+icon('camera',18)+t(name)+'</button>').join('')+'</div>');
+    '<button class="button secondary" type="button" data-action="scenic-photo" data-site="'+id+'">'+badge('camera')+t(name)+'</button>').join('')+'</div>');
 });
 $('#north-up').addEventListener('click',()=>with3D(scene=>{
   if(orbiting){orbiting=false;syncActivity();}
@@ -304,7 +307,9 @@ function selectMapStyle(style, remember = false) {
   if(!document.getElementById('island-opening').hidden)coverMap(map,!ink);
   $('[data-map-style-label]').textContent = ink ? '回到 3D' : '山水長卷';
   map.setAttribute('aria-label', ink ? '台灣人權山水長卷' : '台灣人權群島三維地圖');
-  $('.map-overview').textContent = ink ? '回到學程' : '群島全景';
+  $('[data-overview-label]').textContent = ink ? '回到學程' : '群島全景';
+  $('.map-overview [data-icon]').innerHTML = badge(ink ? 'gate' : 'boat');
+  $('[data-action="switch-map-style"] [data-icon]').innerHTML = badge(ink ? 'stack' : 'scroll');
   const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
   const indexLabel = ink ? '篇章索引' : '議題索引';
   $('[data-tour-start]').textContent = '開始' + tourLabel;
@@ -649,17 +654,17 @@ function renderDetail() {
         : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         ${memorial ? memorialCredits(data.scope, false, chapters) : ''}
         <div class="detail-actions">
-          ${island.id==='soochow' && !modelId ? '<button type="button" class="button secondary" data-action="field-trip" aria-controls="field-trip-tray">'+icon('book',17)+'從校門出發</button>':''}
+          ${island.id==='soochow' && !modelId ? '<button type="button" class="button secondary" data-action="field-trip" aria-controls="field-trip-tray">'+badge('gate')+'從校門出發</button>':''}
           ${memorial
             ? '<button type="button" class="button secondary" data-action="memorial-profile">檔案閱覽館 · 雷震</button>'
-            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${icon('layers', 17)}${modelId ? '重新展開' : chapters ? '以 3D 查看模型' : '展開島嶼模型'}</button>
+            : `<button class="button primary" data-action="${modelId ? 'replay' : 'model'}">${badge('stack')}${modelId ? '重新展開' : chapters ? '以 3D 查看模型' : '展開島嶼模型'}</button>
               <button class="icon-button ${saved.has(island.id) ? 'is-saved' : ''}" data-action="save" aria-pressed="${saved.has(island.id)}" aria-label="${saveLabel}" title="${saveLabel}">${icon('bookmark', 17)}</button>`}
           <button class="icon-button" data-action="share" aria-label="複製分享網址" title="複製分享網址">${icon('share', 17)}</button>
         </div>
         ${observation?`<section class="field-stop">
           <h3>${escapeHtml(t(observation.title))}</h3><p>${escapeHtml(t(observation.text))}</p>
           <button type="button" class="button secondary" data-action="observe" data-site="${island.id}">${icon('focus',17)}${chapters?'以 3D 看現場':'看街道設計'}</button>
-          <button type="button" class="button secondary" data-action="field-trip" data-site="${island.id}" aria-controls="field-trip-tray">${icon('book',17)}街景近拍</button>
+          <button type="button" class="button secondary" data-action="field-trip" data-site="${island.id}" aria-controls="field-trip-tray">${badge('camera')}街景近拍</button>
         </section>`:''}
         ${weeklyIssueArticle(island.id)}
         ${newsArticle(island.id)}
@@ -827,8 +832,8 @@ function openObservatory(){
         goToMap();
         with3D(scene=>{
           showMapContext(t('世界人權觀測島'),story.name+' · '+story.title,
-            '<button class="map-button" data-action="observatory">'+t('轉動地球儀')+'</button>'+
-            '<button class="map-button" data-action="visit-observatory">'+t('登島漫遊')+'</button>');
+            '<button class="map-button" data-action="observatory">'+badge('globe')+t('轉動地球儀')+'</button>'+
+            '<button class="map-button" data-action="visit-observatory">'+badge('walk')+t('登島漫遊')+'</button>');
           void scene.exhibit(story.id).then(shown=>{
             if(!shown)announce(english?'Exhibition unavailable. Try again.':'展景暫時無法載入，請再試一次。');
           });
@@ -890,7 +895,7 @@ function openPlace(id, floor = null) {
     ${id === 'shureimon' ? '<button class="button secondary" data-action="magician">觀看黑魔導士</button>' : ''}
     ${place.island === 'red-tile-village' ? '<button class="button secondary" data-action="village-region">查看潮港一帶</button>' : ''}
     ${community.shopButton(id)}
-    ${place.interior ? `<button class="button secondary" data-interior="${id}">${mapStyle === 'ink' ? '以 3D 觀看室內' : '觀看室內'}</button>` : ''}
+    ${place.interior ? `<button class="button secondary" data-interior="${id}">${badge('room')}${mapStyle === 'ink' ? '以 3D 觀看室內' : '觀看室內'}</button>` : ''}
 </div>`);
 }
 

@@ -1,4 +1,4 @@
-import { vesselWake } from './vessel-wake.js';
+import { vesselWake, moveWake } from './vessel-wake.js';
 import { seaLevel } from './ocean.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -177,13 +177,15 @@ export function makeOffshoreTraffic(seed = Math.floor(Math.random() * 0x10000000
       const current = reduced ? null : passageAt(seconds, seed);
       active = current?.kind ?? null;
       show();
-      if (!current) return;
+      if (!current) {
+        wake.userData.sampled = false;
+        return;
+      }
       const ship = vessels[current.kind];
       ship.position.set(current.x, -.08 + Math.sin(seconds * 2.2) * .055, current.z);
       ship.rotation.set(0, current.direction * Math.PI / 2, Math.sin(seconds * 1.3) * .018);
-      wake.position.set(current.x, seaLevel + .031, current.z);
-      wake.rotation.y = ship.rotation.y;
-      wake.material.uniforms.time.value = seconds;
+      moveWake(wake, ship, seaLevel, seconds, true, false, 6, current.kind === 'cargo' ? .9 : 1);
+      wake.visible = ship.visible && wake.visible;
     }
   };
 }

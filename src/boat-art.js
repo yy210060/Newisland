@@ -1,4 +1,4 @@
-import { vesselWake } from './vessel-wake.js';
+import { moveWake, vesselWake } from './vessel-wake.js';
 import * as THREE from 'three';
 import { reflectMaterial } from './art-light.js';
 import { nightBatch } from './night-lighting.js';
@@ -139,6 +139,10 @@ export function poseInshoreBoat(boat, wake, time, travelling, reduced) {
   const phase = time * 2.2 + (boat.userData.transport === 'duck' ? .6 : 0);
   boat.rotation.x = reduced ? 0 : Math.sin(phase) * (travelling ? .022 : .012);
   boat.rotation.z = reduced ? 0 : Math.sin(phase * .59 + .3) * (travelling ? .037 : .012);
+  const kind = boat.userData.transport;
+  // The carved hull bottom is .14 units below its origin. Keep some draft
+  // throughout the wave cycle. The imported duck has its own pivot.
+  if (kind === 'ferry' || kind === 'sail') boat.position.y = seaLevel + .055;
   boat.position.y += reduced ? 0 : Math.sin(phase * .81) * .031;
   const cloth = boat.userData.cloth;
   if (cloth && !reduced) {
@@ -149,11 +153,7 @@ export function poseInshoreBoat(boat, wake, time, travelling, reduced) {
     }
     positions.needsUpdate = true;
   }
-  wake.visible = travelling && !reduced;
-  if (wake.visible) {
-    wake.position.copy(boat.position).y = seaLevel + .031;
-    wake.rotation.y = boat.rotation.y;
-    wake.material.uniforms.time.value = time;
-    wake.material.uniforms.motor.value = boat.userData.transport === 'sail' ? .16 : .84;
-  }
+  const sail = kind === 'sail';
+  moveWake(wake, boat, seaLevel, time, travelling, reduced,
+    sail ? .58 : kind === 'duck' ? 3.6 : 1.7, sail ? 0 : .94);
 }
