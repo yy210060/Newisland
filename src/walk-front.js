@@ -1,12 +1,6 @@
 import {inscription} from './walk-sign.js';
 import {t} from './language.js';
 
-const services={
-  school:'LEARNING',hospital:'CARE',market:'MARKET',police:'POLICE',fire:'FIRE & RESCUE',
-  airport:'DEPARTURES',housing:'RESIDENCE',tower:'TAIPEI 101',office:'WORKSPACE',
-  'souvenir-shop':'CERAMICS','village-store':'VILLAGE SHOP','village-home':'RED TILE VILLAGE'
-};
-
 // All trim uses the same instance batches as the room. A flush sill
 // bridges the pavement gap without putting posts in the walking lane.
 export function entranceFinish(room,group,kit,box,trim){
@@ -30,7 +24,7 @@ export function entranceFinish(room,group,kit,box,trim){
   }
   box(dx,1.838,front+cover,width+.03,.034,.055,brass,'metal');
   box(dx,1.713,front+cover,span+.14,.217,.049,iron,'metal');
-  inscription(group,dx,floor+1.713,front+cover+.028,span+.097,.204,t(place.name),services[place.model]??'');
+  inscription(group,dx,floor+1.713,front+cover+.028,span+.097,.204,t(place.name),'',place.model);
   kit.lamp(dx,floor+1.859,front+cover*.49,span*.76,.018,.052,'#ffdf9d');
   for(const side of [-1,1]){
     const x=dx+side*(half+.047);

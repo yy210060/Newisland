@@ -1,5 +1,6 @@
 import {CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace} from 'three';
 import {english, t} from './language.js';
+import {routePlate,transitType} from './bus-displays.js';
 import {stops,bayShift} from './west-bay.js';
 import {westDepartures} from './west-bay-service.js';
 
@@ -24,14 +25,13 @@ export function westBaySign(group) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#173e4b';
   ctx.fillRect(0,0,768,90);
-  ctx.fillStyle = amber;
-  ctx.fillRect(0,0,117,90);
-  ctx.fillStyle = navy;
-  ctx.font = 'bold 66px sans-serif';
-  ctx.fillText('B1',16,47);
+  routePlate(ctx,'B1',0,124,88);
+  ctx.textAlign = 'left';
   ctx.fillStyle = white;
-  ctx.font = 'bold 62px sans-serif';
-  ctx.fillText(t(stops[1].name),139,47,384);
+  transitType(ctx,english?34:56,english?.4:5);
+  ctx.fillText(t(stops[1].name),142,46,378);
+  ctx.fillStyle = '#72949c';
+  ctx.fillRect(530,14,3,61);
 
   // Changes only on the shared service clock's whole seconds, including
   // the exact departure when the next direction replaces the open call.
@@ -44,7 +44,7 @@ export function westBaySign(group) {
     ctx.fillStyle = '#173e4b';
     ctx.fillRect(535,0,233,90);
     ctx.fillStyle = white;
-    ctx.font = 'bold 44px sans-serif';
+    transitType(ctx,english?35:40,english?.5:2);
     ctx.fillText(english ? waiting+' waiting' : '候車 '+waiting+' 人',545,47,206);
     const {terminal,boarding,wait:departure,eta}=westDepartures(second).find(call=>call.stop===1);
     const wait=boarding?departure:eta;
@@ -52,14 +52,18 @@ export function westBaySign(group) {
     const ss = String(wait%60).padStart(2,'0');
     ctx.fillStyle = navy;
     ctx.fillRect(0,90,768,90);
+    ctx.fillStyle = '#72949c';
+    ctx.fillRect(0,88,768,3);
+    ctx.fillStyle = '#061b27';
+    ctx.fillRect(574,97,187,76);
     ctx.fillStyle = white;
-    ctx.font = 'bold 53px sans-serif';
-    ctx.fillText((english ? 'To ' : '往 ')+t(stops[terminal].name),16,137,405);
+    transitType(ctx,english?33:49,english?.4:2);
+    ctx.fillText((english ? 'To ' : '往 ')+t(stops[terminal].name),16,137,383);
     ctx.fillStyle = boarding ? amber : '#80f4d7';
-    ctx.font = 'bold 41px sans-serif';
+    transitType(ctx,english?28:35,1);
     ctx.fillText(boarding ? (english ? 'Departs in' : '發車倒數') :
-      (english ? 'Arrives in' : '到站倒數'),438,137,138);
-    ctx.font = 'bold 60px monospace';
+      (english ? 'Arrives in' : '到站倒數'),414,137,148);
+    transitType(ctx,54,1,true);
     ctx.fillText(mm+':'+ss,586,137,166);
     map.needsUpdate = true;
   };

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 const projected = new Vector3();
-const controlsSelector = '.lens-dock, #nearby-actions, .map-overview, .map-header-actions, .promo-strip, .map-footer > *, .tool-dock, .map-context-bar, #index:not([hidden])';
+const controlsSelector = '.lens-dock, #nearby-actions, .map-overview, .map-header-actions, .promo-strip, .map-footer > *, .tool-dock, #tool-panel:not([hidden]), .map-context-bar, #index:not([hidden])';
 const clearance = 3;
 function displacementGrid(xLimit, yLimit, dx, dy) {
   const grid = [];
@@ -166,7 +166,7 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
     const hub = islands.find(entry => entry.islandId === 'soochow');
     const area = ({ hull }) => hull ? hull.w * hull.h : 0;
     const priority = ({ islandId }) => islandId === 'soochow' ? 2 : islandId === 'plaza' ? 1 : 0;
-    if (phone && hub) {
+    if (far && hub) {
       // Reserve the campus, then place labels north to south on each side.
       islands.sort((a, b) => Number(b === hub) - Number(a === hub) || a.source.y - b.source.y);
     } else {
@@ -187,14 +187,14 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
       return size;
     }
 
-    // In English the title can be wider than the island. Try an outward
+    // At overview scale the title is often wider than the island. Try an outward
     // mooring on the nearest coast before covering the island with the text.
     // Only solve with a settled camera. Drags still reuse the last offsets.
     function* coastalPositions(entry, w, h, mode) {
       const {source, hull, shore} = entry;
       const side = source.x < hub.source.x ? -1 : 1;
       const start = side < 0 ? hull.x - w : hull.x + hull.w;
-      const gap = width > height ? 68 : 18;
+      const gap = longNames ? (width > height ? 38 : 17) : (width > height ? 21 : 12);
       const spread = Math.round(Math.max(-24, Math.min(24, (source.y - hub.source.y) * .3)));
       for (const inset of [gap, 0, -12]) {
         const x = Math.min(width - w - 5, Math.max(5, start + side * inset));
@@ -213,8 +213,16 @@ export function makeIslandLabelLayout(viewport, outlineGroups, longNames = false
     function* candidates(entry, mode, reuse) {
       const { islandId, source, label, hull } = entry;
       const { w, h } = dimensions(entry, mode);
-      if (phone && hub && entry !== hub && hull) {
-        yield* coastalPositions(entry, w, h, mode);
+      if (far && hub && hull) {
+        if (entry === hub) {
+          // Leave the central campus gate and roof visible above its name.
+          const dy = hull.y + hull.h - source.y + h * .32;
+          const box = labelBox(source, {dx:0, dy, w, h});
+          if (box.x >= 3 && box.x + w <= width - 3 && box.y > 0 && box.y + h < height &&
+              !controls.some(item => overlaps(box, item))) {
+            yield { box, placement: {dx:0, dy, w, h, mode} };
+          }
+        } else yield* coastalPositions(entry, w, h, mode);
       }
       const previous = placements.get(islandId);
       const moves = longNames && (mode === 'tight' || phone) ? extended : offsets;

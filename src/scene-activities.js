@@ -15,7 +15,7 @@ import {serviceScenes,serviceStaff} from './service-life.js';
 import {stationPose,prepareStation,blend,pulse} from './activity-clock.js';
 import {campus, campusStudents} from './campus-life.js';
 import {courtDrill} from './court-drill.js';
-import {classroom} from './classroom.js';
+import {afterClass,classroom} from './classroom.js';
 
 export const scenes={
   ...villageScenes,
@@ -36,13 +36,7 @@ export function activity(actor,job,time,still,trip=null,signals=null){
     const hour=signals?.hour??12;
     const coach=actor.role==='coach';
     if(hour<venueHours.school[0] || hour>=venueHours.school[1] || (coach && hour>=schoolReading))return {hidden:true};
-    if(hour>=schoolReading){
-      // Quiet reading after lessons. Preserve the same seats and aisle as class.
-      const study=classroom(actor,51);
-      study.beat=still?0:time;
-      study.action=actor.role==='teacher'?'watch':'read';
-      return study;
-    }
+    if(hour>=schoolReading)return afterClass(actor,time,still,(venueHours.school[1]-hour)*3600);
     return coach?courtDrill(time,still):classroom(actor,time,still);
   }
   if(!job)return null;

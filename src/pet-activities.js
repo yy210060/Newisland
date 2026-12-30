@@ -134,9 +134,14 @@ export function petPosture(p, action, cat) {
     p.upright=dream?-1.84*dream:0;
     p.flap=.07*rub+.024*breath;
   }else if(action?.name==='veranda'){
-    const {drink,kneading,doze,play}=action;
+    const {drink,kneading,doze,play,watch=0}=action;
     const sip=.5+.5*Math.sin(t*13);
-    p.focus=Math.max(p.focus,drink,kneading,doze,play);
+    p.focus=Math.max(p.focus,drink,kneading,doze,play,watch);
+    p.turn+=.35*watch;
+    p.nod-=.24*watch;
+    p.roll+=.17*watch;
+    p.flap+=.14*watch*Math.sin(t*9);
+    p.wag+=.26*watch*Math.sin(t*6.2);
     p.lower+=drink*(.015+.009*sip)+.025*play+.024*kneading+doze*(.073+.004*Math.sin(t*2.16));
     p.lean+=drink*.16+play*.17+kneading*.13+doze*.07;
     p.nod+=drink*(.46+.06*sip)+kneading*.13+doze*.36+play*.56;

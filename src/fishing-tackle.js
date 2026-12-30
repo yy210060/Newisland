@@ -21,10 +21,10 @@ export function makeTackle({ball,box,ring,drum,put,strut}) {
     put(drum,teal,rest,.019,.077,.109,.041,.109);
     for(const s of [-1,1])put(drum,copper,rest+s*.03,.301,.077,.019,.074,.019);
     grip.x=rest+.21*f.hold;
-    grip.y=.311+f.hold*(.084+.06*f.tug+.38*f.bob+.068*(1-f.cast));
+    grip.y=.311+f.hold*(.084+.06*f.tug+.38*f.bob+.068*(1-f.cast)+.032*f.retrieve);
     grip.z=.077+.023*f.hold;
     const x=grip.x,y=grip.y,z=grip.z;
-    const pitch=.19+f.hold*(.15+.23*f.tug+.34*(1-f.cast)+f.bob);
+    const pitch=.19+f.hold*(.15+.23*f.tug+.34*(1-f.cast)+f.bob+.121*f.retrieve);
     const c=Math.cos(pitch),s=Math.sin(pitch);
     strut(cork,x,y-.128*s,z-.128*c,y+.145*s,z+.145*c,.039);
     put(ball,dark,x,y-.126*s,z-.126*c,.045,.045,.045);
@@ -49,7 +49,8 @@ export function makeTackle({ball,box,ring,drum,put,strut}) {
       tipZ=endZ;
     }
     const floatY=tipY-.37+f.cast*(water+.029+f.bob-.025*f.tug-tipY+.37);
-    const floatZ=tipZ+f.cast*(.41+.09*f.wind);
+    // The shorter, taut line lets the bobber drift less in the crosswind.
+    const floatZ=tipZ+f.cast*(.41+.09*f.wind*(1-.76*f.retrieve))-.36*f.retrieve;
     const midY=(tipY+floatY)/2,midZ=(tipZ+floatZ)/2-.05*f.cast;
     strut(white,x,tipY,tipZ,midY,midZ,.009);
     strut(white,x,midY,midZ,floatY+.064,floatZ,.009);
@@ -66,7 +67,7 @@ export function makeTackle({ball,box,ring,drum,put,strut}) {
         for(const d of [-1,1])put(ball,teal,side,h-.04+d*.029,floatZ-.147,.028,.062,.108,d*.61);
         put(ball,dark,side+.038,h+.045,floatZ+.064,.026,.026,.026);
       }
-      const size=.265+.045*f.wind+.13*f.tug;
+      const size=.265+.045*f.wind+.13*f.tug+.065*f.retrieve;
       put(ring,'#abede7',x,water+.014,floatZ,size,size,.041,halfPi);
     }
     return {grip,crank};

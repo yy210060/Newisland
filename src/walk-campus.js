@@ -89,7 +89,7 @@ function hallFinish(){
   part(0,2.095,3.52,3.94,.048,1.22,brass,'metal');
   part(0,1.961,4.081,3.81,.035,.045,brass,'metal');
   part(0,1.817,3.204,2.359,.343,.117,green);
-  inscription(group,0,1.816,3.27,2.26,.31,'東 吳 人 權 學 程','H U M A N   R I G H T S    /    S O O C H O W');
+  inscription(group,0,1.816,3.27,2.26,.31,'東吳人權學程','HUMAN RIGHTS   /   SOOCHOW','campus');
   for(const s of [-1,1])light(s*1.05,1.952,3.724,.89,.027,.06);
   part(0,.004,3.149,2.29,.008,.562,'#d9bb92','stone');
   for(const z of [3.046,3.27,3.34])part(0,.011,z,2.20,.01,.026,brass,'metal');

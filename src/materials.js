@@ -98,7 +98,8 @@ export function materialFor(name = 'paint') {
       shader.uniforms.windowZenith = windowZenith;
       shader.fragmentShader = 'uniform vec4 windowSun; uniform vec3 windowHorizon, windowZenith;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
         #if defined(USE_MAP) && defined(USE_ENVMAP)
-          float visible = 1. - smoothstep(.055, .22, length(fwidth(vMapUv)));
+          float panePixel = length(fwidth(vMapUv));
+          float visible = 1. - smoothstep(.055, .22, panePixel);
           if (visible > .001) {
             vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
             vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
@@ -114,6 +115,23 @@ export function materialFor(name = 'paint') {
             vec3 reflection = mix(windowHorizon*vec3(.15,.22,.24),skyColor,edge);
             float sunset = windowSun.z*exp(-abs(ray.y-.14)*6.);
             reflection += vec3(1.,.47,.22)*sunset;
+            // The inner rebate sits behind the reflective outer pane. Its
+            // visible jamb changes sides as we walk past, even on the
+            // instanced return windows. Skylights have no vertical jamb.
+            vec3 face = inverseTransformDirection(normal, viewMatrix);
+            float nearPane = 1. - smoothstep(.045, .115, panePixel);
+            if (nearPane > .001 && abs(face.y) < .05) {
+              vec2 slope = vec2(dot(ray.xz, vec2(face.z, -face.x)), ray.y);
+              vec2 inset = vMapUv - .5 + slope * (.082 / max(.42, 1. - grazing));
+              float band = .014 + panePixel * .44;
+              float jamb = smoothstep(.454 - band,.454 + band,max(abs(inset.x),abs(inset.y)));
+              float sill = (1. - smoothstep(-.489,-.44,inset.y)) * (1. - smoothstep(.39,.48,abs(inset.x)));
+              outgoingLight *= 1. - .43 * nearPane * jamb;
+              outgoingLight += windowHorizon * vec3(.14,.117,.092) * nearPane * sill;
+              // Give the second glass surface a fainter offset glint.
+              float ghost = 1. - smoothstep(.012,.06,abs(fract(span + .09 + .05*slope.x)-.5));
+              reflection += skyColor * .45 * ghost * nearPane;
+            }
             outgoingLight += (reflection*(.076 + grazing*.18) + skyColor * glint*.71) * windowSun.w * visible;
             outgoingLight += skyColor * visible * envMapIntensity * (.091 * gleam + .25 * grazing * grazing);
           }

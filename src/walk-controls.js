@@ -220,6 +220,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     const action=walker.ridingLift?'搭乘電梯中':lift?(lift.y>walker.feet.y?'搭電梯上樓':'搭電梯下樓'):null;
     const hallState=hall.update(walker.feet,scene.walkNight);
     const room=rooms.update(walker.feet,walker.area,scene.walkNight)??hallState;
+    walker.insideRoom = room === 'inside';
     walker.openBuilding=rooms.place?.id??(hall.hall?.visible?'campus':null);
     let door=action?null:rooms.inside??nearbyDoor(walker.feet,walker.area);
     if(!action&&!door&&trail.place&&trail.points.length&&trail.island===walker.area&&walker.feet.distanceTo(trail.points.at(-1))<2.6)
@@ -305,7 +306,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     item=null;
     study.hidden=interact.hidden=feedback.hidden=true;
     if(riding){
-      hall.update(null);rooms.update(null);walker.openBuilding=null;
+      hall.update(null);rooms.update(null);walker.openBuilding=null;walker.insideRoom=false;
       exhibits?.update(null);
       walker.fishingShore=markers?.update(null);
     }

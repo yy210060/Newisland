@@ -61,3 +61,20 @@ test('inshore and offshore wakes follow hulls and stop for berthing or reduced m
   offshore.update(32,true);
   assert.equal(trail.visible,false);
 });
+
+test('submerged rock beds taper back to sand between the island rock shelves', async ()=>{
+  const {shelfCover}=await import('../src/tidal-shelves.js');
+  const land=groundById.get('environment');
+  assert.equal(shelfCover(land.id,40),0);
+  assert.equal(shelfCover(land.id,41),1/3);
+  assert.equal(shelfCover(land.id,43),1);
+  assert.equal(shelfCover(land.id,57),0);
+  const group=new THREE.Group();
+  addShallows(group,land,createOcean().coastMaterial,seaLevel);
+  const {rockiness,uv}=group.children[0].geometry.attributes;
+  const n=uv.count/4;
+  assert.ok(rockiness.getX(43)>rockiness.getX(40));
+  const grade=i=>uv.getY(i+n)-uv.getY(i);
+  assert.ok(grade(43)<grade(40));
+  for(let i=0;i<n;i++)assert.equal(shelfCover('beach-island',i),0);
+});

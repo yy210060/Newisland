@@ -8,8 +8,8 @@ import {createTransit} from '../src/transport.js';
 import {gateZ} from '../src/entrances.js';
 import {groundById} from '../src/islands.js';
 
-function cameraAt(roots=[],ground){
-  const controller=createWalkCamera(roots,ground);
+function cameraAt(roots=[],ground,indoors,roomClip){
+  const controller=createWalkCamera(roots,ground,indoors,roomClip);
   const eye=new PerspectiveCamera(),target=new Vector3(),feet=new Vector3();
   const aim=({heading=0,pitch=0,aspect=1.6,third=true,dt=1/60,reduced=false}={})=>{
     const original=feet.clone();
@@ -21,6 +21,79 @@ function cameraAt(roots=[],ground){
   };
   return {eye,target,feet,aim,reset:controller.reset};
 }
+
+test('an abrupt entry eases the lens and shoulder, settles, and leaves no work after exiting',()=>{
+  for(const aspect of [.44,1.63]){
+    const samples=[];
+    for(const fps of [20,60]){
+      let inside=false,updates=0;
+      const {aim,eye,feet}=cameraAt([],undefined,()=>Number(inside));
+      const step=()=>aim({aspect,dt:1/fps});
+      const project=eye.updateProjectionMatrix.bind(eye);
+      eye.updateProjectionMatrix=()=>{updates++;project();};
+      const anchor=feet.clone().setY(1.05);
+      assert.ok(step());
+      const street=eye.fov,arm=eye.position.distanceTo(anchor);
+      inside=true;
+      step();
+      assert.ok(eye.fov>street && eye.fov<street+5.1);
+      assert.ok(eye.position.distanceTo(anchor)<arm && eye.position.distanceTo(anchor)>arm-.5);
+      for(let i=1;i<fps/5;i++)step();
+      samples.push(eye.fov);
+      for(let i=0;i<fps;i++)step();
+      assert.equal(eye.fov,street+10);
+      inside=false;
+      step();
+      assert.ok(eye.fov>street+4.9 && eye.fov<street+10);
+      for(let i=0;i<2*fps;i++)step();
+      assert.equal(eye.fov,street);
+      assert.ok(Math.abs(eye.position.distanceTo(anchor)-arm)<1e-7);
+      const settled=updates;
+      for(let i=0;i<fps;i++)step();
+      assert.equal(updates,settled);
+    }
+    assert.ok(Math.abs(samples[0]-samples[1])<1e-8);
+  }
+});
+
+test('a closing doorway cannot trap the lens behind a wall or snap the pitch to eye level',()=>{
+  let limit=4;
+  const {aim,eye,feet,reset}=cameraAt([],undefined,undefined,(_p,_d,arm)=>Math.min(arm,limit));
+  const anchor=feet.clone().setY(1.05),forward=new Vector3();
+  assert.ok(aim());
+  assert.equal(eye.fov,56);
+  const pitch=eye.getWorldDirection(forward).y;
+  limit=.15;
+  assert.equal(aim(),false);
+  assert.ok(eye.position.equals(anchor));
+  assert.ok(eye.fov>56 && eye.fov<59);
+  assert.ok(Math.abs(eye.getWorldDirection(forward).y-pitch)<.09);
+  for(let i=0;i<60;i++)aim();
+  assert.equal(eye.fov,67);
+  assert.ok(Math.abs(eye.getWorldDirection(forward).y)<1e-7);
+  limit=1.96;
+  let previous=eye.position.clone();
+  for(let i=0;i<70;i++){
+    aim();
+    assert.ok(eye.position.distanceTo(anchor)<=limit+1e-7);
+    assert.ok(eye.position.distanceTo(previous)<.4);
+    previous.copy(eye.position);
+  }
+  assert.ok(aim());
+  assert.equal(eye.fov,56);
+  limit=.15;
+  assert.equal(aim({reduced:true}),false);
+  assert.equal(eye.fov,67);
+  limit=4;
+  assert.ok(aim({reduced:true}));
+  assert.equal(eye.fov,56);
+  limit=.15;
+  aim();
+  reset();
+  limit=4;
+  assert.ok(aim());
+  assert.ok(eye.position.distanceTo(anchor)>3);
+});
 
 test('switching views preserves the eye bearing, feet and a visible body on phones and desktops',()=>{
   const {aim,eye,feet,target}=cameraAt();

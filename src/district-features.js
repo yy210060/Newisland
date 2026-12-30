@@ -1,4 +1,5 @@
-import { t, english } from './language.js';
+import { t } from './language.js';
+import { plaqueStyle, signTexture } from './lettering.js';
 import * as THREE from 'three';
 import { districtDesigns, waterCourt } from './district-designs.js';
 import { districtPlots } from './district-layout.js';
@@ -393,33 +394,9 @@ export function buildDistrictFeature(kit, island) {
 export function addDistrictSigns(group, labels) {
   if (!labels.length || typeof document === 'undefined') return;
   for (const { x, y, z, width, height, text, color, foreground = pale } of labels) {
-    const paper = document.createElement('canvas');
-    paper.width = 192;
-    paper.height = 96;
-    const ctx = paper.getContext('2d');
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 192, 96);
-    ctx.fillStyle = foreground;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 29px sans-serif';
-    const lines = text.map(line => t(line));
-    // Balance a long single-line English storefront name across the available board.
-    if (english && lines.length === 1 && ctx.measureText(lines[0]).width > 180) {
-      const words = lines[0].split(' ');
-      let widthNeeded = Infinity;
-      for (let i = 1; i < words.length; i++) {
-        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
-        const w = Math.max(...pair.map(line => ctx.measureText(line).width));
-        if (w < widthNeeded) {
-          lines.splice(0, lines.length, ...pair);
-          widthNeeded = w;
-        }
-      }
-    }
-    for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], 96, lines.length === 1 ? 50 : 29 + i * 38, 180);
-    const map = new THREE.CanvasTexture(paper);
-    map.colorSpace = THREE.SRGBColorSpace;
+    const map = signTexture(width*.96, height*.90, {
+      lines: text.map(line => t(line)), style: plaqueStyle(text[0]), color, foreground
+    });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(width * .96, height * .90),
       new THREE.MeshBasicMaterial({ map, toneMapped: false }));
     sign.position.set(x, y, z);

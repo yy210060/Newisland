@@ -15,6 +15,8 @@ const surfZ = waterEntry + (waterEntry - beachEntry) * (.5 + beachHeight(waterEn
 
 const coastVertex = `
   attribute float rockiness;
+  uniform vec3 selectedShore;
+  varying float shoreLight;
   uniform vec3 beachSurf;
   varying vec3 seaPoint;
   varying vec3 bedProfile;
@@ -26,6 +28,9 @@ const coastVertex = `
     }
     seaPoint = world.xyz;
     bedProfile = vec3(uv, rockiness);
+    // Match the parent terrain's origin once per vertex. Even closely
+    // spaced islands sharing this material keep independent coastlines.
+    shoreLight = selectedShore.y * (1. - step(.01, distance(modelMatrix[3].xz, selectedShore.xz)));
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
@@ -55,6 +60,7 @@ const oceanFragment = `
     uniform sampler2D seabed;
     uniform bool seeBottom;
     uniform vec3 quietCoast;
+    varying float shoreLight;
   #else
     uniform float waterLevel;
     varying vec4 rayNear, rayFar;
@@ -123,9 +129,13 @@ const oceanFragment = `
     #ifdef COAST
       vec3 offshore = color;
       ${shoals}
-      float sandEdge = smoothstep(.07,.95,bedProfile.x+.10*roughness);
+      // Follow the actual reef slope, including raised banks. At overview
+      // range this broad colour change replaces subpixel foam.
+      float sandEdge = smoothstep(.09,.96,mix(bedProfile.x,depth*.33,.41)+.07*roughness);
       vec3 lagoon = mix(waterShelf,offshore,sandEdge);
-      float through = (.12+.20*shatter + .22*closeWater*reef)*(1.-sandEdge);
+      float clearness = smoothstep(.12,.60,1.-sandEdge)*clarity;
+      lagoon += vec3(.036,.105,.071)*clearness*(1.-dark)*(1.-.76*reef);
+      float through = (.12+.14*shatter + .39*closeWater*reef + .12*clearness)*(1.-sandEdge);
       color = mix(lagoon,color,through);
     #endif
     color *= waveShade * (1.+.34*roughness*windForce);
@@ -214,6 +224,11 @@ const oceanFragment = `
     color = mix(color, skyline, smoothstep(328., 760., distant));
     #ifdef COAST
       ${littoralMist}
+      if (shoreLight > .0) {
+        float line = 1. - smoothstep(.045,.145,abs(bedProfile.x-.23));
+        float aura = 1. - smoothstep(.14,.80,bedProfile.x);
+        color += shoreLight * (line * vec3(.98,.65,.23) + aura * vec3(.24,.44,.30));
+      }
       float shoreFade = 1. - smoothstep(.44, .99, bedProfile.x);
       gl_FragColor = vec4(color, sandFade * shoreFade * (1. - smoothstep(610., 740., distant)));
     #else
@@ -246,6 +261,7 @@ export function createOcean() {
   });
   const coastMaterial = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, seabed: { value: reefBed() }, seeBottom,
+      selectedShore: { value: new THREE.Vector3() },
       quietCoast: { value:new THREE.Vector3(memorialIsland.x, memorialIsland.z, memorialIsland.radius*1.53) }
     },
     vertexShader: coastVertex, fragmentShader: oceanFragment,
@@ -269,6 +285,11 @@ export function createOcean() {
   mesh.raycast = () => {};
   return {
     mesh, coastMaterial,
+    selectCoast(site, power) {
+      const glow = coastMaterial.uniforms.selectedShore.value;
+      if (!site || site.id === memorialIsland.id) glow.y = 0;
+      else glow.set(site.x, power, site.z);
+    },
     weather(data, wet) {
       const angle = ((data?.windDirection ?? 253) + 180) * Math.PI / 180;
       uniforms.rain.value = wet ? THREE.MathUtils.clamp(.45 + (data?.rain ?? 0)*.14, .45, 1) : 0;

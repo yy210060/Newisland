@@ -20,6 +20,7 @@ import { buildPocketDetails } from './pocket-details.js';
 import { roomShade } from './room-shade.js';
 import { roofscape } from './roofscape.js';
 import { roofSculpture } from './roof-sculptures.js';
+import { memorialId } from './memorial.js';
 import { recreationFurniture, vaultedRoof, basketballNet } from './recreation-art.js';
 import { buildInterior, buildVillageShopFurniture, interiorWall, interiorShell } from './interior-art.js';
 import { satelliteBuilding } from './satellite-buildings.js';
@@ -121,6 +122,7 @@ function kit(shadows = false, contact = null, foliage = null, fabric = null) {
     },
     build() {
       const group = new THREE.Group();
+      if (this.workshopTrack) group.userData.workshopTrack=this.workshopTrack;
       for (const [key, parts] of items) {
         const [shape, surface] = key.split(':');
         const finish = surface === 'foliage' ? foliage ?? materialFor('paint')
@@ -165,6 +167,7 @@ export function makeSatelliteBuilding(id, index) {
 function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
   const height = stories * 1.15;
   const housing = opts.district === 'villa' || opts.district === 'villa-east';
+  const dressed = (opts.district && opts.district !== memorialId) || opts.helipad;
   k.part('box', x, y + .05, z, w, .26, d, opts.stone ?? '#b4ac83', 0, 0, 'stone');
   const surface = opts.surface ?? (['#ad6d53', '#ae7465', '#bb8a70'].includes(wall) ? 'brick' : 'concrete');
   const shellY = y + .18 + height / 2;
@@ -256,6 +259,14 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
       for (let i = 0; i < Math.max(1, Math.floor(d / 1.2)); i++) {
         const wz = z - d / 2 + d * ((i + .5) / Math.max(1, Math.floor(d / 1.2)));
         k.part('box', x + side * (w / 2 + .022), wy, wz, .065, .46, .36, opts.glass ?? '#557b74', 0, 0, 'glass');
+        // A projecting stone lintel and a shallower drip sill catch different
+        // sunlight on the east and west returns. Stay clear of the lamp face.
+        if (dressed) {
+          const edge = x + side * w/2;
+          k.part('box', edge + side*.082, wy+.256, wz, .181, .059, .51, opts.trim ?? '#e0d2b3', 0, 0, 'stone');
+          k.part('box', edge + side*.055, wy-.251, wz, .127, .053, .453, '#ae9e83', 0, 0, 'stone');
+          k.part('box', edge + side*.042, wy, wz+side*.195, .091, .454, .044, '#475b59', 0, 0, 'metal');
+        }
         if (housing || (f + i) % 3 !== 2) k.lamp(x + side * (w / 2 + .059), wy, wz, .018, .39, .29, '#ffd69c', 0, housing ? f * 5 + (side < 0 ? 1 : 5) : undefined);
       }
     }
@@ -278,6 +289,15 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
     k.doorSensor=[doorX,y,front];
     k.part('box',doorX,y+.63,front+.035,1.02,1.26,.068,'#223132');
     k.part('box',doorX,y+1.29,front+.105,1.17,.10,.20,'#a69d89',0,0,'metal');
+    // The sensor, bronze fascia and runner hang above both moving panels.
+    // End stops lie behind the door track, with no raised threshold.
+    k.part('box',doorX,y+1.303,front+.219,1.21,.047,.045,'#dcb471',0,0,'metal');
+    k.part('box',doorX,y+1.321,front+.257,.23,.077,.065,'#213f43',0,0,'metal');
+    k.part('box',doorX,y+1.316,front+.294,.113,.035,.017,'#7ba5ae',0,0,'glass');
+    for (const side of [-1,1]) {
+      k.part('box',doorX+side*.528,y+.64,front+.039,.041,1.22,.076,'#ad8653',0,0,'metal');
+      k.part('box',doorX+side*.459,y+1.221,front+.074,.049,.02,.033,'#efcf91',0,0,'metal');
+    }
     for(const side of [-1,1]){
       const dx=side*.506, px=doorX+side*.255;
       k.part('box',px,y+.63,front+.126,.509,1.25,.066,'#426065',0,0,'metal',dx);
@@ -287,6 +307,16 @@ function building(k, x, y, z, w, d, stories, wall, roof, opts = {}) {
     }
   } else if (!opts.openEntry && !opts.centerEntrance) {
     k.part('box', doorX, y + .65, z + d / 2 + .04, .79, 1.16, .08, '#5d6461', 0, 0, 'timber');
+    if (dressed) {
+      const front = z+d/2;
+      k.part('box',doorX,y+1.247,front+.089,1.086,.084,.192,opts.trim ?? '#d5c2a0',0,0,'stone');
+      k.part('box',doorX,y+1.277,front+.19,1.105,.039,.031,'#b78754',0,0,'metal');
+      // Brass kick plates and a recessed lower panel on each oak leaf.
+      for(const s of [-1,1]) {
+        k.part('box',doorX+s*.197,y+.324,front+.087,.308,.282,.029,'#7e5840',0,0,'timber');
+        k.part('box',doorX+s*.197,y+.151,front+.098,.374,.065,.036,'#bf975d',0,0,'metal');
+      }
+    }
     for (const side of [-1, 1]) {
       k.part('box', doorX + side * .47, y + .68, z + d / 2 + .094, .105, 1.18, .14, '#a39d8e', 0, 0, 'stone');
       k.part('box', doorX + side * .15, y + .84, z + d / 2 + .094, .243, .61, .025, '#42616c', 0, 0, 'glass');
@@ -555,6 +585,23 @@ function overseasBuilding(k, place) {
       k.lamp(x + i * w * .16, y + .72, z + d * .522, w * .10, .57, .025, '#ffdb9e');
     }
     if (shop) {
+      // The ceramics shop has a narrow left return. Both screens telescope
+      // into the long wall on the right, never swinging over the pavement.
+      const span=w*.26, door=x-w*.29, front=z+d/2;
+      k.workshopTrack=[door,y,front];
+      k.part('box',door+span*.5,y+1.163,front-.199,span*2.07,.049,.129,'#563c32',0,0,'timber');
+      for(const side of [-1,1]){
+        const px=door+side*span*.25, pz=front-(side===1?.175:.238);
+        const slide=span*(side===1?.51:1.01);
+        const panel=(dx,up,width,height,color,depth=.042,material='timber')=>
+          k.part('box',px+dx,y+up,pz,width,height,depth,color,0,0,material,slide);
+        panel(0,.74,span*.405,.68,'#79a09f',.018,'glass');
+        panel(0,.302,span*.401,.215,'#a36142',.03);
+        for(const s of [-1,1])panel(s*span*.224,.659,span*.049,.947,'#613e2f');
+        for(const up of [.198,.423,.839,1.096])panel(0,up,span*.403,.047,'#814530',.046);
+        panel(0,.945,.024,.17,'#dbaf74');
+        k.part('box',px-side*.155,y+.561,pz+.025,.027,.235,.027,'#ebbf76',0,0,'timber',slide);
+      }
       for (const [index, item] of ['wind-lion', 'pottery', 'bingata'].entries()) {
         const px = x + (index - 1) * .65;
         k.part('box', px, y + .36, z - d * .26, .58, .60, .32, '#af916b', 0, 0, 'timber');

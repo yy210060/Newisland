@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { dwell, lap, stations } from './rail-data.js';
 import { busStops, shuttleStep } from './okinawa.js';
-import { drawBusBoard, legibleBoard, shuttleBoard } from './bus-displays.js';
+import { drawBusBoard, legibleBoard, shuttleBoard, transitType } from './bus-displays.js';
 
 // Same clock as the boarding and alighting paths, including overnight wrap.
 export function platformStatus(seconds, station, reduced = false) {
@@ -58,6 +58,29 @@ export function createPlatformDisplays(infrastructure) {
     board.position.z = .025;
     sign.add(board);
   }
+  // Enamel name and a stop marker on the coastal line stay fixed. Only
+  // the recessed amber display at the right repaints with the clock.
+  function stationPlate(top,name){
+    ctx.fillStyle = '#163e4b';
+    ctx.fillRect(0,top,193,h);
+    ctx.fillStyle = '#77d8c7';
+    ctx.fillRect(10,top,5,h);
+    ctx.fillStyle = '#fffbea';
+    ctx.fillRect(4,top+24,17,17);
+    ctx.fillStyle = '#0c2636';
+    ctx.fillRect(8,top+28,9,9);
+    ctx.fillStyle = '#fffbea';
+    ctx.textAlign = 'left';
+    if(english && name.endsWith(' Station')){
+      transitType(ctx,20,.3);
+      ctx.fillText(name.slice(0,-8),28,top+20,158);
+      transitType(ctx,17,2);
+      ctx.fillText('Station',28,top+45,158);
+    }else{
+      transitType(ctx,30,1.5);
+      ctx.fillText(name,28,top+32,158);
+    }
+  }
   let publicTime,publicReduced;
   function update(seconds, reduced, gatesOnly=false) {
     if(!gatesOnly){publicTime=seconds;publicReduced=reduced;}
@@ -78,25 +101,24 @@ export function createPlatformDisplays(infrastructure) {
         display.aperture = aperture;
       }
       if (gatesOnly || !ctx || display.message === message) return;
-      display.message = message;
-      ctx.fillStyle = '#102c36';
-      ctx.fillRect(0, i * h, 320, h);
       ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#fffbea';
-      // Fit the full station name on English signs without squeezing it into one line.
-      if (english && display.name.endsWith(' Station')) {
-        ctx.font = 'bold 22px sans-serif';
-        ctx.fillText(display.name.slice(0, -8), 10, i * h + 20, 162);
-        ctx.fillText('Station', 10, i * h + 45, 162);
-      } else {
-        ctx.font = 'bold 34px sans-serif';
-        ctx.fillText(display.name, 10, i * h + 32, 162);
-      }
-      ctx.textAlign = 'right';
+      if(display.message===undefined)stationPlate(i*h,display.name);
+      display.message = message;
+      ctx.fillStyle = '#061b27';
+      ctx.fillRect(193,i*h,127,h);
       ctx.fillStyle = '#ffda69';
-      ctx.font = 'bold 30px sans-serif';
-      ctx.fillText(t(message), 310, i * h + 32, 126);
+      ctx.textAlign = 'center';
+      const countdown = message.endsWith(' 秒');
+      if(countdown){
+        transitType(ctx,31,1);
+        ctx.fillText(t(message),256,i*h+32,115);
+      }else if(english){
+        transitType(ctx,20,.5);
+        t(message).split(' ').forEach((word,line)=>ctx.fillText(word,256,i*h+20+24*line,115));
+      }else{
+        transitType(ctx,27,1);
+        ctx.fillText(message,256,i*h+32,115);
+      }
       texture.needsUpdate = true;
     });
   }

@@ -570,18 +570,26 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       '#include <roughnessmap_fragment>\nroughnessFactor = clamp(streetRoughness, .53 - rainFilm*.37, 1.);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (rainFilm > .001 && pavingPattern != 11) {
-        float grazing = 1. - clamp(abs(normal.z), 0., 1.);
+        vec3 wetEye = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+        float grazing = 1. - clamp(abs(dot(normal,wetEye)), 0., 1.);
         float sheen = .067 + .49*grazing*grazing;
         vec3 reflectedSky = rainSky * (.86 + .30 * smoothstep(-.24,.24,mineralGrain.r));
         if (puddle>.01) {
           // Follow the reflected view ray to the tree or building facing
           // this pool. Reuse the sun's G field, including in portrait shots.
-          vec3 wetEye = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
           vec3 wetRay = inverseTransformDirection(reflect(-wetEye,normal),viewMatrix);
           vec2 reach = wetRay.xz * (1.47 / max(.32,wetRay.y)) + .095*mineralGrain.gb;
           float occluder = textureLod(streetContact,maskUV+reach/(2.*streetExtent),.98).g;
           vec3 skyBand = mix(windowHorizon,windowZenith,smoothstep(.03,.86,wetRay.y));
           reflectedSky = mix(reflectedSky,skyBand,.79)*(1.-.62*occluder);
+          // A low sun paints a broken copper path across the remaining
+          // water. Fade it under trees, behind buildings and at high noon.
+          if (!quietGround && lateSun > .01) {
+            float facing = dot(wetRay.xz,windowSun.xy);
+            float gleam = smoothstep(.68,.973,facing+.052*mineralGrain.g);
+            float ray = gleam * (.31+.69*gleam) * (1.-occluder);
+            reflectedSky += vec3(1.,.55,.24) * ray * lateSun * (1.+impact);
+          }
           if (!quietGround && streetSun.w*occluder>.37) {
             // Warm light is broken up across solid façades only. Tree
             // silhouettes remain dark, even once the night lights switch on.

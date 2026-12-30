@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { districtLamp } from './district-light.js';
 import { memorialId } from './memorial.js';
+import { venueHours, taipeiHour } from './venue-clock.js';
 
 const lampMaterial = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false });
 // Frame falloff and an off-centre reading light. The signed offset is
@@ -118,6 +119,34 @@ function roomShadows(batch, clock) {
   return {awake, fades};
 }
 
+// The village grocer stays lit while the high street shutters in stages.
+// These are only lighting cues. Opening hours and shifts remain independent.
+const closingHours = { ...venueHours, campus:[7,21], office:[8,20], kokusai:[9,22] };
+function windowLevel(group, pane, minute, hour) {
+  const { seed, resident } = pane;
+  if (group.shop) return .97;
+  if (resident) {
+    // Local fallback while the resident clock loads. All the panes and the
+    // porch of one home use the same light switch.
+    const bedtime = 21.5 + resident.delay * 1.42;
+    const wake = 5.63 + resident.delay;
+    return hour >= wake && hour < bedtime ? .89 : .018;
+  }
+  if (group.hours) {
+    const [open, close] = group.hours;
+    const cleanup = (seed % 53) / 60;
+    if (hour < open - cleanup || hour >= close + cleanup) {
+      // Leave a few security lights, never dim actual signs or path lamps.
+      return seed % 8 === 0 ? .44 : .046;
+    }
+  }
+  const period = 14 + seed % 29;
+  const slot = Math.floor((minute + seed % period) / period);
+  const phase = Math.sin(slot * 21.7 + seed) * 43758.5453;
+  const occupancy = phase - Math.floor(phase);
+  return occupancy < .19 ? .028 : .53 + occupancy * .47;
+}
+
 export function windowSchedule(root, residents = [], clock = {value:0}) {
   const addresses = new Map(residents.map((p,i) => [
     p.home + '/' + (p.floor * 5 + p.room), {id:p.id,delay:(i*17%41)*.039}
@@ -131,42 +160,46 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
     let district = batch.parent;
     while (district && !district.userData.area) district = district.parent;
     const area = district?.userData.area;
+    if (area === memorialId) return;
+    const venue = batch.parent.userData.exterior;
     const tint = districtLamp(area);
     const windows = new Set(panes);
-    let paneLamp;
-    if (area !== memorialId) {
-      paneLamp = new THREE.InstancedBufferAttribute(new Float32Array(batch.count),1);
-      batch.geometry = batch.geometry.clone();
-      batch.geometry.setAttribute('paneLamp',paneLamp);
-      batch.material = facadeMaterial;
-    }
+    const paneLamp = new THREE.InstancedBufferAttribute(new Float32Array(batch.count),1);
+    batch.geometry = batch.geometry.clone();
+    batch.geometry.setAttribute('paneLamp',paneLamp);
+    batch.material = facadeMaterial;
     const porch = batch.userData.units?.flatMap((unit,i)=>unit && !windows.has(i) ? [i] : []) ?? [];
     const lights = panes.concat(porch).map(i => {
       const original = new THREE.Color();
       batch.getColorAt(i, original);
       const seed = (Math.imul(groups.length + 13, 73856093) ^ Math.imul(i + 1, 19349663)) >>> 0;
-      if (paneLamp && windows.has(i)) {
+      if (windows.has(i)) {
         paneLamp.setX(i, .27 + (seed % 47)*.01);
         original.lerp(tint,.24 + ((seed >>> 8) % 37)*.01);
       }
       const unit = batch.userData.units?.[i];
-      const resident = unit && addresses.get(batch.parent.userData.exterior + '/' + unit);
+      const resident = unit && addresses.get(venue + '/' + unit);
       return { i, original, seed, resident, window:windows.has(i), previous: -1 };
     });
-    groups.push({ batch, lights, ...(paneLamp && lights.some(p => p.resident) ? roomShadows(batch,clock) : {}) });
+    groups.push({ batch, lights, hours: closingHours[venue], shop: venue === 'village-store',
+      ...(lights.some(p => p.resident) ? roomShadows(batch,clock) : {}) });
   });
   const color = new THREE.Color();
-  return (minute, atHome) => {
-    for (const { batch, lights, awake, fades } of groups) {
+  let lastMinute, lastExposure;
+  return (minute, atHome, exposureMinute = minute) => {
+    const hour = taipeiHour(exposureMinute * 60000);
+    const unchanged = lastMinute === minute && lastExposure === exposureMinute;
+    lastMinute = minute;
+    lastExposure = exposureMinute;
+    for (const group of groups) {
+      const { batch, lights, awake, fades } = group;
+      // Only home windows need the half-second life update.
+      if (unchanged && !awake) continue;
       let changed = false;
       for (const pane of lights) {
-        const period = 14 + pane.seed % 29;
-        const slot = Math.floor((minute + pane.seed % period) / period);
-        const phase = Math.sin(slot * 21.7 + pane.seed) * 43758.5453;
-        const occupancy = phase - Math.floor(phase);
         const action = pane.resident && atHome?.(pane.resident.id);
         const level = pane.resident && atHome ? (action && action !== 'sleep' ? 1 : .018)
-          : occupancy < .19 ? .028 : .53 + occupancy * .47;
+          : windowLevel(group, pane, minute, hour);
         if (pane.previous === level) continue;
         // The porch and both facades of one address share the same delay.
         // The renderer interpolates between the half-second occupancy samples.

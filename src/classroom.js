@@ -145,3 +145,16 @@ export function classroom(actor,seconds,still=false) {
   }
   return pose;
 }
+
+// After quiet reading, the children pack up in their usual seating order.
+// Reuse the outbound half of the tested stair route; at dismissal there is
+// no reverse leg. Each child waves on arrival at their own meeting spot.
+export function afterClass(actor,seconds,still,untilClosing) {
+  const leaving = !still && actor.role==='pupil' && untilClosing<40;
+  const pose = classroom(actor,leaving?221-untilClosing:51);
+  if (actor.role==='teacher') pose.action='watch';
+  else if (pose.sit===1) pose.action='read';
+  else if (!pose.inside && pose.work>0) pose.action='farewell';
+  pose.beat=still?0:seconds;
+  return pose;
+}

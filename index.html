@@ -80,6 +80,12 @@
               </div>
               <div id="tool-panel" class="tool-panel" hidden>
                 <a class="map-button language-switch" href="?lang=en" data-language="en" lang="en" hreflang="en">English</a>
+                <label class="tool-text-size" data-map-3d>聲音來源<select id="map-audio-source">
+                  <option value="off">全部靜音</option>
+                  <option value="screen">宣傳看板</option>
+                  <option value="nature">自然音景</option>
+                  <option value="mixed">兩者混音</option>
+                </select></label>
                 <label class="tool-text-size">地圖樣式<select id="map-style"><option value="3d">3D 群島</option><option value="ink">山水長卷</option></select></label>
                 <label class="tool-text-size">文字大小<select id="map-reading-size"></select></label>
                 <label class="tool-text-size" data-map-3d>畫面品質<select id="map-quality">
@@ -306,6 +312,7 @@
             <button type="button" class="map-button" id="walk-study" aria-haspopup="dialog" hidden>讀教材與練習</button>
             <p id="walk-reading" tabindex="0" hidden></p>
             <p id="walk-help" tabindex="0" hidden>拖曳畫面環視，用左下方向盤或 WASD 移動。左右鍵轉身，Q、R 俯仰，Shift 快走，V 切換視角，E 操作物件、搭車或查看設施，C 在室內坐下或起身，G 向身旁的人打招呼，Home 回到起點，Escape 離開。</p>
+            <label class="walk-audio" id="walk-sound-picker">聲音來源<select id="walk-audio-source"></select></label>
             <span id="walk-status" class="visually-hidden" role="status"></span>
           </div>
           <div class="walk-controls">
@@ -321,7 +328,8 @@
               <button type="button" class="map-button" id="walk-place" hidden>查看設施</button>
               <div class="walk-shortcuts">
                 <button type="button" class="map-button icon-only" id="walk-notes" aria-controls="walk-reading" aria-expanded="false" aria-label="沿路觀察" title="沿路觀察"><span data-icon="enamel-book"></span></button>
-                <button type="button" class="map-button icon-only" id="walk-help-button" aria-controls="walk-help" aria-expanded="false" aria-label="操作" title="操作">?</button>
+                <button type="button" class="map-button icon-only" id="walk-help-button" aria-controls="walk-help walk-sound-picker" aria-expanded="false" aria-label="操作" title="操作">?</button>
+                <button type="button" class="map-button icon-only" id="walk-mute" aria-label="靜音" aria-pressed="false" title="靜音"><span data-icon="speaker"></span></button>
                 <button type="button" class="map-button icon-only" id="walk-photo" aria-label="儲存照片" title="儲存照片"><span data-icon="enamel-camera"></span></button>
               </div>
             </div>

@@ -266,11 +266,12 @@ export function setupPhotoMode(map, with3D, announce, readTopic) {
     walk.setAttribute('aria-busy','true');
     try{
       const {openStreet}=await import('./walk-controls.js');
+      routeId ??= scene.walkEntry;
       if(active||map.dataset.mapStyle==='ink'||!scene.scenicPhotos||!scene.beginPhoto())return;
       active=scene;
       returnFocus=trigger;
       map.classList.add('taking-photo');
-      endWalk=openStreet(map,scene,()=>{finish();scene.streetOverview();},finish,routeId);
+      endWalk=openStreet(map,scene,()=>scene.streetOverview(finish),finish,routeId);
     }catch(error){
       if(active===scene)finish();
       console.error(error);

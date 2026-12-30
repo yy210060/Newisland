@@ -1,4 +1,9 @@
 {
+  "聲音來源": "Sound",
+  "全部靜音": "Muted",
+  "自然音景": "Nature",
+  "兩者混音": "Both",
+  "自然音景載入失敗，請檢查網路連線。": "Nature sounds could not load. Check your connection.",
   "世界人權觀測島": "World Human Rights Observatory",
   "萬國人權館": "World Rights Gallery",
   "轉動地球儀": "Explore the globe",

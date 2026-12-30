@@ -1,3 +1,4 @@
+import { shelfCover } from './tidal-shelves.js';
 import { makeFishingPier } from './fishing-pier.js';
 import { terraceArt } from './terrace-art.js';
 import { mountainMaterial } from './land-materials.js';
@@ -115,6 +116,10 @@ export function setInteriorGroundOpening(ground, bounds) {
 const reefProfiles = {
   'beach-island': [1.79, .13],
   'harbor-island': [1.25, .81],
+  environment: [.97, .32],
+  indigenous: [.83, .56],
+  'leisure-island': [.91, .38],
+  observatory: [.87,.59],
   okinawa: [1.08, .65]
 };
 const armorForm = new THREE.DodecahedronGeometry(.5, 0);
@@ -133,14 +138,21 @@ export function addShallows(group, island, material, level) {
     }
   }
   const edge = makeRing(island, 1.47, level);
+  // The observatory has a circular masonry quay instead of a natural shore.
+  if (island.id === 'observatory') for (let i=0; i<ringCount; i++) {
+    const a = i * Math.PI * 2 / ringCount;
+    inner[i] = [11.55*Math.cos(a), level, 11.55*Math.sin(a)];
+    edge[i] = [16*Math.cos(a), level, 16*Math.sin(a)];
+  }
   const positions = [], uv = [], rockiness = [], indices = [];
   const steps = [0, .32, .66, 1];
   for (const [row, reach] of steps.entries()) {
     for (let i = 0; i < ringCount; i++) {
       const angle = i / ringCount * Math.PI * 2;
       const bay = .5 + .5 * Math.cos(angle * 3 + island.seed * .31);
-      const widthAt = width * (.57 + .46 * bay + .14 * Math.sin(angle * 5 + island.seed));
-      const bedType = THREE.MathUtils.clamp(rock + (bay - .5) * (island.biome === 'beach' ? .20 : .56), 0, 1);
+      const bank = shelfCover(island.id ?? island.profile, i);
+      const widthAt = width * (.57 + .12*bank + .46 * bay + .14 * Math.sin(angle * 5 + island.seed));
+      const bedType = THREE.MathUtils.clamp(rock + bank * .41 + (bay - .5) * (island.biome === 'beach' ? .20 : .56), 0, 1);
       let t = reach * widthAt;
       // Keep the second strip at the wet-sand toe. Its shader can then
       // follow the slope without lifting the water farther out to sea.
@@ -151,7 +163,7 @@ export function addShallows(group, island, material, level) {
         THREE.MathUtils.lerp(inner[i][0], edge[i][0], t), level + .016,
         THREE.MathUtils.lerp(inner[i][2], edge[i][2], t)
       );
-      uv.push(reach, .09 + (t/widthAt) ** 1.35 * (2.5 + bedType * 1.48 - bay * .52));
+      uv.push(reach, .09 + (t/widthAt) ** 1.35 * (2.5 + bedType * 1.48 - bay * .52 - bank * 1.36 * (1-reach)));
       rockiness.push(bedType);
       if (!row) continue;
       const a = (row - 1) * ringCount + i;

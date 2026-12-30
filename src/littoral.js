@@ -54,10 +54,15 @@ export const shoals = `
     vec4 bed=texture2D(seabed,bottom*.091);
     float height=bed.g*smoothstep(.12,.69,bedProfile.z);
     float detail=closeWater*smoothstep(.02,.36,height);
+    // As the tide falls, a darker crown breaks the surface. The rock
+    // face, foam and submerged sand all use the same refracted height.
+    float shallows=1.-smoothstep(.12,.68,depth-height*.48);
+    float crown=detail*shallows*smoothstep(.52,.92,height);
     reef=mix(reef,smoothstep(.02,.30,height),closeWater);
     vec3 relief=normalize(vec3((bed.b-.5)*2.7,1.,(bed.a-.5)*2.7));
     float shade=dot(relief,normalize(lightDirection+vec3(0.,.64,0.)));
     stone*=mix(1.,.40+shade*.76+.47*height,detail);
+    stone=mix(stone,vec3(.072,.104,.090)*(.88+.52*shade),crown);
     sand*=1.+(bed.r-.5)*.30*closeWater;
     depth=max(.08,depth-detail*height*.40);
     // Current over a submerged step curls only along the windward face.
@@ -73,6 +78,7 @@ export const shoals = `
     float pockets=smoothstep(.07,.58,grain+.31+waves.z*2.3);
     float burst=smoothstep(.28,.91,sin(1.24*time+4.3*bed.g+dot(p,wind)*.94));
     breaker=(.33*line+.125*border+.46*rim*burst)*pockets*closeWater*expanse;
+    breaker+=crown*(1.-crown)*burst*pockets*expanse*1.48;
     breaker*=smoothstep(.014,.14,bedProfile.x)*(.48+.48*windForce);
     // Low kelp tufts occupy the darker lee sides of the rock. The broken
     // green-grey and ochre bands are submerged beneath the same light.

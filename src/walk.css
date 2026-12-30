@@ -129,3 +129,13 @@
   /* Keep both station buttons in view if the countdown wraps to two lines. */
   #walk-tray .walk-bar:has(#walk-ticket:not([hidden])){max-height:max(61px,calc(100% - 212px))}
 }
+
+/* The walk keeps its own mute shortcut. The full mixer lives in Help. */
+#walk-help[hidden] + .walk-audio {display:none}
+.walk-audio {grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center}
+@container (max-width: 359px) {
+  #walk-tray .walk-shortcuts {
+    grid-auto-flow:row;
+    grid-template-columns:44px 44px;
+  }
+}

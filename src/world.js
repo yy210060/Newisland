@@ -83,14 +83,14 @@ import { islandMark, placeMark } from './signage.js';
 import { landmarkLots } from './architecture.js';
 import { mountainRidges } from './mountains.js';
 import { towerCenter, towerShaftBottom, towerTop } from './tower-layout.js';
-import { clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, fixedOutlineFrame, overviewHalfSize } from './map-view.js';
+import { atlasDirection, mapApproach, clearCameraDepth, interiorZoom, legacyMapSize, mapOffset, mapTarget, fixedOutlineFrame, overviewHalfSize } from './map-view.js';
 import { airportSeatPlot, plazaScreenPlot } from './streetscape-plan.js';
 
 const overviewZoomStart = 2.1;
 // Keep the lower edge of each name above the new roofs, tree crowns and hoops.
 const recreationPins = { lookout: 4.54, garden: 5.35, park: 5.65, court: 4.86 };
 
-export async function createWorld(root, islands, { onBuildStage, terrain:terrainJob, contacts, streets, nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, reduced = false, quality = 'standard' } = {}) {
+export async function createWorld(root, islands, { onBuildStage, terrain:terrainJob, contacts, streets, nearbyActions, onSelect, onPlace, onNode, onPerson, onTransport, onBridge, onZoom, onFirstFrame, onDaylight, onOverview, onReset, onHomeActivity, onInterior, onAudioError, reduced = false, quality = 'standard' } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true, powerPreference: 'high-performance' });
   const smallViewport = matchMedia('(max-width: 650px), (max-height: 600px)');
   const handset = matchMedia(handsetQuery);
@@ -162,6 +162,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const labelGroup = new THREE.Group();
   scene.add(islandGroup, labelGroup);
   const markers = new Map();
+  let selectedCoast, pointedCoast, walkEntry;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let sceneDirty = true, labelsDirty = true, labelVisible = true, animation = null, paused = false, isReduced = reduced;
@@ -317,7 +318,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   addShallows(promoGround, promoIsland, ocean.coastMaterial, seaLevel);
   promoGround.userData.area = promoIsland.id;
   islandGroup.add(promoGround);
-  const audio = makeMapAudio();
+  const listener = {};
+  const audio = makeMapAudio(onAudioError);
   const screen = createPromoScreen(invalidate, audio.attachVideo, root);
   screen.group.userData.area = promoIsland.id;
   const plazaBoard = createPlazaBoard(invalidate);
@@ -326,6 +328,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const gallery = new THREE.Group();
   gallery.position.set(observatory.x,0,observatory.z);
   gallery.userData.area = gallery.userData.place = observatory.id;
+  addShallows(gallery, observatory, ocean.coastMaterial, seaLevel);
   islandGroup.add(gallery);
   let exhibition,loadingGallery;
   function prepareGallery(){
@@ -534,6 +537,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     button.className = 'island-pin' + (island.id === 'soochow' ? ' hub-pin' : '');
     button.style.setProperty('--pin', island.color);
     button.dataset.islandId = island.id;
+    const highlight = () => { pointedCoast = island; invalidate(); };
+    const unlight = () => { if (pointedCoast === island) { pointedCoast = null; invalidate(); } };
+    button.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') highlight(); });
+    button.addEventListener('pointerleave', unlight);
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) highlight(); });
+    button.addEventListener('blur', unlight);
     // Place labels in their final language before measuring for collision avoidance.
     const name = t(island.name);
     button.setAttribute('aria-label', name);
@@ -686,7 +695,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const w = root.clientWidth, h = root.clientHeight;
     if (!w || !h) return;
     map.style.setProperty('--map-height', h + 'px');
+    // Recompose only a resting default view, never a player's orbit.
+    const home = !photo && !active && !model && !interior && !animation && !controllingCamera &&
+      camera.zoom <= 1 && controls.target.distanceToSquared(mapTarget) < 1e-6 &&
+      camera.position.clone().sub(controls.target).angleTo(atlasDirection(aspect)) < 1e-5;
     aspect = w / h;
+    if (home) {
+      camera.position.copy(controls.target).add(atlasDirection(aspect));
+      controls.update();
+    }
     const oldScale = focusScale;
     baseSize = overviewHalfSize(aspect);
     focusScale = baseSize / legacyMapSize(aspect);
@@ -719,10 +736,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     measureOverview();
     scheduleLabelLayout();
   });
-  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index, #photo-tray, .lens-dock, #nearby-actions')) hudObserver.observe(item);
+  for (const item of map.querySelectorAll('.map-hud-left, .map-header-actions, .map-footer, .map-context-bar, #index, #tool-panel, #photo-tray, .lens-dock, #nearby-actions')) hudObserver.observe(item);
   observer.observe(root);
 
   function move(nextTarget, zoom, smooth = true, direction = camera.position.clone().sub(controls.target)) {
+    if (!nextTarget.equals(controls.target) || zoom <= 1) selectedCoast = walkEntry = null;
+    pointedCoast = null;
     const offset = new THREE.Spherical().setFromVector3(direction);
     offset.phi = THREE.MathUtils.clamp(offset.phi, controls.minPolarAngle, controls.maxPolarAngle);
     const nextPosition = new THREE.Vector3().setFromSpherical(offset).add(nextTarget);
@@ -738,7 +757,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       scheduleLabelLayout();
       return;
     }
-    animation = { from: camera.position.clone(), targetFrom: controls.target.clone(), targetTo: nextTarget, to: nextPosition, zoomFrom: camera.zoom, zoomTo: zoom, start: performance.now(), duration: 660 };
+    const path = mapApproach(camera.position.clone().sub(controls.target),
+      nextPosition.clone().sub(nextTarget),camera.zoom,zoom);
+    animation = { targetFrom: controls.target.clone(), targetTo: nextTarget, to: nextPosition,
+      zoomTo: zoom, start: performance.now(), ...path };
   }
 
   function readingTarget(center, zoom, view, direction = offset) {
@@ -775,7 +797,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const zoom = (memorial ? 3.65 : 2.55) * focusScale * (view ? .82 : 1);
     const direction = memorial ? offset : camera.position.clone().sub(controls.target);
     move(readingTarget(new THREE.Vector3(item.x, .5, item.z), zoom, view, direction), zoom, !memorial, direction);
-
+    selectedCoast = item;
+    walkEntry = id;
   }
 
   function showOnly(id) {
@@ -999,6 +1022,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const ideal = overviewViewport && interiorZoom(fit, angle, overviewViewport, baseSize);
       const zoom = THREE.MathUtils.clamp(ideal || 7*focusScale, 1.65*focusScale, 21*focusScale);
       move(readingTarget(point, zoom, overviewViewport, angle), zoom, smooth, angle);
+      walkEntry = id;
       return;
     }
     const place = placesById.get(id);
@@ -1097,9 +1121,13 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         move(readingTarget(center, zoom, overviewViewport, framing), zoom, true, framing);
       } else move(center, 3.4 * focusScale, true, framing);
     }
+    if (floor === null) {
+      selectedCoast = island;
+      walkEntry = id;
+    }
   }
 
-  function reset(smooth = true, zoom = controls.minZoom, direction = offset) {
+  function reset(smooth = true, zoom = controls.minZoom, direction = atlasDirection(aspect)) {
     outwardZoom = null;
     followed = null;
     exitModel(false);
@@ -1320,11 +1348,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     let followBlend=1;
     if (animation) {
       const t = Math.min(1, (time - animation.start) / animation.duration);
-      const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-      followBlend=eased;
-      camera.position.lerpVectors(animation.from, animation.to, eased);
-      controls.target.lerpVectors(animation.targetFrom, animation.targetTo, eased);
-      camera.zoom = THREE.MathUtils.lerp(animation.zoomFrom, animation.zoomTo, eased);
+      followBlend = animation.sample(t,camera);
+      controls.target.lerpVectors(animation.targetFrom, animation.targetTo, followBlend);
+      camera.position.add(controls.target);
       camera.updateProjectionMatrix();
       if (t === 1) animation = null;
       scheduleLabelLayout();
@@ -1434,11 +1460,12 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       activitySignals.railTime=activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras?.update(dutySeconds, isReduced, tripSeconds,activitySignals);
-      updateDoors(extras?.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, running ? frame : 0, isReduced || !nearArt);
+      updateDoors(extras?.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, running ? frame : 0, isReduced || !nearArt, activitySignals.now);
       if(walker?.area!=='civic-services-island')syncCivicLift(walkers.positions, running ? frame : 0, isReduced || !nearArt);
       if (nightActive && lastHomeLight !== Math.floor(now / 500)) {
         lastHomeLight = Math.floor(now / 500);
-        updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null);
+        updateWindows(isReduced ? 0 : minute, residentClock ? id => walkers.atHome(id, now) : null,
+          Math.floor(activitySignals.now / 60000));
       }
       if (interior?.userData.occupant) {
         const action = walkers.atHome(interior.userData.occupant.id, now);
@@ -1511,8 +1538,20 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if(lamp && lamp.visible!==(lighting==='read'))setNightLights(interior,lighting==='read');
     }
     if (transit.bay.setFollowing(followed === 'west-bus')) shadowDirty = labelsDirty = sceneDirty = true;
-    audio.update(walker?.feet ?? controls.target, walker ? detailScale : camera.zoom <= 1.12 ? 1 : camera.zoom / focusScale,
-      !memorial && !interior && !model, followed === 'rail');
+    const ear = walker?.feet ?? (shot ? eye.position : frameFocus);
+    const insideRoom = Boolean(interior || walker?.insideRoom);
+    listener.x = ear.x;
+    listener.z = ear.z;
+    listener.rightX = eye.matrixWorld.elements[0];
+    listener.rightZ = eye.matrixWorld.elements[2];
+    listener.inside = insideRoom;
+    listener.quiet = Boolean(memorial || model);
+    listener.scale = shot ? detailScale : camera.zoom <= 1.12 ? 1 : detailScale;
+    listener.wind = weatherNow?.wind ?? 7;
+    listener.rain = air.wet ? Math.min(1,.64+(weatherNow?.rain ?? 0)*.06) : 0;
+    listener.night = nightActive;
+    audio.update(walker?.feet ?? controls.target, walker ? detailScale : camera.zoom <= 1.12 ? 1 : detailScale,
+      !memorial && !insideRoom && !model, followed === 'rail', listener);
     if (climber) {
       const { x, z } = controls.target;
       const nearTower = !model && !interior && camera.zoom / focusScale >= 2.6 &&
@@ -1592,6 +1631,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     revealResident(followed && !photo && !interior && !model && !memorial && walkers.lookup(followed),camera,renderer.domElement);
     scene.fog.near = shot ? Math.max(7,eye.position.distanceTo(frameFocus)*.86) : camera.position.distanceTo(controls.target) + (interior || model ? 100 : air.fogNear);
     scene.fog.far = scene.fog.near + air.fogRange;
+    ocean.selectCoast(photo || memorial || interior || model || followed ? null : pointedCoast ?? selectedCoast,
+      pointedCoast || (animation && !isReduced) ? .83 : .38);
     ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog, handset.matches);
     if(shot?.highland){
       if(!panorama){panorama=cloudSea();scene.add(panorama.mesh);}
@@ -1693,6 +1734,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (visible) invalidateView();
     },
     audio: {
+      setMode(value) { audio.setMode(value); if (value==='nature') screen.mute(); },
       setMuted(value) { audio.setMuted(value); if (value) screen.mute(); },
       setVisible: audio.setVisible,
       start() { audio.start(); screen.resume(); }
@@ -1785,6 +1827,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const zoom=THREE.MathUtils.clamp(interiorZoom([22,18],direction,view,baseSize),1.8*focusScale,controls.maxZoom);
       const center=new THREE.Vector3(observatory.x,4,observatory.z);
       move(readingTarget(center,zoom,view,direction),zoom,true,direction);
+      selectedCoast = observatory;
+      walkEntry = observatory.id;
       return true;
     },
     focusPromo() {
@@ -1837,7 +1881,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (memorial || photo) return false;
       photo = {onMagnification,session:photoSession(scene,transit,mountainRides),controlsEnabled:controls.enabled,forecast:weatherNow, synced:followsClock, night:nightActive, time:'auto', sky:'auto', season:'auto', depth:0,
         center:controls.target.clone(), zoom:camera.zoom, direction:camera.position.clone().sub(controls.target),
-        followed, rotating:controls.autoRotate};
+        followed, selectedCoast, walkEntry, rotating:controls.autoRotate};
       followed = animation = null;
       controls.autoRotate = false;
       invalidateView();
@@ -1890,6 +1934,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     get walkStaff(){return extras?.neighbours;},
     get walkSolids(){return [islandGroup,terrain,streetLights.group];},
     get walkReduced(){return isReduced;},
+    get walkEntry(){
+      if (followed || memorial || model || interior || westView) return;
+      if (walkEntry && (!selectedCoast || animation ||
+          Math.hypot(selectedCoast.x-controls.target.x,selectedCoast.z-controls.target.z)<selectedCoast.radius+14)) return walkEntry;
+      if (camera.zoom/focusScale<1.6) return;
+      // A pan can also frame an island without selecting a nameplate.
+      for (const island of mainMapIslands) {
+        if (island.id !== memorialId && Math.hypot(controls.target.x-island.x,controls.target.z-island.z)<island.radius)
+          return island.id;
+      }
+    },
     setStreet(controller,createAvatar) {
       if(!photo)return;
       photo.session.street=controller;
@@ -1897,7 +1952,17 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       refreshWalkAvatar();
     },
     redrawStreet(){ if(photo?.session.walking)invalidate(); },
-    streetOverview(){ onReset?.(); },
+    streetOverview(finish) {
+      // Lift off over the actual exit rather than the original entry point.
+      // Escape still returns to the saved map without moving its camera.
+      const walker = photo?.session.walking;
+      const feet = walker?.feet.clone();
+      finish();
+      if (feet && !isReduced && !paused) {
+        move(feet, 4.1*focusScale, false, offset);
+      }
+      onReset?.();
+    },
     streetGlobe(x,y){
       if(!photo?.session.walking)return false;
       const rect=canvas.getBoundingClientRect();
@@ -1961,6 +2026,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       configureWeather(previous.forecast);
       onDaylight?.(nightActive);
       move(previous.center, previous.zoom, false, previous.direction);
+      selectedCoast = previous.selectedCoast;
+      walkEntry = previous.walkEntry;
       invalidateView();
     },
     setWeather(data, synced = true) {

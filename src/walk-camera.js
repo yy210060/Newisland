@@ -140,23 +140,34 @@ function occluders(roots) {
   };
 }
 
+// Stop at the exact value once the remaining change is subpixel. Otherwise
+// a stationary camera keeps invalidating its projection long after entry.
+function follow(value,target,rate,dt){
+  return !dt || value===undefined || Math.abs(value-target)<.0001
+    ? target : MathUtils.damp(value,target,rate,dt);
+}
+
 export function createWalkCamera(solids=[],floor,indoors,roomClip) {
   const anchor=new Vector3(),direction=new Vector3(),end=new Vector3();
-  let clip,reach,hidden=false;
-  function reset(){reach=undefined;hidden=false;}
+  let clip,reach,room,shoulder,hidden=false;
+  function reset(){reach=room=shoulder=undefined;hidden=false;}
   function aim(view,focus,aspect,feet,heading,pitch,third,dt=1/60,reduced=false){
+    const frame=!reduced && dt>0 && dt<.25?dt:0;
     const ratio=aspect>0&&Number.isFinite(aspect)?aspect:1;
     const narrow=1-MathUtils.smoothstep(ratio,.56,1.5);
     const dx=Math.sin(heading), dz=-Math.cos(heading);
     const tilt=MathUtils.clamp(pitch,-1.3,1.3);
     anchor.copy(feet);
     anchor.y+=1.05;
-    const tight=indoors?.(feet)??0;
+    let distance=0;
     if(!third)reset();
     else{
       clip??=occluders(solids);
-      const arm=3.08+.25*narrow-tight*(.83+.12*narrow);
-      const rise=MathUtils.clamp(.34-tilt-.028*tight,-.21,1.34);
+      // Ease the desired composition before testing the current room's
+      // walls. Never interpolate two camera points across a door jamb.
+      room=follow(room,MathUtils.clamp(indoors?.(feet)??0,0,1),14,frame);
+      const arm=3.08+.25*narrow-room*(.83+.12*narrow);
+      const rise=MathUtils.clamp(.34-tilt-.028*room,-.21,1.34);
       direction.set(-dx*Math.cos(rise),Math.sin(rise),-dz*Math.cos(rise));
       end.copy(anchor).addScaledVector(direction,arm);
       const surface=floor?.(end.x,end.z,feet.y);
@@ -168,19 +179,26 @@ export function createWalkCamera(solids=[],floor,indoors,roomClip) {
       const available=clip(anchor,direction,roomClip?.(anchor,direction,arm)??arm,heading,.12);
       // Retract immediately, ease back only when the entire view is clear.
       // One extra handspan on release avoids flashing in and out at corners.
-      reach=reduced||dt<=0||reach===undefined||available<reach?available:
-        MathUtils.damp(reach,available,9,Math.max(0,dt));
-      hidden=reach<(hidden?1.15:.95);
+      reach=available<reach?available:follow(reach,available,9,frame);
+      // Fold in before the lens reaches the avatar. A sudden obstruction
+      // can shorten the arm immediately while the lens and pitch keep
+      // easing. On release both stay within the newly tested corridor.
+      const clearance=MathUtils.smoothstep(reach,.60,1.38);
+      shoulder=follow(shoulder,clearance,16,frame);
+      distance=reach*Math.min(shoulder,clearance);
+      hidden=distance<(hidden?1.15:.95);
     }
     const visible=third&&!hidden;
-    if(visible){
-      view.position.copy(anchor).addScaledVector(direction,reach);
+    view.position.copy(anchor);
+    if(third)view.position.addScaledVector(direction,distance);
+    if(shoulder===1 && distance>0){
       focus.copy(anchor);
     }else{
-      view.position.copy(anchor);
-      focus.set(dx*Math.cos(tilt),Math.sin(tilt),dz*Math.cos(tilt)).multiplyScalar(2.8).add(anchor);
+      const look=third?MathUtils.lerp(tilt,-Math.asin(direction.y),shoulder):tilt;
+      const length=third?MathUtils.lerp(2.8,Math.max(.05,distance),shoulder):2.8;
+      focus.set(dx*Math.cos(look),Math.sin(look),dz*Math.cos(look)).multiplyScalar(length).add(view.position);
     }
-    const fov=visible?56+18*narrow+tight*10:67+18*narrow;
+    const fov=67+18*narrow-(third?shoulder*(11-10*room):0);
     if(view.fov!==fov||view.near!==.035||view.aspect!==ratio){
       view.aspect=ratio;
       view.fov=fov;

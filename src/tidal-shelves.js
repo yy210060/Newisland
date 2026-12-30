@@ -27,6 +27,18 @@ const banks = {
   'mall-island':['armor',6,13,58,65],
   'housing-services-island':['stone',27,36,81,89]
 };
+// Submerged continuation of the modelled rocks. Taper at both ends of
+// each bank so clear water returns at ramps and in the swimming channel.
+export function shelfCover(id, spoke) {
+  const spec = banks[id];
+  if (!spec) return 0;
+  for (let i=1; i<spec.length; i+=2) {
+    const reach = Math.min(spoke-spec[i],spec[i+1]-spoke);
+    if (reach >= 0) return Math.min(1,(reach+1)/3);
+  }
+  return 0;
+}
+
 const tint = {
   stone:['#486665','#999585','#d4c2a5'],
   armor:['#526467','#929c9e','#d7d3c4'],

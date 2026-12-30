@@ -81,6 +81,21 @@ export function residentGesture(gait, seconds, index, greeting, neighbour, shopp
       p.yaw=bearing*(.18+talk*.32);
       p.pitch=.095*Math.sin(seconds*5)*talk+.04;
     }
+  } else if (neighbour?.stroll && !neighbour.location) {
+    // The first neighbour slows on the pavement and looks over. Their
+    // friend catches up, answers, and starts the conversation on the way back.
+    const {elapsed:t,guest}=neighbour;
+    const hello=pulse(t,10.25,14.25,.74),reply=pulse(t,16.76,20.91,.70);
+    const wave=pulse(t,guest?11.96:10.71,guest?13.14:11.91,.32);
+    p.yaw=bearing*(hello*(guest?.50:.66)+reply*(guest?.59:.43));
+    p.nod=.17*(pulse(t,guest?11.55:12.95,guest?12.23:13.67,.29)
+      +pulse(t,guest?19.65:18.06,guest?20.36:18.85,.32));
+    p.pitch=p.nod-.06*pulse(t,14.5,16.36,.62);
+    p.lean=-.035*p.yaw;
+    if(!rain && neighbour.handFree){
+      p.lift=.81*wave;
+      p.wave=.53*wave*Math.sin(t*9.8);
+    }
   } else if (neighbour?.point && !neighbour.location) {
     const age=neighbour.elapsed;
     const near=pulse(age,5.1,17.54,.75);

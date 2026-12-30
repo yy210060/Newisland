@@ -1,6 +1,6 @@
 import {createCarerTrip} from './carer-trips.js';
 import {lapDuration,lapStart,sampleLap,sitOutside} from './cat-lap.js';
-import {readyClock,soloClock,teaStop,parting,carerWindow,afterTrip} from './carer-walk.js';
+import {readyClock,soloClock,teaStop,parting,carerWindow,afterTrip,carerWalk} from './carer-walk.js';
 import {gardenCat,petHome} from './pet-home.js';
 import {gardenLoop,verandaVisit} from './cat-routine.js';
 import { benchVisit } from './pet-activities.js';
@@ -8,6 +8,7 @@ import { MathUtils, Vector3 } from 'three';
 import { groundById } from './islands.js';
 import { joinedFootRoute, pathDistance, walkLoop, walkPosition } from './routes.js';
 import { petDestination } from './terrace-motion.js';
+import { localApproach, petRecognition } from './pet-recognition.js';
 
 function districtAt(point) {
   let best, distance = Infinity;
@@ -29,6 +30,7 @@ export function createPetMovement(pet, index) {
   const garden=pet.id===gardenCat&&pet.kind==='cat';
   const visit = garden?verandaVisit():pet.island==='children' && pet.kind==='cat' && benchVisit(loop);
   const care = garden ? {clock:0,distance:null,stop:0,motion:0,waiting:false} : null;
+  const returnPose=garden?{}:null;
   const actions = pet.kind==='cat' ? [['stretch',2.6],['groom',3.5],['look',1.7]]
     : [['sniff',2.6],['play',2.5],['nap',5.8],['look',1.6]];
   // Stable paw preference and tempo. Alternate the listening and shaking
@@ -37,6 +39,7 @@ export function createPetMovement(pet, index) {
   const tempo=[1,.91,1.12,.96,1.06,.86][character%6];
   let sequence=character, looks=character;
   const ahead=new Vector3();
+  const notice=petRecognition();
 
   // A pet runs a few extra steps along the existing walk. Only the leaf
   // can drift sideways. Velocities and paw phases follow distance travelled.
@@ -65,7 +68,8 @@ export function createPetMovement(pet, index) {
 
   function along(path, distance, dt, halt) {
     const chase=update.leaf && update.leaf.elapsed>update.leaf.launch;
-    const target = halt ? 0 : Math.min(chase ? speed*1.42 : speed, Math.sqrt(2.2 * Math.max(0, distance)));
+    const pace=chase?1.42:1+.37*(update.friend?.weight??0);
+    const target = halt ? 0 : Math.min(speed*pace, Math.sqrt(2.2 * Math.max(0, distance)));
     velocity += Math.max(-dt * 1.8, Math.min(dt * 1.8, target - velocity));
     const walked = Math.min(distance, velocity * dt);
     return walked;
@@ -163,10 +167,16 @@ export function createPetMovement(pet, index) {
     }
   }
 
-  function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false) {
+  function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false, passers=null) {
     const dt = Math.max(0, Math.min(.08, seconds - previous));
     previous = seconds;
     if(owner || sheltered)update.leaf=null;
+    // A brief trot uses the existing loop or the owner's approach. Never
+    // draw a direct path across a building, bridge, or a resting place.
+    const free=!sheltered && !still && !update.activity && !update.leaf;
+    const locals=free && !garden && !following && !owner && passers?.length ? passers : null;
+    if(locals)walkPosition(loop,((travel+1)%length)/length,ahead);
+    update.friend=notice(seconds,point,ahead,locals,free && !wait ? owner : null);
     // A stationary first frame also gives the cat a place to rest.
     if(garden && still && !owner && !following && seconds===0 && !update.activity){
       travel=visit.distance;
@@ -203,6 +213,21 @@ export function createPetMovement(pet, index) {
       }
       a.elapsed=Math.min(a.duration,a.elapsed+tick);
       visit.sample(a,point);
+      // Look through the water window only on visits where he is actually
+      // coming up the path. Delay the first sip, never his refill or her exit.
+      a.watch=0;
+      if(a.elapsed>=3.36 && a.elapsed<5.11 && !owner && !care.away){
+        const walker=carerWalk(seconds,false,returnPose,care);
+        if(walker.motion>0 && Math.cos(walker.angle)>.95 && walker.z< -1.25 &&
+           walker.z> -4.8 && Math.abs(walker.x-.70)<.04){
+          const smooth=MathUtils.smoothstep;
+          const watch=smooth(a.elapsed,3.36,3.99)*(1-smooth(a.elapsed,4.27,4.91));
+          const bearing=Math.atan2(walker.x-(point.x-visit.center.x),walker.z-(point.z-visit.center.z));
+          a.turn+=(bearing-a.turn-.35)*watch;
+          a.watch=watch;
+          a.drink*=smooth(a.elapsed,4.79,5.11);
+        }
+      }
       if(a.elapsed>=a.duration){
         update.activity=null;
         if(care.waiting){
@@ -235,7 +260,8 @@ export function createPetMovement(pet, index) {
       if (owner && !wait && seconds >= readyAt && (route?.returning || !destination || owner.distanceToSquared(destination) > 1.1)) {
         readyAt = seconds + .72;
         const from = districtAt(point), to = districtAt(owner);
-        const next = from && to && joinedFootRoute(from, point.clone(), to, owner);
+        const nearby=from && from===to && localApproach(walkLoop(from),point,owner);
+        const next = nearby || from && to && joinedFootRoute(from, point.clone(), to, owner);
         if (next?.length > 1) {
           route = next;
           routeLength = pathDistance(route);

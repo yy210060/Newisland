@@ -103,6 +103,7 @@ async function loadWorld() {
     primeMapArt();
     await opening.stage(1);
     world = await createWorld($('#viewport'), islands, { onSelect: openIsland,
+      onAudioError: () => announce(t('自然音景載入失敗，請檢查網路連線。')),
       onPlace: (id, floor) => id === 'promo' ? promo.goToScreen() : openPlace(id, floor), onNode: openNode,
       onHomeActivity: community.homeStatus,
       nearbyActions: {
@@ -127,6 +128,7 @@ async function loadWorld() {
     world.labels(labelsOn);
     world.pinKeyboard(indexPanel.hidden);
     world.setWeather(sceneWeather, skySynced);
+    world.audio.setMode(soundMode);
     world.audio.setMuted(audioMuted);
     syncMapVisibility();
     community.publishWorld();
@@ -218,13 +220,39 @@ const soundButton = $('[data-action="sound"]');
 const audioKey = 'scu-atlas-muted';
 let audioMuted = readLocal(audioKey, true) === true;
 
-function updateSoundButton() {
-  const label = audioMuted ? '取消靜音' : '靜音';
-  soundButton.title = label;
-  updatePressed(soundButton, audioMuted);
-  soundButton.firstElementChild.innerHTML = icon(audioMuted ? 'silent' : 'speaker', 17);
-}
+const modeKey = 'scu-atlas-sound-source';
+const savedMode = readLocal(modeKey,'screen');
+let soundMode = ['screen','nature','mixed'].includes(savedMode) ? savedMode : 'screen';
+const sourcePicker = $('#map-audio-source'), walkPicker = $('#walk-audio-source');
+walkPicker.append(...Array.from(sourcePicker.options,option=>option.cloneNode(true)));
+const walkMute = $('#walk-mute');
 
+function updateSoundButton() {
+  const label = t(audioMuted ? '取消靜音' : '靜音');
+  sourcePicker.value = walkPicker.value = audioMuted ? 'off' : soundMode;
+  for (const button of [soundButton,walkMute]) {
+    button.title = label;
+    button.setAttribute('aria-label',label);
+    updatePressed(button, audioMuted);
+    button.firstElementChild.innerHTML = icon(audioMuted ? 'silent' : 'speaker', 17);
+  }
+}
+function applySound(muted) {
+  audioMuted = muted;
+  storeLocal(audioKey, audioMuted);
+  updateSoundButton();
+  world?.audio.setMode(soundMode);
+  world?.audio.setMuted(audioMuted);
+  if (!audioMuted) world?.audio.start();
+}
+for(const picker of [sourcePicker,walkPicker])picker.addEventListener('change',()=>{
+  if(picker.value!=='off') {
+    soundMode=picker.value;
+    storeLocal(modeKey,soundMode);
+  }
+  applySound(picker.value==='off');
+});
+walkMute.addEventListener('click',()=>applySound(!audioMuted));
 updateSoundButton();
 new IntersectionObserver(([entry]) => {
   mapVisible = entry.isIntersecting;
@@ -232,7 +260,7 @@ new IntersectionObserver(([entry]) => {
 }).observe(map);
 for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) map.addEventListener(type, event => {
   if (audioMuted || event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-  if (mapStyle === '3d' && !event.target.closest?.('[data-action="sound"]')) world?.audio.start();
+  if (mapStyle === '3d' && !event.target.closest?.('[data-action="sound"], #walk-mute')) world?.audio.start();
 }, true);
 const indexPanel = $('#index');
 const fullscreenButton = $('[data-action="full-map"]');
@@ -1283,13 +1311,7 @@ document.addEventListener('click', event => {
     case 'zoom-out': world?.zoom(1 / 1.24); break;
     case 'reset': resetMap(); break;
     case 'night': community.manualNight(); setNight(!night); persistProgress(); break;
-    case 'sound':
-      audioMuted = !audioMuted;
-      storeLocal(audioKey, audioMuted);
-      updateSoundButton();
-      world?.audio.setMuted(audioMuted);
-      if (!audioMuted) world?.audio.start();
-      break;
+    case 'sound': applySound(!audioMuted); break;
     case 'orbit': {
       orbiting = !orbiting;
       syncActivity();

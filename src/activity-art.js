@@ -58,6 +58,14 @@ export function activityArt({put,ball,box,drum,ring,joint}){
     const nod=()=>{hands.tilt=.12+.1*Math.sin(t*3.7);};
     switch(p.job?.carry?p.job.action:p.action){
       case 'walk':break;
+      case 'farewell': {
+        const lift = pulse(cycle(t + actor.departure,6),.3,3.7,.55);
+        hands.look=.32*wave;
+        hands.tilt=-.14*lift;
+        left(-.141,.491,.106);
+        right(.172+lift*(.068+.07*Math.sin(t*6.9)),.302+.478*lift,.059+.088*lift);
+        break;
+      }
       case 'listen':
       case 'answer':
       case 'hand':

@@ -41,6 +41,50 @@ function readingTrip(guest) {
   return trip;
 }
 
+// Follow the existing public walk from the west flats. Leave in single
+// file, then the first person waits for their friend on the wider pavement.
+// Use the same lanes on return so nobody cuts across at the turn.
+let westWalk;
+const strollDuration=31;
+function walkWest(distance,guest,point) {
+  if(!westWalk){
+    const path=footPath('villa','housing-services-island:9');
+    const tangent=path.at(-1).clone().sub(path.at(-2)).normalize();
+    westWalk={path,length:pathDistance(path),tangent};
+  }
+  const {path,length,tangent}=westWalk;
+  walkPosition(path,distance/length,point);
+  const lane=(guest?-.44:.44)*MathUtils.smoothstep(distance,1.46,3.35);
+  point.x+=lane*tangent.z;
+  point.z-=lane*tangent.x;
+  return point;
+}
+
+function stroll(host,friend,guest,elapsed) {
+  const t=Math.min(elapsed,strollDuration-elapsed);
+  const start=guest?1.28:0, step=Math.max(0,t-start), indoors=step<6.8;
+  const distance=Math.min(6.18,Math.max(0,step-6.8)
+    -(guest?0:1.28*MathUtils.smoothstep(step,10,13)));
+  const point=new Vector3(),person=guest?friend:host;
+  let angle;
+  if(indoors)residencePosition(person,1-step/6.8,point);
+  else {
+    walkWest(distance,guest,point);
+    if(distance===6.18){
+      const {tangent}=westWalk;
+      const turn=MathUtils.smoothstep(elapsed,14.3,15.12)+MathUtils.smoothstep(elapsed,15.97,16.7);
+      angle=Math.atan2(tangent.x,tangent.z)+(guest?1:-1)*Math.PI*.5*turn;
+    }
+  }
+  return {host,partner:guest?host:friend,guest,point,elapsed,stroll:true,distance,
+    handFree:!person.usesWheelchair,label:'和鄰居散步',action:'walk',sit:0,angle,location:indoors?person.id:null,
+    x:0,z:.21+2.59*clamp(step/6.8)};
+}
+
+export function strollCompanion(walk,point){
+  return walkWest(Math.max(0,walk.distance-.72),walk.guest,point);
+}
+
 // Only share time that both neighbours already have off. The return to their
 // own suites meets the next ordinary activity at the central aisle.
 export function meetings(states,now,rain) {
@@ -59,13 +103,20 @@ export function meetings(states,now,rain) {
     if (overlap<39 || time<0 || time>=overlap) continue;
     const village=!!host.shop;
     const shore=host.room===4 && host.home==='villa-east' && overlap>=78 && !host.usesWheelchair && !friend.usesWheelchair;
-    const end=shore ? 76 : village ? 46.64 : 24;
+    // The west outing fits entirely inside the same small break as the
+    // mountain shuttle. Its booking takes precedence on excursion days.
+    const west=host.home==='villa' && host.room===4 && overlap>=24+strollDuration+2;
+    const end=shore ? 76 : west ? 24+strollDuration : village ? 46.64 : 24;
     if (time>=end || overlap<end+2) continue;
     const outside=village && time>=24;
     const game=(Math.floor(a.startsAt/480000)+Number(host.id.slice(-2)))%3===0;
     for (const person of [host,friend]) {
       const guest=person===friend;
       const partner=guest?host:friend;
+      if (west && time>=24) {
+        active.set(person.id,stroll(host,friend,guest,time-24));
+        continue;
+      }
       if (shore && time>=24) {
         const elapsed=time-24, trip=readingTrip(guest);
         const t=Math.max(0,Math.min(elapsed,end-time)-(guest?1.08:0));

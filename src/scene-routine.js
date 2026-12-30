@@ -74,12 +74,16 @@ function fish(actor,local,still,out) {
   out.lift=still?0:fade(atBasket,1.53,2.18);
   // A small bite every so often, with a short tug and slower release.
   const t=local;
-  const tug=mod(t-16,29);
+  const tug=t<16?0:mod(t-16,29);
   out.tug=still?0:out.cast*fade(tug,12,12.52)*(1-fade(tug,12.52,14.35));
   out.surface=still?0:out.cast*fade(tug,11.8,12.5)*(1-fade(tug,12.5,13.5));
   out.bob=still?0:Math.sin(t*2.45)*.011+Math.sin(t*1.19)*.008;
   out.wind=still?0:Math.sin(t*.82);
-  out.reel=fullTurn*(1-out.cast)*3 + out.tug*1.6;
+  // Three complete turns take up the slack after a nibble. Let the line
+  // drift back out with the current without reversing the crank.
+  const winding=still || actor.period-local+tug<22 ? 0 : fade(tug,13.05,16.75);
+  out.retrieve=out.cast*winding*(1-fade(tug,17,22));
+  out.reel=fullTurn*((1-out.cast)*3 + winding*3);
   return out;
 }
 

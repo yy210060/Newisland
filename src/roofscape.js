@@ -86,6 +86,20 @@ export function roofscape(k, id, x, y, z, w, d) {
         box(cx,.236,cz,.014,.013,d*.263,'#7ea3b7');
       }
     }
+    // Ventilated inverter cabinets on the two service strips beside the
+    // solar array. Louvres are pitched away from the roof, not painted on.
+    for (const side of [-1,1]) {
+      const cx = side*w*.438, cz = -d*.22, span = w*.095;
+      box(cx,.063,cz,span+.046,.126,.84,slate);
+      box(cx,.309,cz,span,.38,.736,'#80968d');
+      box(cx,.516,cz,span+.067,.055,.806,'#e4d9be');
+      box(cx,.304,cz+.377,span*.87,.301,.026,slate);
+      for (let i=0;i<4;i++) {
+        k.part('box',x+cx,y+.201+i*.069,z+cz+.403,span*.81,.028,.085,'#c5cbb7',0,.4,'metal');
+      }
+      // Carry the cabling into the base of the nearest array.
+      box(cx-side*w*.056,.087,cz,w*.073,.054,.069,brass);
+    }
   } else if (id === 'air' || id === 'airport' || id === 'disability') {
     skylight(0,0,w*.74,d*.45,5);
   } else if (id === 'expression' || id === 'migration') {

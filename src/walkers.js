@@ -14,7 +14,7 @@ import { entranceAt, stairRhythm, stairFoot } from './terrace-motion.js';
 import { createParking } from './parking.js';
 import { onSharedBike, ridePlan, ridePosition, steerBike } from './bridge-rides.js';
 import { makeMotorcycle } from './motorcycle.js';
-import { meetings, shoreCompanion, visitPosition } from './neighbourhood.js';
+import { meetings, shoreCompanion, strollCompanion, visitPosition } from './neighbourhood.js';
 import { curledPet } from './sleeping-pet.js';
 import { positionInSuite, roomDirection, homeActivity } from './resident-home.js';
 import { mapSkeleton, poseMapSide } from './map-skeleton.js';
@@ -24,6 +24,7 @@ import { advanceGait, petScale, petStride, quadrupedStep, standingScale, walking
 import { bodyStep, humanStep } from './human-gait.js';
 import { residentAppearance } from './resident-appearance.js';
 import { followLeaf, petPosture } from './pet-activities.js';
+import { lookUp } from './pet-recognition.js';
 import { driftingLeaves } from './pet-leaf.js';
 import { gardenCat } from './pet-home.js';
 import { createPetMovement } from './pet-motion.js';
@@ -178,6 +179,7 @@ export function createWalkers(transit, invalidate, signals) {
   const coats = animals.map(petAppearance);
   const sleepers = new Map();
   const petMovement = animals.map(createPetMovement);
+  const passers=[];
   const gardenPet = petMovement[animals.findIndex(pet => pet.id === gardenCat)];
   const leaves=driftingLeaves(group,animals.length);
   const peopleGait = people.map(person => ({ style:walkingStyle(person), skeleton: mapSkeleton(), angle: 0, phase: 0, motion: 0, pedal: 0,
@@ -258,6 +260,7 @@ export function createWalkers(transit, invalidate, signals) {
     mountainVisits(encounters,present,now);
     showShuttle(encounters,!!cutaway);
     traffic.begin();
+    passers.length=0;
     greetings.begin(now,!reduced && !cutaway && group.visible);
     transfers.clear();
     passBall.visible = false;
@@ -451,12 +454,12 @@ export function createWalkers(transit, invalidate, signals) {
       const waitingForTrain=riding && now>=trip.train.arrive && now<trip.train.board;
       const sheltered = atSuite || atLift || waitingForTrain || railStep?.crossing || returning && west.sheltered || homeIsland && Math.abs(point.x - homeIsland.x - home.local[0]) < home.size[0] * .5 &&
         Math.abs(point.z - homeIsland.z - home.local[1]) < home.size[1] * .5 + .42;
-      const quayWalk = meeting?.shore && !meeting.location && !meeting.shelter;
-      const exposed = !sheltered && rain && (travel || quayWalk);
+      const sharedWalk = (meeting?.shore || meeting?.stroll) && !meeting.location && !meeting.shelter;
+      const exposed = !sheltered && rain && (travel || sharedWalk);
       // One coat and one umbrella keep the two neighbours' canopies apart.
       const sharedBike = onSharedBike(trip?.plan,motorTime);
       const handsBusy = sharedBike || service && (service.id === 'fire' || service.phase === 'return');
-      const umbrella = exposed && !handsBusy && (profile?.rain ?? (quayWalk && meeting.guest ? 'coat' : 'umbrella')) === 'umbrella';
+      const umbrella = exposed && !handsBusy && (profile?.rain ?? (sharedWalk && meeting.guest ? 'coat' : 'umbrella')) === 'umbrella';
       if (exposed && !umbrella) outfit = '#d7ae62';
       if (outfitPreview?.id === person.id) outfit = outfits[outfitPreview.outfit]?.color ?? outfit;
       const wheelchair = person.usesWheelchair;
@@ -490,6 +493,8 @@ export function createWalkers(transit, invalidate, signals) {
       const target = targets[index];
       target.canTalk = !resting && !cycle && !atSuite && !meeting && !atLift && !riding &&
         !sharedBike && pose!=='row' && service?.phase!=='respond';
+      if(target.canTalk && !reduced && !rain && !cutaway && travel && person.kind==='resident' &&
+          !entrance && !continuing && !sheltered && Math.abs(point.y-1.7)<.04)passers.push(target);
       let greeting = passing && greetings.pass(person,point,angle);
       // A visitor may be greeted without altering anyone's timetable,
       // stride or route. Hands stay on wheel rims and umbrellas.
@@ -702,11 +707,12 @@ export function createWalkers(transit, invalidate, signals) {
       const waiting = state?.phase === 'sleep' || state?.phase === 'okinawa' || state?.phase === 'duck-outing' ||
         state?.destination === 'wheel' && state.phase === 'hobby' || modes.get(companion) === 'rail' ||
         modes.get(companion) === 'motorcycle' || modes.get(companion) === 'plane' || modes.get(companion) === 'bike' || owner?.y > 2.45 || owner?.y < .9;
-      petMovement[index](seconds, owner, waiting, petNext, rain || reduced, sun, reduced);
+      petMovement[index](seconds, owner, waiting, petNext, rain || reduced, sun, reduced, passers);
       const suite = cutaway?.occupant;
       const walk = encounters.get(companion);
-      const outing = walk?.point && !walk.excursion && !walk.location && (walk.shore || !rain);
+      const outing = walk?.point && !walk.excursion && !walk.location && (walk.shore || walk.stroll || !rain);
       if (outing && walk.shore) shoreCompanion(walk,petNext);
+      else if (outing && walk.stroll) strollCompanion(walk,petNext);
       else if (outing) {
         // Follow the same public walkway, slightly behind the owner.
         const ownerGait = peopleGait[people.findIndex(p=>p.id===companion)];
@@ -763,6 +769,8 @@ export function createWalkers(transit, invalidate, signals) {
       const side = Math.sin(gait.angle), front = Math.cos(gait.angle);
       const gesture = petGesture(gait,seconds,index,cat,rain && !indoors,waiting,owner,point);
       petPosture(gesture, action, cat);
+      const friend=petMovement[index].friend;
+      if(friend && !action && !outing && !indoors && !hidden && !reduced)lookUp(gesture,friend,point,gait.angle,seconds,cat);
       if(leaf){
         followLeaf(gesture,leaf,point,gait.angle);
         if(!distant(pet.id,point))leaves.show(leaf);

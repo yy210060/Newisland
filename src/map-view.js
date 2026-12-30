@@ -9,6 +9,19 @@ import { towerCenter, towerTop } from './tower-layout.js';
 export const mapTarget = new THREE.Vector3(0, 0, 8);
 export const mapOffset = new THREE.Vector3(21, 125, 91);
 
+// The local coast is elongated north/south. A higher, more northerly
+// view separates the islands on a phone. A shallower one gives an extra
+// row of facades to a wide screen. Keep the same camera radius throughout.
+export function atlasDirection(aspect) {
+  const base = new THREE.Spherical().setFromVector3(mapOffset);
+  const portrait = 1 - THREE.MathUtils.smoothstep(aspect, .64, 1.03);
+  const wide = THREE.MathUtils.smoothstep(aspect, 1.12, 1.84);
+  base.phi = THREE.MathUtils.lerp(base.phi, THREE.MathUtils.degToRad(22), portrait);
+  base.theta = THREE.MathUtils.lerp(base.theta, THREE.MathUtils.degToRad(-8), portrait);
+  base.phi = THREE.MathUtils.lerp(base.phi, THREE.MathUtils.degToRad(49), wide);
+  return new THREE.Vector3().setFromSpherical(base);
+}
+
 const direction = mapOffset.clone().normalize();
 const horizontal = new THREE.Vector3(direction.z, 0, -direction.x).normalize();
 const vertical = direction.clone().cross(horizontal);
@@ -117,4 +130,27 @@ export function interiorZoom(size, direction, view, baseSize) {
   const availableHeight = Math.max(1, view.height - view.top - view.bottom - 18);
   return 2 * baseSize / view.height * .88 *
     Math.min(availableWidth / extent(right), availableHeight / extent(up));
+}
+
+// Follow the shortest arc around the point of interest, even at north.
+// For a long push-in, travel across the map while the view is still wide.
+// This avoids a last-second sideways rush across a doorway at high zoom.
+export function mapApproach(from, to, zoomFrom, zoomTo) {
+  const start = new THREE.Spherical().setFromVector3(from);
+  const end = new THREE.Spherical().setFromVector3(to);
+  const arc = Math.atan2(Math.sin(end.theta-start.theta),Math.cos(end.theta-start.theta));
+  const ratio = zoomTo/zoomFrom;
+  const duration = Math.min(980, 560 + 115*Math.abs(Math.log(ratio)) + Math.abs(arc)*74);
+  return {
+    duration,
+    sample(t, camera) {
+      const u = THREE.MathUtils.smootherstep(t,0,1);
+      const magnification = ratio**u;
+      camera.zoom = t>=1 ? zoomTo : zoomFrom*magnification;
+      camera.position.setFromSphericalCoords(
+        THREE.MathUtils.lerp(start.radius,end.radius,u),
+        THREE.MathUtils.lerp(start.phi,end.phi,u), start.theta+u*arc);
+      return Math.abs(ratio-1)<.001 ? u : (1-1/magnification)/(1-1/ratio);
+    }
+  };
 }
