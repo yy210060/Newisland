@@ -1,8 +1,12 @@
+import {walkWidths} from './path-widths.js';
 import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 
 // Crossings follow the exact tangent of the footway at each end.
+function crossing(island,z,slope,post){
+  return {z,slope,post,half:walkWidths(island).loop/2*Math.hypot(1,slope)};
+}
 export const crossings = [
-  {z:1.447, slope:-.52, post:3.25}, {z:37.924, slope:-.025, post:36.25}
+  crossing('mall-island',1.447,-.52,3.25),crossing('housing-services-island',37.924,-.025,36.25)
 ];
 
 const paint='#fff0c9';
@@ -54,7 +58,7 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
     lamps.setMatrixAt(i,transform.makeScale(w,h,d).premultiply(rotation.makeRotationZ(angle)).setPosition(p));
     lamps.setColorAt(i,color);
   }
-  const zones=crossings.map(({z,slope,post},i)=>{
+  const zones=crossings.map(({z,slope,post,half},i)=>{
     const figures=[];
     for(const side of [-1,1]) {
       const center=deckPoint(post,side*.99);
@@ -91,7 +95,7 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
       const end=u=>deckPoint(z+u*slope+side*1.19,u,.009);
       beam(end(x-.346),end(x+.346),.079,.012,paint);
     }
-    return {x:deckPoint(z).x,z,slope,figures,busy:false,lit:false};
+    return {x:deckPoint(z).x,z,slope,half,figures,busy:false,lit:false};
   });
   const occupied=new Array(bayCount).fill(null);
   for(const home of [false,true]) for(let i=0;i<bayCount;i++) {
@@ -107,14 +111,18 @@ export function bridgeSignals(box,beam,deckPoint,parkingBay) {
     lamps.setColorAt(4+bayCount+slot,home===true?amber:clear);
     lamps.instanceColor.needsUpdate=true;
   }
-  function sense(seconds,reduced,people,modes) {
+  function onCrossing(p,zone){
+    if(Math.abs(p.z-zone.z)>zone.half+1 || p.y<1.4 || p.y>2.24)return false;
+    const dx=p.x-zone.x;
+    return Math.abs(dx)<=1.49 && Math.abs(p.z-zone.z-zone.slope*dx)<=zone.half+.19;
+  }
+  function sense(seconds,reduced,people,modes,visitor) {
     for(const [i,zone] of zones.entries()){
       const wasBusy=zone.busy;
-      zone.busy=false;
-      for(const [id,p] of people) {
-        if(Math.abs(p.z-zone.z)>1.8 || p.y<1.4 || p.y>2.24)continue;
-        const dx=p.x-zone.x;
-        if(Math.abs(dx)>1.49 || Math.abs(p.z-zone.z-zone.slope*dx)>.91)continue;
+      zone.busy=!!(visitor?.feet && !visitor.onBoard && !visitor.ridingLift && !visitor.insideRoom &&
+        onCrossing(visitor.feet,zone));
+      if(!zone.busy)for(const [id,p] of people) {
+        if(!onCrossing(p,zone))continue;
         if(modes.get(id)!=='ground' && modes.get(id)!=='bike')continue;
         zone.busy=true;
         break;

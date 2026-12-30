@@ -67,6 +67,13 @@ export function relief(id,x,z){
     const profile=.38*Math.max(0,1-peak)**2+.29*Math.max(0,1-spur)**2;
     height=Math.hypot(height,crown*(1+profile));
   }
+  // Cut a level notch in the western ridge for the courthouse circuit.
+  // The inset spans the neighbouring half-unit terrain vertices, too.
+  if(id==='justice' && x<-7.5 && height) {
+    const edge=Math.max(0,Math.abs(z-3.74)-.76,Math.abs(x+10.26)-1.05);
+    const t=Math.min(1,edge/.85);
+    height*=t*t*(3-2*t);
+  }
   if(id==='disability' && height) {
     // Ease the eastern ridge into the automatic entrance and bus stop.
     // Extend the flat plane by one terrain cell beyond the boarding path.

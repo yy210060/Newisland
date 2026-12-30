@@ -66,7 +66,7 @@ for (const island of [...islands, ...dailyIslands, inset, ...overseasIslands]) {
   const ring = Array.from({ length: 16 }, (_, i) => {
     const angle = i * Math.PI / 8;
     // Keep the red-tile homes on their original village lanes as the coast grows.
-    const r = shore(angle, island.biome==='village' ? 17 : island.radius, island.seed) * .73;
+    const r = shore(angle, island.biome==='village' ? 17 : island.ringRadius ?? island.radius, island.seed) * .73;
     const z = Math.sin(angle) * r * island.along;
     const y = island.biome === 'beach' ? beachHeight(z) : 1.7;
     const vector = new THREE.Vector3(island.x + Math.cos(angle) * r, y, island.z + z);
@@ -349,7 +349,7 @@ export function residencePosition({ floor, home, room }, progress, result) {
   return residenceSleepPosition(floor, home, room, result).lerp(path.at(-1), THREE.MathUtils.smoothstep(1 - progress, 0, .1));
 }
 
-export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, ramp = false) {
+export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, ramp = false, booked) {
   if (!Number.isFinite(epoch) || placesById.get(state.from)?.island === placesById.get(state.destination)?.island) return null;
   if (usesPromenade(footPath(state.from,state.destination))) return null;
   const availableFrom = state.startsAt + enterSeconds * 1000;
@@ -367,12 +367,17 @@ export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, r
     const phase = out.station.arrival * 1000;
     const cycle = Math.ceil((arrive - epoch - phase - (dwell - 1.1) * 1000) / (lap * 1000));
     const stationArrival = epoch + cycle * lap * 1000 + phase;
-    const board = Math.max(arrive, stationArrival + 300);
     const depart = stationArrival + dwell * 1000;
+    // One open door with a waiting position on either side. Let the
+    // outgoing passenger clear the sill before the first inward crossing.
+    const used=booked?.get(depart)??0;
+    const slot=arrive>stationArrival+1630 || (used&1) ? 1 : 0;
+    if(used&(1<<slot))continue;
+    const board = Math.max(arrive, stationArrival + (slot ? 2450 : 1480));
     const disembark = stationArrival + travel * 1000;
     const finish = disembark + 1000 + back.seconds * 1000;
     if (depart - board < 750 || finish > availableUntil || board - arrive > 10_000) continue;
-    if (!best || finish < best.finish) best = { out, back, availableFrom, arrive, board, depart, disembark, finish };
+    if (!best || finish < best.finish) best = { out, back, availableFrom, arrive, board, depart, disembark, finish, slot };
   }
   return best;
 }
@@ -380,7 +385,14 @@ export function railItinerary(state, epoch, enterSeconds = 0, exitSeconds = 0, r
 export function railPosition(trip, now, train, result) {
   const { out, back } = trip;
   if (now < trip.arrive) return { point: walkPosition(out.path, (now - trip.availableFrom) / (trip.arrive - trip.availableFrom), result), onboard: false };
-  if (now < trip.board) return { point: result.copy(out.path.at(-1)), onboard: false };
+  if (now < trip.board) {
+    result.copy(out.path.at(-1));
+    // Short connections may have no time to reach the lateral waiting
+    // mark. Walk only as far as the return to the door permits.
+    const reach=Math.min(now-trip.arrive,trip.board-now)/820;
+    if(trip.slot!=null)result.lerp(stationGate(out.station).wait[trip.slot],Math.min(1,reach));
+    return {point:result,onboard:false};
+  }
   // Keep the booking clock intact while showing the walk through the
   // open gates. Only the part inside the train is hidden from the map.
   if (now < trip.board + 750) {

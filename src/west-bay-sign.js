@@ -1,3 +1,4 @@
+import {fitSignLight} from './sign-light.js';
 import {CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace} from 'three';
 import {english, t} from './language.js';
 import {routePlate,transitType} from './bus-displays.js';
@@ -17,6 +18,7 @@ export function westBaySign(group) {
   const sign = new Mesh(new PlaneGeometry(4.35,1.02),new MeshBasicMaterial({map,toneMapped:false}));
   sign.position.set(-67.95,3.51,30.77).add(bayShift);
   sign.rotation.x = -.18;
+  fitSignLight(sign,stops[1].name,'transit');
   sign.name = 'west-bay-departures';
   sign.userData.transport = 'west-bay';
   group.add(sign);

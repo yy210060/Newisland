@@ -149,3 +149,17 @@ test('an occupied crosswalk causes gradual braking before the stop line, in both
     assert.equal(signals.yieldToCrossing(point(1.75),forward),false);
   }
 });
+
+test('a visitor on the outer stripe of either widened crossing triggers both approaches',()=>{
+  const {signals}=makeScooterBridge();
+  for(const {z,half} of crossings){
+    const visitor={feet:deckPoint(z+half-.02)};
+    for(const onBoard of [false,true]){
+      visitor.onBoard=onBoard;
+      signals.sense(1,true,new Map(),new Map(),visitor);
+      for(const sign of [-1,1]){
+        assert.equal(signals.yieldToCrossing(deckPoint(z-1.9*sign),new Vector3(0,0,sign)),!onBoard);
+      }
+    }
+  }
+});

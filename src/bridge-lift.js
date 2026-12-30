@@ -44,6 +44,9 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
   const accent = bridgeDesigns[destination].color;
   const {bar,finish} = assembly(root,'lift-frame');
   const high = rise + headroom, end = depth/2, edge = width/2;
+  // Keep handles, side walls and guides at fixed offsets from each
+  // threshold edge, including the collision strips inside the cabin.
+  const cabSide=edge-.10;
   function lamp(x,y,z,w,h,d,paint) {
     const at = new THREE.Vector3(x,y,z).applyQuaternion(root.quaternion).add(base);
     lamps.push({x:at.x,y:at.y,z:at.z,w,h,d,paint,angle});
@@ -52,8 +55,8 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
   for (const side of [-1,1]) {
     const x = (edge+.084)*side;
     // Anchor the seaward feet where the shoreline falls away.
-    bar(side*.94,-1.12,.58,.39,1.96,.48,basalt);
-    bar(side*.94,-.48,.58,.46,.19,.56,steel);
+    bar(side*(edge-.085),-1.12,.58,.39,1.96,.48,basalt);
+    bar(side*(edge-.085),-.48,.58,.46,.19,.56,steel);
     bar(x,.065,0,.25,.18,1.89,basalt);
     bar(x,.178,0,.226,.046,1.85,trim);
     for (const sign of [-1,1]) {
@@ -72,12 +75,12 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
     for (const y of [.81,2.13,rise-.14,rise+.8,high-.25])
       bar(x,y,0,.112,.062,1.52,y===rise-.14 ? accent : steel);
     for (const z of [-.41,.41]) {
-      bar(side*1.015,high/2,z,.065,high,.072,ink);
-      bar(side*1.052,high/2,z,.018,high,.047,trim);
+      bar(side*(edge-.010),high/2,z,.065,high,.072,ink);
+      bar(side*(edge+.027),high/2,z,.018,high,.047,trim);
     }
-    bar(side*1.15,high/2,0,.07,high,.084,steel);
+    bar(side*(edge+.125),high/2,0,.07,high,.084,steel);
     for (const sign of [-1,1])
-      lamp(side*1.209,high/2,sign*.806,.026,high-.98,.038,'#85cbd2');
+      lamp(side*(edge+.184),high/2,sign*.806,.026,high-.98,.038,'#85cbd2');
     // Bearing pads and diagonal knee braces end at the underside of the deck.
     const bx=side*(edge-.105);
     bar(bx,rise-.405,end+.4,.24,.16,.80,ink);
@@ -93,63 +96,64 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
     bar(side*(edge-.065),rise+.431,end+.48,.11,.078,.93,accent);
     lamp(side*(edge-.065),rise+.483,end+.48,.054,.029,.79,'#ffdf9c');
   }
-  bar(0,-.287,.55,2.41,.267,.67,basalt);
-  bar(0,-.177,.73,2.44,.061,.36,steel);
+  bar(0,-.287,.55,width+.36,.267,.67,basalt);
+  bar(0,-.177,.73,width+.39,.061,.36,steel);
   bar(0,rise-.417,end+.14,width+.12,.18,.25,steel);
   // Recessed roof lantern, standing seams and deep, contrasting fascia.
-  bar(0,high+.015,0,2.58,.144,2.14,ink);
-  bar(0,high+.109,0,2.63,.069,2.19,accent);
-  bar(0,high+.171,0,2.53,.064,2.09,trim);
-  bar(0,high+.232,0,1.84,.07,1.44,steel);
-  bar(0,high+.278,0,1.72,.033,1.32,'#4d818c');
-  for (const x of [-.86,-.43,0,.43,.86]) bar(x,high+.312,0,.041,.042,1.38,trim);
-  for (const z of [-.66,0,.66]) bar(0,high+.307,z,1.74,.025,.037,steel);
+  bar(0,high+.015,0,width+.53,.144,2.14,ink);
+  bar(0,high+.109,0,width+.58,.069,2.19,accent);
+  bar(0,high+.171,0,width+.48,.064,2.09,trim);
+  bar(0,high+.232,0,width-.21,.07,1.44,steel);
+  bar(0,high+.278,0,width-.33,.033,1.32,'#4d818c');
+  for (const x of [-1,-.5,0,.5,1]) bar(x*(edge-.165),high+.312,0,.041,.042,1.38,trim);
+  for (const z of [-.66,0,.66]) bar(0,high+.307,z,width-.31,.025,.037,steel);
 
   for (const [level,sign] of [[0,-1],[rise,1]]) {
     // The lower and upper gates open on opposite sides of the shaft.
-    for(const x of [-.925,.925]) recordRail(root,[x,level+.72,-end],[x,level+.72,end],.108);
-    recordRail(root,[-.925,level+.72,-sign*end],[.925,level+.72,-sign*end]);
+    for(const x of [-cabSide,cabSide]) recordRail(root,[x,level+.72,-end],[x,level+.72,end],.108);
+    recordRail(root,[-cabSide,level+.72,-sign*end],[cabSide,level+.72,-sign*end]);
     const z = sign*(end+.107);
-    bar(0,level+2.19,z,2.22,.235,.204,steel);
-    bar(0,level+2.083,z+sign*.10,2.13,.041,.094,accent);
+    bar(0,level+2.19,z,width+.17,.235,.204,steel);
+    bar(0,level+2.083,z+sign*.10,width+.08,.041,.094,accent);
     bar(0,level+2.20,z+sign*.114,.66,.175,.04,ink);
     for (const side of [-1,1]) {
       bar(side*.062,level+2.20,z+sign*.146,.167,.043,.032,mint,0,side*sign*.56);
-      bar(side*1.04,level+.87,z+sign*.104,.132,.37,.088,ink);
-      bar(side*1.04,level+.9,z+sign*.156,.072,.072,.027,gold);
-      bar(side*1.04,level+.798,z+sign*.156,.073,.026,.027,trim);
-      lamp(side*1.04,level+.9,z+sign*.174,.058,.059,.013,'#f9cf7e');
+      bar(side*(edge+.015),level+.87,z+sign*.104,.132,.37,.088,ink);
+      bar(side*(edge+.015),level+.9,z+sign*.156,.072,.072,.027,gold);
+      bar(side*(edge+.015),level+.798,z+sign*.156,.073,.026,.027,trim);
+      lamp(side*(edge+.015),level+.9,z+sign*.174,.058,.059,.013,'#f9cf7e');
     }
-    lamp(0,level+2.051,z,1.63,.035,.098,'#ffebc2');
+    lamp(0,level+2.051,z,width-.42,.035,.098,'#ffebc2');
     lamp(0,level+2.20,z+sign*.17,.22,.042,.02,'#79f5d6');
   }
   finish();
 
   const cab = assembly(root,'lift-cabin');
-  cab.bar(0,carHeight,0,1.97,.095,1.37,steel);
-  cab.bar(0,carHeight-.058,0,1.76,.036,1.2,'#fff0bd');
+  cab.bar(0,carHeight,0,width-.08,.095,1.37,steel);
+  cab.bar(0,carHeight-.058,0,width-.29,.036,1.2,'#fff0bd');
   for (const side of [-1,1]) {
-    const x = side*.925;
+    const x = side*cabSide;
     cab.bar(x,.135,0,.105,.234,1.35,ink);
     cab.bar(x,.286,0,.108,.064,1.35,accent);
     cab.bar(x,.722,0,.058,.071,1.32,trim);
     cab.bar(x,1.875,0,.117,.113,1.35,accent);
-    cab.bar(side*1.195,.68,0,.064,.42,.15,gold);
-    cab.bar(side*1.155,.68,0,.139,.115,.105,ink);
+    cab.bar(side*(edge+.17),.68,0,.064,.42,.15,gold);
+    cab.bar(side*(edge+.13),.68,0,.139,.115,.105,ink);
     for (const z of [-.64,.64]) cab.bar(x,carHeight*.5,z,.09,carHeight,.078,steel);
-    for (const z of [-.52,.52]) cab.bar(side*.852,.73,z,.125,.05,.057,steel);
-    cab.bar(side*.789,.73,0,.047,.058,1.12,gold);
+    for (const z of [-.52,.52]) cab.bar(side*(edge-.173),.73,z,.125,.05,.057,steel);
+    cab.bar(side*(edge-.236),.73,0,.047,.058,1.12,gold);
   }
   const cabin = cab.finish();
   const gates = [];
   for (const [y,sign] of [[0,-1],[rise,1]]) for (const side of [-1,1]) {
     const gate = assembly(root,'lift-gate');
     const z = sign*(end+.033);
-    gate.bar(0,y+.184,z,.99,.32,.047,steel);
-    gate.bar(0,y+.364,z,.99,.036,.056,accent);
-    for (const h of [.76,1.84,2.016]) gate.bar(0,y+h,z,.99,.061,.054,trim);
-    for (const u of [-.46,.46]) gate.bar(u,y+1.035,z,.057,2.019,.076,ink);
-    for (const u of [-.22,0,.22]) gate.bar(u,y+1.09,z,.024,1.50,.041,steel);
+    const leaf=edge-.035;
+    gate.bar(0,y+.184,z,leaf,.32,.047,steel);
+    gate.bar(0,y+.364,z,leaf,.036,.056,accent);
+    for (const h of [.76,1.84,2.016]) gate.bar(0,y+h,z,leaf,.061,.054,trim);
+    for (const u of [-leaf/2+.035,leaf/2-.035]) gate.bar(u,y+1.035,z,.057,2.019,.076,ink);
+    for (const u of [-leaf*.222,0,leaf*.222]) gate.bar(u,y+1.09,z,.024,1.50,.041,steel);
     gates.push({mesh:gate.finish(),side,sign});
   }
   function move(height) {
@@ -158,7 +162,7 @@ export function fitLift(group, base, angle, rise, depth, width, destination, lam
       const gap=sign<0 ? height : rise-height;
       const open=1-THREE.MathUtils.smoothstep(gap,.025,.65);
       mesh.scale.x=1-.91*open;
-      mesh.position.x=side*(.5+.456*open);
+      mesh.position.x=side*((edge-.025)/2+(edge-.113)*.5*open);
     }
   }
   move(0);

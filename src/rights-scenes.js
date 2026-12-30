@@ -1,4 +1,5 @@
 import {observationPlots} from './city-observations.js';
+import {ateliers} from './district-ateliers.js';
 import {english} from './language.js';
 
 const navy='#254150',iron='#44616a',milk='#fff1cc',honey='#ffc44a',teal='#168b85',
@@ -244,8 +245,10 @@ function boardingBay({box,soft,drum,sign,lamp}) {
   for(const s of sides)box(honey,.401+s*.36,.0935,.309,.059,.026,run,slope);
   // Follow the entrance's three ribs to the first warning field, then
   // turn east. A second dot field marks the foot of the ramp.
+  const sill=ateliers.disability[1]+.779-observationPlots.disability[1];
+  const turn=.65;
   for(const n of [-1,0,1]) {
-    box(honey,-1.46+n*.126,.015,-.61,.073,.027,2.52);
+    box(honey,-1.46+n*.126,.015,(sill+turn)/2,.073,.027,turn-sill);
     box(honey,-.807,.015,.861+n*.126,.946,.027,.073);
   }
   for(const u of [-1.46,-.155])for(const i of [-1,0,1])for(const j of [-1,0,1])

@@ -1,3 +1,5 @@
+import {taipeiHour} from './venue-clock.js';
+import {signProjector,signFitting,signLevel} from './sign-light.js';
 import { lampSearch } from './lamp-search.js';
 import * as THREE from 'three';
 import { groundById, links, dailyLinks } from './islands.js';
@@ -56,12 +58,21 @@ function lightHalos(sources) {
   return halo;
 }
 
-export function makeStreetLights(posts, railLights) {
+export function makeStreetLights(posts, railLights, landmarks, infrastructure) {
   const group = new THREE.Group();
   const studs = [...groundById.values()].flatMap(island =>
     pathStuds(island, posts.filter(p => p.island === island.id)));
   const anchors = posts.map(({x,y,z,height}) => [x,y+.095,z,height<1 ? 1.6 : 2.28]);
+  const entries=[];
   for (const place of places) {
+    if(place.interior){
+      const fitting=signFitting(place.name,place.model);
+      const seed=.5+.5*Math.sin(place.local[0]*1.972+place.local[1]*8.31);
+      // Small porches already have a lantern next to the entrance.
+      // Reduce the fill under the eave so wet stone keeps its texture.
+      const porch=place.model==='village-home';
+      entries.push({i:anchors.length,fitting,seed,porch});
+    }
     const island = groundById.get(place.island);
     const t = terraces[place.id];
     if (t) {
@@ -85,7 +96,7 @@ export function makeStreetLights(posts, railLights) {
   const size = 64, bytes = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const r = Math.min(1, Math.hypot(x / (size - 1) * 2 - 1, y / (size - 1) * 2 - 1));
-    bytes.set([255, 208, 135, 185 * (1 - r * r) ** 3], (y * size + x) * 4);
+    bytes.set([255, 255, 255, 185 * (1 - r * r) ** 3], (y * size + x) * 4);
   }
   const map = new THREE.DataTexture(bytes, size, size);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -125,7 +136,7 @@ export function makeStreetLights(posts, railLights) {
     new THREE.MeshStandardMaterial({color:'#ffedbf', roughness:.35}), posts.length);
   const markers = markNightLight(new THREE.InstancedMesh(new THREE.CylinderGeometry(.083,.089,.039,8),
     new THREE.MeshBasicMaterial({color:'#ffc37e',toneMapped:false}), studs.length));
-  const white = new THREE.Color(1,1,1), soft = new THREE.Color(.22,.22,.22);
+  const white = new THREE.Color('#ffd087'), soft = white.clone().multiplyScalar(.22);
   anchors.forEach(([x, y, z, size, landing], i) => {
     pools.setColorAt(i, landing ? soft : white);
     stamp.position.set(x, y, z);
@@ -164,8 +175,36 @@ export function makeStreetLights(posts, railLights) {
     group.add(light);
     return light;
   });
+  // Keep four dynamic street lights on the night lens. The fourth is a
+  // cut-off luminaire, reused for a sign or the furthest active street post.
+  const spot = new THREE.SpotLight('#ffd8a1',0,10,1.28,.74,2);
+  spot.visible=false;
+  if (landmarks) group.add(spot,spot.target);
+  const {signs,project}=signProjector([landmarks,infrastructure].filter(Boolean),spot);
+  const lightTint=new THREE.Color();
+  let minute,dusk;
   return {
     group,
+    signs(target,dark,now,close,inside){
+      signs(target,dark,now,close,inside);
+      const tick=Math.floor(now/60000);
+      if(minute===tick && dusk===dark)return;
+      minute=tick;
+      dusk=dark;
+      if(!dark)return;
+      // These thin pools are visible from the aerial map, long before
+      // a visitor is near enough to load an actual shop front.
+      const hour=taipeiHour(now);
+      for(const {i,fitting,seed,porch} of entries){
+        const point=anchors[i];
+        const level=signLevel(fitting,hour,dark,seed);
+        point.fitting=fitting;
+        point.level=level;
+        point.porch=porch;
+        pools.setColorAt(i,lightTint.copy(fitting.spill).multiplyScalar((point[4] ? .22 : porch ? .27 : .77)*level));
+      }
+      pools.instanceColor.needsUpdate=true;
+    },
     wetness(amount) { wet.value = amount; },
     focus(target, night, close, mobile=false) {
       tops.material.emissive.set(night ? 0xffc974 : 0x000000);
@@ -177,7 +216,16 @@ export function makeStreetLights(posts, railLights) {
         const point = nearest[i];
         const landing = point?.[4];
         light.intensity = point ? (landing ? 5.5 : 10) : 0;
+        if(point?.fitting){
+          light.color.copy(point.fitting.spill);
+          light.intensity*=(.2+.58*point.level)*(point.porch ? .34 : 1);
+        }else light.color.set('#ffd8a1');
         if (point) light.position.set(point[0], point[1] + 1.46, point[2]);
+      }
+      if(landmarks){
+        const use=Boolean(night&&close);
+        if(use)lights[3].visible=false;
+        project(use,lights[3]);
       }
     }
   };

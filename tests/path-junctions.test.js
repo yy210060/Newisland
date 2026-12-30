@@ -5,7 +5,9 @@ import { groundById } from '../src/islands.js';
 import { islandFootways } from '../src/routes.js';
 import { buildKerbs, kerbBlocks, promenade } from '../src/promenade.js';
 import { paintFootways } from '../src/path-junctions.js';
-import { streetLayout } from '../src/street-layout.js';
+import { overlapsCorridor, streetLayout } from '../src/street-layout.js';
+import { stationAccess, stationWalkwayWidth } from '../src/rail-geometry.js';
+import { stations } from '../src/rail-data.js';
 import { terraces, entranceLine, terraceExit } from '../src/terraces.js';
 import { schoolShell } from '../src/entrances.js';
 import { placesById, buildingAccess } from '../src/places.js';
@@ -82,15 +84,39 @@ test('the school path joins the shared landing at full width and both routes rea
 test('every lift entry expands smoothly and is full width at the sill', () => {
   for (const [id,{base,axis}] of bridgeLobbies) {
     const g=groundById.get(id);
-    const entry=streetLayout(g).walks.find(w=>w.taper);
+    const entry=streetLayout(g).walks.find(w=>w.lift);
     const [[ax,az], [bx,bz]]=entry.lines[0];
     assert.ok(Math.hypot(ax+g.x-base.x+lobbyApproach*axis.x,az+g.z-base.z+lobbyApproach*axis.z)<1e-6);
     const mask=sample([{...entry,lines:[[[0,0],[Math.hypot(bx-ax,bz-az),0]]]}]);
-    assert.equal(mask(0,.70),0);
-    assert.equal(mask(entry.taper/2,.79),255);
-    assert.equal(mask(entry.taper/2,.88),0);
+    assert.equal(entry.entryWidth,1.70);
+    assert.equal(entry.width,2.40);
+    const middle=(entry.entryWidth+entry.width)/4;
+    assert.equal(mask(0,entry.entryWidth/2-.04),255);
+    assert.equal(mask(0,entry.entryWidth/2+.04),0);
+    assert.equal(mask(entry.taper/2,middle-.04),255);
+    assert.equal(mask(entry.taper/2,middle+.04),0);
     assert.equal(mask(entry.taper,entry.width/2-.04),255);
     assert.equal(mask(entry.taper,entry.width/2+.04),0);
+  }
+});
+
+test('eight shoreline entries widen to meet both edges of the station deck without crossing kerbs', () => {
+  for (const station of stations) {
+    const island=groundById.get(station.island), plan=promenade(island);
+    const entry=plan.walks.find(w=>w.taper && w.width===stationWalkwayWidth);
+    if (station.island==='housing') {
+      assert.equal(entry,undefined);
+      continue;
+    }
+    const {shore,landing}=stationAccess(station);
+    const [line]=entry.lines, [[a,b],[x,z]]=line;
+    assert.ok(Math.hypot(x+island.x-shore.x,z+island.z-shore.z)<.001);
+    assert.ok(Math.abs(Math.hypot(x-a,z-b)-entry.taper)<.001);
+    assert.equal(entry.entryWidth,1.7);
+    assert.ok(!kerbBlocks(island,plan).some(polygon=>overlapsCorridor(polygon,{line,width:entry.width})));
+    const mask=sample(plan.walks,512,1.34*island.radius*Math.max(1,island.along));
+    const dir=landing.clone().sub(shore).setY(0).normalize();
+    for (const u of [-1.02,-.7,0,.7,1.02]) assert.equal(mask(x+dir.z*u,z-dir.x*u),255,station.name);
   }
 });
 

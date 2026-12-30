@@ -1,10 +1,10 @@
 import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
-import {stationAccess, stationFeeder} from './rail-geometry.js';
+import {stationAccess, stationFeeder, stationFeederHalf} from './rail-geometry.js';
 import {stations} from './rail-data.js';
 import {nightBatch} from './night-lighting.js';
 import {bridgeRibbon} from './bridge-deck.js';
-import {bayShift} from './west-bay.js';
+import {bayShift, shelterWalkWidth} from './west-bay.js';
 import {westLiftY} from './west-bay-passengers.js';
 
 const navy='#214759',teal='#358a83',ivory='#f3ead4',amber='#dfa451';
@@ -92,16 +92,18 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
   for(const [height,dir] of [[bottom,lowDoor],[y,highDoor]]){
     // Each floor's open doorway faces its own approach.
     const rim=a=>[x+.966*Math.sin(a),height+.58,z+.966*Math.cos(a)];
-    for (let i=2;i<14;i++) recordRail(group,rim(dir+i*Math.PI/8),rim(dir+(i+1)*Math.PI/8),.075);
+    // The two jambs meet the ends of the curved guard. Leave the
+    // widened approach open through a 112.5 degree sector.
+    for (let i=5;i<27;i++) recordRail(group,rim(dir+i*Math.PI/16),rim(dir+(i+1)*Math.PI/16),.075);
     const sin=Math.sin(dir),cos=Math.cos(dir);
     const px=x+sin*.82,pz=z+cos*.82;
     for(const side of [-1,1]){
-      const dx=side*.735*cos,dz=-side*.735*sin;
+      const dx=side*.807*cos,dz=-side*.807*sin;
       frame(px+dx,height+.83,pz+dz,.087,1.66,.115,navy,dir);
       frame(px+dx,height+.61,pz+dz,.105,.18,.146,amber,dir);
     }
-    frame(px,height+1.68,pz,1.58,.11,.17,ivory,dir);
-    lights.push({x:px,y:height+1.609,z:pz,w:1.45,h:.035,d:.122,angle:dir});
+    frame(px,height+1.68,pz,1.71,.11,.17,ivory,dir);
+    lights.push({x:px,y:height+1.609,z:pz,w:1.58,h:.035,d:.122,angle:dir});
     gates.push({height,dir,px,pz,sin,cos});
   }
   const panels=new T.InstancedMesh(unit,clear,4);
@@ -124,10 +126,10 @@ function tower(group,{x,z,bottom,lowDoor,highDoor},index,frame,lights){
     for(const {height,dir,px,pz,sin,cos} of gates){
       const closed=T.MathUtils.smoothstep(Math.abs(level-height),0,.4);
       for(const side of [-1,1]){
-        const offset=side*(.67-.33*closed);
+        const offset=side*(.747-.368*closed);
         m.position.set(px+offset*cos,height+.78,pz-offset*sin);
         m.rotation.y=dir;
-        m.scale.set(.04+.63*closed,1.54,.045);
+        m.scale.set(.04+.71*closed,1.54,.045);
         m.updateMatrix();
         panels.setMatrixAt(n++,m.matrix);
       }
@@ -178,8 +180,9 @@ export function westTransfer(){
     deck.castShadow=deck.receiveShadow=true;
     group.add(deck);
   };
-  addDeck(upper,1.58,'#efdfc3','west-bay-overpass');
-  const l=stationFeeder(shore,landing,-.69),r=stationFeeder(shore,landing,.69);
+  const offsetWidth=shelterWalkWidth/2-.044;
+  addDeck(upper,shelterWalkWidth,'#efdfc3','west-bay-overpass');
+  const l=stationFeeder(shore,landing,-stationFeederHalf),r=stationFeeder(shore,landing,stationFeederHalf);
   const lower=point(eastX,32.82,landing.y);
   const deck=new T.BufferGeometry();
   const a=point(l.x,lower.z,lower.y), b=point(r.x,lower.z,lower.y);
@@ -198,7 +201,7 @@ export function westTransfer(){
   }
   // Use the same mitred cross-sections as the footway. Two rectangular
   // sheets would overlap on the inside and leave a hole on the outside.
-  const canopy=new T.Mesh(bridgeRibbon(upper,1.76,[],{rise:1.725,thickness:.044}),clear);
+  const canopy=new T.Mesh(bridgeRibbon(upper,shelterWalkWidth+.18,[],{rise:1.725,thickness:.044}),clear);
   canopy.name='west-bay-bridge-canopy';
   group.add(canopy);
   const bend=Math.tan((Math.PI/2-angle)/2);
@@ -208,13 +211,13 @@ export function westTransfer(){
     for(let j=i===1?0:1;j<=steps;j++){
       const {x,z}=a.clone().lerp(b,j/steps);
       const joint=i===1&&j===steps;
-      piece(x,6.346,z,joint?1.91:1.75,.061,.069,ivory,joint?(angle+Math.PI/2)/2:yaw);
+      piece(x,6.346,z,shelterWalkWidth+(joint?.33:.17),.061,.069,ivory,joint?(angle+Math.PI/2)/2:yaw);
     }
     for(const side of [-1,1]){
-      const offset=new T.Vector3(axis.z,0,-axis.x).multiplyScalar(side*.746);
+      const offset=new T.Vector3(axis.z,0,-axis.x).multiplyScalar(side*offsetWidth);
       const start=a.clone().add(offset),end=b.clone().add(offset);
-      if(i===1)end.addScaledVector(axis,-side*.746*bend);
-      else start.addScaledVector(axis,side*.746*bend);
+      if(i===1)end.addScaledVector(axis,-side*offsetWidth*bend);
+      else start.addScaledVector(axis,side*offsetWidth*bend);
       recordRail(group,start,end,.085,.49);
       const center=start.clone().lerp(end,.5),len=start.distanceTo(end);
       for(const [h,w,c] of [[4.49,.13,navy],[5.09,.05,amber],[6.32,.08,teal]]){

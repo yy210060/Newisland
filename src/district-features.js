@@ -1,3 +1,4 @@
+import {fitSignLight} from './sign-light.js';
 import { t } from './language.js';
 import { plaqueStyle, signTexture } from './lettering.js';
 import * as THREE from 'three';
@@ -399,6 +400,7 @@ export function addDistrictSigns(group, labels) {
     });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(width * .96, height * .90),
       new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+    fitSignLight(sign,text[0]);
     sign.position.set(x, y, z);
     group.add(sign);
   }

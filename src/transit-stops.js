@@ -1,3 +1,4 @@
+import {fitSignLight} from './sign-light.js';
 import { t, english } from './language.js';
 import {boardingDoor} from './passengers.js';
 import * as THREE from 'three';
@@ -55,6 +56,7 @@ export function createPlatformDisplays(infrastructure) {
     const uv = face.attributes.uv;
     for (let j = 0; j < uv.count; j++) uv.setY(j, (rows - i - 1 + uv.getY(j)) / rows);
     const board = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+    fitSignLight(board,station.name,'transit');
     board.position.z = .025;
     sign.add(board);
   }
@@ -159,6 +161,7 @@ export function addBusStops(parent, box) {
           new THREE.PlaneGeometry(1.36,.34).translate(0,0,.047).rotateY(angle));
         const face=new THREE.Mesh(mergeGeometries(panels),
           new THREE.MeshBasicMaterial({map,toneMapped:false}));
+        fitSignLight(face,title,'transit',1.36,[[0,0,.047,1],[0,0,-.047,-1]]);
         face.name='shuttle-departures-'+stop;
         face.position.set(0,1.85,.31);
         let last;

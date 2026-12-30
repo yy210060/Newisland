@@ -1,4 +1,5 @@
-import { terraces } from './terraces.js';
+import { walkWidths } from './path-widths.js';
+import { terraces,turnWidth } from './terraces.js';
 import { scooterClearings } from './scooter-bridge.js';
 import * as THREE from 'three';
 import { walkLoop } from './routes.js';
@@ -19,6 +20,7 @@ export function promenade(island) {
   const ring = walkLoop(island.id).slice(0,-1).map(p => [p.x-island.x,p.z-island.z]);
   if (!ring.length || ['okinawa','beach','village'].includes(island.biome))
     return { walks, loop: [], landings: [] };
+  const width=walkWidths(island.id).loop;
   const loop = [], landings = [];
   const branches = walks[0].lines.slice(ring.length);
   for (const [i,p] of ring.entries()) {
@@ -37,7 +39,7 @@ export function promenade(island) {
     if (branches.some(line => line.some(q => distance(q,p)<.01))) landings.push(p);
   }
   loop.push(loop[0]);
-  return { loop, landings, walks: [{ width:1.44, lines:[loop] },
+  return { loop, landings, walks: [{ width, lines:[loop] },
     { width:walks[0].width, lines:branches }, ...walks.slice(1)] };
 }
 
@@ -50,7 +52,7 @@ export function kerbBlocks(island, plan) {
   if (!loop.length) return [];
   const routes = [...streetLayout(island).protectedRoutes];
   const t=Object.values(terraces).find(item=>item.island===island.id);
-  if(t) routes.push({line:[[t.first,t.runZ+t.gap],[t.last+1,t.runZ+t.gap]],width:t.gap+.18});
+  if(t) routes.push({line:[[t.first,t.runZ+t.gap],[t.last+turnWidth,t.runZ+t.gap]],width:t.gap+.18});
   for (const {local:[x,z],size:[width,length]} of scooterClearings(island.id)) {
     if (width>length) routes.push({line:[[x-width/2,z],[x+width/2,z]],width:length});
     else routes.push({line:[[x,z-length/2],[x,z+length/2]],width});
@@ -58,6 +60,7 @@ export function kerbBlocks(island, plan) {
   const boxes = outdoorFootprints(island);
   const court = forecourts[island.id];
   const blocks = [];
+  const inner=plan.walks[0].width/2+.025, outer=inner+.218;
   const lengths = [0];
   for (let i=1;i<loop.length;i++) lengths.push(lengths[i-1]+distance(loop[i-1],loop[i]));
   const total = lengths.at(-1), count = Math.ceil(total/.91);
@@ -75,12 +78,12 @@ export function kerbBlocks(island, plan) {
     });
     const row = [];
     for (let i=0;i<count;i++) {
-      const polygon=[edge[i](.745),edge[i+1](.745),edge[i+1](.963),edge[i](.963)];
+      const polygon=[edge[i](inner),edge[i+1](inner),edge[i+1](outer),edge[i](outer)];
       if (distance(polygon[0],polygon[1])<.42 || distance(polygon[2],polygon[3])<.38) continue;
       if (polygon.some(([x,z])=>
         Math.hypot(x,z/island.along) > .909*shore(Math.atan2(z/island.along,x),island.radius,island.seed) ||
         usesNaturalSurface(island,x,z) || Math.abs(elevation(x,z,island)-1.65)>.015 ||
-        landings.some(p=>distance(p,[x,z])<1.13) ||
+        landings.some(p=>distance(p,[x,z])<inner+.4) ||
         (court && Math.abs(x-court[0])<court[2]/2+.17 && Math.abs(z-court[1])<court[3]/2+.17) ||
         boxes.some(b=>x+island.x>b.minX && x+island.x<b.maxX && z+island.z>b.minZ && z+island.z<b.maxZ))) continue;
       if (!routes.some(route=>overlapsCorridor(polygon,route))) row[i]=polygon;

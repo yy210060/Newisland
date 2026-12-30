@@ -250,7 +250,7 @@ export function createWalkAvatar(profile,invalidate){
   }
 
   return {
-    group,update,id:resident?.id??null,
+    group,update,id:resident?.id??null,usesWheelchair:!!person.usesWheelchair,
     get ready(){return loading??=(disposed?Promise.resolve():load());},
     dispose(){
       if(disposed)return;

@@ -168,6 +168,7 @@ export function createPetMovement(pet, index) {
   }
 
   function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false, passers=null) {
+    update.remaining=Infinity;
     const dt = Math.max(0, Math.min(.08, seconds - previous));
     previous = seconds;
     if(owner || sheltered)update.leaf=null;
@@ -273,6 +274,7 @@ export function createPetMovement(pet, index) {
       if (owner && route && !route.returning) {
         const remaining = Math.max(0, routeLength - travel - .65);
         travel += along(route, remaining, dt, wait || remaining < .025);
+        update.remaining=remaining/speed;
         walkPosition(route, Math.min(1, travel / routeLength), point);
       } else {
         if (!owner && following) {
@@ -334,7 +336,9 @@ export function createPetMovement(pet, index) {
     } else if (length > 0) {
       const approach=visit && (garden||!sheltered) && travel<visit.distance ? visit.distance-travel : Infinity;
       const tea=care?.distance!=null && care.distance<teaStop ? teaStop-care.distance : Infinity;
-      const walked = along(loop, Math.min(stopIn,approach,tea), dt, false);
+      const available=Math.min(stopIn,approach,tea);
+      const walked=along(loop,available,dt,false);
+      update.remaining=(available-walked)/speed;
       if(care?.distance!=null){
         care.motion=Math.min(1,velocity/speed);
         accompany(walked);

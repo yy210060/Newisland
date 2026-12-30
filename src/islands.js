@@ -10,13 +10,23 @@ const extraLand = {
   'mall-island':35, 'housing-services-island':50, 'beach-island':35, 'harbor-island':60,
   okinawa:25, 'red-tile-village':30
 };
+// Added surface area (not radius). Keep the channel between Migration and
+// the fishing quay, the memorial and the distant mountains untouched.
+const expansion = {
+  soochow:8,gender:5,justice:5,disability:7,children:10,expression:5,
+  labor:5,indigenous:5,housing:5,environment:5,plaza:5,
+  'mall-island':15,'care-island':10,'learning-island':10,'red-tile-village':5
+};
 function site(land) {
   const north = ["okinawa","red-tile-village"].includes(land.id) ? -14 : land.id==='environment' ? -1.8 : 0;
   const center = ['soochow','okinawa','red-tile-village'].includes(land.id) ? 1 : planScale;
   // Keep the outport clear of the channel as the fishing apron grows.
   const east=land.id==='harbor-island'?1.7:0;
-  return {...land,x:land.x*center+east,z:land.z*center+north,
-    radius:land.radius*Math.sqrt(1+(extraLand[land.id]??0)/100)};
+  // The 101 crossing and school bus connections are fixed to the original
+  // boulevard axis. Give its widened pavement a deeper seaward verge.
+  const axisRadius=land.radius*Math.sqrt(1+(extraLand[land.id]??0)/100);
+  return {...land, ...(['mall-island','learning-island'].includes(land.id)?{ringRadius:axisRadius}:{}),x:land.x*center+east,z:land.z*center+north,
+    radius:axisRadius*Math.sqrt(1+(expansion[land.id]??0)/100)};
 }
 
 export const regularIslands = [

@@ -5,7 +5,7 @@ import {footPath,pathDistance} from './routes.js';
 import {lap} from './rail-data.js';
 import {stationFeeder} from './rail-geometry.js';
 import {passengers} from './passengers.js';
-import {approaches,deckY,gates,stops,hallPoint,bayBounds} from './west-bay.js';
+import {approaches,deckY,gates,stops,hallPoint,bayBounds,waitPocket,peakQueue} from './west-bay.js';
 import {calls,westPeriod,westBand} from './west-bay-service.js';
 
 const high=4.60;
@@ -44,7 +44,6 @@ export const westPassengers=[
 const reverse=path=>path.slice().reverse();
 // Hide passengers as their feet cross the sill, not out on the bridge plate.
 const threshold=i=>point(stops[i].x+(i===1?0:.60),stops[i].z+(i===1?.60:0));
-const waiting=i=>i===1?hallPoint(-61.46,26.61):point(stops[i].x+2.65,stops[i].z+1.40);
 
 // Follow the gap between both wings of each shelter. The accessible bay
 // is in the positive Z wing; the opposite wing contains bench seats.
@@ -53,7 +52,7 @@ function access(i,lane=0){
   const {x,z}=stops[i];
   if(lane){
     // A resident may catch up to an earlier arrival. Use both sides of
-    // the 1.62-wide waterfront ramp and merge only at its far end.
+    // the widened waterfront ramp and merge only at its far end.
     const edge=paths[i][1].clone();
     edge.z+=lane;
     return [paths[i][2],point(paths[i][2].x-1,z+lane),edge,point(x+2.65,z+lane),gates[i]];
@@ -91,7 +90,7 @@ function schedule(start,speed){
 function busRoute(person,start){
   const {from,to,speed}=person;
   const trip=schedule(start,speed);
-  const lead=access(from,from===3 || (from===2 && person.overtake) ? .37 : 0),wait=waiting(from),door=threshold(from);
+  const lead=access(from,from===3 || (from===2 && person.overtake) ? .37 : 0),wait=waitPocket(from),door=threshold(from);
   const inside=from===1;
   trip.walk(lead.slice(0,-1));
   const split=lead.at(-2);
@@ -183,7 +182,7 @@ export const extraWestRiders=2;
 function queuePlan(person,start,delay,slot){
   const {speed,to}=person;
   const trip=schedule(start+slot*2.55,speed);
-  const spots=[waiting(1),hallPoint(-62.46,26.61),hallPoint(-63.46,26.61)];
+  const spots=peakQueue;
   const door=threshold(1),exit=threshold(to===3?2:0);
   const call=to===3?hub:returnHub;
   const base=start-person.depart;
@@ -191,7 +190,7 @@ function queuePlan(person,start,delay,slot){
   const stop=to===3?2:0;
   const turn=hallPoint(-64.47,26.61);
   trip.walk([south[1],south[0],turn]);
-  trip.walk([turn,hallPoint(-63.46,26.61),...spots.slice(slot,2).reverse()],'shelter');
+  trip.walk([turn,spots[2],...spots.slice(slot,2).reverse()],'shelter');
   const toDoor=[...spots.slice(0,slot+1).reverse(),gates[1],door];
   const busDeparture=base+call.leave,entered=busDeparture-1-delay;
   trip.add('wait',spots[slot],spots[slot],entered-pathDistance(toDoor)/speed,{stop:1,face:door});

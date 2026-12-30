@@ -2,7 +2,8 @@ import {Group,Vector3} from 'three';
 import {cycle,pulse,blend} from './activity-clock.js';
 import {turnResident} from './resident-manner.js';
 import {handsets} from './handset.js';
-import {lap} from './rail-data.js';
+import {lap,dwell} from './rail-data.js';
+import {passingSpace} from './foot-traffic.js';
 import {advanceGait} from './walking-animation.js';
 import {makeCozyPeople} from './cozy-people.js';
 import {createUmbrellas} from './rain-gear.js';
@@ -57,6 +58,26 @@ export function busGesture(rider,post,step,departure,time,reduced){
   g.pitch=.24*stepDown;
 }
 
+// A scheduled resident replaces the background passenger at that exact
+// stop and departure. Do not remove the same seat on subsequent laps.
+export function reservedGate(post,railTime,epoch,bookings){
+  if(!post?.station || !bookings?.size)return false;
+  const at=post.station.arrival+dwell;
+  const depart=epoch+(Math.ceil((railTime-at)/lap)*lap+at)*1000;
+  return !!(bookings.get(depart)&(1<<post.slot));
+}
+
+// Only the public approach can bend around a visitor. Once passengers
+// reach their gate, their wait, lift and vehicle steps keep exact marks.
+function approachTime(post,step,railTime,tripTime){
+  if(post?.station){
+    const elapsed=cycle(railTime-post.station.arrival-dwell,lap)+dwell-lap;
+    return -8+post.slot*2.25-elapsed;
+  }
+  if(post)return post.waitAt-tripTime;
+  return step?.type==='walk' ? step.end-railTime : 0;
+}
+
 export function makeCommuters(invalidate) {
   const group = new Group();
   group.userData.sceneryStaff = true;
@@ -81,22 +102,36 @@ export function makeCommuters(invalidate) {
     return center.y>0 && center.distanceToSquared(target)<34**2 &&
       aperture.intersectsSphere(sphere);
   }};
-  function update(near, view, focus, railTime, tripTime, reduced, wet=false, residentRides, epoch){
+  function update(near, view, focus, railTime, tripTime, reduced, wet=false, residentRides, epoch, railBookings, visitor=null){
     group.visible=near;
     if(!near)return;
     aperture=view;
     target=focus;
     west.update(railTime,epoch);
+    const walking=!reduced && visitor?.feet && !visitor.insideRoom && !visitor.ridingLift && !visitor.onBoard;
     riders.forEach((r,i)=>{
       const post=passengers[i];
       const plan=post?null:west.plans[i-passengers.length];
       const station=!plan||residentRides?.has(plan.busDeparture)?null:westPassengerPosition(plan,railTime,next);
       if(!post)umbrella(i,null);
-      if(post ? west.replaces(post,railTime)||!passengerPosition(post,railTime,tripTime,next,reduced) : !station){
+      if(post ? reservedGate(post,railTime,epoch,railBookings)||west.replaces(post,railTime)||!passengerPosition(post,railTime,tripTime,next,reduced) : !station){
         r.point.y=-10000;
         return;
       }
       if(!post?.station)busGesture(r,post,station,plan?.entered!=null?plan.entered+1:plan?.busDeparture,post?tripTime:railTime,reduced);
+      // Keep this local to each passenger so changing camera distance
+      // cannot disturb reservations in the opposite queue.
+      if(walking && next.distanceToSquared(visitor.feet)<16){
+        const remaining=approachTime(post,station,railTime,tripTime);
+        if(remaining>0){
+          const traffic=r.traffic??=passingSpace();
+          const now=railTime*1000;
+          const body=contacts[i];
+          body.remaining=remaining;
+          traffic.begin(now,visitor,null,visitor.avatar?.usesWheelchair);
+          traffic.pass(0,next,now,body);
+        }
+      }
       const line=post?.bus!=null && tripTime>=post.exitAt
         ?post.exit.path[2]:post?.line??station.face??station.b;
       const reset=reduced || r.point.y<0 || r.point.distanceToSquared(next)>1;
@@ -126,5 +161,6 @@ export function makeCommuters(invalidate) {
       else if(r.gesture?.phone)phones.show(art.grip(i,hand),r.angle,.93,r.gesture.phone);
     });
   }
-  return {group,update,ready:art.ready};
+  const contacts=riders.map(r=>({feet:r.point,radius:r.usesWheelchair ? .36 : .29}));
+  return {group,update,ready:art.ready,get contacts(){return group.visible ? contacts : null;}};
 }

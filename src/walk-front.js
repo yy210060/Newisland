@@ -1,4 +1,5 @@
 import {inscription} from './walk-sign.js';
+import {signFitting} from './sign-light.js';
 import {t} from './language.js';
 
 // All trim uses the same instance batches as the room. A flush sill
@@ -25,7 +26,23 @@ export function entranceFinish(room,group,kit,box,trim){
   box(dx,1.838,front+cover,width+.03,.034,.055,brass,'metal');
   box(dx,1.713,front+cover,span+.14,.217,.049,iron,'metal');
   inscription(group,dx,floor+1.713,front+cover+.028,span+.097,.204,t(place.name),'',place.model);
-  kit.lamp(dx,floor+1.859,front+cover*.49,span*.76,.018,.052,'#ffdf9d');
+  const fitting=signFitting(place.name,place.model);
+  const paint='#'+fitting.spill.getHexString();
+  kit.lamp(dx,floor+1.859,front+cover*.49,span*.76,.018,.052,paint);
+  // Reuse metalwork and lamp instance batches. The blade stays wholly
+  // above the fascia, away from the automatic leaves and walking space.
+  if(village || place.model==='school' || place.model==='souvenir-shop'){
+    for(const side of [-1,1]){
+      const x=dx+side*span*.29;
+      box(x,1.881,front+cover+.057,.026,.026,.14,brass,'metal');
+      box(x,1.86,front+cover+.118,.158,.047,.075,iron,'metal');
+      kit.lamp(x,floor+1.831,front+cover+.118,.123,.012,.06,paint);
+    }
+  }else if (place.model==='market') {
+    for(let i=0;i<11;i++)kit.lamp(dx+span*(i/10-.5),floor+1.838,front+cover+.046,.036,.033,.029,paint);
+  }else {
+    kit.lamp(dx,floor+1.594,front+cover+.007,span*.94,.013,.025,paint);
+  }
   for(const side of [-1,1]){
     const x=dx+side*(half+.047);
     box(x,.823,front+.112,.039,1.646,.055,brass,'metal');

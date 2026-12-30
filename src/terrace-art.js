@@ -1,6 +1,6 @@
 import {attachRails, recordRail} from './rail-footprints.js';
 import * as THREE from 'three';
-import { terraceBase as base } from './terraces.js';
+import { terraceBase as base, turnWidth } from './terraces.js';
 
 const box = new THREE.BoxGeometry();
 const tube = new THREE.CylinderGeometry(.5,.5,1,8);
@@ -295,11 +295,11 @@ export function terraceArt(t) {
     for(const sign of [-1,1]) facing(batch,finish,lx+sign*w/2,back-d,d,height,sign);
     facing(batch,finish,left,back,top-back,rise-.068,-1);
     facing(batch,finish,stairR,upperEnd,first-stairR,rise-.068);
-    facing(batch,finish,last+1.06,runZ-rearHalf,run+half-runZ+rearHalf,rise/2-.068,1);
+    facing(batch,finish,last+turnWidth,runZ-rearHalf,run+half-runZ+rearHalf,rise/2-.068,1);
   }
   slab(left,first,back,top,high,high,cap,true);
   if(upperEnd>top) slab(stairR,first,top,upperEnd,high);
-  slab(last,last+1.06,runZ-rearHalf,run+half,mid,mid,cap,'landing');
+  slab(last,last+turnWidth,runZ-rearHalf,run+half,mid,mid,cap,'landing');
   slab(stairR,first,upperEnd,bottom,low,low,cap,true);
   slab(stairL,stairR,toe,bottom,low,low,cap,true);
   if(bottom>run+half) slab(first,first+.16,run+half,bottom,low);
@@ -372,7 +372,7 @@ export function terraceArt(t) {
       block(px,a+dx*slope+.002,z,.037,.005,gap-.32,rail,slope);
     }
   }
-  const far=last+1.02;
+  const far=last+turnWidth-.04;
   const [rear,innerA,innerB,front]=runs;
   if(finish)endScreen(block,finish,far,mid,runZ,gap,rearEdge,edge,rail);
   handrail(batch,stairRails[0],rail,accent);
@@ -381,7 +381,7 @@ export function terraceArt(t) {
   handrail(batch,[...stairRails[1].reverse(),...innerA,...innerB.reverse()],rail,accent);
   // A contrasting continuous inset traces the outer edge of the flat turn.
   const turnA=runZ-rearEdge+.076, turnB=run+edge-.076;
-  for(const z of [turnA,turnB]) block(last+.465,mid+.001,z,.93,.006,.057,accent);
-  block(last+.958,mid+.001,(turnA+turnB)/2,.056,.006,turnB-turnA+.057,accent);
+  for(const z of [turnA,turnB]) block(last+(turnWidth-.13)/2,mid+.001,z,turnWidth-.13,.006,.057,accent);
+  block(last+turnWidth-.102,mid+.001,(turnA+turnB)/2,.056,.006,turnB-turnA+.057,accent);
   return batch.finishMesh();
 }

@@ -1,3 +1,4 @@
+import {addSignWash} from './sign-light.js';
 import { windowSun, windowHorizon, windowZenith } from './atmosphere.js';
 import * as THREE from 'three';
 import { reflectMaterial } from './art-light.js';
@@ -184,6 +185,15 @@ export function materialFor(name = 'paint') {
       };
       material.customProgramCacheKey = () => 'instance-tiling';
     }
+  }
+  if (!['roof','linen','terrazzo'].includes(name)) {
+    const compile=material.onBeforeCompile;
+    const key=material.customProgramCacheKey();
+    material.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      addSignWash(shader);
+    };
+    material.customProgramCacheKey=()=>key+'-facade-lamp-1';
   }
   materials.set(name, material);
   return material;

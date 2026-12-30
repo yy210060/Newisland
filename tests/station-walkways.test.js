@@ -32,15 +32,15 @@ test('only the eight shore stations have boardwalks, with shadows and a single e
   setNightLights(links,false);
 });
 
-test('the inclined station walks keep a clear 1.5-wide route between handrails from shore to platform',()=>{
-  assert.equal(stationWalkwayWidth,1.8);
-  assert.equal(stationWalkwayClearance,1.5);
+test('the inclined station walks keep a clear 1.9-wide route between handrails from shore to platform',()=>{
+  assert.equal(stationWalkwayWidth,2.2);
+  assert.ok(Math.abs(stationWalkwayClearance-1.9)<1e-8);
   for(const station of stations.filter(s=>s.island!=='housing')){
     const group = bridge(station), {shore,landing} = stationAccess(station);
     const cross = new Vector3(landing.z-shore.z,0,shore.x-landing.x).normalize();
     for (let i=0;i<49;i++) {
       const point = shore.clone().lerp(landing,(i+.05)/49);
-      for(const offset of [-.75,0,.75]) {
+      for(const offset of [-.95,-.75,0,.75,.95]) {
         const foot = point.clone().addScaledVector(cross,offset);
         const y = surface(foot,group);
         assert.ok(Math.abs(y-foot.y)<.004,station.name+' at '+foot.toArray()+' deck '+y);
@@ -48,7 +48,7 @@ test('the inclined station walks keep a clear 1.5-wide route between handrails f
     }
     const mid = shore.clone().lerp(landing,.5);
     for(const s of [-1,1]){
-      const y = surface(mid.clone().addScaledVector(cross,s*.825),group);
+      const y = surface(mid.clone().addScaledVector(cross,s*1.025),group);
       assert.ok(y>mid.y+.56 && y<mid.y+.65,station.name);
     }
   }
@@ -59,7 +59,7 @@ test('the full width of the West Bay feeder stays flush and clear through the br
   const {shore,landing}=stationAccess(station);
   const transfer=westTransfer();
   transfer.group.updateMatrixWorld(true);
-  for(const offset of [-.58,-.30,0,.30,.58]){
+  for(const offset of [-.72,-.58,-.30,0,.30,.58,.72]){
     const seam=stationFeeder(shore,landing,offset);
     const before=seam.clone().setZ(seam.z-.001);
     const after=seam.clone().setZ(seam.z+.001);

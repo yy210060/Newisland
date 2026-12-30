@@ -7,7 +7,7 @@ import { scooterReserve } from './scooter-reserve.js';
 // any of these dimensions.
 const banks = {
   campus:            { left: 1.55, back: 1.52, right: 1.62, front: 1.65 },
-  'justice-portico': { left: .94, back: 1.17, right: .87, rearLeft: [3.10, 1.84], rearRight: [.52, .55] },
+  'justice-portico': { left: .81, back: .81, right: .80, front:1.35, rearLeft: [3.18, 2.14], rearRight: [.52, .55] },
   'villa-east':      { left: 1.12, back: 1.18, right: .81, front: 1.16, rearRight: [.22, .28] },
   school:            { left: .52, back: 1.16, right: 1.15, rearLeft: [1.10, .67] },
   hospital:          { left: 1.06, back: 1.05, right: 0 },

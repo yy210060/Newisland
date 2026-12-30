@@ -11,7 +11,7 @@ import { shore } from './terrain.js';
 import { beachEntry } from './beach.js';
 import { districtDesigns } from './district-designs.js';
 import { footwayWidth, streetLayout } from './street-layout.js';
-import { terraces, entranceLine } from './terraces.js';
+import { terraces, entranceLine, turnWidth } from './terraces.js';
 
 export const districtGrounds = [...groundById.values(), promoIsland];
 const runwayLots = { [airportIslandId]: airportRunway, [okinawa.id]: okinawaRunway };
@@ -35,7 +35,7 @@ export function layoutConstraints(island) {
     for (let i = 1; i < ramp.length; i++) {
       const line = [ramp[i - 1], ramp[i]];
       const turn = line.some(([x]) => x > last);
-      const clearance = ramp[i][1] >= bottom ? footwayWidth : turn ? 1.06 : gap;
+      const clearance = ramp[i][1] >= bottom ? footwayWidth : turn ? turnWidth : gap;
       protectedRoutes.push({ line, width: clearance });
     }
   }

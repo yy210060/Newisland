@@ -1,4 +1,5 @@
 import {recordRail} from './rail-footprints.js';
+import { memorialId } from './memorial.js';
 import { memorialAccess } from "./memorial-gates.js";
 import { addAnjuApproach } from './anju-approach.js';
 import { coastalDepth, coastalWalk, coastalSpan } from './coastal-walk.js';
@@ -7,7 +8,7 @@ import { bridgeSurface } from './bridge-surfaces.js';
 import * as THREE from 'three';
 import { dailyLinks, districtLinks, groundById, links } from './islands.js';
 import { stations } from './rail-data.js';
-import { railPoint, stationAccess } from './rail-geometry.js';
+import { railPoint, stationAccess, stationWalkwayWidth } from './rail-geometry.js';
 import { nightBatch } from './night-lighting.js';
 import { makeBridgeDesign } from './bridge-designs.js';
 import { shore, shorePoint } from './terrain.js';
@@ -24,12 +25,18 @@ const box = new THREE.BoxGeometry(1, 1, 1);
 const cylinder = new THREE.CylinderGeometry(.24, .39, 1, 6);
 const elevation = 4.60;
 const platformDepth = 1.48;
-const liftWidth = 2.05;
+const liftWidth = 2.40;
 export const lobbyApproach = 1.54;
 const isPlazaChannel = (from, to) => from === 'migration' && to === 'gender';
 const districtDestinations = new Set(districtLinks.map(([, to]) => to));
 const spans = [...links, ...dailyLinks];
-const bridgeWidth = to => to === 'red-tile-village' ? 2.6 : districtDestinations.has(to) ? liftWidth : 1.35;
+// Keep the closed crossings the width of their two signed gates. Deck,
+// handrails, paving stubs and the walk collision surface share this section.
+export function bridgeWidth(from,to) {
+  if (from===memorialId || to===memorialId) return 1.35;
+  if (from==='red-tile-village' || to==='red-tile-village') return 2.60;
+  return districtDestinations.has(from) || districtDestinations.has(to) ? liftWidth : 1.90;
+}
 const centerline = Array.from({ length: 720 }, (_, i) => railPoint(i / 720));
 // Angular offset from the span axis and fractional shoreline radius.
 // Keep the tower clear of the adjacent station ramp and align with the loop.
@@ -121,7 +128,7 @@ export function bridgeStreetEnds(island) {
       remaining -= distance;
       if (remaining <= 0) break;
     }
-    return { line: line.map(({ x, z }) => [x - island.x, z - island.z]), width: bridgeWidth(to) };
+    return { line: line.map(({ x, z }) => [x - island.x, z - island.z]), width: bridgeWidth(from,to) };
   });
 }
 
@@ -137,11 +144,11 @@ function lift(group, base, direction, island, destination, lamps) {
   const up = elevation - base.y;
   const transverse = new THREE.Vector3(direction.z, 0, -direction.x);
   for (const side of [-1, 1]) {
-    const wall = base.clone().addScaledVector(transverse, side * 1.103).setY(base.y + (up + headroom)/2);
+    const wall = base.clone().addScaledVector(transverse, side * (liftWidth/2+.078)).setY(base.y + (up + headroom)/2);
     slab(group, wall, .035, up + headroom - .18, 1.474, glass, angle).name = 'lift-glazing';
   }
   const { move } = fitLift(group, base, angle, up, platformDepth, liftWidth, destination, lamps);
-  slab(group, base.clone().setY(base.y - .29), 2.13, .27, 1.87, stone, angle);
+  slab(group, base.clone().setY(base.y - .29), liftWidth+.08, .27, 1.87, stone, angle);
   const landing = [-1, 1].map(sign => base.clone().addScaledVector(direction, sign * platformDepth / 2));
   addRibbon(group, landing, liftWidth, road, [island], { thickness: .14 }).name = 'bridge-lift-landing';
   const floor = slab(group, base.clone().setY(base.y - .05), liftWidth, .10, platformDepth, road, angle);
@@ -191,7 +198,8 @@ export const housingTransfer=transferWalk();
 function addTransfer(group,deck,surface,lamps){
   const {path,joint,axis}=housingTransfer;
   addAnjuApproach(group,path.slice(1,-1),lamps);
-  for(const [a,b] of [[deck[0],joint.clone().addScaledVector(axis,-.82)],[joint.clone().addScaledVector(axis,.82),deck[1]]]){
+  const gap=stationWalkwayWidth/2+.045;
+  for(const [a,b] of [[deck[0],joint.clone().addScaledVector(axis,-gap)],[joint.clone().addScaledVector(axis,gap),deck[1]]]){
     edgeBarrier(group,[a,b],surface.rail,[],-liftWidth/2+.07);
   }
 }
@@ -210,7 +218,7 @@ export function makeBridges() {
     const raised = districtDestinations.has(to) && !coastal;
     const channel = isPlazaChannel(from, to);
     const village = to === 'red-tile-village';
-    const width = bridgeWidth(to);
+    const width = bridgeWidth(from,to);
     const land = [groundById.get(from), groundById.get(to)];
     const deck = raised ? points.slice(1, -1) : points;
     if (raised) {
@@ -302,7 +310,7 @@ export function makeBridges() {
           const across=Math.abs(dx*direction.z-dz*direction.x);
           const h=viewer.y-base.y;
           if(across<.08 && Math.abs(along)<.08 && h>=0 && h<=rise)rider=h;
-          else if(across<=.86){
+          else if(across<=liftWidth/2-.165){
             if(along>=0 && along<3.9 && Math.abs(h-rise)<.08)rider=rise;
             if(along<=0 && along>=-lobbyApproach && Math.abs(h)<.09)rider=0;
           }
@@ -312,7 +320,7 @@ export function makeBridges() {
           if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
           const along = dx*direction.x + dz*direction.z;
           const across = Math.abs(dx*direction.z - dz*direction.x);
-          if (across > .86) continue;
+          if (across > liftWidth/2-.165) continue;
           const h = point.y-base.y;
           if (across < .08 && Math.abs(along)<.08 && h>=0 && h<=rise) {
             rider = h;

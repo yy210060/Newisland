@@ -400,7 +400,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const ridgeSun = ridgeLight(landmarks);
   scenery.add(ridgeSun.group);
   scenery.add(coastalLife.group,coastalLife.harbor);
-  const streetLights = makeStreetLights(posts, bridges.railLights);
+  const streetLights = makeStreetLights(posts, bridges.railLights, landmarks, transit.infrastructure);
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
   const windowTime = {value:0};
@@ -1433,7 +1433,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const liftFrame = activitySeconds - lastActivityUpdate;
       lastActivityUpdate = activitySeconds;
       if (!rideAdvanced) advanceTransit(railSeconds,tripSeconds);
-      walkers.update(activitySeconds, now, isReduced, !nightActive && (weatherNow?.cloud ?? 0) < 80 ? sky.direction : null);
+      walkers.update(activitySeconds, now, isReduced, !nightActive && (weatherNow?.cloud ?? 0) < 80 ? sky.direction : null, walker, extras?.neighbours);
       // Only sample an active, synchronised simulation. Never infer the
       // time while the app was closed, a tab was hidden or a photo staged.
       if (residentClock && !photo && !document.hidden && (!paused || isReduced) &&
@@ -1481,7 +1481,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         }
       }
       if (scenery.visible) {
-        commuters?.update(localRoles, peopleView, frameFocus, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides,residentClock?.epoch);
+        commuters?.update(localRoles, peopleView, frameFocus, railSeconds, tripSeconds, isReduced, wetWeather(weatherNow), walkers.westRides,residentClock?.epoch,walkers.railBookings,walker);
         offshore.update(activitySeconds, isReduced);
         marine.update(activitySeconds, isReduced);
         flags.update(activitySeconds, isReduced);
@@ -1594,6 +1594,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     if (scenery.visible) ridgeLife?.update(activitySeconds,frameFocus,detailScale,nightActive,air.wet,still);
     const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo && !walker), activitySeconds, still);
     streetLights.wetness(wetness);
+    streetLights.signs(walker?.feet ?? frameFocus, air.dark, exposureTime,
+      close && !model && !interior && !memorial, Boolean(walker?.insideRoom));
     if (!shot) frameCamera();
     paving.beforeDraw(eye);
     for (const item of streetEdges) {
@@ -1931,6 +1933,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     refillBowl(){garden.refill();},
     get walkLandmarks(){return landmarks;},
     get walkResidents(){return walkers.targets;},
+    get walkPassengers(){return commuters?.contacts;},
     get walkStaff(){return extras?.neighbours;},
     get walkSolids(){return [islandGroup,terrain,streetLights.group];},
     get walkReduced(){return isReduced;},

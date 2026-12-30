@@ -3,15 +3,15 @@
 // Reserve the full area (including the movable canopy) before placing trees.
 export const ateliers={
   soochow:[9.55,-2.45,4.56,3.13],
-  gender:[4.15,-2.65,3.6,2.46],
+  gender:[4.115,-2.685,3.6,2.46],
   justice:[4.4,-2.22,1.97,2.66],
   migration:[3.85,3.21,3.96,2.54],
-  disability:[2.08,-5.15,3.11,1.93],
+  disability:[2.185,-5.01,3.11,1.93],
   children:[3.85,-.12,3.28,2.11],
   expression:[-2.48,-3.24,3.14,2.05],
   labor:[-.64,-3.21,4.76,3.04],
   indigenous:[-3.06,4.28,3.48,2.17],
-  housing:[-1.37,-4.52,3.93,1.96],
+  housing:[-1.335,-4.38,3.93,1.96],
   environment:[1.95,-3.92,3.43,2.21],
   'transitional-justice':[2.68,1.51,1.32,1.22]
 };

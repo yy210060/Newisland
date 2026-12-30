@@ -3,7 +3,7 @@ import {BoxGeometry, Color, Group, InstancedMesh, MeshStandardMaterial, Object3D
 import {materialFor} from './materials.js';
 import {nightBatch} from './night-lighting.js';
 import {stations} from './rail-data.js';
-import {stationAccess, stationFeeder, stationWalkwayClearance, stationWalkwayWidth} from './rail-geometry.js';
+import {stationAccess, stationFeeder, stationFeederHalf, stationWalkwayClearance, stationWalkwayWidth} from './rail-geometry.js';
 
 const width = stationWalkwayWidth, edge = (width + stationWalkwayClearance) / 4;
 const steel = '#315961', enamel = '#4f8685', cap = '#e2ae66', stone = '#8b948c';
@@ -60,10 +60,10 @@ function walkway(station) {
   const bays = Math.ceil(run/4.2);
   for (let i=1; i<bays; i++) {
     const z = run*i/bays, height = shore.y+grade*z-.11;
-    box(0,-.303,z,1.74,.205,.30,stone);
+    box(0,-.303,z,width-.06,.205,.30,stone);
     for (const side of [-1,1]) {
-      box(side*.54,-.39-height/2,z,.24,height,.255,stone);
-      box(side*.54,-.438,z,.33,.085,.315,steel);
+      box(side*(edge-.285),-.39-height/2,z,.24,height,.255,stone);
+      box(side*(edge-.285),-.438,z,.33,.085,.315,steel);
     }
   }
 
@@ -94,8 +94,8 @@ function walkway(station) {
       // The north side accepts the West Bay feeder. Its two endpoints
       // are oblique to this deck, so leave an opening for both corners.
       const joint = offset => group.worldToLocal(stationFeeder(shore,landing,offset)).z;
-      guard(side,start,joint(.69)-.12);
-      guard(side,joint(-.69)+.12,end);
+      guard(side,start,joint(stationFeederHalf)-.12);
+      guard(side,joint(-stationFeederHalf)+.12,end);
     } else guard(side,start,end);
   }
   batch(group,'station-timber',board,materialFor('timber'),planks);

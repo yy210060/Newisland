@@ -1,7 +1,7 @@
 import { layoutConstraints, publicPlotFits } from './district-layout.js';
 import { promenade } from './promenade.js';
 import { streetLayout } from './street-layout.js';
-import { elevation } from './terrain.js';
+import { elevation, shore } from './terrain.js';
 import { groundHeight } from './okinawa.js';
 
 // Sample by distance, independent of the number of vertices used to round a bend.
@@ -64,8 +64,10 @@ export function pathStuds(island, posts) {
   const lines = loop.length ? [loop] : vehicle ? [vehicle.line] : walks[0].lines;
   const studs = [];
   for (const line of lines) sample(line, 2.12, (x,z,nx,nz) => {
-    const edge = (x*nx+z*nz > 0 ? 1 : -1) * (vehicle && !loop.length ? .88 : .51);
+    const edge = (x*nx+z*nz > 0 ? 1 : -1) * (vehicle && !loop.length ? .88 : walks[0].width*.36);
     const px = x+nx*edge, pz = z+nz*edge;
+    const scaled=pz/island.along;
+    if(Math.hypot(px,scaled)>=shore(Math.atan2(scaled,px),island.radius,island.seed)*.965)return;
     if (island.biome === 'beach' && (pz > .45 || Math.abs(px)<1.1)) return;
     if (posts.some(p => Math.hypot(px-p.local[0],pz-p.local[1]) < 1.22)) return;
     if (studs.some(p => Math.hypot(px+island.x-p.x,pz+island.z-p.z) < 1.67)) return;

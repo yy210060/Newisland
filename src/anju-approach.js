@@ -1,12 +1,13 @@
 import {recordRail} from './rail-footprints.js';
 import * as T from 'three';
+import {stationWalkwayWidth} from './rail-geometry.js';
 import {bridgeRibbon} from './bridge-deck.js';
 import {materialFor} from './materials.js';
 
 const unit=new T.BoxGeometry(), cube=unit.toNonIndexed().attributes;
 const steel='#315961', enamel='#4f8685', brass='#e2ae66', stone='#8b948c';
 const wood=['#d6a975','#c79666','#dfb683','#d1a170','#d6ac7c'].map(c=>new T.Color(c));
-const width=1.55, edge=.72;
+const width=stationWalkwayWidth, edge=width/2-.055;
 const girder=new T.MeshStandardMaterial({color:steel,roughness:.74,metalness:.13});
 const frame=new T.MeshStandardMaterial({roughness:.64,metalness:.14});
 
@@ -89,9 +90,9 @@ export function addAnjuApproach(group, ramp, lamps) {
     for (let j=1;j<=bays;j++) {
       if (i===1 && j===bays) continue;
       const t=j/bays, y=at(0,t).y;
-      beam(at(-.76,t,-.345),at(.76,t,-.345),.275,.186,stone);
+      beam(at(-edge-.04,t,-.345),at(edge+.04,t,-.345),.275,.186,stone);
       for (const side of [-1,1]) {
-        const p=at(side*.52,t);
+        const p=at(side*(edge-.20),t);
         post(p,-.45,y-.42,.215,.23,angle,stone);
         post(p,y-.505,y-.423,.30,.309,angle,steel);
         post(p,-.21,.126,.29,.32,angle,enamel);

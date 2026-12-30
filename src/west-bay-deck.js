@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {groundById} from './islands.js';
 import {nightBatch} from './night-lighting.js';
 import {bridgeRibbon} from './bridge-deck.js';
-import {roadY,deckY,legs,approaches,halfWidth as W,bayBounds,bayShift,stops} from './west-bay.js';
+import {roadY,deckY,waitPocket,peakQueue,hallWalkWidth,shelterWalkWidth,legs,approaches,halfWidth as W,bayBounds,bayShift,stops} from './west-bay.js';
 
 const [hospital,hub,school,wheel]=stops;
 const top=(line,offset)=>line.map((p,i)=>{
@@ -108,6 +108,15 @@ export function westBayDeck(){
     if(z>30 && x===-62||z<20 && x===-56)continue;
     lights.push({x:X+x,y:1.46,z:Z+z,w:1.6,h:.045,d:.1,paint:'#ffca79'});
   }
+  // Inlaid corner brackets face the corridor. They outline a dedicated
+  // chair-sized waiting bay without placing any new post in the aisle.
+  for (const spot of [waitPocket(0),...peakQueue,waitPocket(2),waitPocket(3)]) {
+    for (const sx of [-1,1]) for (const sz of [-1,1]) {
+      const x=spot.x+sx*.45, z=spot.z+sz*.43;
+      block(x,deckY+.006,z-sz*.109,.045,.014,.263,'#226b68');
+      block(x-sx*.153,deckY+.006,z,.26,.014,.045,'#226b68');
+    }
+  }
   for(const [i,{island,path}] of approaches().entries()){
     const land=[groundById.get(island)];
     if(i>=2){
@@ -115,7 +124,7 @@ export function westBayDeck(){
       const span=b.x-a.x;
       // A short taper avoids laying a wide square slab into the island.
       add(bridgeRibbon([a.clone().setX(a.x-.01),b],4.8,land,{thickness:.29}),'#e2cfaf');
-      if(c.x>b.x)add(bridgeRibbon([b,c],1.62,land,{thickness:.29}),'#d8c5a3');
+      if(c.x>b.x)add(bridgeRibbon([b,c],shelterWalkWidth,land,{thickness:.29}),'#d8c5a3');
       for(const side of [-1,1]){
         pile(a.x+span*.42,a.z+side*1.55);
         const z=a.z+side*2.34;
@@ -132,14 +141,14 @@ export function westBayDeck(){
       // including the acute corner at the north entrance.
       const first=path[0].clone();
       first.z+=i===0?-1:1;
-      add(bridgeRibbon([path[0],first,path[1]],1.95,land,{thickness:.26}),'#dcbd91');
+      add(bridgeRibbon([path[0],first,path[1]],hallWalkWidth,land,{thickness:.26}),'#dcbd91');
       // Mitre the two handrails at the same corner as the deck, so
       // neither end cuts across the clear opening at the hospital ramp.
       const [a,b]=path,dir=first.clone().sub(a).normalize();
       const next=b.clone().sub(first).normalize(), length=i===0?7.4:2.55;
       const left=v=>new T.Vector3(v.z,0,-v.x);
       const miter=left(dir).add(left(next)).multiplyScalar(1/(1+dir.dot(next)));
-      for(const side of [-.92,.92]){
+      for(const side of [-1,1].map(sign=>sign*(hallWalkWidth/2-.055))){
         const rail=[a.clone().addScaledVector(left(dir),side),first.clone().addScaledVector(miter,side),
           first.clone().addScaledVector(next,length).addScaledVector(left(next),side)];
         for(let k=1;k<rail.length;k++){

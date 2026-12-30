@@ -1,3 +1,4 @@
+import { addSignReflections } from './sign-light.js';
 import { runoffDelay } from './district-weather.js';
 import { crossingSites, roadPaint } from './street-markings.js';
 import { busStops, roadPosition } from './okinawa.js';
@@ -618,8 +619,9 @@ export function applyStreetSurface(island, ground, invalidate, plantShade = [], 
       vec2 slope = groundSlope.xy*.29 + bevel;
       normal = normalize(normal + groundTangent*slope.x + groundBitangent*slope.y);
     `);
+    addSignReflections(shader);
   };
-  material.customProgramCacheKey = () => 'street-pavement-v2';
+  material.customProgramCacheKey = () => 'street-pavement-v3';
   const materials = ground.children[0].material;
   materials[1] = material;
   if (island.biome !== 'beach') {

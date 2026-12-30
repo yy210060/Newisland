@@ -116,7 +116,9 @@ export function buildStreetEdges(island, ground) {
     let distance = 1.45;
     for (const tip of tips) distance = Math.min(distance,Math.hypot(x-tip[1][0],z-tip[1][2]));
     const grade=terrainY(x,z);
-    const rise=THREE.MathUtils.lerp(.019,row[2][1]-grade,THREE.MathUtils.smoothstep(distance,0,1.45));
+    // The wider fire-station crossing leaves short kerb runs. Keep the crown
+    // between its two drops without shortening the port bus boarding aprons.
+    const rise=THREE.MathUtils.lerp(.019,row[2][1]-grade,THREE.MathUtils.smoothstep(distance,0,coastTown?1.45:.66));
     for(const p of [row[2],row[3]]) p[1]=terrainY(p[0],p[2])+rise;
   }
   function cap(row) {

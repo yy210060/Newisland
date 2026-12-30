@@ -5,6 +5,7 @@ import {westNames} from './west-bay-service.js';
 import {groundById,planScale} from './islands.js';
 import {walkLoop} from './routes.js';
 
+export const hallWalkWidth=2.20, shelterWalkWidth=1.85;
 export const roadY=1.53, deckY=1.65, halfWidth=.82;
 export const bayShift=new Vector3(-62,0,24).multiplyScalar(planScale-1);
 const p=(x,z,y=roadY)=>new Vector3(x,y,z);
@@ -18,6 +19,11 @@ export const stops=[
   terminal('school',2,trunk,'learning-island'),
   terminal('wheel',3,-73.1,'leisure-island')
 ];
+// Reuse the actual side queue coordinates in the platform paint and
+// collision map. The central aisle stays clear at peak times.
+export const waitPocket=i=>i===1 ? hallPoint(-61.46,26.61) :
+  p(stops[i].x+2.65,stops[i].z+1.40,deckY);
+export const peakQueue=[waitPocket(1),hallPoint(-62.46,26.61),hallPoint(-63.46,26.61)];
 const [hospital,hub,school,wheel]=stops.map(({x,z})=>p(x,z));
 const junction=p(hub.x-14.72,hub.z);
 const curve=(...points)=>new CubicBezierCurve3(...points).getSpacedPoints(64);

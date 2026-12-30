@@ -1,4 +1,4 @@
-import {approaches} from './west-bay.js';
+import {approaches,hallWalkWidth,shelterWalkWidth} from './west-bay.js';
 import { deckApproaches } from './waterfront.js';
 import { scooterReserve } from './scooter-reserve.js';
 import { westExit } from './scooter-bridge.js';
@@ -10,8 +10,11 @@ import { footPath, islandFootways, walkLoop } from './routes.js';
 import { fireCourse } from './service-routes.js';
 import { harborWalks } from './streetscape-plan.js';
 import { bridgeStreetEnds } from './bridges.js';
+import { stations } from './rail-data.js';
+import { stationAccess, stationWalkwayWidth } from './rail-geometry.js';
 
-export const footwayWidth = 1.26;
+import { footwayWidth, walkWidths } from './path-widths.js';
+export { footwayWidth };
 export const harborStreetWidth = 2.06;
 export const serviceStreetWidth = 1.79;
 
@@ -38,14 +41,20 @@ export function streetLayout(island) {
   if (streetById.has(island.id)) return streetById.get(island.id);
   const coastal = island.biome === 'okinawa';
   const local = ([x, z]) => [x - island.x, z - island.z];
+  const {lane,loop}=walkWidths(island.id);
   const walks = coastal
-    ? [{ lines: harborWalks, width: 1.23 }]
-    : [{ lines: islandFootways(island.id).map(line => line.map(({ x, z }) => local([x, z]))), width: footwayWidth }];
+    ? [{ lines: harborWalks, width: lane }]
+    : [{ lines: islandFootways(island.id).map(line => line.map(({ x, z }) => local([x, z]))), width: lane }];
+  if (island.biome==='village'){
+    const lanes=walks[0].lines.splice(walkLoop(island.id).length-1);
+    walks[0].width=loop;
+    walks.push({width:lane,lines:lanes});
+  }
   if (['care-island','learning-island','leisure-island'].includes(island.id)) {
     for (const item of approaches()) {
       if(item.island!==island.id)continue;
       const line=item.path.map(({x,z})=>local([x,z]));
-      walks.push({lines:[line],width:item.path.length===2?1.95:1.62});
+      walks.push({lines:[line],width:item.path.length===2?hallWalkWidth:shelterWalkWidth});
     }
   }
   if (island.id === 'soochow') {
@@ -75,11 +84,33 @@ export function streetLayout(island) {
           taper: Math.hypot(start[0]-x,start[1]-z) });
       }
     }
-    walks.push(taper ? { lines: [line], width, entryWidth: footwayWidth, taper } : { lines: [line], width });
+    walks.push(taper ? { lines: [line], width, entryWidth: footwayWidth, taper, lift: true } : { lines: [line], width });
+  }
+  // Follow the final segment to the station bank. Anju has no shore
+  // connection and uses the elevated Guandu junction instead.
+  const station = stations.find(s => s.island === island.id && s.island !== 'housing');
+  if (station) {
+    const { shore } = stationAccess(station);
+    const [x,z] = local([shore.x,shore.z]);
+    const line = walks[0].lines.find(([, [u,v]]) => Math.hypot(x-u,z-v)<.001);
+    if (line) {
+      const [[a,b]] = line;
+      const distance = Math.hypot(x-a,z-b);
+      const taper = Math.min(1.48,distance);
+      const ratio = taper / (distance || 1);
+      const start = [x+(a-x)*ratio,z+(b-z)*ratio];
+      walks.push({ lines: [[start,[x,z]]], width: stationWalkwayWidth, entryWidth: lane, taper });
+    }
   }
   const piers = deckApproaches(island, walkLoop(island.id).map(p=>local([p.x,p.z])));
   if (piers.length) walks.push({ lines:piers, width:1.24 });
   const protectedWalks = walks.flatMap(protectWalk);
+  // The first lines are the outer loop. Reserve the wider avenue even
+  // though its junctions will be rounded when the paving is generated.
+  if(!coastal && !['beach','memorial'].includes(island.biome) && island.id!=='harbor-island'){
+    const count=walkLoop(island.id).length-1;
+    for(let i=0;i<count;i++)protectedWalks[i].width=loop;
+  }
   if (island.id === 'soochow' || island.id === 'plaza') {
     const { shore, board } = duckStops[island.id === 'soochow' ? 'campus' : 'plaza'];
     protectedWalks.push({ line: [local(shore), local(board)], width: 1.15 });

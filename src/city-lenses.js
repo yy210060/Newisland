@@ -14,11 +14,12 @@ const settings={
   migration:[-12,3.12,.49,2.54,47],
   disability:[-26,4.07,2.03,2.14,48],
   children:[-20,3.88,3.72,1.82,52],
-  expression:[18,2.97,.77,2.56,50],
+  // Look past the courtyard awnings and the rain garden after the street setbacks.
+  expression:[39,2.97,.89,2.56,50],
   labor:[-19,2.72,.58,2.46,46],
   indigenous:[-21,3.25,1.94,2.29,49],
   housing:[-8,1.69,.37,2.32,53],
-  environment:[-22,2.96,1.4,2.52,50]
+  environment:[5,2.96,1.4,2.52,50]
 };
 
 function target(id,y) {

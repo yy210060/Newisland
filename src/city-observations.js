@@ -1,14 +1,14 @@
 // Titles and descriptions remain usable without loading the 3D scene.
 // Local units are shared by the camera targets and the ground clearings.
 export const observationPlots={
-  gender:[-6,-2.2,2.1,1.56],
-  justice:[-3.4,.4,2.1,1.56],
+  gender:[-5.95,-2.15,2.1,1.56],
+  justice:[-3.45,.25,2.04,1.35],
   migration:[3.4,-3,2.75,1.62],
-  disability:[3.54,-2.5,4.05,2.95],
+  disability:[3.645,-2.45,3.82,2.76],
   children:[.6,.4,2.15,3.45],
   expression:[4.6,1,2.1,1.56],
-  labor:[5.2,2,1.94,1.2],
-  indigenous:[-1.6,6.4,2.75,1.62],
+  labor:[5.15,1.95,1.94,1.2],
+  indigenous:[-2.45,6.4,2.57,1.54],
   housing:[2,.6,1.94,1.2],
   environment:[-2,.4,2.1,1.56]
 };

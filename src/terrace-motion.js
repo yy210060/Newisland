@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { groundById } from './islands.js';
-import { terraces, terraceBase, treadHeight } from './terraces.js';
+import { terraces, terraceBase, treadHeight, turnWidth } from './terraces.js';
 
 // Use the actual location, even when both ends of the trip have stairs,
 // or the traveller changes from rail or scooter to walking mid-journey.
@@ -9,7 +9,7 @@ const entrances = Object.values(terraces).map(t => {
   return {
     t, x:x+t.x, z, run:(t.bottom-.32-t.top)/t.steps,
     lotX:x+t.lot[0], lotZ:z+t.lot[1],
-    left:x+t.x-t.width/2-.55, right:x+t.last+1.1,
+    left:x+t.x-t.width/2-.55, right:x+t.last+turnWidth+.04,
     front:z+t.bottom+.60, back:z+t.door-.10,
     apron:new Vector3(x+t.x,terraceBase,z+t.bottom)
   };

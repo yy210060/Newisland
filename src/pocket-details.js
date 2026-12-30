@@ -4,37 +4,37 @@ import { groundHeight } from './okinawa.js';
 // Authored local sites [x, z, scale]. Reserve their footprints before planting trees.
 const sites = {
   soochow: [
-    ['books', -5.6, 7.35, 1.1],
-    ['roses', 6.88, 4.2, 0.78],
+    ['books', -6.2, 7.35, 1.1],
+    ['roses', 7.03, 4.15, 0.78],
     ['bikes', -7.7, -2.8, 0.78],
     ['tea', 7.6, 7.05, 0.8]
   ],
   gender: [
-    ['spectrum', 2.45, 5.5, 1],
+    ['spectrum', 2.4, 5.45, 1],
     ['lavender', -3.85, 1.75, 0.78]
   ],
   justice: [
-    ['scales', 4.96, 0.7, 1.1],
+    ['scales', 5.16, 0.35, 1.1],
     ['topiary', -5.7, -1.2, 0.78]
   ],
   migration: [
-    ['cases', 5.25, 0.35, 1.1],
+    ['cases', 5.25, 0.85, 1.1],
     ['bikes', -2.05, 1.8, 0.78]
   ],
   disability: [
-    ['water', -4.9, 0.35, 1.1],
-    ['roses', 2.8, 1.4, 0.78]
+    ['water', -5.4, 0.35, 1.1],
+    ['roses', 2.7, 1.4, 0.78]
   ],
   children: [
     ['blocks', -4.55, -2.45, 1.1],
-    ['sunflowers', 1.2, 3.05, 0.78]
+    ['sunflowers', -1.55, -0.1, 0.78]
   ],
   expression: [
     ['press', -5.95, -1.05, 1.1],
-    ['bikes', 2.45, 1.8, 0.78]
+    ['bikes', 2.45, 1.25, 0.78]
   ],
   labor: [
-    ['tea', 1.4, 6.3, 1.1],
+    ['tea', 1.4, 6.05, 1.1],
     ['sunflowers', -4.9, -2.8, 0.78]
   ],
   indigenous: [
@@ -42,16 +42,16 @@ const sites = {
     ['grasses', -4.55, 1.75, 0.78]
   ],
   housing: [
-    ['mail', -4.55, 0.7, 1.1],
+    ['mail', -5.35, 0.85, 1.1],
     ['roses', 6.3, 1.4, 0.78]
   ],
   environment: [
-    ['habitat', 0.7, 4.2, 1.1],
+    ['habitat', 0.75, 4.1, 0.88],
     ['lavender', -4.55, -0.35, 0.78]
   ],
   'transitional-justice': [['remembrance', -2.8, 0.7, 0.9]],
   'airport-island': [
-    ['trolley', 6.3, 3.85, 1.1],
+    ['trolley', 6, 3.5, 1.1],
     ['topiary', -7, 2.1, 0.78]
   ],
   'care-island': [
@@ -61,7 +61,7 @@ const sites = {
   ],
   'learning-island': [
     ['pingpong', -8.4, 0.7, 1.1],
-    ['bikes', -0.35, 8.55, 0.78],
+    ['bikes', -0.25, 8.25, 0.78],
     ['books', 5.95, 0, 0.78]
   ],
   'leisure-island': [
@@ -79,8 +79,8 @@ const sites = {
     ['icecream', 6.3, -5.6, 0.78]
   ],
   'housing-services-island': [
-    ['laundry', -5.55, 4.55, 1.1],
-    ['bikes', -1.75, 8.65, 0.78],
+    ['laundry', -5.6, 4.5, 0.88],
+    ['bikes', -1.6, 8.3, 0.78],
     ['mail', 6.3, 0, 0.78]
   ],
   'beach-island': [['surf', 3.15, 0.35, 0.7]],

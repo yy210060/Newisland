@@ -1,3 +1,4 @@
+import {fitSignLight} from './sign-light.js';
 import {westBusGlow} from './west-bay-glow.js';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -111,8 +112,10 @@ function destinationSigns(group,vehicle) {
     for (let j=0;j<uv.count;j++) uv.setY(j,1-(row+.99-uv.getY(j)*.98)/4);
     return face;
   }
-  const boards = exterior.flatMap(({x,z},i)=>signs.map(side=>
-    panel(i,x+3,deckY+1.765,z+2.264+.051*side,2.17,.53,side>0?0:Math.PI)));
+  const facesAt=exterior.flatMap(({x,z})=>signs.map(side=>
+    [x+3,deckY+1.765,z+2.264+.051*side,side]));
+  const boards=facesAt.map(([x,y,z,side],index)=>
+    panel(Math.floor(index/2),x,y,z,2.17,.53,side>0?0:Math.PI));
   ctx.fillStyle = gold;
   ctx.font = 'bold 105px sans-serif';
   ctx.fillText('•  B1  •',256,448);
@@ -120,6 +123,7 @@ function destinationSigns(group,vehicle) {
   map.colorSpace = T.SRGBColorSpace;
   const material = new T.MeshBasicMaterial({map,toneMapped:false});
   const faces = new T.Mesh(mergeGeometries(boards),material);
+  fitSignLight(faces,'B1','transit',2.17,facesAt);
   faces.name = 'west-shelter-departures';
   group.add(faces);
   vehicle.add(new T.Mesh(mergeGeometries(signs.map(end=>
@@ -144,21 +148,21 @@ function shelters(group) {
   for (const {x,z,id} of exterior) {
     const color = trim[id];
     for (const side of signs) {
-      const mid = z+1.53*side;
+      const mid = z+1.62*side;
       for (const offset of [-.59,.59]) {
         box(x+3.98,deckY+.69,mid+offset,.088,1.38,.088,navy);
         box(x+3.13,deckY+1.295,mid+offset,1.8,.092,.078,navy);
       }
       box(x+3.97,deckY+.72,mid,.039,.94,1.11,'#92bdc3');
-      box(x+3,deckY+1.404,mid,2.3,.14,1.51,cream,.067);
-      box(x+1.89,deckY+1.392,mid,.155,.115,1.473,color,.045);
+      box(x+3,deckY+1.404,mid,2.3,.14,1.355,cream,.067);
+      box(x+1.89,deckY+1.392,mid,.155,.115,1.322,color,.045);
       for (let j=0;j<4;j++) box(x+3.08,deckY+1.48,mid+(j-1.5)*.29,1.67,.022,.263,'#3a6478');
       lights.push({x:x+2.55,y:deckY+1.328,z:mid,w:.093,h:.024,d:1.06});
     }
     // Seating on one wing only, the other is an open waiting bay.
-    for(const delta of [-.44,.44]) box(x+3.63,deckY+.157,z-1.53+delta,.33,.314,.049,navy);
-    for(let i=0;i<3;i++) box(x+3.47+.15*i,deckY+.342,z-1.53,.138,.072,1.13,'#b27746',.022);
-    box(x+3.856,deckY+.529,z-1.53,.071,.29,1.12,'#c38750',.034);
+    for(const delta of [-.44,.44]) box(x+3.63,deckY+.157,z-1.62+delta,.33,.314,.049,navy);
+    for(let i=0;i<3;i++) box(x+3.47+.15*i,deckY+.342,z-1.62,.138,.072,1.13,'#b27746',.022);
+    box(x+3.856,deckY+.529,z-1.62,.071,.29,1.12,'#c38750',.034);
     box(x+3,deckY+1.765,z+2.264,2.24,.585,.09,navy,.039);
     box(x+3,deckY+2.063,z+2.264,2.17,.043,.085,color);
   }

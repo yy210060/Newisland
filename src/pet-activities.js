@@ -139,7 +139,9 @@ export function petPosture(p, action, cat) {
     p.focus=Math.max(p.focus,drink,kneading,doze,play,watch);
     p.turn+=.35*watch;
     p.nod-=.24*watch;
-    p.roll+=.17*watch;
+    // A short listening tilt as the carer's footsteps reach the window.
+    // The head straightens before the first sip, even after a long lap nap.
+    p.roll+=.35*watch;
     p.flap+=.14*watch*Math.sin(t*9);
     p.wag+=.26*watch*Math.sin(t*6.2);
     p.lower+=drink*(.015+.009*sip)+.025*play+.024*kneading+doze*(.073+.004*Math.sin(t*2.16));

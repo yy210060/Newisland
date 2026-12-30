@@ -48,7 +48,7 @@ export function nearbyDoor(feet,area){
 }
 
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
+export function freeWalker(ground,camera,{third=true,changed=()=>{},crowd}={}){
   const feet=new Vector3(),held=new Set();
   let area,yaw=0,pitch=0,body=0,anchor,ride=null,travel=0;
   let stickX=0,stickZ=0,frame=0,reduced=false,actor;
@@ -105,10 +105,12 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     yaw=wrap(yaw+dx);
     pitch=MathUtils.clamp(pitch+dy,-1.04,1.04);
   }
-  function move(dx,dz){
+  function move(dx,dz,slide=false){
     const x=feet.x+dx,z=feet.z+dz;
     const next=ground.sample(x,z,feet.y,area);
     if(!next||!Number.isFinite(next.y)||Math.abs(next.y-feet.y)>.38)return false;
+    const obstacle=crowd?.obstacle(x,next.y,z);
+    if(obstacle)return slide && crowd.slide(obstacle,dx,dz,move);
     feet.set(x,next.y,z);
     area=next.area;
     return true;
@@ -170,8 +172,9 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     const dx=count?Math.sin(angle)*distance/count:0;
     const dz=count?-Math.cos(angle)*distance/count:0;
     const ox=feet.x,oz=feet.z;
+    if(count)crowd?.prepare(walker,distance);
     for(let i=0;i<count;i++){
-      if(move(dx,dz))continue;
+      if(move(dx,dz,true))continue;
       // Slide along the free axis, including on a diagonal approach to a wall.
       if(Math.abs(dx)>.00001&&Math.abs(dz)>.00001){
         if(Math.abs(dx)>Math.abs(dz)?move(dx,0)||move(0,dz):move(0,dz)||move(dx,0))continue;
@@ -189,7 +192,7 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
     if(Math.abs(delta)>1e-5)body=instant?direction:wrap(body+MathUtils.clamp(delta,-dt*10,dt*10));
     return !!(moved||pan||tilt||settling||Math.abs(delta)>1e-5);
   }
-  return {
+  const walker={
     held,feet,step,select,arrive,reset,turn,takeLift,stop,setPose,
     get pose(){return motion.pose;},
     get third(){return third;},
@@ -218,4 +221,5 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
       travel=0;
     }
   };
+  return walker;
 }

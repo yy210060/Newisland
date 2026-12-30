@@ -54,7 +54,7 @@ export function cornerStone([a,b,c,d], tone, face) {
 // The ribs run toward the door and terminate in a transverse warning field.
 export function liftGuidance(island,face) {
   if(island.biome==='beach' || island.id===memorialId) return;
-  const walk=streetLayout(island).walks.find(w=>w.taper);
+  const walk=streetLayout(island).walks.find(w=>w.lift);
   if(!walk || walk.taper<.70) return;
   const [[x,z],[u,v]]=walk.lines[0], length=Math.hypot(u-x,v-z);
   const dx=(u-x)/length, dz=(v-z)/length;

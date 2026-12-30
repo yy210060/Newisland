@@ -11,12 +11,12 @@ import {places} from './places.js';
 import {outdoorFootprints} from './outdoor-paths.js';
 import {airportSeatPlot, plazaScreenPlot} from './streetscape-plan.js';
 import {gatePiers} from './entrances.js';
-import {entranceLine, terraces} from './terraces.js';
+import {entranceLine, terraces, turnWidth} from './terraces.js';
 import {waterCourt} from './district-designs.js';
-import {bridgeLobbies, bridgePath, housingTransfer, lobbyApproach} from './bridges.js';
+import {bridgeLobbies, bridgePath, bridgeWidth, housingTransfer, lobbyApproach} from './bridges.js';
 import {stations} from './rail-data.js';
-import {stationAccess, stationFeeder, stationWalkwayClearance} from './rail-geometry.js';
-import {approaches, hallPoint} from './west-bay.js';
+import {stationAccess, stationFeeder, stationFeederHalf, stationWalkwayClearance, stationWalkwayWidth} from './rail-geometry.js';
+import {approaches, hallPoint, hallWalkWidth, shelterWalkWidth, waitPocket, peakQueue, halfWidth as busHalfWidth, stops} from './west-bay.js';
 import {bayLifts} from './west-bay-transfer.js';
 import {walkwayStart, walkwayEnd, walkwayPoint} from './scooter-bridge.js';
 import {duckStops} from './plaza-ferry.js';
@@ -82,28 +82,35 @@ function buildings(land) {
 // making the bus roadway walkable. The east lift opens onto Childhood station.
 function westBay(ribbon,lift) {
   const area='west-bay';
-  const [north,south,...stops]=approaches();
+  const [north,south,...shelters]=approaches();
   for (const entry of [north,south]) {
     const [a,b]=entry.path;
     const bend=a.clone().setZ(a.z+(entry===north ? -1 : 1));
-    ribbon([a,bend,b],.70,area,entry.island);
+    ribbon([a,bend,b],hallWalkWidth/2-.275,area,entry.island);
   }
-  for (const {path:[edge,end,ring],island} of stops) {
-    ribbon([edge.clone().setX(edge.x+.62),end,ring],.58,island);
+  for (const {path:[edge,end,ring],island} of shelters) {
+    const bay=waitPocket(stops.findIndex(s=>s.island===island));
+    const aisle=shelterWalkWidth/2-.215;
+    ribbon([edge.clone().setX(edge.x+aisle+.02),end,ring],aisle,island);
+    // A lateral branch reaches the marked waiting bay without opening
+    // a shortcut through the opposite seats or the bus carriageway.
+    ribbon([bay.clone().setZ(edge.z),bay],.48,island);
   }
   const westDoor=hallPoint(-64,25.5),eastDoor=hallPoint(-55.8,25.5);
   ribbon([north.path[0],hallPoint(-57,25.5)],.69,area);
-  ribbon([south.path[0],westDoor,eastDoor],.69,area);
+  ribbon([south.path[0],westDoor,eastDoor],westDoor.z-stops[1].z-busHalfWidth-.01,area);
   const [left,right]=bayLifts.map(({x,z,bottom})=>new Vector3(x,bottom,z));
   const a=left.clone().setY(4.60), b=right.clone().setY(4.60);
-  ribbon([eastDoor,left],.57,area);
+  ribbon(peakQueue,.48,area);
+  for(const spot of peakQueue)ribbon([spot.clone().setZ(westDoor.z),spot],.48,area);
+  ribbon([eastDoor,left],.63,area);
   lift(left,a,area);
-  ribbon([a,hallPoint(-53,32,4.60),b],.50,area);
+  ribbon([a,hallPoint(-53,32,4.60),b],shelterWalkWidth/2-.255,area);
   lift(right,b,area);
   const {shore,landing}=stationAccess(stations.find(s=>s.island==='children'));
   const seam=stationFeeder(shore,landing);
   const joint=landing.clone().lerp(shore,(seam.x-landing.x)/(shore.x-landing.x));
-  ribbon([right,right.clone().setZ(right.z+.82),seam,joint],.46,area,'children');
+  ribbon([right,right.clone().setZ(right.z+.82),seam,joint],stationFeederHalf-.23,area,'children');
 }
 
 function onHillDeck(x,z) {
@@ -145,15 +152,16 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   for (const [from,to] of [...links,...dailyLinks]) {
     if ([from,to].includes(memorialId)) continue;
     const path=bridgePath(from,to);
+    const edge=bridgeWidth(from,to)/2;
     if (bridgeLobbies.has(to) && path.length===4 && path[1].y>path[0].y+1) {
       for (const [id,upper] of [[from,path[1]],[to,path[2]]]) {
         const {base,axis}=bridgeLobbies.get(id);
         lift(base,upper,id);
-        ribbon([base.clone().addScaledVector(axis,-lobbyApproach),base],.64,id);
+        ribbon([base.clone().addScaledVector(axis,-lobbyApproach),base],edge-.385,id);
       }
-      ribbon(path.slice(1,3),.73,from,to);
+      ribbon(path.slice(1,3),edge-.295,from,to);
     } else {
-      const half=to==='red-tile-village' ? .97 : to==='beach-island' ? .73 : .43;
+      const half=edge-(to==='red-tile-village' ? .33 : to==='beach-island' ? .295 : .245);
       ribbon(path,half,from,to);
     }
   }
@@ -163,7 +171,7 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
     const {shore,landing,platform}=stationAccess(s);
     ribbon([shore,landing,platform],stationWalkwayClearance/2-.15,s.island);
   }
-  ribbon(housingTransfer.path,.49,'housing');
+  ribbon(housingTransfer.path,stationWalkwayWidth/2-.285,'housing');
   westBay(ribbon,lift);
   const walkway=[];
   for (let z=walkwayStart; z<walkwayEnd; z+=.36) walkway.push(walkwayPoint(z));
@@ -176,8 +184,12 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   }
   for (const t of Object.values(terraces)) {
     const land=groundById.get(t.island);
-    for (const ramp of [false,true]) ribbon(entranceLine(t,ramp).map(p=>localPoint(land,p)),
-      ramp ? .32 : t.width/2-.19,t.island);
+    ribbon(entranceLine(t,false).map(p=>localPoint(land,p)),t.width/2-.19,t.island);
+    const ramp=entranceLine(t,true).map(p=>localPoint(land,p));
+    // The level switchback has its own width, independent of the sloping runs.
+    ribbon(ramp.slice(0,5),t.gap/2-.205,t.island);
+    ribbon(ramp.slice(4,6),turnWidth/2-.205,t.island);
+    ribbon(ramp.slice(5),t.gap/2-.205,t.island);
   }
   const civic=groundById.get('civic-services-island');
   const upper=civicLiftBase.clone().setY(deck);

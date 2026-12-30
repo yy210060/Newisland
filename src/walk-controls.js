@@ -22,6 +22,7 @@ import {yardBlocked} from './cat-yard.js';
 import {byBowl,verandaBlocks,verandaSite} from './cat-routine.js';
 import {english,t} from './language.js';
 import {readLocal,storeLocal} from './ui.js';
+import {walkCrowd} from './walk-crowd.js';
 import {bindNeighbours} from './walk-neighbours.js';
 import {scenarios} from './walk-scenarios.js';
 import {walkVisits} from './walk-visits.js';
@@ -114,7 +115,8 @@ export function openStreet(map,scene,overview,finish,routeId){
   if(scene.walkLandmarks?.isGroup)exhibits=createWalkExhibits(scene.walkLandmarks,ground);
   const camera=createWalkCamera(scene.walkSolids,(x,z,h)=>ground.sample(x,z,h,walker.area)?.y,
     feet=>Math.max(hall.indoors?.(feet)??0,rooms.tight(feet)),rooms.clip);
-  const walker=freeWalker(ground,camera,{third:readLocal(preference,true),changed:refresh});
+  const walker=freeWalker(ground,camera,{third:readLocal(preference,true),changed:refresh,crowd:walkCrowd(scene)});
+  walker.crowdGround=ground;
   const removeMap=walkMinimap(tray,walker,ribbons,()=>inHall==='inside'?walker.openBuilding:null,on);
   walker.lighting=createWalkLighting(rooms,hall);
   const ticket=walkTicket({get,on,walker,scene,ground,focus,embark,land});

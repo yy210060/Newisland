@@ -91,7 +91,7 @@ test('B1 switches end lights without rotating and avoids repeated GPU updates',(
   assert.equal(plate.visible,false);
 });
 
-test('Both wings at each outer shelter leave the front apron and 1.45-wide centre aisle free',()=>{
+test('Both wings at each outer shelter leave the front apron and 1.85-wide centre aisle free',()=>{
   const {group} = westBayBus();
   const p = group.getObjectByName('west-bus-shelters').geometry.attributes.position;
   const outer = stops.filter(s=>s.island);
@@ -104,7 +104,7 @@ test('Both wings at each outer shelter leave the front apron and 1.45-wide centr
     for (let j=i;j<i+3;j++) {
       const x = p.getX(j)-stop.x, z = (p.getZ(j)-stop.z)*side;
       assert.ok(x>=1.8 && x<=4.2);
-      assert.ok(z>=.725 && z<=2.4);
+      assert.ok(z>=.925 && z<=2.4);
       assert.ok(p.getY(j)>=deckY-1e-5);
     }
   }

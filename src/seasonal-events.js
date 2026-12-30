@@ -49,7 +49,7 @@ function spring({line,add,bead},island) {
   const fork = [x-.07,y+1.26,z-.12];
   line([x,y+.4*s,z-.14],fork,.064);
   for (let i=-2;i<=2;i++) {
-    const tip = [x+.34*i,y+2.12-.26*Math.abs(i),z+.19*Math.sin(2*i)];
+    const tip = [x+.30*i,y+2.12-.26*Math.abs(i),z+.19*Math.sin(2*i)];
     line(fork,tip,.035);
     for (let j=0;j<3;j++) {
       const u = tip[0]+.14*Math.cos(2.13*j), v = tip[1]+.15*Math.sin(2.13*j);

@@ -55,3 +55,32 @@ test('the map shows the resident on both platforms and hides the entire ride bet
     assert.equal(walkers.targets.find(t=>t.person===person).hidden,inside);
   }
 });
+
+test('two residents use opposite waiting marks, leave the gate free for arrivals and replace only their own extras',async()=>{
+  const {reservedGate}=await import('../src/commuters.js');
+  const {lap}=await import('../src/rail-data.js');
+  const epoch=Date.UTC(2026,11,2),person=residents[0];
+  const state={from:person.hobby,destination:person.home,startsAt:epoch+22500,endsAt:epoch+220000};
+  const booked=new Map(),plan=()=>railItinerary(state,epoch,0,7,false,booked);
+  const a=plan();
+  booked.set(a.depart,1<<a.slot);
+  const b=plan();
+  assert.equal(a.depart,b.depart);
+  assert.equal(a.out.station,b.out.station);
+  assert.ok(b.board>=a.board+750);
+  const arrival=a.depart-dwell*1000;
+  assert.ok(a.board>=arrival+1000);
+  assert.ok(b.board+750<=b.depart);
+  const posts=passengers.filter(p=>p.station===a.out.station);
+  const {position}=stationAccess(a.out.station);
+  for(const trip of [a,b]){
+    const post=posts[trip.slot],time=(arrival-1000-epoch)/1000;
+    assert.equal(reservedGate(post,time,epoch,booked),trip===a);
+    assert.equal(reservedGate(post,time+lap,epoch,booked),false);
+    const waiting=railPosition(trip,arrival-1000,position,new Vector3());
+    assert.ok(waiting.point.equals(post.wait));
+    assert.ok(waiting.point.distanceTo(trip.out.path.at(-1))>1);
+  }
+  booked.set(a.depart,3);
+  assert.notEqual(plan()?.depart,a.depart);
+});

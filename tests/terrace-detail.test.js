@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Color,Raycaster,Vector3} from 'three';
 import {terraceArt} from '../src/terrace-art.js';
-import {terraces,entranceLine,treadHeight} from '../src/terraces.js';
+import {terraces,entranceLine,treadHeight,turnWidth} from '../src/terraces.js';
 
 for (const [id,t] of Object.entries(terraces)) {
   test(id+' has supported stair treads and space for both wheels at switchbacks',()=>{
@@ -51,7 +51,7 @@ test('landing pavers and drainage ribs follow each grade, with clear space at th
     };
     const palette=new Set();
     // Sweep the full line between the turns, including the outside radius.
-    for(let i=0;i<=19;i++)for(const dx of [.10,.27,.52,.77,.945]){
+    for(let i=0;i<=19;i++)for(const dx of [.10,.27,.52,.77,.945,turnWidth-.14]){
       const p=surface(t.last+dx,t.runZ+t.gap*i/19);
       assert.ok(Math.abs(p.point.y-y)<.009,'screen obstructs '+id);
       palette.add(new Color().fromBufferAttribute(mesh.geometry.attributes.color,p.face.a).getHex());

@@ -247,10 +247,9 @@ export function makeScooterBridge() {
     beam(deckPoint(z+side*.31,side*lane,.016),tip,.068,.011,ivory);
     for(const wing of [-1,1]) beam(deckPoint(z-side*.08,side*lane+wing*.155,.016),tip,.065,.011,ivory);
   }
-  // Match the local tangent of each 1.44-wide island promenade. A single
+  // Match the local tangent of each island promenade. A single
   // beam per stripe avoids coplanar joins and leaves both crossings level.
-  for(const {z,slope} of crossings){
-    const half=.72*Math.hypot(1,slope);
+  for(const {z,slope,half} of crossings){
     for(let i=-3;i<=3;i++){
       const x=i*.243, centre=z+slope*x;
       beam(deckPoint(centre-half,x,.007),deckPoint(centre+half,x,.007),.127,.012,ivory);

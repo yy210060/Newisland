@@ -1,3 +1,4 @@
+import {fitSignLight} from './sign-light.js';
 import {DoubleSide,Mesh,MeshBasicMaterial,PlaneGeometry} from 'three';
 
 import {plaqueStyle,signTexture} from './lettering.js';
@@ -11,6 +12,7 @@ export function inscription(parent,x,y,z,width,height,first,second,model){
     color:'#164447',foreground:'#fff2d5'
   });
   const label=new Mesh(new PlaneGeometry(width,height),new MeshBasicMaterial({map,toneMapped:false}));
+  fitSignLight(label,first,model);
   label.position.set(x,y,z);label.userData.walkSign=true;parent.add(label);
 }
 

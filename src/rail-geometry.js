@@ -32,8 +32,9 @@ export function trainState(seconds) {
   return { stopped: elapsed < dwell, station: a, next: b, turn: (a.turn + span * transitPace(progress)) % 1 };
 }
 
-export const stationWalkwayWidth = 1.8;
-export const stationWalkwayClearance = 1.5;
+export const stationWalkwayWidth = 2.2;
+export const stationWalkwayClearance = stationWalkwayWidth - .30;
+export const stationFeederHalf = .87;
 
 export function stationAccess(station) {
   const { position, forward } = railFrame(station.turn);

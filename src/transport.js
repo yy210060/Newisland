@@ -125,7 +125,13 @@ function track(parent, invalidate, displays) {
 
     box(stop, .052, .012, 4.16, -.94, .007, 0, '#f0c35f');
     const sign = new THREE.Group();
-    sign.position.set(-.76, 1.57, -.12);
+    // Align with the actual bridge sightline on each bend. Mount directly
+    // below the canopy lip, with space above a head and a clear left edge
+    // for the corner map when arriving in third person.
+    const sightline=-.76*forward.dot(inland)/right.dot(inland);
+    sign.name='platform-clock';
+    sign.position.set(-.76,1.76,sightline+.21);
+    sign.scale.set(.65,.82,1);
     sign.rotation.y = -Math.PI / 2;
     box(sign, 1.63, .34, .038, 0, 0, 0, '#24444a');
     displays.attach(station, stop, sign, position);
