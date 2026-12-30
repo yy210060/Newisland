@@ -1,3 +1,4 @@
+import {observatory,onObservatory} from './observatory-site.js';
 import {gardenSurface} from './campus-garden.js';
 import {cinemaAisle} from './walk-cinema.js';
 import {Vector3} from 'three';
@@ -226,6 +227,8 @@ export function createWalkGround(trails, landmarks, blocked, collectRibbon) {
   // down from a skywalk cannot drop a walker onto an overlapping road.
   function sample(x,z,nearY,areaHint) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    if(onObservatory(x,z) && (!Number.isFinite(nearY)||Math.abs(nearY-1.7)<=maxStep))
+      return {area:observatory.id,y:1.7};
     const id=key(cell(x),cell(z));
     // The rounded ends of a stair or ramp must stop at the actual facade.
     if (insideWall(id,x,z)) return null;

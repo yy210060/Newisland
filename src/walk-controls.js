@@ -1,3 +1,4 @@
+import {observatory,globeLanding} from './observatory-site.js';
 import {bearing,inclination} from './view-turn.js';
 import {streetTrails} from './street-walk.js';
 import {freeWalker,nearbyDoor} from './free-walk.js';
@@ -65,6 +66,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     groups.get(group).append(new Option(t(name),value));
   }
   select.replaceChildren();
+  add('互動體驗',observatory.name,observatory.id);
   add('互動體驗','教室研讀','classroom');
   add('互動體驗',english?'Everyday rights in practice':'生活中的人權抉擇','scenarios');
   add('互動體驗','臺灣魚類圖鑑','fishbook');
@@ -72,6 +74,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   trails.push({id:'cinema',island:'qixing',arrival:cinemaDoor,points:[]});
   for(const site of fishingSites)add('漁港釣魚',english?site.en:site.name,site.id);
   for(const route of trails)add(route.group,route.name,route.id);
+  trails.push({id:observatory.id,island:observatory.id,arrival:globeLanding,points:[]});
   for(const arrival of [lectern,...fishingSites]){
     trails.push({id:arrival.id??'classroom',island:arrival.area,arrival,points:[]});
   }
@@ -138,6 +141,7 @@ export function openStreet(map,scene,overview,finish,routeId){
   on(rest,'click',sit);
   function focus(){canvas.focus({preventScroll:true});}
   function location(){
+    if(walker.area===observatory.id)return t(observatory.name);
     return t(groundById.get(walker.area)?.name??(walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路'));
   }
   const bowl={
@@ -220,6 +224,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     let door=action?null:rooms.inside??nearbyDoor(walker.feet,walker.area);
     if(!action&&!door&&trail.place&&trail.points.length&&trail.island===walker.area&&walker.feet.distanceTo(trail.points.at(-1))<2.6)
       door=placesById.get(trail.place);
+    if(walker.area===observatory.id)door=observatory;
     const gate=nearMemorialGate(walker.feet);
 
     exhibits?.update(walker.feet,walker.area);
@@ -245,9 +250,9 @@ export function openStreet(map,scene,overview,finish,routeId){
     place.hidden=!action&&!near;
     place.disabled=walker.ridingLift;
     if(!place.hidden){
-      place.textContent=t(action??'查看設施');
+      place.textContent=t(near===observatory?'轉動地球儀':action??'查看設施');
       place.title=action?t(action):t(near.name);
-      place.setAttribute('aria-label',action?t(action):t('查看設施')+' · '+t(near.name));
+      place.setAttribute('aria-label',action?t(action):place.textContent+' · '+t(near.name));
       status.textContent=place.getAttribute('aria-label');
     }else status.textContent=location();
     if(room&&rooms.place){
@@ -419,7 +424,7 @@ export function openStreet(map,scene,overview,finish,routeId){
     canvas.setPointerCapture(e.pointerId);
     const touch=e.pointerType==='touch';
     const scale=touch?Math.min(1.18,Math.max(.78,390/Math.min(canvas.clientWidth,canvas.clientHeight))):1;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,ready:!touch,scale};
+    drag={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,ready:!touch,scale};
   });
   on(canvas,'pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
@@ -428,6 +433,10 @@ export function openStreet(map,scene,overview,finish,routeId){
     drag.ready=true;
     look(dx*.006*drag.scale,dy*.005*drag.scale);
     drag.x=e.clientX;drag.y=e.clientY;
+  });
+  on(canvas,'pointerup',e=>{
+    if(!riding&&walker.area===observatory.id&&drag?.id===e.pointerId&&
+      Math.hypot(drag.startX-e.clientX,drag.startY-e.clientY)<5&&scene.streetGlobe?.(e.clientX,e.clientY))use(true);
   });
   for(const type of ['lostpointercapture','pointerup','pointercancel']){
     on(canvas,type,e=>{if(drag?.id===e.pointerId)drag=null;});

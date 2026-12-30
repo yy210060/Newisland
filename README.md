@@ -160,3 +160,24 @@ node scripts/check-loading-cache.mjs artifacts/cloudflare-pages mobile
 執行 `node scripts/plan-transport.mjs` 會依目前地形、步行轉乘路線及接駁時刻，在 `artifacts/transport/` 產生可離線閱讀與列印的 `Newisland-transport.html` 和座標檔 `Newisland-transport.json`。可用方向鍵調整行程，或選站名定位。圖面採遊戲世界的 X、Z 平面，北方為負 Z。試乘位置以路線長度及遊戲秒數估算。
 
 B1 西岸生活線、B2 潮港接駁增站及 M1 潮弧機車道改善都是規劃草案，正式站不載入這些資料。地形、站點或班次調整後，請先執行 `node --test tests/transport-plan.test.js`，再重新產圖。測試檢查中心線與岸線間距、月台銜接、候車亭位置、步道坡度、轉機時間與人車分流。實作時仍需檢查車身轉彎範圍、上下車淨空、棧道坡度及海上通行空間。
+
+## 世界人權觀測島
+
+從主地圖的「世界人權」或觀測島名牌開啟地球儀，手機可從「探索」進入。山水長卷對應「萬國人權館」。首次造訪預設推薦香港，按「前往展覽」後會將地區記在這台裝置。漫遊期間可點地球或選「轉動地球儀」，換展會保留站位。純文字入口為 `/text.html#text-observatory`。
+
+地球上可拖曳、滾輪或雙指縮放。鍵盤可用方向鍵、加減鍵與 Home，或直接選地區按鈕。閱讀事件時按 Escape 回到地球儀，再按一次關閉。地圖標記代表展覽地區，模型取材自當地景觀。展覽按來源日期編寫，不會自動換刊。
+
+### 維護展覽
+
+從頁尾登入宣傳素材管理，選「管理觀測島展覽」。管理員可以更改推薦、編輯中英文、在既有八套展景下發布新專題、封存、下架及重新上架。同一地區發布新專題會將前一期移至歷屆展覽。封存仍可公開閱讀，下架會從公開目錄移除。每次發布前請核對原文、網址與主要資料日期。
+
+沿用既有的管理員工作階段及 R2 綁定 `PROMO_MEDIA`，首次儲存才會建立 `observatory/catalog-v1.json`。公開目錄在分頁內快取五分鐘，管理變更後會清除目前分頁的快取。多人同時編輯若發生版本衝突，先重新整理再合併改動。伺服器無法連線時會回退到內建展覽。不執行 JavaScript 的靜態文字頁包含建置時的八份公開教材，變更這些內建內容需修改 `src/observatory-stories.js` 再建置。
+
+地球的海岸線採用 [Natural Earth](https://www.naturalearthdata.com/) 公有領域 1:110m 陸地資料，來自 [world-atlas 2](https://github.com/topojson/world-atlas)，保存在 `src/observatory-land.json`。圖面由本機資料繪製。全景首幀後載入觀測島，每次只掛載一套區域模型，互動地球另用按需重繪的 2D 畫布。
+
+```sh
+node --test tests/observatory-*.test.js
+npm run build:pages
+node scripts/check-observatory.mjs
+node scripts/check-mobile-performance.mjs observatory
+```

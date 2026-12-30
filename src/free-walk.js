@@ -98,7 +98,7 @@ export function freeWalker(ground,camera,{third=true,changed=()=>{}}={}){
   // The landing has already been checked against the same ground and
   // railing index as the walk. Home should now return to this platform.
   function arrive(point){
-    anchor={point,heading:point.heading,pitch:.13};
+    anchor={point,heading:point.heading,pitch:point.pitch??.13};
     reset();
   }
   function turn(dx,dy){

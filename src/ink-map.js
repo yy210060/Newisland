@@ -9,7 +9,7 @@ const points = {
   soochow: [1116, 380], gender: [926, 175], justice: [1273, 190], migration: [1604, 224],
   disability: [429, 599], children: [467, 286], expression: [558, 385], labor: [186, 462],
   indigenous: [1341, 614], housing: [859, 552], environment: [238, 221],
-  [memorialId]: [1627, 365], plaza: [749, 267]
+  [memorialId]: [1627, 365], plaza: [749, 267], observatory: [1880, 335]
 };
 // Forecourt, stone bridge, market lane, school promenade, and the lower harbor quay.
 const routes = [
@@ -36,7 +36,7 @@ function walk({ path, lengths, total }, travel) {
     facing: Math.sign(endX - x) * (phase > total ? -1 : 1) || 1 };
 }
 
-export function createInkMap(view, { onReset, onPlaza }) {
+export function createInkMap(view, { onReset, onPlaza, onObservatory }) {
   view.innerHTML = `
     <div class="ink-stage" style="--ink-aspect:${aspect}">
       <div class="ink-panels" aria-hidden="true"></div>
@@ -70,7 +70,7 @@ export function createInkMap(view, { onReset, onPlaza }) {
   const pinVisibility = new IntersectionObserver(entries => {
     for (const entry of entries) entry.target.toggleAttribute('data-edge-clipped', entry.intersectionRatio < .98);
   }, { root: view, threshold: .98 });
-  for (const island of mainMapIslands) {
+  for (const island of [...mainMapIslands,{id:'observatory',name:'萬國人權館'}]) {
     const [x, y] = points[island.id];
     const button = document.createElement('button');
     button.type = 'button';
@@ -80,6 +80,7 @@ export function createInkMap(view, { onReset, onPlaza }) {
     button.style.left = x / artWidth * 100 + '%';
     button.style.top = y / artHeight * 100 + '%';
     if (island.id === 'plaza') button.addEventListener('click', onPlaza);
+    else if(island.id==='observatory')button.addEventListener('click',onObservatory);
     else button.dataset.island = island.id;
     pinGroup.append(button);
     pins.set(island.id, button);

@@ -297,7 +297,7 @@ function selectMapStyle(style, remember = false) {
     modelId = null;
     orbiting = false;
     renderModelBar();
-    inkMap ??= createInkMap(inkView, { onReset: resetMap, onPlaza: () => community.plaza() });
+    inkMap ??= createInkMap(inkView, { onReset: resetMap, onPlaza: () => community.plaza(), onObservatory:openObservatory });
     inkMap.pinKeyboard(indexPanel.hidden);
   }
   map.dataset.mapStyle = style;
@@ -812,7 +812,37 @@ export function showDialog(title, body, literalTitle = false) {
   promo.updateMotion();
 }
 
+function openObservatory(){
+  const walking=!$('#walk-tray').hidden;
+  showDialog(mapStyle==='ink'?'萬國人權館':'世界人權觀測島',
+    '<div id="exhibition" role="region" aria-labelledby="dialog-title"><p role="status">'+
+    (english?'Loading exhibitions…':'展覽載入中…')+'</p></div>');
+  const root=$('#exhibition');
+  void import('./observatory-ui.js').then(({openGlobe})=>openGlobe(root,{
+    english,walking,reduceMotion,enter(story){
+      if(walking){
+        void world?.exhibit(story.id,false);
+        $('#viewport canvas')?.focus({preventScroll:true});
+      }else{
+        goToMap();
+        with3D(scene=>{
+          showMapContext(t('世界人權觀測島'),story.name+' · '+story.title,
+            '<button class="map-button" data-action="observatory">'+t('轉動地球儀')+'</button>'+
+            '<button class="map-button" data-action="visit-observatory">'+t('登島漫遊')+'</button>');
+          void scene.exhibit(story.id).then(shown=>{
+            if(!shown)announce(english?'Exhibition unavailable. Try again.':'展景暫時無法載入，請再試一次。');
+          });
+        });
+      }
+    }
+  })).catch(()=>{
+    if(root.isConnected)root.innerHTML='<a class="source-link" href="/text.html'+(english?'?lang=en':'')+
+      '#text-observatory">'+(english?'Open the text exhibitions':'開啟純文字展覽')+'</a>';
+  });
+}
+
 function openPlace(id, floor = null) {
+  if(id==='observatory'){openObservatory();return;}
   if (id === 'magician') { goToMagician(); return; }
   const place = placesById.get(id);
   const vista = rangeViews[id];
@@ -885,6 +915,7 @@ function showText(id = null) {
       <article id="text-content">${textArticle(english)}</article>`;
     addTextSelection($('#text-content'));
   }
+  void import('./observatory-reading.js').then(m=>m.refreshExhibits(english));
   void weeklyNews.refresh();
   $('#skip-main').href = '#text-title';
   $('#skip-index').hidden = true;
@@ -1193,6 +1224,8 @@ document.addEventListener('click', event => {
       break;
     case 'full-map': void toggleFullMap(); break;
     case 'people': community.directory(); break;
+    case 'observatory': openObservatory();break;
+    case 'visit-observatory': resetMap();beginWalk('observatory',$('#explore-world'));break;
     case 'plaza': community.plaza(); break;
     case 'claims-manage': void promo.openManagement('claims'); break;
     case 'plaza-manage': void promo.openManagement('plaza'); break;

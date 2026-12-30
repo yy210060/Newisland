@@ -228,7 +228,8 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
     select(playlist[start]);
   }
 
-  const sectionTitles = { promo: '宣傳素材管理', plaza: '想法廣場留言管理', claims: '認領名單管理' };
+  const sectionTitles = { promo: '宣傳素材管理', plaza: '想法廣場留言管理', claims: '認領名單管理',
+    observatory: english ? 'Exhibition management' : '觀測島展覽管理' };
 
   async function openManagement(section = 'promo') {
     dialog(sectionTitles[section],
@@ -249,12 +250,27 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
 
   function showManagement(section) {
     if (!canManage) return signIn(section);
+    if (section === 'observatory') return exhibitions();
     if (section === 'claims') return openClaimManagement();
     return section === 'plaza' ? openPlazaManagement() : manage();
   }
 
+  async function exhibitions() {
+    dialog(sectionTitles.observatory, '<p class="form-status" role="status">正在讀取清單…</p>');
+    const status = $('#dialog-body .form-status');
+    try {
+      const {manageExhibitions} = await import('./observatory-admin.js');
+      if (status.isConnected && root.open) {
+        await manageExhibitions({dialog, request, root, login: () => { canManage = false; signIn('observatory'); }});
+      }
+    } catch (error) {
+      if (status.isConnected) status.textContent = error.message;
+    }
+  }
+
   function signIn(section = 'promo') {
-    dialog('登入' + sectionTitles[section], `<form class="stack-form" id="promo-login" data-section="${section}">
+    const title = english && section === 'observatory' ? 'Sign in to manage exhibitions' : '登入' + sectionTitles[section];
+    dialog(title, `<form class="stack-form" id="promo-login" data-section="${section}">
       ${deviceAuthorized === false ? '<p class="profile-note">第一次請使用專用密碼登入，授權這個瀏覽器。下次即可用 admin 當密碼。</p>' : ''}
       <label>帳號<input name="username" required autocomplete="username" maxlength="80"></label>
       <label>密碼<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
@@ -301,6 +317,7 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
       <p class="form-status" role="status">正在讀取清單…</p>
       <div id="promo-editor"></div><ul class="promo-admin-list"></ul>
       <div class="action-row"><button type="button" class="button secondary" data-promo="back">返回地圖</button>
+        <button type="button" class="button secondary" data-promo="exhibitions">${english ? 'Manage exhibitions' : '管理觀測島展覽'}</button>
         <button type="button" class="button secondary" data-action="claims-manage">管理認領名單</button>
         <button type="button" class="button secondary" data-action="plaza-manage">管理想法廣場留言</button>
         <button type="button" class="button secondary" data-promo="logout">登出</button></div></div>`);
@@ -516,6 +533,8 @@ export function promoApp({ scene, dialog, goToScreen, autoplay, openPlazaManagem
     if (!button) return;
     const { promo, item: id, title } = button.dataset;
     switch (promo) {
+      case 'exhibitions': void showManagement('observatory'); break;
+      case 'materials': void showManagement('promo'); break;
       case 'channel':
         if (button.dataset.value !== channel) {
           channel = button.dataset.value;

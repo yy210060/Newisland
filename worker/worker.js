@@ -1,4 +1,5 @@
 import { weeklyNewsResponse } from './weekly-news.js';
+import { editionLimit, observatory } from './observatory.js';
 import { decorate, withHomes } from './home-store.js';
 import { residentPhase } from '../src/life-data.js';
 import { animals, animalsById, outfits, residents, residentsById } from '../src/citizens.js';
@@ -268,17 +269,21 @@ export default {
     const imageUpload = url.pathname.startsWith('/api/promo/manage') && request.method === 'POST' &&
       request.headers.get('content-type')?.startsWith('multipart/form-data');
     const videoPart = request.method === 'PUT' && /^\/api\/promo\/manage\/uploads\/[0-9a-f-]{36}\/parts\/\d{1,5}$/.test(url.pathname);
-    if (mutating && !videoPart && Number(request.headers.get('content-length')) > (imageUpload ? promoImageRequestLimit : 10_000)) return reject('資料超出長度限制。', 413);
+    const exhibitions = url.pathname === '/api/promo/observatory';
+    const bodyLimit = imageUpload ? promoImageRequestLimit : exhibitions ? editionLimit : 10_000;
+    if (mutating && !videoPart && Number(request.headers.get('content-length')) > bodyLimit) return reject('資料超出長度限制。', 413);
     if (url.pathname === '/api/weekly-news' && !mutating) return weeklyNewsResponse();
     if (url.pathname === '/api/weather' && !mutating) return weather();
     try {
+      if (url.pathname === '/api/observatory') return await observatory(request, env.PROMO_MEDIA);
       if (url.pathname === '/api/life' && !mutating) return await life(env, url);
       if (!env.DB) return reject('共享服務暫時無法連線。', 503);
       const moderationPath = url.pathname === '/api/promo/plaza' || url.pathname.startsWith('/api/promo/plaza/');
       const claimManagement = url.pathname === '/api/promo/claims';
-      if (moderationPath || claimManagement) {
+      if (moderationPath || claimManagement || exhibitions) {
         const manager = promoManager(request, env, url);
         if (!await hasSession(request, env, manager?.id)) return reject('請先登入管理員帳號。', 401);
+        if (exhibitions) return await observatory(request, env.PROMO_MEDIA, true);
         if (claimManagement) return await manageClaims(request, env.DB);
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);

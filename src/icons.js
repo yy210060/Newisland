@@ -1,4 +1,5 @@
 const paths = {
+  globe:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M3 9h18M3 15h18"/>',
   camera: '<path d="m4 7 3 0 2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>',
   discover: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4Z"/>',
   binocular: '<path d="M2 15 5 6h4l2 9m2 0 2-9h4l3 9M10 11h4M6 4h2m8 0h2"/><circle cx="6.5" cy="16" r="4.5"/><circle cx="17.5" cy="16" r="4.5"/>',

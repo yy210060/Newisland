@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { streetPack } from './scripts/street-pack.mjs';
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { textExhibits } from './src/observatory-reading.js';
+import { localizedStories } from './src/observatory-stories.js';
 import { textArticle } from './src/text-content.js';
 
 const local = path => fileURLToPath(new URL(path, import.meta.url));
@@ -61,7 +63,8 @@ export default defineConfig({
     __ATLAS_ART_VERSIONS__: JSON.stringify(versions('art','.glb')),
     __ATLAS_TILE_VERSIONS__: JSON.stringify(versions('terrain','.webp'))
   },
-  plugins: [streets(), mapHints(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', () => textArticle()) }],
+  plugins: [streets(), mapHints(), { name: 'atlas-text-article', transformIndexHtml: html => html.replace('<!-- atlas-text -->', () => textArticle(false,
+    textExhibits({items:localizedStories(false),recommended:'hk',archives:[]},false))) }],
   server: {
     host: '0.0.0.0',
     proxy: { '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false } }

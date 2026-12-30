@@ -1,3 +1,4 @@
+import {observatory} from './observatory-site.js';
 import {Vector3} from 'three';
 import {groundById,ranges} from './islands.js';
 import {islandTopOutline} from './terrain.js';
@@ -53,6 +54,8 @@ function chart(ctx,ribbons){
   const bank=new Path2D();
   bank.roundRect(center.x-3.5,center.z-3.2,5.8,6.4,1.4);
   line(roads,[[.3,entry],[.3,0]],center.x,center.z);
+  const quay=new Path2D();
+  quay.arc(observatory.x,observatory.z,observatory.radius,0,Math.PI*2);
   const regions=[...groundById.values(),...ranges];
   function district(g){
     if(land.has(g))return land.get(g);
@@ -86,10 +89,16 @@ function chart(ctx,ribbons){
     const visible=(p,r)=>Math.abs(p.x-x)<width/2+r&&Math.abs(p.z-z)<width/2+r;
     const nearby=regions.filter(g=>visible(g,g.radius*Math.max(1,g.along)*1.2)).map(district);
     const ground=contrast?'#fff':'#cbe2b7';
-    for(const {rim} of [...nearby,{rim:hall},{rim:bank}]){
+    for(const {rim} of [...nearby,{rim:hall},{rim:bank},{rim:quay}]){
       if(contrast)stroke(rim,.72,ink);
       else {stroke(rim,2.4,'#79c4c9');stroke(rim,.85,paper);}
       fill(rim,ground);
+    }
+    if(visible(observatory,12)){
+      const {x:u,z:v}=observatory;
+      ctx.fillStyle=contrast?'#fff':'#c8966d';
+      ctx.beginPath();ctx.arc(u,v,11.5,Math.PI,2*Math.PI);ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=.48;ctx.stroke();
+      dot(u,v+2.8,2.15,ink);dot(u,v+2.8,1.6,paper);dot(u,v+2.8,1,contrast?ink:'#137473');
     }
     stroke(rails,1.55,ink);
     ctx.setLineDash([1.4,1.35]);stroke(rails,.78,paper);ctx.setLineDash([]);
@@ -193,7 +202,7 @@ export function walkMinimap(tray,walker,ribbons,room,on){
       lastAngle=angle;
     }
     const site=rides[mode]??placesById.get(inside)?.name??groundById.get(walker.area)?.name??
-      (walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路');
+      (walker.area===observatory.id?observatory.name:walker.area==='west-bay'?'西灣轉運中心':'九份豎崎路');
     const facing=headingName(angle);
     if(site!==label||bearing!==facing){
       label=site;bearing=facing;

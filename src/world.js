@@ -1,3 +1,4 @@
+import {observatory} from './observatory-site.js';
 import {pavingQueue} from './paving-queue.js';
 import {staticBatches} from './static-batches.js';
 import {approach} from './approach.js';
@@ -318,6 +319,23 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   screen.group.userData.area = promoIsland.id;
   const plazaBoard = createPlazaBoard(invalidate);
   islandGroup.add(screen.group, plazaBoard.group);
+  // A single persistent root allows picking even when the regional exhibit changes.
+  const gallery = new THREE.Group();
+  gallery.position.set(observatory.x,0,observatory.z);
+  gallery.userData.area = gallery.userData.place = observatory.id;
+  islandGroup.add(gallery);
+  let exhibition,loadingGallery;
+  function prepareGallery(){
+    loadingGallery??=import('./observatory-world.js').then(({mountExhibition})=>{
+      exhibition=mountExhibition(gallery,invalidate);
+      invalidateView();
+      return exhibition;
+    }).catch(()=>{
+      loadingGallery=null;
+      return null;
+    });
+    return loadingGallery;
+  }
   const clinic = ambulanceBay();
   scenery.add(clinic.group);
   const localTraffic=reserveTraffic();
@@ -466,7 +484,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const forestTrain = alishan?.userData.forestTrain;
   const mountainRides = { cable:wulaiCabin, forest:alishan?.getObjectByName('alishan-engine') };
   const loveMaterial = landmarks.getObjectByName('mountain-hehuan')?.children.find(part => part.userData.loveMaterial)?.userData.loveMaterial;
-  const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, promoIsland, ...ranges].map(island => {
+  const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, observatory, promoIsland, ...ranges].map(island => {
     const land = coastOutline(island);
     const points = [...land];
     const lot = landmarkLots[island.id];
@@ -476,6 +494,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       buildings.push([shaftX, shaftZ, 3.9, 3.88, towerTop - 3]);
       points.push(new THREE.Vector3(island.x + shaftX, towerTop, island.z + shaftZ));
     }
+    if (island === observatory) buildings.push([0,-3,15,8,11]);
     if (lot) buildings.push([...lot, island.id === 'soochow' ? 7 : 6]);
     if (island.id === inset.id) buildings.push([...plazaScreenPlot.local, ...plazaScreenPlot.size, 7.35]);
     if (island.id === promoIsland.id) buildings.push([0, 0, promoDisplay.frameWidth, .7, promoDisplay.top + .3]);
@@ -505,6 +524,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     addShallows(ground, island, ocean.coastMaterial, seaLevel);
     ground.userData.area = island.id;
     islandGroup.add(ground);
+  }
+  for (const island of [...mainMapIslands,observatory]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'island-pin' + (island.id === 'soochow' ? ' hub-pin' : '');
@@ -516,7 +537,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     button.title = name;
     button.innerHTML = '<span class="pin-dot"></span><span data-island-name></span>';
     button.lastElementChild.textContent = name;
-    button.addEventListener('click', () => island.id === inset.id ? onPlace?.(inset.id) : onSelect(island.id));
+    button.addEventListener('click', () => island===observatory || island.id===inset.id ? onPlace?.(island.id) : onSelect(island.id));
     const label = pinLabel(button);
     label.position.set(island.x + (island.labelX ?? 0), 3.7, island.z + (island.labelZ ?? island.radius * .18));
     Object.assign(label.userData, { permanent: true, islandId: island.id });
@@ -1517,6 +1538,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     mobileDetail(handset.matches,detailScale,preserveDetail,wholeCity);
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
+    if(gallery.visible)exhibition?.update(activitySeconds,nightActive?1:0,still||paused);
     const automatic = handset.matches && quality === 'auto';
     const level = automatic ? pacing.sample(time, budget.interval, running && !still && !photo && !onFirstFrame) : 0;
     daylight.frame(activitySeconds, still, close, frameFocus, smallViewport.matches || handset.matches);
@@ -1623,6 +1645,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       onFirstFrame();
       onFirstFrame = null;
       paving.afterDraw();
+      void prepareGallery();
     }
   }
   renderer.setAnimationLoop(renderFrame);
@@ -1744,6 +1767,23 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       move(readingTarget(center, zoom, view, direction), zoom, true, direction);
       invalidateView();
     },
+    async exhibit(id,focus=true) {
+      const mounted=exhibition??await prepareGallery();
+      if(!mounted)return false;
+      mounted.select(id,isReduced||paused);
+      if(!focus||photo)return true;
+      followed=null;
+      exitModel(false);
+      clearInterior();
+      setMemorial(false);
+      measureOverview();
+      const direction=new THREE.Vector3(17,29,35);
+      const view=overviewViewport??{width:root.clientWidth,height:root.clientHeight,top:0,bottom:0};
+      const zoom=THREE.MathUtils.clamp(interiorZoom([22,18],direction,view,baseSize),1.8*focusScale,controls.maxZoom);
+      const center=new THREE.Vector3(observatory.x,4,observatory.z);
+      move(readingTarget(center,zoom,view,direction),zoom,true,direction);
+      return true;
+    },
     focusPromo() {
       followed = null;
       exitModel(false);
@@ -1855,6 +1895,14 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     },
     redrawStreet(){ if(photo?.session.walking)invalidate(); },
     streetOverview(){ onReset?.(); },
+    streetGlobe(x,y){
+      if(!photo?.session.walking)return false;
+      const rect=canvas.getBoundingClientRect();
+      pointer.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);
+      raycaster.setFromCamera(pointer,photo.session.view);
+      const sphere=gallery.getObjectByName('observatory-globe');
+      return Boolean(sphere&&raycaster.intersectObject(sphere,false).length);
+    },
     streetPlace(id){ onPlace?.(id); },
     streetIsland(id){ onSelect(id); },
     setRoomLighting(mode){

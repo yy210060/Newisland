@@ -24,6 +24,7 @@ function refresh(settings) {
 refresh(readAccessSettings());
 watchWeeklyIssues(document);
 addTextSelection($('#text-content'));
+void import('./observatory-reading.js').then(m=>m.refreshExhibits(english));
 installPortraitAudio();
 $('#text-access').hidden = false;
 watchReadingPreferences(refresh);

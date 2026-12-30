@@ -1,4 +1,5 @@
 // Usage: ATLAS_QA_DIST=artifacts/cloudflare-pages ATLAS_QA_ARTIFACTS=artifacts/qa/perf node scripts/check-mobile-performance.mjs mobile desktop
+// 'observatory' visits Hong Kong from the main map and changes scene while walking.
 // 'walk-place' checks that reading a facility keeps the visitor in the street.
 // 'walk-room' additionally walks into a clinic, checks in, sits, and leaves on foot.
 // 'nearby' tests scenic actions, the selected trail and keyboard focus.
@@ -24,6 +25,7 @@ await mkdir(output,{recursive:true});
 const origin='http://atlas.test';
 const now=Date.parse('2026-12-28T06:12:00Z');
 const fixtures={
+  '/api/observatory':{recommended:'hk',items:['hk','kr','ua','ps','ir','mm','jp','tw'].map(id=>({id,key:id})),archives:[]},
   '/api/weekly-news':news,'/api/weather':{cloud:28,isDay:true,temp:24,code:2,rain:0,wind:7,windDirection:242,
     sunrise:'2026-12-28T06:18',sunset:'2026-12-28T17:08',fetchedAt:now},
   '/api/life':{now,epoch:now-2000,states:residents.map((item,i)=>residentPhase(item,i,now-2000,now)),entries:[]},
@@ -147,6 +149,36 @@ try {
       console.log(device,stats.first,stats.marks);
       assert.deepEqual(issues,[]);
       await page.close();
+      continue;
+    }
+    if(device==='observatory'){
+      const select=async id=>{
+        await page.locator('[data-region='+id+']').click();
+        await page.locator('[data-visit]').click();
+        await page.waitForSelector('#dialog',{state:'hidden'});
+      };
+      await page.locator('[data-island-id=observatory]').click();
+      await page.waitForSelector('[data-region=hk][aria-pressed=true]');
+      await page.screenshot({path:resolve(output,'globe.png')});
+      await select('hk');
+      await page.waitForSelector('[data-action=visit-observatory]');
+      await page.screenshot({path:resolve(output,'hong-kong.png')});
+      await page.locator('[data-action=visit-observatory]').click();
+      await page.waitForSelector('#walk-place:visible');
+      assert.equal(await page.inputValue('#walk-route'),'observatory');
+      await page.screenshot({path:resolve(output,'promenade.png')});
+      await page.locator('#walk-place').click();
+      await select('jp');
+      assert.equal(await page.inputValue('#walk-route'),'observatory');
+      assert.ok(await page.isVisible('#walk-minimap'));
+      await page.locator('#walk-place').click();
+      await page.waitForSelector('[data-region=jp][aria-pressed=true]');
+      await page.keyboard.press('Escape');
+      await page.locator('#walk-exit').click();
+      await page.waitForSelector('#walk-tray',{state:'hidden'});
+      await page.close();
+      assert.deepEqual(issues,[]);
+      console.log('Passed Hong Kong arrival, walk, exhibit switch, preference and return');
       continue;
     }
     if(device==='walk-place'||device==='walk-room'){

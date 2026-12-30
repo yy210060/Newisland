@@ -1,6 +1,10 @@
 // Short readings anchored in visible details. Keep them independent of the
 // live animation clock, so the same text works in a still or text view.
 const notes = new Map([
+  ['observatory', [
+    '地球儀前的羅盤朝向展區。轉動地球儀選擇地區，留意同一項權利在不同地方的處境。',
+    'The compass below the globe points to the gallery. Turn the globe to compare how people exercise the same right in different places.'
+  ]],
   ['soochow', [
     '鐘樓下的書桌旁，學生能把筆電轉給同伴看。交換不同的解讀，也是學習人權的一部分。',
     'At the desks below the clock tower, students can share a laptop screen. Comparing interpretations is part of learning about rights.'
