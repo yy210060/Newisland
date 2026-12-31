@@ -1,3 +1,4 @@
+import {raceDay} from './ekiden-clock.js';
 import {observatory} from './observatory-site.js';
 import {pavingQueue} from './paving-queue.js';
 import {staticBatches} from './static-batches.js';
@@ -711,7 +712,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     focusScale = baseSize / legacyMapSize(aspect);
     controls.minZoom = h < 450 && aspect > 1.4 ? .83 : .74;
     controls.maxZoom = (interior ? interior.userData.room ? 34 : 26 :
-      westView ? 12 : followed && walkers.lookup(followed) ? followLimit(followed) : 4.8) * focusScale;
+      westView ? 12 : followed && (isRunner(followed)||walkers.lookup(followed)) ? followLimit(followed) : 4.8) * focusScale;
     camera.zoom = Math.max(controls.minZoom, camera.zoom);
     if (camera.zoom > 1.01 && oldScale !== focusScale) camera.zoom = Math.min(controls.maxZoom, camera.zoom * focusScale / oldScale);
     islandLabelLayout.clear();
@@ -1189,14 +1190,14 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   function hitsAt(x, y, rect) {
     pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const roots = [islandGroup, terrain, scenery, walkers.group, extras?.group, satellites, interior].filter(object => object?.visible);
+    const roots = [islandGroup, terrain, scenery, walkers.group, extras?.group, satellites, interior, sportPark?.root, relay?.group].filter(object => object?.visible);
     const hits = [];
     for (const entry of raycaster.intersectObjects(roots, true)) {
       let hidden = false, data;
       for (let part = entry.object; part; part = part.parent) {
         if (!part.visible) { hidden = true; break; }
         const tag = part.userData;
-        if (!data && (tag.island || tag.place || tag.bridge || tag.sceneryStaff || tag.walker || tag.person || tag.animal || tag.transport || tag.node !== undefined)) data = tag;
+        if (!data && (tag.ekiden || tag.sportAt || tag.island || tag.place || tag.bridge || tag.sceneryStaff || tag.walker || tag.person || tag.animal || tag.transport || tag.node !== undefined)) data = tag;
       }
       if (!hidden) hits.push({ entry, data });
     }
@@ -1273,6 +1274,11 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     if (visible?.data?.sceneryStaff) return;
     const tagged = hitList.find(({ data }) => data && !data.walker && !data.sceneryStaff);
     const direct = tagged?.data;
+    if(direct?.ekiden){relay?.open();return;}
+    if(direct?.sportAt&&!model&&!interior){
+      document.dispatchEvent(new CustomEvent('island-sports',{detail:direct.sportAt(tagged.entry.point,tagged.entry.instanceId)}));
+      return;
+    }
     if (direct?.node !== undefined) { onNode?.(direct.node); return; }
     if (direct?.place && !model) { onPlace?.(direct.place); return; }
     if (direct?.bridge && !model) { onBridge?.(direct.bridge); return; }
@@ -1341,8 +1347,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   }
 
   const gardenTarget=new THREE.Vector3();
-  function followLimit(id){return id===gardenCat?32:8.6;}
+  function isRunner(id){return typeof id==='string'&&id.startsWith('ekiden-');}
+  function followLimit(id){return isRunner(id)?15:id===gardenCat?32:8.6;}
   function trackingPoint(id) {
+    if(isRunner(id))return relay?.cast.targets[Number(id.slice(7))];
     if(id===gardenCat){
       gardenTarget.copy(walkers.lookup(id));
       gardenTarget.y+=.47;
@@ -1351,6 +1359,43 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     return transit.followPoint(id) ?? walkers.social(id)?.focus ?? walkers.lookup(id);
   }
 
+  let relay,season=0,revision=0,nextDayCheck=0;
+  function visitRelay(team,stop){
+    if(!relay)return;
+    if(team===null&&stop===undefined){reset();return;}
+    const islandFocus=stop===-1&&(handset.matches||banner?.hidden?new THREE.Vector3(33,4.7,108):new THREE.Vector3(33,9.25,103.2));
+    const point=islandFocus||(team===null?relay.cast.endpoints[stop]:relay.cast.targets[team]);
+    if(!point)return;
+    controls.autoRotate=false;
+    followed=team===null?null:'ekiden-'+team;
+    controls.maxZoom=(followed?followLimit(followed):4.8)*focusScale;
+    const framing=relay.stops[stop]==='hakone'?new THREE.Vector3(-132,81,54):new THREE.Vector3(22,109,125);
+    const zoom=followed?10:stop===-1?(handset.matches?1.78:banner?.hidden?2.68:2.06):4.7;
+    move(point.clone(),zoom*focusScale,true,framing);
+  }
+  function checkRelay(wall){
+    nextDayCheck=wall+1000;
+    const today=raceDay(wall);
+    if(today===season)return;
+    season=today;
+    const attempt=++revision;
+    if(relay){
+      if(isRunner(followed))reset(false);
+      if(isRunner(photo?.followed))photo.followed=null;
+      relay.dispose();relay=null;invalidate();
+    }
+    if(!today)return;
+    Promise.all([import('./ekiden.js'),today>1?import('./ekiden-hill.js'):null,today>1?import('./ekiden-island.js'):null])
+      .then(([{buildRelay},hill,island])=>{
+        if(attempt!==revision)return;
+        if(raceDay(Date.now())!==today){season=0;nextDayCheck=0;return;}
+        relay=buildRelay(today,{scene,map,visit:visitRelay},hill,island);
+        invalidate();
+      }).catch(error=>{
+        if(attempt===revision){season=0;nextDayCheck=Date.now()+30000;}
+        console.warn('Relay unavailable',error);
+      });
+  }
   let sportPark,parkLoading;
   function ensurePark(){
     return parkLoading??=import('./play/district.js').then(({district})=>{
@@ -1389,8 +1434,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const running = !paused && !isReduced && !document.hidden && !film?.paused;
     let walker=photo?.session.walking;
     if(photo?.session.flight && !document.hidden && photo.session.flight.step(frame,isReduced))invalidate();
-    if(walker?.play&&(walker.play.ended||walker.play.paused)&&!sceneDirty)return;
-    if(walker?.play&&!document.hidden)invalidate();
+    const wall=Date.now();
+    if(wall>=nextDayCheck||wall<nextDayCheck-30000)checkRelay(wall);
+    if(relay){
+      const outside=!(memorial||model||interior||westView);
+      relay.frame(wall,activitySeconds,outside,outside&&!photo,running,nightActive);
+    }
+    const activePlay=photo?.direct?.play??walker?.play;
+    if(activePlay&&(activePlay.ended||activePlay.paused)&&!sceneDirty)return;
+    if(activePlay&&!document.hidden)invalidate();
     else if(walker&&!walker.playOpen&&!document.hidden&&walker.step(frame,isReduced))invalidate();
     // A stationary view still accepts keyboard, wheel and touch input. The
     // controls' change listener schedules a redraw if damping moves the camera.
@@ -1413,11 +1465,11 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         primeLife = true;
       }
     }
-    const shot = photo?.session.active ? photo.session : null;
+    const shot = photo?.session.active || activePlay ? photo.session : null;
     // A self-contained room needs only its own lights and geometry. Keep
     // the original camera, GPU context, pixel ratio and saved street position.
-    if(walker?.play?.scene){
-      const game=walker.play;
+    if(activePlay?.scene){
+      const game=activePlay;
       if(!document.hidden)game.step(frame);
       game.aim(shot.view,shot.focus,aspect);
       renderer.render(game.scene,shot.view);
@@ -1438,10 +1490,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       // sound and lift controls, including on a return from the background.
       walker=shot.walking;
     }
-    if(walker?.play){
-      if(walker.avatar&&!walker.play.usesStreetAvatar)walker.avatar.group.visible=false;
-      if(!document.hidden)walker.play.step(frame);
-      walker.play.aim(shot.view,shot.focus,aspect);
+    if(activePlay){
+      if(walker?.avatar&&!activePlay.usesStreetAvatar)walker.avatar.group.visible=false;
+      if(!document.hidden)activePlay.step(frame);
+      activePlay.aim(shot.view,shot.focus,aspect);
     }else if(shot){
       shot.view.far=950;
       shot.aim(activitySeconds,aspect,sky.direction);
@@ -1449,7 +1501,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     const frameFocus = shot?.focus ?? controls.target;
     const eye = shot?.view ?? camera;
     const detailScale = shot?.scale ?? camera.zoom / focusScale;
-    sportPark?.update(frameFocus,detailScale,!!(model||interior||memorial),activitySeconds,!running,walker?.play,playWeather());
+    sportPark?.update(frameFocus,detailScale,!!(model||interior||memorial),activitySeconds,!running,activePlay,playWeather(),!photo);
     // Give close models a separate exit threshold during pinch and wheel zoom.
     nearArt = !model && !interior && detailScale >= (nearArt ? 2.2 : 2.4);
     eye.updateMatrixWorld();
@@ -1635,7 +1687,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     windowTime.value = still ? 0 : activitySeconds;
     if (scenery.visible) trade.update(photo ? exposureTime : clockNow,activitySeconds,still,eye,frameFocus,detailScale,air.wet,dutySeconds,air.season);
     if (scenery.visible) coastalLife.update(isReduced ? 0 : activitySeconds, frameFocus,
-      detailScale, nightActive, air.wet, walker?.fishingShore);
+      detailScale, nightActive, air.wet, photo?.direct?.fishingShore??walker?.fishingShore);
     if (scenery.visible) ridgeSun.frame(frameFocus,detailScale,quality);
     if (scenery.visible) ridgeLife?.update(activitySeconds,frameFocus,detailScale,nightActive,air.wet,still);
     const wetness = showPavementDetails(interior ? 0 : THREE.MathUtils.smoothstep(detailScale, 1.65, 2.85), Boolean(interior || model), air, clockNow, Boolean(photo && !walker), activitySeconds, still);
@@ -1700,7 +1752,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       else renderer.render(scene, camera);
     } finally {
       light?.end();
-      walker?.play?.afterDraw(renderer.domElement);
+      activePlay?.afterDraw(renderer.domElement);
     }
     screen.project(camera, overviewViewport, !photo && !memorial && !interior && !model, (x, y) => {
       const rect = root.getBoundingClientRect();
@@ -1979,7 +2031,15 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (photo && !photo.session.active) move(photo.center,photo.zoom,false,photo.direction);
     },
     refillBowl(){garden.refill();},
-    get playWorld(){return {scene,transit,alishan,ensurePark,weather:playWeather};},
+    get playWorld(){return {scene,transit,alishan,ensurePark,weather:playWeather,profile:walkProfile};},
+    bindActivity(direct){
+      if(!photo)return;
+      photo.direct=direct;
+      controls.enabled=false;
+      walkers.setStreetVisitor(direct.avatar?.id??null);
+      primeLife=true;
+      invalidate();
+    },
     get walkLandmarks(){return landmarks;},
     get walkResidents(){return walkers.targets;},
     get walkPassengers(){return commuters?.contacts;},
@@ -2003,7 +2063,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       photo.session.createAvatar=createAvatar;
       refreshWalkAvatar();
     },
-    redrawStreet(){ if(photo?.session.walking)invalidate(); },
+    redrawStreet(){ if(photo?.direct||photo?.session.walking)invalidate(); },
     streetOverview(finish) {
       // Lift off over the actual exit rather than the original entry point.
       // Escape still returns to the saved map without moving its camera.
@@ -2068,9 +2128,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       measureOverview();
       previous.save?.(null);
       controls.enabled=previous.controlsEnabled;
-      if(previous.session.street){
+      if(previous.session.street||previous.direct){
         transit.bay.setWalkViewer(null);
-        previous.session.street.avatar?.dispose();
+        previous.session.street?.avatar?.dispose();
         walkers.setStreetVisitor(null);
         primeLife=shadowDirty=true;
       }

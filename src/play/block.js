@@ -15,3 +15,15 @@ export function parkBlocked(x,z){
   if(u<.46 && Math.abs(Math.abs(z-courts.basketball)-4.31)<.42)return true;
   return Object.keys(nets).some(id=>Math.abs(z-courts[id])<.24 && u<3.5);
 }
+
+// The pitch, track and three courts share a single painted mesh. Match its
+// local coordinates, including the semicircular ends of the running lanes.
+export function activityAt(x,z){
+  if(Math.abs(x-courtX)<=3.65){
+    for(const [id,center] of Object.entries(courts))if(Math.abs(z-center)<=5)return id;
+  }
+  const radius=Math.hypot(x-pitchX,Math.max(0,Math.abs(z)-6.5));
+  if(radius<=4.72)return 'football';
+  if(radius<=8.32)return 'track';
+  return 'menu';
+}

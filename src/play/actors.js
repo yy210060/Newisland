@@ -10,7 +10,7 @@ export function fingerprint(s){
 
 // Body-local joint chains are resolved into a single instance buffer. The head,
 // hands and feet inherit the same root transform even in prone swimming poses.
-export function cast(group,roster,profile,auto){
+export function cast(group,roster,profile,auto,appearance){
   const root=new Object3D(),piece=new Object3D(),tint=new Color();
   const mesh=new InstancedMesh(new SphereGeometry(1,10,7),new MeshStandardMaterial({roughness:.75}),640);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -26,11 +26,12 @@ export function cast(group,roster,profile,auto){
   function actor(i,x,y,z,yaw,pose='idle',strength=1,opt){
     const k=opt?.id||typeof opt==='string'?fingerprint(opt?.id??opt):seed[i]??i;
     const player=!auto&&i===0;
-    const skin=skins[k%4],cap=hair[k%hair.length];
+    const look=player?appearance:null;
+    const skin=look?.skin??skins[k%4],cap=look?.hair??hair[k%hair.length];
     const kit=kits[opt?.outfit??(player?profile.outfit:k%6)]??kits[0];
     const size=typeof opt==='number'?opt:1;
     const run=pose==='run',swim=pose==='swim',cycle=pose==='pedal',ride=cycle||pose==='ride';
-    const chair=(player?profile.chair:roster[i]?.usesWheelchair)&&!swim&&!ride&&pose!=='sit'&&pose!=='sleep';
+    const chair=((player&&profile.chair)||roster[i]?.usesWheelchair)&&!swim&&!ride&&pose!=='sit'&&pose!=='sleep';
     const sit=pose==='sit'||ride||chair;
     const stride=(run?.89:pose==='walk'?.57:0)*strength;
     const t=time*(run?13:cycle?9:7)+i*1.85;
@@ -50,7 +51,14 @@ export function cast(group,roster,profile,auto){
     part(0,head,.015,.204,.219,.205,skin);
     part(0,head+.085,-.039,.217,.17,.211,cap);
     part(-.073,head+.129,.13,.136,.068,.085,cap,0,.21);
-    if(k%3===1)part(.01,head+.134,-.217,.09,.098,.098,cap);
+    if(look?.glasses&&!swim){
+      part(0,head+.008,.21,.11,.01,.01,0x27353b);
+      for(const side of [-1,1]){
+        part(side*.082,head+.005,.217,.068,.053,.012,0x27353b);
+        part(side*.082,head+.005,.224,.052,.04,.009,0xc1e5e9);
+      }
+    }
+    if(look?.design?['ponytail','buns'].includes(look.design.hair):k%3===1)part(.01,head+.134,-.217,.09,.098,.098,cap);
     part(0,head-.072,.213,.034,.009,.009,0x74392c);
     for(const s of [-1,1]){
       part(s*.19,head-.012,0,.037,.047,.036,skin);

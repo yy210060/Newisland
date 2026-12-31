@@ -1,3 +1,4 @@
+import {sportsActions} from './play/entrances.js';
 import {venueNote} from './venue-clock.js';
 import {openIslands,coverMap} from './island-opening.js';
 import {contactCache} from './contact-cache.js';
@@ -924,6 +925,7 @@ function openPlace(id, floor = null) {
   const overview = id === 'naha-airport' ? harborOverview : place.model === 'village-home' ? villageOverview : '';
   const note=venueNote(id,world?.venueTime ?? Date.now(),english);
   showDialog(place.name, `<p class="detail-meta">${place.type}</p><p>${place.intro}</p>
+    ${walking?'':sportsActions(id,english)}
     ${note?`<p class="profile-note">${escapeHtml(note)}</p>`:''}
     ${overview ? `<p class="profile-note">${escapeHtml(overview)}</p>` : ''}${facilityLearning(id, false, mapStyle === 'ink')}
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}

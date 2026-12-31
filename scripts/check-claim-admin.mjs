@@ -14,6 +14,14 @@ async function check(mobile) {
   const salt = randomBytes(16);
   const env = { DB: database(), PROMO_LOCAL_AUTH: '1', PROMO_ADMIN_EMAIL: 'test@example.invalid',
     PROMO_ADMIN_PASSWORD_HASH: salt.toString('hex') + ':' + pbkdf2Sync(password, salt, 100000, 32, 'sha256').toString('hex') };
+  let setting;
+  env.PROMO_MEDIA={
+    async get(key){return setting?.key===key?setting:null;},
+    async put(key,data){
+      setting={key,etag:randomBytes(16).toString('hex'),json:async()=>JSON.parse(data)};
+      return setting;
+    }
+  };
   const context = await browser.newContext({ isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce',
     viewport: mobile ? { width: 320, height: 720 } : { width: 1440, height: 960 } });
   const errors = [];
@@ -45,6 +53,15 @@ async function check(mobile) {
     await row('resident-01').waitFor();
     assert.equal(await page.locator('[data-claim]').count(), 62);
     await textFits();
+    assert.equal(await row('pet-7').isDisabled(),true);
+    page.once('dialog', dlg => dlg.accept());
+    await button('開放領養').click();
+    await button('暫停領養').waitFor();
+    assert.equal(await row('pet-7').isDisabled(),false);
+    await button('暫停領養').click();
+    await button('開放領養').waitFor();
+    assert.equal(await row('pet-7').isDisabled(),true);
+    assert.equal(env.DB.sql.prepare('SELECT COUNT(*) AS count FROM claims').get().count,0);
     await page.getByLabel('角色類別').selectOption('resident');
     await page.getByLabel('搜尋原名、暱稱或編號').fill('小滿');
     assert.equal(await page.locator('[data-claim]').count(), 1);

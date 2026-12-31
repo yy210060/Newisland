@@ -256,6 +256,57 @@ export function setupPhotoMode(map, with3D, announce, readTopic) {
     begin(scene,stop.shot,returnFocus,false,stop);
   });
   const walk=$('#walk-map');
+  const sports=document.createElement('button');
+  sports.id='sports-map';
+  sports.type='button';
+  sports.className='map-button';
+  sports.setAttribute('aria-haspopup','dialog');
+  sports.dataset.sports='menu';
+  sports.innerHTML=`<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="#fff5d7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m12 7 5 4-2 5H9l-2-5z" fill="#db7855"/><path d="M12 7V2m5 9 4-2M7 11 3 9m6 7-3 4m9-4 3 4"/></svg><span>${english?'Activities':'島上活動'}</span>`;
+  walk.after(sports);
+  function startActivity(id='menu',trigger=sports){
+    if(active||loadingWalk)return;
+    if(dialog.open)dialog.close();
+    with3D(async scene=>{
+      if(active||loadingWalk)return;
+      if(!scene.scenicPhotos){
+        announce(english?'Return to the map to play.':'請先回到大地圖，再開啟島上活動。');
+        return;
+      }
+      loadingWalk=true;
+      sports.setAttribute('aria-busy','true');
+      const controls=$('#walk-tray'),label=controls.getAttribute('aria-label');
+      try{
+        const {prepareDirect}=await import('./play/direct.js');
+        const launch=await prepareDirect(id);
+        if(active||map.dataset.mapStyle==='ink'||!scene.scenicPhotos||!scene.beginPhoto())return;
+        active=scene;
+        returnFocus=trigger;
+        map.classList.add('taking-photo');
+        map.scrollIntoView({block:'nearest',behavior:'instant'});
+        controls.hidden=false;
+        controls.setAttribute('aria-label',english?'Island activities':'島上活動');
+        let unload;
+        endWalk=()=>{
+          unload?.();controls.hidden=true;controls.setAttribute('aria-label',label);
+        };
+        unload=launch({map,tray:controls,scene,english,leave:()=>finish(),
+          fish:site=>{finish(false);startActivity(site,trigger);}});
+      }catch(error){
+        if(active===scene)finish();
+        console.error(error);
+        announce(english?'Activity unavailable. Please retry.':'活動載入失敗，請再試一次。');
+      }finally{
+        loadingWalk=false;
+        sports.removeAttribute('aria-busy');
+      }
+    });
+  }
+  document.addEventListener('island-sports',e=>startActivity(e.detail));
+  document.addEventListener('click',event=>{
+    const entry=event.target.closest('[data-sports]');
+    if(entry)startActivity(entry.dataset.sports,dialog.contains(entry)?sports:entry);
+  });
   const startWalk=(routeId,trigger=walk)=>with3D(async scene=>{
     if(active||loadingWalk)return;
     if(!scene.scenicPhotos){

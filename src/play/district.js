@@ -1,6 +1,9 @@
-import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Vector3} from 'three';
+import {fishingSites} from './shores.js';
+import {buoy,positionBuoy} from './buoy.js';
+import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,InstancedMesh,Mesh,MeshStandardMaterial,Vector3} from 'three';
 import {art,batch} from './art.js';
 import {parkOrigin,parkBridge,parkNormals,deckHalf} from './site.js';
+import {activityAt} from './block.js';
 import {makePark} from './park.js';
 
 function boardwalk(){
@@ -57,7 +60,19 @@ export function district(scene,beach,invalidate){
   root.name='school-athletics';
   const park=makePark();
   park.position.copy(parkOrigin);
-  root.add(park,boardwalk());scene.add(root);
+  park.userData.sportAt=p=>activityAt(p.x-parkOrigin.x,p.z-parkOrigin.z);
+  // All six close-up fishing targets share a single draw call. The solitary
+  // walk buoy and shoreline wildlife take over during an activity.
+  const marker=buoy();
+  const targets=new InstancedMesh(marker.geometry,marker.material,fishingSites.length);
+  fishingSites.forEach((site,i)=>{
+    positionBuoy(marker,site);
+    marker.updateMatrix();
+    targets.setMatrixAt(i,marker.matrix);
+  });
+  targets.name='fishing-spots';
+  targets.userData.sportAt=(_,index)=>fishingSites[index]?.id;
+  root.add(park,boardwalk(),targets);scene.add(root);
   const lights=park.children.find(child=>child.userData.nightLight);
   function neighbourhood(isBeach){
     let practice,loading=false;
@@ -76,10 +91,11 @@ export function district(scene,beach,invalidate){
     };
   }
   const sand=neighbourhood(true),field=neighbourhood(false);
-  function update(focus,scale,hidden,seconds,still,active,weather){
+  function update(focus,scale,hidden,seconds,still,active,weather,exploring){
     root.visible=!hidden;
     if(lights)lights.visible=weather.night;
     const available=!hidden&&!active&&scale>1.6;
+    targets.visible=available&&exploring;
     field(focus,available,seconds,still,weather);
     sand(focus,available,seconds,still,weather);
   }

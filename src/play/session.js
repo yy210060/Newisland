@@ -1,3 +1,6 @@
+import {residentsById} from '../citizens.js';
+import {residentAppearance} from '../resident-appearance.js';
+import {occasionLook} from '../look-design.js';
 import {Color,DirectionalLight,Group,HemisphereLight,Scene} from 'three';
 import {cast} from './actors.js';
 import {releaseArt} from './art.js';
@@ -30,8 +33,11 @@ export function session({entry,engine,mode,profile,world,guest,walker,en,reduced
   const isolated=['venue','fitness'].includes(entry.engine)?studio(weather.night):null;
   const partners=entry.engine==='field'||['frisbee','wheel'].includes(id);
   const roster=lineup(id,Date.now(),partners?guest:null,walker.avatar?.id);
-  if(!auto)roster.unshift(null);
-  const team=cast(group,roster,profile,auto);
+  const person=!auto&&residentsById.get(walker.avatar?.id);
+  if(!auto)roster.unshift(person??null);
+  const occasion=['surf','swim'].includes(id)?'swim':'sport';
+  const look=person&&residentAppearance({...person,design:occasionLook(person.design,occasion,person.wardrobe)});
+  const team=cast(group,roster,profile,auto,look);
   if(entry.engine==='field')group.position.copy(parkOrigin);
   if(entry.engine==='coast')group.position.copy(engine.coastOrigin);
   (isolated??world.scene).add(group);

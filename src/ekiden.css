@@ -1,0 +1,51 @@
+#map #relay-open {
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  min-width:44px;min-height:44px;padding:5px 10px;pointer-events:auto;
+  background:#ffdf88;color:#142e3a;border:2px solid #193f43;border-radius:15px;
+  box-shadow:0 3px #184048,inset 0 0 0 2px #fff0bd;font-weight:800
+}
+#map #relay-open[hidden],#map[data-map-style=ink] #relay-open,
+#map:has(#tool-panel:not([hidden])) #relay-open{display:none}
+#relay-card {
+  box-sizing:border-box;max-height:min(88dvh,760px);width:min(92vw,460px);
+  overflow:auto;overscroll-behavior:contain;border:2px solid #173f41;
+  color:#102f3b;background:#fff8e5;border-radius:22px;padding:0;
+  margin:auto;text-align:start;font:inherit;line-height:1.5;box-shadow:0 8px 40px #08293052
+}
+#relay-card::backdrop{background:#0829339e}
+#relay-card .relay-lead{
+  position:relative;padding:18px 14px 12px;
+  background:linear-gradient(114deg,#103e48 64%,#105058 64% 70%,#175e60 70%);
+  border-bottom:4px solid #ffca61;color:#fff9e7
+}
+#relay-card h2{font-size:1.45em;margin:0;padding-inline-end:44px;color:inherit}
+#relay-card small{color:#ffe290;letter-spacing:.09em}
+#relay-card h3{font-size:1.06em;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;margin:12px 0 8px;color:inherit}
+#relay-card p{margin:4px 0 0;font-size:.92em;color:inherit}
+#relay-card a{color:#035566;text-decoration:underline;text-underline-offset:3px}
+#relay-card time{font-variant-numeric:tabular-nums}
+#relay-card .relay-body{padding:9px 15px 17px}
+#relay-card button{display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 10px;
+  min-height:44px;border:1px solid #6c837f;border-radius:12px;background:#fffefa;
+  color:#173744;font:inherit;line-height:1.35;cursor:pointer}
+#relay-card [data-close]{position:absolute;top:9px;right:9px;width:44px;font-size:1.55em;padding:0}
+#relay-card .relay-teams{display:grid;gap:5px}
+#relay-card [data-team]{justify-content:flex-start;text-align:left;flex-wrap:wrap;
+  position:relative;overflow:hidden}
+#relay-card [data-team]::after{content:"";position:absolute;bottom:0;left:0;
+  height:3px;width:var(--progress,0%);background:#18776e}
+#relay-card [data-gate="island"]{background:#ffdf88;font-weight:700;margin-top:9px;width:100%}
+#relay-card [data-team] span{font-size:.9em;margin-left:auto}
+#relay-card [data-team] i{width:15px;height:18px;transform:skew(-12deg);border-radius:4px}
+#relay-card strong{color:#8e3321;font-size:1.25em}
+#relay-card .relay-gates{display:flex;gap:6px;flex-wrap:wrap}
+#relay-card .relay-gates button{flex:auto;background:#f6eccc}
+#relay-card [data-home]{margin-top:16px;width:100%;background:#10434a;color:#fff}
+#relay-card button:hover{background:#ffd876;color:#123240}
+#relay-card button:focus-visible{outline:3px solid #1350ba;outline-offset:1px}
+.high-contrast #relay-card [data-team]::after{display:none}
+.high-contrast #map #relay-open,.high-contrast #relay-card,.high-contrast #relay-card *:not(i){background:white!important;color:#081e32!important;border-color:#081e32!important}
+@media(max-width:650px),(max-height:480px){
+  #map #relay-open{padding:3px 4px;font-size:.89em;gap:2px;width:max-content;white-space:nowrap}
+  #map #relay-open svg{width:17px}
+}

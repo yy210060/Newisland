@@ -1,0 +1,52 @@
+.intro-buttons .join-home.button{
+  --key-paper:#ffd26f;--key-lip:#bf7829;--key-rule:#c68b32;--key-text:#113f42;
+  gap:6px;padding-inline:10px 15px;flex:auto;min-width:0;white-space:normal;overflow-wrap:anywhere
+}
+.join-art{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.join-art .resident-art{width:32px;height:32px;display:block;background:#fff4d7;border-radius:100%}
+.join-art .resident-art svg{width:100%;height:100%}
+.join-art .resident-art+.resident-art{margin-inline-start:-7px;background:#d9efe4;box-shadow:0 0 0 1px #876826}
+#map .join-dock{position:absolute;right:0;bottom:calc(100% + 11px);width:46px;height:46px}
+#map .join-map{
+  position:relative;height:46px;width:46px;
+  display:grid;place-content:center;padding:0;border-radius:50%;background:#ffda7a;
+  box-shadow:0 3px 0 #164747,0 0 0 2px #fff9df,inset 0 0 0 2px #fff0bf;
+  border:2px solid #193e41;color:#17474a
+}
+.join-map b{display:grid;place-items:center;position:absolute;right:-4px;bottom:-3px;
+  width:21px;height:21px;background:#113f42;color:white;font:bold 20px/1 system-ui;border-radius:50%;border:1px solid #fff}
+.join-map .resident-art{height:38px;width:38px}
+.join-map .resident-art svg{width:38px;height:38px}
+#map .join-map:hover{background:#ffedb3}
+#map .join-map:focus-visible{outline:3px solid white;outline-offset:3px;box-shadow:0 0 0 9px #123944}
+:root.high-contrast #map .join-map,:root.high-contrast .join-map b{background:white;color:#081e32;border-color:#081e32}
+@media(max-width:650px){
+  .intro-buttons .join-home.button{padding-inline:6px}
+  .join-home .resident-art{width:26px;height:26px}
+  .join-home .resident-art+.resident-art{display:none}
+}
+@media(max-width:365px){
+  .intro-buttons .join-home.button{flex-basis:100%}
+  .join-home .resident-art+.resident-art{display:block}
+}
+@container(max-height:460px){
+  #map .join-dock{right:104px}
+}
+@container(max-height:380px){
+  #map .join-dock{right:114px}
+}
+
+@media(min-width:981px) and (max-width:1320px){
+  .intro:has(.join-home) .intro-actions{flex-direction:column;gap:10px;align-items:start;max-width:52%}
+  .intro:has(.join-home) .intro-actions p{white-space:normal}
+  .intro:has(.join-home) .intro-actions p br{display:none}
+}
+@media(min-width:651px){
+  .intro-buttons:has(.join-home) .button{flex:auto}
+}
+@container(min-width:861px){
+  #map .join-dock{position:relative;right:auto;bottom:auto;flex:none}
+}
+@container(min-width:861px) and (max-width:1160px){
+  #map:has(.join-map) .map-hint{display:none}
+}

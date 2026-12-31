@@ -5,6 +5,7 @@ import {lineup,interests} from './neighbours.js';
 import {kits} from './actors.js';
 import {device} from './input.js';
 import {residentsById} from '../citizens.js';
+import {fishingSites} from './shores.js';
 import './ui.css';
 
 const glyphs={
@@ -40,7 +41,7 @@ function tool(parent,text,fn,symbol){
   el.title=text;el.setAttribute('aria-label',text);return el;
 }
 const focus=el=>el.focus({preventScroll:true});
-export function bindPlay({tray,walker,scene,en,button}){
+export function bindPlay({tray,walker,scene,en,button,leave,fish}){
   const t=(zh,eng)=>en?eng:zh;
   const {items,sections}=catalog(en),byId=id=>items.find(g=>g.id===id);
   const root=make(tray,'section','play-root'),world=scene.playWorld;
@@ -51,6 +52,7 @@ export function bindPlay({tray,walker,scene,en,button}){
   const touch=matchMedia('(pointer:coarse)').matches;
   const keyNames=touch?['A','B','J']:[t('空白鍵','Space'),'E','J'];
   const playTitle=t('島上活動','Island activities');
+  const returnTitle=leave?t('回到地圖','Back to map'):t('回到漫遊','Back to walk');
   function stop(){
     loading++;
     bindings?.abort();bindings=null;
@@ -61,7 +63,8 @@ export function bindPlay({tray,walker,scene,en,button}){
   function close(){
     stop();root.hidden=true;root.replaceChildren();tray.classList.remove('play-open');
     walker.playOpen=false;scene.redrawStreet();
-    focus(button);
+    if(signal.signal.aborted)return;
+    if(leave)leave();else focus(button);
   }
   function sheet(title,back,small=false){
     root.setAttribute('aria-label',title);
@@ -72,7 +75,7 @@ export function bindPlay({tray,walker,scene,en,button}){
     if(back)tool(top,t('上一頁','Back'),back,'back');
     else top.append(icon('field'));
     make(top,'h2','',title);
-    tool(top,t('回到漫遊','Back to walk'),close,'close');
+    tool(top,returnTitle,close,'close');
     return make(panel,'div','play-content');
   }
   function menu(which=category){
@@ -91,6 +94,12 @@ export function bindPlay({tray,walker,scene,en,button}){
     make(content,'p','play-caption',time+' · '+(weather.rain?t('雨天推薦咖啡吧與共學教室','Try the café or classroom in rain'):t('選擇活動，結束後回到原地','Choose an activity. Return to this spot afterwards.')));
     const list=make(content,'div','play-list');
     const games=items.filter(g=>g.section===category);
+    if(fish&&category==='outdoor'){
+      const shore=btn(list,'',fishingMenu,'play-tile');
+      shore.dataset.game='fishing';
+      make(shore,'strong','',t('岸邊釣魚','Go fishing'));
+      shore.append(icon('outdoor'));
+    }
     if(games.includes(recommend))games.unshift(...games.splice(games.indexOf(recommend),1));
     for(const entry of games){
       const b=btn(list,'',()=>details(entry),'play-tile');
@@ -104,6 +113,14 @@ export function bindPlay({tray,walker,scene,en,button}){
       }
       else if(record)make(info,'small','',t('體驗 ','Visits ')+record.visits);
       b.append(icon('next'));
+    }
+  }
+  function fishingMenu(){
+    const content=sheet(t('選擇釣點','Choose a fishing spot'),()=>menu('outdoor'));
+    const list=make(content,'div','play-list');
+    for(const site of fishingSites){
+      const b=btn(list,en?site.en:site.name,()=>fish(site.id),'play-tile','outdoor');
+      b.dataset.spot=site.id;
     }
   }
   function check(parent,title,key){
@@ -151,6 +168,8 @@ export function bindPlay({tray,walker,scene,en,button}){
   function details(entry){
     selected=entry;
     const area=sheet(entry.title,()=>menu(),true);
+    const name=residentsById.get(walker.avatar?.id)?.name??t('訪客','Guest');
+    make(area,'p','play-caption',t('上場角色 · ','Playing as · ')+name);
     rules(area);
     const residents=lineup(entry.id,Date.now(),null,walker.avatar?.id);
     for(const id of [...profile.friends,guest]){
@@ -237,7 +256,7 @@ export function bindPlay({tray,walker,scene,en,button}){
     function view(){game.toggle();focus(root);}
     tool(bar,t('切換視角','Camera'),view,'view');
     tool(bar,t('暫停與玩法','Pause and help'),pause,'pause');
-    tool(bar,t('回到漫遊','Back to walk'),close,'close').dataset.quit='yes';
+    tool(bar,returnTitle,close,'close').dataset.quit='yes';
     if(mode==='watch'){
       btn(root,t('換我試試','My turn'),()=>start('play'),'play-join main','go').dataset.join='yes';
     }else{
@@ -272,12 +291,18 @@ export function bindPlay({tray,walker,scene,en,button}){
   },{capture:true,signal:signal.signal});
   window.addEventListener('blur',()=>{if(game&&!game.paused&&!game.ended)pause();},{signal:signal.signal});
   return {
-    async open(door){
+    async open(door,id){
       walker.playOpen=true;
       tray.classList.add('play-open');root.hidden=false;
       sheet(playTitle);
       book=await passport();profile=book.profile;
       if(root.hidden||!root.isConnected)return;
+      if(leave){
+        const entry=byId(id);
+        category=entry?.section??'field';
+        if(id==='fishing')return fishingMenu();
+        return entry?details(entry):menu();
+      }
       recommend=byId(nearbyGame(door,walker,world.weather()));
       menu(recommend.section);
     },

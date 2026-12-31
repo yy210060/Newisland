@@ -1,4 +1,5 @@
-import { t } from './language.js';
+import {gardenCat} from './pet-home.js';
+import { t, english } from './language.js';
 import { animals, residents } from './citizens.js';
 import { $, escapeHtml as esc } from './ui.js';
 import { icon } from './icons.js';
@@ -13,7 +14,9 @@ const login = '<button type="button" class="button secondary" data-action="claim
 export function claimManagement({ api, show, claimFields, refreshShared }) {
   const root = $('#dialog');
   let kind = '', filter = '', query = '';
-  let claims = new Map();
+  let claims = new Map(),policy;
+  const label=(zh,en)=>english?en:zh;
+  const permitted=id=>id!==gardenCat||policy?.open===true;
 
   function showError(area, error) {
     if (!area.isConnected) return;
@@ -35,8 +38,9 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
     const area = $('#claim-loading');
     $('[data-retry]', area).onclick = () => load(message);
     try {
-      const { records } = await api(endpoint);
+      const { records, garden } = await api(endpoint);
       if (!area.isConnected || !root.open) return;
+      policy=garden;
       claims = new Map(records.map(record => [record.id, record]));
       list(message);
     } catch (error) { showError(area, error); }
@@ -47,6 +51,14 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       <div class="action-row">
         <button type="button" class="button secondary" data-reload>重新整理</button>
         <button type="button" class="button secondary" data-promo="logout" data-value="claims">登出</button>
+      </div>
+      <div class="profile-note">
+        <strong translate="no">${esc(claims.get(gardenCat)?.nickname||catalog.find(a=>a.id===gardenCat).name)} · ${gardenCat}</strong>
+        <p>${!policy?.version?label('目前無法取得設定。','Setting unavailable.'):policy.open?label('開放領養','Open for adoption'):label('暫停領養','Adoptions closed')}
+        · ${label('不影響既有認領或同住關係。','Existing profiles and companions are preserved.')}</p>
+        <button type="button" class="button secondary" data-adoption ${policy?.version?'':'disabled'}>
+          ${policy?.open?label('暫停領養','Close adoptions'):label('開放領養','Open for adoption')}</button>
+        ${login}
       </div>
       <div class="stack-form">
         <label>搜尋原名、暱稱或編號<input type="search" value="${esc(query)}"></label>
@@ -60,6 +72,16 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       <p class="form-status" role="status"></p>
       <div class="directory-list"></div></div>`);
     const area = $('#claim-list');
+    const toggle=$('[data-adoption]',area);
+    toggle.onclick=async()=>{
+      const open=!policy.open;
+      if(open&&!window.confirm(label('將她列回公開名冊，若未被認領就可領養。確定開放？','List her publicly and allow adoption when unclaimed?')))return;
+      toggle.disabled=true;
+      try{
+        await api(endpoint+'/adoption','PUT',{open,version:policy.version});
+        if(root.open&&area.isConnected)await load(label('已更新領養設定。','Adoption setting updated.'));
+      }catch(error){showError(area,error);if(error.status!==409&&error.status!==401)toggle.disabled=false;}
+    };
     const search = $('input', area), type = $('[name="kind"]', area), state = $('[name="filter"]', area);
     const rows = $('.directory-list', area);
     type.value = kind;
@@ -72,6 +94,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       const matching = catalog.filter(item => {
         if (kind && item.kind !== kind) return false;
         const record = claims.get(item.id);
+        if (filter==='free'&&!permitted(item.id))return false;
         if (filter === 'manual' && !record?.manual) return false;
         if ((filter === 'free' && record) || (filter === 'claimed' && !record)) return false;
         return [item.name, t(item.name), item.id, record?.nickname].some(value => value?.toLowerCase().includes(term));
@@ -79,8 +102,8 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       $('.form-status', area).textContent = `${notice} 全部 ${catalog.length} 位中已認領 ${claims.size} 位，符合篩選 ${matching.length} 位。`;
       rows.innerHTML = matching.map(item => {
         const record = claims.get(item.id);
-        const status = !record ? '未認領' : record.manual ? '管理員登記' : '已認領';
-        return `<button type="button" class="directory-row" data-claim="${item.id}">
+        const status = !record ? (permitted(item.id)?'未認領':label('暫停領養','Adoptions closed')) : record.manual ? '管理員登記' : '已認領';
+        return `<button type="button" class="directory-row" data-claim="${item.id}" ${!record&&!permitted(item.id)?'disabled':''}>
           <span class="avatar-chip" aria-hidden="true" style="--avatar:${item.color ?? '#9eb2a0'}">${item.kind === 'resident'
             ? residentPortrait(item, record?.outfit) : t(category[item.kind])[0]}</span>
           <span><strong>${esc(item.name)}${record ? ' · ' + esc(record.nickname) : ''}</strong>
@@ -98,7 +121,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
 
   function edit(item) {
     const record = claims.get(item.id);
-    const targets = catalog.filter(other => other.kind === item.kind && !claims.has(other.id));
+    const targets = catalog.filter(other => other.kind === item.kind && permitted(other.id) && !claims.has(other.id));
     show(`${record ? '編輯認領' : '代為登記'} · ${item.name}`, `<form id="claim-admin-form" class="stack-form">
       <p class="profile-note">${!record || record.manual
         ? '代登資料會公開，僅管理員可修改。若要讓訪客自行管理，請保留空缺，由本人認領。'
@@ -116,7 +139,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
     $('[data-back]', form).onclick = () => load();
     if (record) $('[data-release]', form).onclick = () => {
       show('確認解除認領', `<form id="release-admin-form">
-        <p>將移除「${esc(item.name)}」的認領資料「${esc(record.nickname)}」與同住關係，並開放重新認領。此操作無法復原。</p>
+        <p>將移除「${esc(item.name)}」的認領資料「${esc(record.nickname)}」與同住關係${permitted(item.id)?'，並開放重新認領':''}。此操作無法復原。</p>
         <p class="form-status" role="status"></p>
         <div class="action-row"><button class="button secondary" type="button" data-cancel>取消</button>
           <button class="button primary" type="submit">確認解除</button>${login}${back}</div></form>`);
@@ -143,7 +166,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
       const target = data.get('target');
       if (target && target !== item.id) {
         const next = targets.find(other => other.id === target);
-        if (!window.confirm(t(`將認領資料移到「${next.name}」，並開放「${item.name}」重新認領。角色的帳本和行程不會移轉。確定更換？`))) return;
+        if (!window.confirm(t(`將認領資料移到「${next.name}」。${permitted(item.id)?`並開放「${item.name}」重新認領。`:''}角色的帳本和行程不會移轉。確定更換？`))) return;
       }
       void save(form, record ? 'PUT' : 'POST', { ...Object.fromEntries(data), id: item.id, interests, version: record?.version }, '已儲存認領資料。');
     };

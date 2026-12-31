@@ -1,3 +1,5 @@
+import {gardenCat} from '../src/pet-home.js';
+import {gardenPolicy,savePolicy} from './garden-policy.js';
 import {studio} from './resident-studio.js';
 import {validateStyle} from '../src/studio-data.js';
 import { weeklyNewsResponse } from './weekly-news.js';
@@ -62,7 +64,8 @@ const claimVersion = "COALESCE(json_extract(profile, '$.revision'), 'legacy:' ||
 const retainStudio = "json_patch(?, CASE WHEN json_type(profile,'$.studio')='object' THEN json_object('studio',json_extract(profile,'$.studio')) ELSE '{}' END)";
 const serializeClaim = profile => JSON.stringify({ ...profile, revision: crypto.randomUUID() });
 
-async function claims(request, db, kind) {
+const unavailable = () => reject('名單已變動，請重新整理後再操作。', 409);
+async function claims(request, db, kind, bucket) {
   if (request.method === 'GET') {
     const { owner } = await ownerFor(request);
     const query = kind === 'resident'
@@ -90,6 +93,8 @@ async function claims(request, db, kind) {
   if (!value || typeof value !== 'object') return reject('請填寫有效資料。');
   const catalog = kind === 'resident' ? residentsById : animalsById;
   if (!catalog.has(value.id)) return reject('名冊中找不到這筆資料。', 404);
+  if(kind==='animal'&&request.method==='POST'&&value.id===gardenCat&&!(await gardenPolicy(bucket)).open)
+    return unavailable();
   const { owner, setCookie } = await ownerFor(request, request.method === 'POST');
   if (!owner) return reject('請從認領時使用的瀏覽器操作。', 403);
   if (request.method === 'DELETE') {
@@ -117,11 +122,11 @@ async function claims(request, db, kind) {
 
 // The admin session is scoped to /api/promo. Never send the browser owner key
 // to an editor or accept it back as part of a change.
-async function manageClaims(request, db) {
+async function manageClaims(request, db, bucket) {
   if (request.method === 'GET') {
     const { results } = await db.prepare(`SELECT kind, item, profile, ${claimVersion} AS version,
       owner LIKE 'manual:%' AS manual FROM claims ORDER BY kind, item`).all();
-    return json({ records: results.map(row => ({
+    return json({ garden:await gardenPolicy(bucket), records: results.map(row => ({
       ...claimProfile(row.kind, JSON.parse(row.profile)), id: row.item, version: row.version, manual: Boolean(row.manual)
     })) });
   }
@@ -142,6 +147,7 @@ async function manageClaims(request, db) {
   if (!profile) return reject('請輸入暱稱。');
   const serialized = serializeClaim(profile);
   if (request.method === 'POST') {
+    if(id===gardenCat&&!(await gardenPolicy(bucket)).open)return unavailable();
     // A manual listing belongs to no visitor, including the signed-in administrator.
     const result = await db.prepare('INSERT OR IGNORE INTO claims(kind, item, owner, profile, updated) VALUES (?, ?, ?, ?, ?)')
       .bind(kind, id, 'manual:' + crypto.randomUUID(), serialized, Date.now()).run();
@@ -150,6 +156,7 @@ async function manageClaims(request, db) {
   const target = value.target ?? id;
   if ((residentsById.get(target) ?? animalsById.get(target))?.kind !== item.kind)
     return reject('請選擇同類別的角色。');
+  if(target===gardenCat&&id!==target&&!(await gardenPolicy(bucket)).open)return unavailable();
   // A single conditional update keeps the owner and companion links intact.
   // The primary key prevents overwriting a newly claimed destination.
   const result = await db.prepare(`UPDATE OR IGNORE claims SET item = ?, profile = ${retainStudio}, updated = ?
@@ -295,11 +302,21 @@ export default {
       if (!env.DB) return reject('共享服務暫時無法連線。', 503);
       const moderationPath = url.pathname === '/api/promo/plaza' || url.pathname.startsWith('/api/promo/plaza/');
       const claimManagement = url.pathname === '/api/promo/claims';
-      if (moderationPath || claimManagement || exhibitions) {
+      const adoptionSetting = url.pathname === '/api/promo/claims/adoption';
+      if (moderationPath || claimManagement || exhibitions || adoptionSetting) {
         const manager = promoManager(request, env, url);
         if (!await hasSession(request, env, manager?.id)) return reject('請先登入管理員帳號。', 401);
         if (exhibitions) return await observatory(request, env.PROMO_MEDIA, true);
-        if (claimManagement) return await manageClaims(request, env.DB);
+        if (adoptionSetting) {
+          if(request.method!=='PUT')return reject('不支援此操作。',405);
+          if(request.headers.get('content-type')?.split(';')[0]!=='application/json')return reject('請提交 JSON 格式。',415);
+          const data=await request.json();
+          if(typeof data?.open!=='boolean'||!data.version)return reject('設定資料不正確。');
+          if(!env.PROMO_MEDIA)return reject('暫時無法儲存設定。',503);
+          const saved=await savePolicy(env.PROMO_MEDIA,data.open,data.version);
+          return saved?json(saved):unavailable();
+        }
+        if (claimManagement) return await manageClaims(request, env.DB,env.PROMO_MEDIA);
         if (!['GET', 'DELETE'].includes(request.method)) return reject('不支援此操作。', 405);
       } else if (promoPath) return await promotion(request, env, url);
       if (['/api/home','/api/garage'].includes(url.pathname) && request.method === 'POST') {
@@ -323,7 +340,13 @@ export default {
         return await studio(request,url,env.DB,owner,json,reject,claimVersion);
       }
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
-      if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal');
+      if (url.pathname === '/api/animals/directory' && request.method==='GET') {
+        // Only a directory visit requires a policy read. The regular sync of
+        // companion records stays identical for existing residents and pets.
+        const {open}=await gardenPolicy(env.PROMO_MEDIA);
+        return json({ids:animals.map(item=>item.id).filter(id=>id!==gardenCat||open)});
+      }
+      if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal',env.PROMO_MEDIA);
       const plazaPath = moderationPath ? '/api' + url.pathname.slice('/api/promo'.length) : url.pathname;
       const message = plazaPath.match(/^\/api\/plaza\/(\d+)(?:\/replies\/(\d+))?$/);
       if (message) return await deletePlaza(request, env, url, Number(message[1]), message[2] && Number(message[2]), moderationPath);

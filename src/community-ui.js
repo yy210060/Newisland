@@ -1,3 +1,4 @@
+import {installJoinEntries} from './join-entry.js';
 import {applyRoster,presetStyle} from './studio-data.js';
 import {canDesign} from './look-design.js';
 import {pin} from './field-records.js';
@@ -24,7 +25,7 @@ import { content } from './content.js';
 import { nextTrip, souvenirs } from './travel-schedule.js';
 import { archiveDetails, biographyArchive } from './history.js';
 import { bridgeDesigns } from './bridge-references.js';
-import {petHome} from './pet-home.js';
+import {gardenCat,petHome} from './pet-home.js';
 import { animals, animalsById, figuresById, outfits, representatives, residents, originalResidents, residentsById, servicePeople } from './citizens.js';
 import { groundById, inset, islandById, islands, mainMapIslands, topicName } from './islands.js';
 import { rangeViews } from './scenic-views.js';
@@ -119,6 +120,32 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     life = new Map(lastLife.states.map(item => [item.id, item]));
     connectivity = '顯示上次載入的居民狀態，正在同步…';
   }
+  // A missing roster is not evidence of availability. A failed first fetch
+  // offers a retry instead of displaying every resident as claimable.
+  let joinEntries, joinPanel, rosterState='loading', joinSignature;
+  function updateJoining(){
+    const own=residents.find(p=>profiles.get(p.id)?.mine);
+    const record=profiles.get(own?.id);
+    joinEntries?.(own,record);
+    const signature=JSON.stringify([rosterState,[...profiles.keys()],record]);
+    if(signature===joinSignature)return;
+    joinSignature=signature;
+    if(root.open&&view==='joining'&&joinPanel)joinPanel.show(profiles,rosterState);
+  }
+  async function openJoining(){
+    if(!joinPanel){
+      present(local('加入人權島','Join the island'),'<p role="status">'+local('讀取居民…','Loading residents…')+'</p>','joining');
+      try{
+        const {createJoinPanel}=await import('./join-panel.js');
+        joinPanel??=createJoinPanel({present,residentName,button});
+      }catch{
+        if(root.open&&view==='joining')present(local('加入人權島','Join the island'),button(local('重新載入','Retry'),'join-open'),'joining');
+        return;
+      }
+      if(!root.open||view!=='joining')return;
+    }
+    joinPanel.show(profiles,rosterState);
+  }
   async function refreshShared() {
     const now = Date.now();
     if (now < retryAt) return;
@@ -129,7 +156,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (people.status === 'fulfilled') {
       profiles = new Map(people.value.records.map(item => [item.id, item]));
       applyRoster(residents,profiles);
-    }
+      rosterState='ready';
+    }else if(rosterState!=='ready')rosterState='error';
+    updateJoining();
     if (animals.status === 'fulfilled') pets = new Map(animals.value.records.map(item => [item.id, item]));
     if (activity.status === 'fulfilled' && activity.value) {
       lastLife = activity.value;
@@ -154,8 +183,22 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     dialog(name, body, literalTitle);
   }
 
+  let gardenListed=false, availabilityRequest=0;
+  function checkAvailability(id){
+    const request=++availabilityRequest;
+    gardenListed=false;
+    void api('animals/directory').then(({ids})=>{
+      if(request!==availabilityRequest||!root.open||!ids?.includes(gardenCat))return;
+      gardenListed=true;
+      if(id===gardenCat&&view==='animal'&&root.querySelector('[data-community="follow"]')?.dataset.value===id)
+        animal(id,true);
+      if(view==='people'&&tab==='animals'&&$('#directory-list'))renderDirectory();
+    }).catch(()=>{}); // Fail closed without losing any existing companion.
+  }
+
   function directory(next = tab) {
     tab = next;
+    if(tab==='animals')checkAvailability();
     query = '';
     const chapters = isInkMap();
     const tabs = [
@@ -233,7 +276,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
           }))
         ); break;
       case 'animals':
-        list = animals.map(item => {
+        list = animals.filter(a=>a.id!==gardenCat||gardenListed||pets.get(a.id)?.mine).map(item => {
           const claim = pets.get(item.id);
           const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
           const species = item.kind === 'dog' ? '狗' : '貓';
@@ -310,12 +353,15 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const transfer = world()?.transferring?.(item.id);
     const meeting = world()?.social?.(item.id);
     const representative = item.kind === 'representative';
+    const invite = !representative && !claim && rosterState==='ready' && ![...profiles.values()].some(p=>p.mine);
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
       ${notice}
       ${representative ? figurePortrait(item) : `<div class="resident-card-art">${residentPortrait(item, claim?.outfit)}</div>`}
       <p class="detail-meta">${esc(item.role)} · ${esc(topicLabel(item.island))}</p>
+      ${invite ? `<div class="action-row">${button('認領這位居民','claim-resident',item.id,'primary')}
+        ${canDesign(item)?button(local('先試造型','Try a look'),'join-try',item.id):''}</div>`:''}
       ${representative ? `<p>${esc(item.bio)}</p>${archiveDetails(biographyArchive[item.id], ['人物介紹來源', item.source], { person: true })}${item.staticExhibit ? '' : '<p class="profile-note">化身為展覽表現，角色移動為模擬。</p>'}` : `
       <p${claim?.message ? ' translate="no"' : ''}>${esc(claim?.message || `喜歡${item.interest}，平日在${item.job.name}工作。`)}</p>
       <dl class="facts"><div><dt>目前行程</dt><dd>${esc(world()?.residentTrip?.(item.id)?.label ?? (transfer ? '已停妥機車，步行前往休閒設施' : meeting?.label ?? shopping?.label ?? current?.phaseLabel ?? '在島上活動'))}</dd></div><div><dt>關注議題</dt><dd>${esc(interests)}</dd></div>
@@ -336,7 +382,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         ${claim?.mine ? (canDesign(item)?button(local('角色造型室','Character studio'),'style-studio',item.id,'primary'):'')
           +button(local('自由布置房間','Room studio'),'home-studio',item.id,'primary')
           +button(local('家居選物','Home shop'),'home-goods',item.id)+button('機車行','garage',item.id) : ''}
-        ${representative || (claim && !claim.mine) ? '' : button(claim ? '編輯認領資料' : '認領這位居民', 'claim-resident', item.id)}
+        ${claim?.mine ? button('編輯認領資料','claim-resident',item.id) : ''}
         ${button('返回名冊', 'directory', tab)}
       </div>`, 'person', Boolean(nameFor(claim)));
   }
@@ -355,18 +401,20 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       ${events.length ? button(t('清除此居民在這台裝置的手記'),'journal-clear',id) : ''}`, 'journal', true);
   }
 
-  function animal(id) {
+  function animal(id,checked=false) {
     const item = animalsById.get(id);
     if (!item) return;
     const claim = pets.get(id);
+    if(id===gardenCat&&!claim&&!checked)checkAvailability(id);
+    const listed=id!==gardenCat||gardenListed;
     const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
     present(nameFor(claim) ?? item.name, `
       <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(petHome(item)))}</p>
       <p${claim?.note ? ' translate="no"' : ''}>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
-      <p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>
+      ${companion||listed?`<p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>`:''}
       <div class="action-row">
         ${button('去看看', 'follow', id, 'primary')}
-        ${!claim || claim.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
+        ${(!claim&&listed) || claim?.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
         ${button('返回名冊', 'directory', 'animals')}
       </div>`, 'animal', Boolean(nameFor(claim)));
   }
@@ -453,11 +501,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   }
 
 
-  function claimForm(kind, id) {
+  function claimForm(kind, id, fromJoin=false) {
     const pet = kind === 'animal';
     const item = (pet ? animalsById : residentsById).get(id);
     const previous = (pet ? pets : profiles).get(id);
-    if (!item || (previous && !previous.mine)) return;
+    if (!item || (previous && !previous.mine) || (id===gardenCat&&!previous&&!gardenListed)) return;
     const draft=!pet&&!previous?presetStyle(item):null;
     const initialOutfit = previous?.outfit ?? (outfits[draft?.daily.shirt]?draft.daily.shirt:item.outfit);
     present(previous ? '編輯認領資料' : (pet ? '認領毛孩' : '認領居民'), `
@@ -470,10 +518,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         ${claimFields(item, previous)}
         <p class="form-status" role="status"></p>
         <div class="action-row"><button class="button primary" name="save">${previous ? '儲存更改' : '確認認領'}</button>
-          ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', pet ? 'animal' : 'person', id)}</div>
+          ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', fromJoin?'join-open':pet ? 'animal' : 'person', id)}</div>
       </form>`, 'claim');
     if (!pet){
       const form=$('#claim-form');
+      if(fromJoin)form.dataset.join='true';
       if(draft)drafts.set(form,draft);
       if(previous?.style||draft&&!outfits[draft.daily.shirt])form.elements.outfit.closest('label').hidden=true;
       form.elements.outfit.value=initialOutfit;
@@ -505,7 +554,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   function confirmRelease(id) {
     const pet = animalsById.has(id);
-    present('解除這筆認領？', `<p>解除後會移除認領資料與目前的同住關係，並開放給其他訪客認領。</p>
+    present('解除這筆認領？', `<p>${id===gardenCat?local('解除後會移除認領資料與目前的同住關係。','Releasing removes the profile and ends cohabitation.'):'解除後會移除認領資料與目前的同住關係，並開放給其他訪客認領。'}</p>
       <p class="form-status" role="status"></p><div class="action-row">${button('確認解除', 'release', id, 'primary')}${button('返回', pet ? 'claim-animal' : 'claim-resident', id)}</div>`, 'release');
   }
 
@@ -535,7 +584,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       await api(pet ? 'animals' : 'residents', form.dataset.edit === 'true' ? 'PUT' : 'POST', { ...Object.fromEntries(data), ...creation, interests, id: form.dataset.id });
       await refreshShared();
       if (view !== 'claim') return;
-      if (pet) animal(form.dataset.id); else person(residentsById.get(form.dataset.id));
+      if (pet) animal(form.dataset.id);
+      else if(form.dataset.join&&profiles.get(form.dataset.id)?.mine)void openJoining();
+      else person(residentsById.get(form.dataset.id));
       toast('認領資料已儲存');
     } catch (error) { notice.textContent = error.message; }
     finally { save.disabled = false; }
@@ -1216,6 +1267,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     switch (item.dataset.community) {
       case 'tab': {
         tab = id;
+        if(tab==='animals')checkAvailability();
         renderDirectory();
         break;
       }
@@ -1229,6 +1281,21 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'style-studio': void launch(id,'style');break;
       case 'home-studio': void launch(id,'home');break;
       case 'visit-suite': if(view==='suite-picker')root.close();void launch(id,'visit');break;
+      case 'join-open': void openJoining(); break;
+      case 'join-retry':
+        rosterState='loading';updateJoining();
+        void refreshShared().finally(()=>{if(rosterState==='loading'){rosterState='error';updateJoining();}});
+        break;
+      case 'join-claim': case 'join-try': {
+        if(rosterState!=='ready'||profiles.has(id)){void openJoining();break;}
+        claimForm('resident',id,true);
+        if(item.dataset.community==='join-try'&&view==='claim')void launch(id,'style',$('#claim-form'));
+        break;
+      }
+      case 'join-play':
+        root.close();goToMap();
+        document.dispatchEvent(new CustomEvent('island-sports',{detail:'menu'}));
+        break;
       case 'claim-resident': claimForm('resident', id); break;
       case 'claim-animal': claimForm('animal', id); break;
       case 'confirm-release': confirmRelease(id); break;
@@ -1320,6 +1387,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       .map(person=>({id:person.id,name:residentName(person)})),
     residentName, viewWestBay, shopButton, directory, openHome, homeStatus, visitSuite, plaza, managePlaza: () => plaza(true), person, bridge, travelPanel, servicePanel, serviceSummary, transport: showTransport, weather: renderWeather, publishWorld,
     start() {
+      joinEntries=installJoinEntries(openJoining);
       void refreshShared();
       void refreshPlazaBoard();
       void refreshWeather();

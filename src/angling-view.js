@@ -6,7 +6,7 @@ import './shore-fishing.css';
 
 // The map owns the camera, renderer, clock and avatar. Only the controls
 // live in the DOM. Reading the optional field guide suspends the bite clock.
-export function goFishing({tray,walker,scene,activities,english,site,button}){
+export function goFishing({tray,walker,scene,activities,english,site,button,leave}){
   const tr=(zh,en)=>english?en:zh;
   const reduced=scene.walkReduced;
   const game=angling(Math.random,site.habitat);
@@ -115,7 +115,7 @@ export function goFishing({tray,walker,scene,activities,english,site,button}){
     walker.setPose(null);rig.dispose();hud.remove();
     tray.classList.remove('shore-active');
     scene.redrawStreet();
-    if(restore)button.focus({preventScroll:true});
+    if(restore){if(leave)leave();else button.focus({preventScroll:true});}
   }
   const controller={
     usesStreetAvatar:true,
