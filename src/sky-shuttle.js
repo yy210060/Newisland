@@ -41,17 +41,26 @@ function build(){
 }
 
 export function scenicShuttle(group){
-  let craft;
+  // Reuse one craft per concurrent party. Both passengers share a booking.
+  const fleet=[],seen=new Set();
   return (meetings,inside)=>{
-    if(craft)craft.visible=false;
+    seen.clear();
+    for(const craft of fleet)craft.visible=false;
     if(inside)return;
     for(const {shuttle} of meetings.values()){
-      if(!shuttle)continue;
-      if(!craft){craft=build();group.add(craft);}
+      if(!shuttle || seen.has(shuttle))continue;
+      const index=seen.size;
+      seen.add(shuttle);
+      if(!fleet[index]){
+        const craft=index?fleet[0].clone():build();
+        for(const mesh of craft.children)mesh.raycast=()=>{};
+        fleet.push(craft);
+        group.add(craft);
+      }
+      const craft=fleet[index];
       craft.visible=true;
       craft.position.copy(shuttle.position);
       craft.rotation.y=shuttle.heading;
-      break;
     }
   };
 }

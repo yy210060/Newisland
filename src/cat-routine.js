@@ -1,6 +1,7 @@
 import {MathUtils,Vector3} from 'three';
 import {groundById} from './islands.js';
 import {walkLoop} from './routes.js';
+import {scenicShuttle} from './sky-shuttle.js';
 
 import {gardenDistrict as district} from './pet-home.js';
 const smooth=(t,a,b)=>MathUtils.smoothstep(t,a,b);
@@ -94,10 +95,16 @@ export function verandaVisit(){
 export function gardenDisplay(parent,invalidate,cottage){
   const {center}=verandaSite();
   let model,loading=false,refill=false;
+  const showShuttle=scenicShuttle(parent),rides=[];
   const walker=new Vector3();
   return {
     refill(){refill=true;invalidate();},
     frame(eye,target,close,seconds,still,night,pet,temp){
+      if(pet?.care?.scenic || rides.length){
+        rides.length=0;
+        if(pet?.care?.scenic)rides.push(pet.care.scenic);
+        showShuttle(rides,false);
+      }
       const range=model?.visible?36:34;
       // The same non-interactive rig travels across the bridges. Keep it
       // in range of the observer even when the cottage is out of sight.

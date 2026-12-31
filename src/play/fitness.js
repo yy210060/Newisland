@@ -114,7 +114,7 @@ function skate(ctx){
     // Adaptive riders use their own wheels on the course (WCMX).
     const chair=!ctx.auto&&!i?ctx.profile?.chair:ctx.roster?.[i]?.usesWheelchair;
     return {board:chair?null:skateboard(ctx.group,i),x:i?-.76:0,s:i?-2:0,v:0,h:0,vy:0,drive:0,grind:false,
-      next:0,points:0,stun:0,boost:0,arm:0};
+      next:0,points:0,stun:0,boost:0,arm:0,energy:1,chain:0,best:0,rest:false};
   });
   let clock=0;
   function ride(p,i,dt,input){
@@ -128,7 +128,14 @@ function skate(ctx){
     if(!auto&&input.a)p.boost=1.24;
     if(!auto&&input.b)p.arm=1.2;
     p.boost-=dt;p.arm-=dt;p.stun-=dt;
-    const acceleration=auto?3.43:input.z<-.4?1.33:input.z>.4||input.heldA||p.boost>0?5.13:3.52;
+    // A push costs stamina only when the wheels are on the pavement.
+    // Coasting between obstacles or slowing into a narrow line restores it.
+    const brake=!auto&&input.z<-.4;
+    const pushing=!auto&&!brake&&!p.rest&&(input.z>.4||input.heldA||p.boost>0);
+    if(p.h===0)p.energy=clamp(p.energy+dt*(pushing?-.21:brake?.32:.125),0,1);
+    if(!p.energy)p.rest=true;
+    else if(p.energy>.34)p.rest=false;
+    const acceleration=auto?3.43:brake?1.33:pushing?5.13:3.52;
     p.v=damp(p.v,p.stun>0?.94:acceleration,3.64,dt);
     const leader=people[0];
     const pass=i && Math.abs(p.s-leader.s)<1.47 && Math.abs(p.x-leader.x)<.83;
@@ -136,7 +143,10 @@ function skate(ctx){
     p.drive=damp(p.drive,aim,10,dt);
     if(!p.grind)p.x=clamp(p.x+p.drive*dt*3.77,-3.89,3.89);
     const jump=auto?ob&&ob.type!=='gate'&&remaining>.78&&remaining<1.37:input.jump;
-    if(jump&&p.h<=.001&&p.stun<=0)p.vy=4.1;
+    if(jump&&p.h<=.001&&p.stun<=0){
+      p.vy=4.1;
+      if(!auto)p.energy=Math.max(0,p.energy-.055);
+    }
     if(onRail&&Math.abs(p.x-ob.x)<.53&&p.h>.32&&(auto||input.heldB||p.arm>0||p.grind)){
       p.h=.512;p.vy=0;p.x=ob.x;p.grind=true;
     }else{
@@ -147,10 +157,18 @@ function skate(ctx){
     if(ob&&p.s>ob.at+(ob.type==='rail'?2.22:0)){
       const dx=Math.abs(p.x-ob.x);
       const success=ob.type==='gate'?dx<.91:ob.type==='rail'?p.grind:dx<=1.4&&p.h>.28;
-      if(success)p.points+=ob.type==='rail'?2:1;
-      else if(ob.type==='jump'&&dx<1.51||ob.type==='rail'&&dx<.24)p.stun=.68;
+      if(success){
+        p.points+=ob.type==='rail'?2:1;
+        p.chain++;
+        p.best=Math.max(p.chain,p.best);
+        p.energy=Math.min(1,p.energy+.06*Math.min(3,p.chain));
+      }else{
+        p.chain=0;
+        if(ob.type==='jump'&&dx<1.51||ob.type==='rail'&&dx<.24)p.stun=.68;
+      }
       if(!i){
-        if(success)k.note(ob.type==='rail'?'磨杆 +2':'通過 +1',ob.type==='rail'?'Grind +2':'Clear +1');
+        if(success&&p.chain>=2&&ob.type!=='rail')k.note(p.chain+' 連段・回體力',p.chain+' streak · recharge');
+        else if(success)k.note(ob.type==='rail'?'磨杆 +2':'通過 +1',ob.type==='rail'?'Grind +2':'Clear +1');
         else k.note('調整下一次路線','Missed. Line up the next trick.');
       }
       p.grind=false;p.next++;
@@ -167,10 +185,16 @@ function skate(ctx){
       if(k.ended())return;
       clock+=dt;
       people.forEach((p,i)=>ride(p,i,dt,input));
-      const p=people[0],type=course[p.next]?.type;
-      const hint=type==='rail'?k.say('起跳後按磨杆','Jump, then grind'):type==='gate'?k.say('穿越雙柱','Through gate'):type==='jump'?k.say('跳過橘色路障','Jump the block'):k.say('衝線','Finish');
-      k.display(dt,Math.floor(p.s)+' m   '+hint+'   '+p.points+k.say(' 分',' pts'));
-      if(p.s>=end)k.finish(k.say('完賽 ','Finish ')+clock.toFixed(1)+' s · '+p.points+k.say(' 分',' pts'),p.points);
+      const p=people[0],ob=course[p.next],type=ob?.type;
+      const distance=ob?Math.max(0,ob.at-p.s):0;
+      const ready=type!=='gate'&&distance>0&&distance<=Math.max(.58,p.v*.50)&&p.h<=0;
+      const hint=p.grind?k.say('磨杆中','Grinding'):ready?k.say('現在起跳','Jump now'):
+        type==='rail'?k.say('起跳後按磨杆','Jump, then grind'):type==='gate'?k.say('穿越雙柱','Through gate'):
+        type==='jump'?k.say('跳過橘色路障','Jump the block'):k.say('衝線','Finish');
+      const line=ob&&Math.abs(ob.x-p.x)>.42?(ob.x<p.x?'← ':'→ '):'';
+      ctx.meter?.(p.energy,k.say('體力','Stamina'));
+      k.display(dt,line+hint+' · '+Math.ceil(ob?distance:end-p.s)+' m · '+p.points+k.say(' 分',' pts'));
+      if(p.s>=end)k.finish(k.say('完賽 ','Finish ')+clock.toFixed(1)+' s · '+p.points+k.say(' 分 · 最佳連段 ',' pts · Best streak ')+p.best,p.points);
     },
     aim(view,focus,aspect,first){
       const p=people[0];
@@ -211,24 +235,31 @@ function yoga(ctx){
   circle(1.19,.035,cream);
   const guide=circle(1,.078,gold);
   const cycles=ctx.mode==='practice'?2:5;
-  let time=0,prev=-1,success=false,total=0;
+  let time=0,prev=-1,success=false,total=0,aligned=0,latched=false,turn=0;
   return {
     step(dt,input={}){
       if(k.ended())return;
       time+=dt;
       const phase=Math.min(2*cycles-1,Math.floor(time/4)),inhale=phase%2===0;
-      const target=[0,-1,1,0,0][phase>>1],side=ctx.auto?target:Math.sign(input.x||0);
-      if(phase!==prev){prev=phase;success=false;}
+      const target=[0,-1,1,0,0][phase>>1],side=ctx.auto?target:Math.abs(input.x)>.30?Math.sign(input.x):0;
+      if(phase!==prev){prev=phase;success=false;aligned=0;latched=false;}
+      if(input.a||input.b)latched=inhale?input.a:input.b;
+      turn=ctx.reduced?side:damp(turn,side,7.2,dt);
       const t=time*.25-phase;
       const level=inhale?t:1-t;
       guide.scale.setScalar(ctx.reduced?1:.37+.74*T.MathUtils.smootherstep(level,0,1));
       guide.material.color.set(success?teal:gold);
-      const synced=ctx.auto?t>.13:(inhale?input.a||input.heldA:input.b||input.heldB);
-      if(!success&&synced&&target===side){
-        success=true;total++;k.note('動作同步','In sync',.64);
+      // A single switch press can select the phase. The player still needs
+      // to follow the demonstrators' posture for one continuous second.
+      const synced=ctx.auto?t>.13:latched||(inhale?input.heldA:input.heldB);
+      const matching=synced&&target===side;
+      if(!success){
+        aligned=matching?Math.min(1,aligned+dt):0;
+        if(aligned>=1){success=true;total++;k.note('動作同步','In sync',.64);}
       }
+      ctx.meter?.(aligned,k.say('同步','In sync'));
       const pose=inhale?'stretch':'reach';
-      ctx.actor(0,0,.072,1.17,side*.72,success?pose:'idle');
+      ctx.actor(0,0,.072,1.17,turn*.72,matching?pose:'idle');
       for(const i of [1,2])ctx.actor(i,(i===1?-1:1)*2.32,.072,-.21,target*.72,pose);
       const cue=target===0?k.say('面向前方','Centre'):target<0?k.say('向左','Left'):k.say('向右','Right');
       const breath=inhale?k.say('吸氣','Inhale'):k.say('吐氣','Exhale');
@@ -255,23 +286,37 @@ function frisbee(ctx){
   const players=[{x:0,z:3.43},{x:0,z:-3.43}];
   const practice=ctx.mode==='practice';
   let held=0,from=0,air=0,duration=0,x0=0,x1=0,y1=0,clock=60,wait=0,pose=0,leap=0,catchTime=0,total=0,turn=0;
+  const wind=clamp(ctx.weather?.wind||0,-1.3,1.3);
+  let streak=0,best=0,drop=0;
   return {
     step(dt,input={}){
       if(k.ended())return;
       clock=Math.max(0,clock-dt);wait+=dt;
       const p=players[0],q=players[1],oldX=p.x,oldQ=q.x;
-      if(input.jump)leap=.62;
+      if(input.jump&&leap===0&&held!==-2)leap=.62;
       if(input.b)catchTime=.41;
       catchTime=Math.max(0,catchTime-dt);pose=Math.max(0,pose-dt);
       const speed=input.fast?5.12:3.74;
       const chase=(x,t,v)=>x+clamp(t-x,-dt*v,dt*v);
       if(ctx.auto)p.x=chase(p.x,held<0&&from?x1:0,4);
+      else if(held===-2&&from&&input.heldB)p.x=chase(p.x,x1,3.2);
       else p.x=clamp(p.x+dt*(input.x||0)*speed,-3.91,3.91);
       q.x=chase(q.x,held<0&&!from?x1:Math.sin(clock*1.37)*2.1,3.83);
       if(ctx.auto&&held<0&&from&&y1>1.3&&duration-air<.31&&leap<=0)leap=.62;
       leap=Math.max(0,leap-dt);
       const jump=5.4*leap*(.62-leap);
-      if(held>=0){
+      if(held===-2){
+        // A miss lands in the grass. Retrieve it at the marker, or hold
+        // Catch for an assisted walk to the fallen disc.
+        drop=Math.min(1,drop+dt*2.9);
+        const receiver=players[1-from];
+        disc.position.y=.055+(y1-.055)*(1-drop*drop);
+        disc.rotation.y+=dt*4*(1-drop);
+        marker.scale.setScalar(1);
+        if(drop===1&&Math.abs(receiver.x-x1)<.5){
+          held=1-from;wait=0;pose=0;marker.visible=false;
+        }
+      }else if(held>=0){
         const carrier=players[held];
         disc.position.set(carrier.x,.81+(held?0:jump),carrier.z+(held?.31:-.31));
         marker.visible=false;
@@ -280,30 +325,43 @@ function frisbee(ctx){
           x0=carrier.x;
           x1=from?Math.sin(turn*1.87)*(practice?1.87:3.48):
             ctx.auto?q.x:clamp(q.x+(input.x||0)*1.47,-4.04,4.04);
-          duration=practice?1.64:1.29;
+          duration=(practice?1.64:1.29)-(from||ctx.auto?0:clamp(input.z||0,-1,1)*.22);
           y1=from&&!practice&&turn%6===0?1.48:.91;
           marker.position.set(x1,.027,players[1-from].z);marker.visible=true;
+          marker.material.color.set(y1>1.3?coral:gold);
         }
       }else{
         air+=dt;
         const t=clamp(air/duration,0,1),bend=Math.sin(Math.PI*t);
-        disc.position.set(T.MathUtils.lerp(x0,x1,t)+(from?1:-1)*bend*.67,.81+(y1-.81)*t+bend*.77,(from?-1:1)*3.13*(1-2*t));
+        marker.scale.setScalar(ctx.reduced?1:1+1.8*(1-t));
+        const arc=(from?1:-1)*.67+wind*.23;
+        disc.position.set(T.MathUtils.lerp(x0,x1,t)+arc*bend,.81+(y1-.81)*t+bend*.77,(from?-1:1)*3.13*(1-2*t));
         disc.rotation.y+=dt*10;disc.rotation.z=bend*.31;
         if(t>=1){
           const receiver=1-from,dx=Math.abs(players[receiver].x-x1);
           const ready=receiver||ctx.auto||input.heldB||catchTime>0;
           const reached=receiver||y1<1.3||jump>.22;
           const clean=dx<.79&&ready&&reached;
-          held=receiver;wait=0;pose=.22;
-          if(clean){total++;k.note('接到了！','Caught!');}
-          else k.note(reached?'落地，重新發盤':'跳起接高盤',reached?'Dropped. Throw again':'Jump for the high disc');
+          wait=0;pose=.22;
+          if(clean){
+            held=receiver;total++;streak++;best=Math.max(streak,best);
+            if(!receiver&&dx<.38&&catchTime>.19)k.note('精準接盤！','Perfect catch!');
+            else k.note(streak+' 連續接盤','Streak '+streak);
+          }else{
+            held=-2;drop=0;streak=0;
+            k.note(reached?'落地，靠近撿盤':'高盤要跳起接',reached?'Dropped · retrieve':'Jump for the high disc');
+          }
         }
       }
       ctx.actor(0,p.x,jump,p.z,Math.PI,pose>0&&from===0?'throw':leap?'jump':held===0?'carry':catchTime||ctx.auto?'reach':oldX===p.x?'idle':'run');
       ctx.actor(1,q.x,0,q.z,0,pose>0&&from===1?'throw':held===1?'carry':oldQ===q.x?'reach':'run');
-      const cue=held===0?k.say('投向夥伴','Throw to partner'):held<0&&from&&y1>1.3?k.say('跳起接高盤','Jump and catch'):k.say('移至黃圈接盤','Catch at the ring');
+      const incoming=held===-1&&from;
+      const cue=held===-2?k.say('按住接盤撿回','Hold Catch to retrieve'):held===0?k.say('投向夥伴','Throw to partner'):
+        incoming&&y1>1.3?k.say('跳起接高盤','Jump and catch'):
+        incoming&&duration-air<.38?k.say('現在接盤！','Catch now!'):k.say('移至圓圈接盤','Catch at the ring');
+      ctx.meter?.(incoming?Math.min(1,air/duration):0,k.say('接盤時機','Catch timing'));
       k.display(dt,Math.ceil(clock)+' s · '+total+' · '+cue);
-      if(!clock)k.finish(k.say('接盤成功 ','Catches ')+total,total);
+      if(!clock)k.finish(k.say('接盤成功 ','Catches ')+total+k.say(' · 最佳連續接盤 ',' · Best streak ')+best,total);
     },aim(view,focus,aspect,first){k.camera(view,focus,aspect,first?3.2:5,first?4.11:6.29,first?players[0].x*.4:0,.42,first?1.15:0,first?.58:1.06);}
   };
 }

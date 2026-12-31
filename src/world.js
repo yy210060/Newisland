@@ -6,6 +6,7 @@ import {approach} from './approach.js';
 import {setupContextActions} from './context-actions.js';
 import './context-actions.css';
 import {programQueue} from './prelink.js';
+import {reserveNightLamps} from './stable-lights.js';
 import {printPhoto} from './photo-print.js';
 import {createFlight} from './flight-controls.js';
 import {mapGestures} from './map-gestures.js';
@@ -31,6 +32,7 @@ import { cityLife } from './city-life.js';
 import { createBreeze } from './breeze.js';
 import { createCoastalLife } from './coastal-life.js';
 import { cloudSea } from './cloud-sea.js';
+import { forestService } from './ridge-rides.js';
 import { ridgeLight } from './ridge-light.js';
 import { makeOffshoreTraffic } from './offshore.js';
 import { makeMarineScenery } from './marine-scenery.js';
@@ -403,7 +405,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const ridgeSun = ridgeLight(landmarks);
   scenery.add(ridgeSun.group);
   scenery.add(coastalLife.group,coastalLife.harbor);
-  const streetLights = makeStreetLights(posts, bridges.railLights, landmarks, transit.infrastructure);
+  reserveNightLamps(landmarks);
+  const streetLights = makeStreetLights(posts, bridges.railLights, landmarks, transit.infrastructure, {steady:true});
   scene.add(streetLights.group);
   islandGroup.add(landmarks);
   const windowTime = {value:0};
@@ -491,6 +494,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const waterfall = landmarks.getObjectByName('mountain-shamao')?.children.find(part => part.userData.waterfall)?.userData.waterfall;
   const alishan = landmarks.getObjectByName('mountain-tashan')?.children.find(part => part.userData.forestTrain);
   const forestTrain = alishan?.userData.forestTrain;
+  walkers.setRidgeVehicles({cable:wulaiCabin,coach:alishan?.getObjectByName('alishan-coach')});
   const mountainRides = { cable:wulaiCabin, forest:alishan?.getObjectByName('alishan-engine') };
   const loveMaterial = landmarks.getObjectByName('mountain-hehuan')?.children.find(part => part.userData.loveMaterial)?.userData.loveMaterial;
   const landLayout = [...mainMapIslands, ...dailyIslands, ...overseasIslands, observatory, promoIsland, ...ranges].map(island => {
@@ -584,13 +588,20 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     invalidate();
   }
 
-  function refreshExposure() {
+  function refreshExposure(weatherChanged = true) {
     followsClock = photo.time !== 'auto' || photo.synced;
     if (!followsClock) applyNight(photo.night);
-    configureWeather(exposure(Date.now(), photo.forecast, photo.time, photo.sky).data);
+    const {data, timestamp} = exposure(Date.now(), photo.forecast, photo.time, photo.sky);
+    // A different hour changes the sky and forecast day flag only. Keep
+    // cloud drift, rain, flags and marine conditions on their existing clock.
+    if (weatherChanged) configureWeather(data, timestamp);
+    else {
+      weatherNow = data;
+      updateSky(timestamp, true);
+    }
   }
 
-  function configureWeather(data) {
+  function configureWeather(data, timestamp) {
     weatherNow = data;
     weather.configure(data);
     walkers.setRain(wetWeather(data), Boolean(data && (data.rain ?? 0) < 5 && [51,53,55,61,63,80].includes(data.code)),data?.temp);
@@ -600,11 +611,11 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     flags.weather(data);
     flags.update(activitySeconds, isReduced);
     primeLife = true;
-    updateSky(Date.now());
+    updateSky(timestamp ?? Date.now(), timestamp !== undefined);
   }
 
-  function updateSky(now) {
-    if (photo) now = exposure(now, photo.forecast, photo.time, photo.sky).timestamp;
+  function updateSky(now, exposed = false) {
+    if (photo && !exposed) now = exposure(now, photo.forecast, photo.time, photo.sky).timestamp;
     exposureTime = now;
     const next = skyState(now, weatherNow, followsClock ? null : Boolean(nightActive));
     applyNight(next.night);
@@ -1342,8 +1353,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     // Start a still tour with a vista rather than a close wall. If motion
     // is disabled during a ride, keep its exact position.
     const stillStart = isReduced && !activitySeconds;
-    wulaiCabin?.userData.move(stillStart ? 19 : activitySeconds);
-    forestTrain?.(stillStart ? 51 : activitySeconds);
+    wulaiCabin?.userData.move(residentClock ? railSeconds : stillStart ? 19 : activitySeconds);
+    forestTrain?.(residentClock ? forestService(railSeconds) : stillStart ? 51 : activitySeconds);
   }
 
   const gardenTarget=new THREE.Vector3();
@@ -1553,7 +1564,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       activitySignals.temp=photo?.season && photo.season!=='auto'?undefined:weatherNow?.temp;
       activitySignals.season=air.season;
       activitySignals.wind=weatherNow?.wind??0;
-      activitySignals.railTime=activitySeconds;
+      activitySignals.railTime=residentClock ? forestService(railSeconds) : activitySeconds;
       activitySignals.notice=1-THREE.MathUtils.smoothstep(activitySeconds-noticeAt,.9,2.65);
       extras?.update(dutySeconds, isReduced, tripSeconds,activitySignals);
       updateDoors(extras?.positions.length ? walkers.positions.concat(extras.positions) : walkers.positions, running ? frame : 0, isReduced || !nearArt, activitySignals.now);
@@ -1758,7 +1769,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       const rect = root.getBoundingClientRect();
       return hitsAt(rect.left + x, rect.top + y, rect).find(({ entry }) => opaque(entry))?.data?.place === 'promo';
     });
-    if (labelsDirty) {
+    // The camera tray hides every HTML map pin. Skip the entire CSS2D
+    // traversal and collision layout until endPhoto invalidates the map.
+    if (labelsDirty && !photo) {
       if(compass)compass.style.transform='rotate('+controls.getAzimuthalAngle()+'rad)';
       for (const label of labelGroup.children) {
         const distance = Math.hypot(label.position.x - controls.target.x, label.position.z - controls.target.z);
@@ -1777,8 +1790,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (labelVisible && labelGroup.visible && !model && !interior && !westView) islandLabelLayout.position(camera, labelGroup.children, camera.zoom, labelLayoutDue);
       else islandLabelLayout.clear();
       labelLayoutDue = false;
-      labelsDirty = false;
       onZoom?.(Math.round(camera.zoom * 100));
+    }
+    if (labelsDirty) {
+      labelsDirty = false;
       // Keep the free-camera slider in sync with pinch, wheel and keyboard zoom.
       if (photo?.onMagnification && !shot && photo.lastZoom !== camera.zoom) {
         photo.lastZoom = camera.zoom;
@@ -2000,7 +2015,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     },
     composePhoto(time, sky, depth, shot='free', yaw=0, pitch=0, rideView='driver', season='auto') {
       if (!photo) return;
-      measureOverview();
+      // Tray resizing already triggers the HUD observer. Avoid a forced
+      // browser layout between changing the exposure and the next paint.
+      if (photo.shot !== shot) measureOverview();
+      photo.shot = shot;
       if(shot==='flight' && this.scenicPhotos){
         photo.session.flight ??= createFlight({map,scene,english,solids:[islandGroup,terrain,streetLights.group],focus:photo.center,direction:photo.direction,invalidate,reduced:isReduced});
       }else if(photo.session.flight){
@@ -2014,12 +2032,13 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
         if(!photo.session.walking)photo.session.street.avatar.group.visible=false;
       }
       controls.enabled=photo.controlsEnabled && !photo.session.active;
-      const lightingChanged=photo.time!==time || photo.sky!==sky || photo.season!==season;
+      const weatherChanged=photo.sky!==sky;
+      const lightingChanged=photo.time!==time || weatherChanged || photo.season!==season;
       Object.assign(photo, {time, sky, depth, season});
       primeLife=shadowDirty=true;
       invalidateView();
       if (depth > 0) photo.lens ??= photoLens(renderer);
-      if(lightingChanged)refreshExposure();
+      if(lightingChanged)refreshExposure(weatherChanged);
     },
     lookAround(yaw,pitch,rideView) {
       if (!photo?.session.active || photo.session.walking) return;

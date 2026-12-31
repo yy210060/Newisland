@@ -58,7 +58,7 @@ function lightHalos(sources) {
   return halo;
 }
 
-export function makeStreetLights(posts, railLights, landmarks, infrastructure) {
+export function makeStreetLights(posts, railLights, landmarks, infrastructure, {steady=false}={}) {
   const group = new THREE.Group();
   const studs = [...groundById.values()].flatMap(island =>
     pathStuds(island, posts.filter(p => p.island === island.id)));
@@ -210,9 +210,9 @@ export function makeStreetLights(posts, railLights, landmarks, infrastructure) {
       tops.material.emissive.set(night ? 0xffc974 : 0x000000);
       const nearest = night && close ? nearestLamps(target) : empty;
       for (const [i, light] of lights.entries()) {
-        // Avoid evaluating four inactive point lights in every lit fragment.
-        // Keep a stable shader while panning across pools of light at night.
-        light.visible = !mobile || (night && close);
+        // Reserve the same slots for both day and night at street level.
+        // Aerial views need none of these, even on desktop.
+        light.visible = steady ? close && (i<3 || !landmarks) : !mobile || (night && close);
         const point = nearest[i];
         const landing = point?.[4];
         light.intensity = point ? (landing ? 5.5 : 10) : 0;
@@ -226,6 +226,10 @@ export function makeStreetLights(posts, railLights, landmarks, infrastructure) {
         const use=Boolean(night&&close);
         if(use)lights[3].visible=false;
         project(use,lights[3]);
+        if(steady && close && !use){
+          spot.visible=true;
+          spot.intensity=0;
+        }
       }
     }
   };

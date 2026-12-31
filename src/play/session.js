@@ -27,7 +27,7 @@ export async function prepareSession(entry,world){
   return engine;
 }
 
-export function session({entry,engine,mode,profile,world,guest,walker,en,reduced,status,result,notify}){
+export function session({entry,engine,mode,profile,world,guest,walker,en,reduced,status,meter,result,notify}){
   const {id,gear}=entry,auto=mode==='watch';
   const weather=world.weather(),input=blank(),run=clock(),group=new Group();
   const isolated=['venue','fitness'].includes(entry.engine)?studio(weather.night):null;
@@ -56,7 +56,7 @@ export function session({entry,engine,mode,profile,world,guest,walker,en,reduced
   }
   try{
     game=engine.createGame({id,group,en,reduced,auto,mode,profile,actor:team.actor,weather,roster,
-      transit:world.transit,alishan:world.alishan,status,finish,snapshot(){capture=true;},score(n){points+=n;}});
+      transit:world.transit,alishan:world.alishan,status,meter,finish,snapshot(){capture=true;},score(n){points+=n;}});
   }catch(error){dispose();throw error;}
   const controls=blank();
   return {input,roster,scene:isolated,dispose,paused:false,

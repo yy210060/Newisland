@@ -48,6 +48,17 @@ export function journalWall(k, floor, z, events, wood, trim, tint) {
       disc(.085,-.056,.195,.143,paper,3);
       disc(.085,-.003,.193,.042,'#985227',4);
       box(.085,-.134,.269,.023,ink,4);
+    } else if (kind==='excursion' && event.site==='shamao') {
+      for(const side of [-1,1])disc(.148*side,-.046,.245,.307,side<0?'#275751':'#537b61');
+      box(0,-.015,.11,.289,paper,2);
+      disc(0,-.135,.543,.094,'#31a3ab',3);
+      disc(.021,-.113,.215,.047,paper,4);
+    } else if (kind==='excursion' && event.site==='hehuan') {
+      disc(.168,.116,.111,.111,gold);
+      for(const [x,y] of [[-.127,-.049],[.055,-.091]])disc(x,y,.286,.397,'#5d7a80',2);
+      box(-.126,.016,.118,.293,paper,3);
+      box(-.126,-.046,.044,.107,ink,4);
+      disc(.121,-.126,.29,.09,paper,4);
     } else if (kind==='excursion') {
       disc(.132,.098,.116,.116,gold);
       for(const [dx,dy,c] of [[.054,-.069,'#496865'],[-.127,-.083,'#2a5a48']])

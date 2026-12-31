@@ -81,7 +81,9 @@ export function nightBatch(lamps, geometry = lampShape) {
 
 export function setNightLights(root, on) {
   root?.traverse(object => {
-    if (object.userData.nightLight) object.visible = on;
+    if (!object.userData.nightLight) return;
+    if (object.userData.nightIntensity != null) object.intensity = on ? object.userData.nightIntensity : 0;
+    else object.visible = on;
   });
 }
 

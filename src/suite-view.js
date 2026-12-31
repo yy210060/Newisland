@@ -2,12 +2,13 @@ import {ACESFilmicToneMapping, Box3,Box3Helper,Color,DirectionalLight,Hemisphere
   Plane,Raycaster,Scene,Vector2,Vector3,WebGLRenderer} from 'three';
 import {buildSuite} from './suite-scene.js';
 import {turnRoom} from './clear-sight.js';
-import {roomY,snapPlacement,movePlacement} from './suite-layout.js';
+import {roomY} from './suite-layout.js';
+import {studioDrag} from './studio-drag.js';
 import {furnishingById} from './furnishings.js';
 
 // A single demand-rendered stage serves layout, lighting previews and visits.
-// Pointer moves move the existing mesh. Validate and record only on drop.
-export function suiteView(ui,{editing,night,onSelect,onDrop}){
+// Validate the latest preview just before rendering. Only drops enter history.
+export function suiteView(ui,{editing,night,onSelect,onDrop,onStore,bundleFor,feedback}){
   const renderer=new WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
   renderer.toneMapping=ACESFilmicToneMapping;
   const {view,signal,t}=ui,canvas=renderer.domElement;
@@ -26,6 +27,7 @@ export function suiteView(ui,{editing,night,onSelect,onDrop}){
   function redraw(){
     if(disposed||frame)return;
     frame=requestAnimationFrame(()=>{
+      drag?.preview();
       frame=0;
       if(!document.hidden&&view.isConnected)renderer.render(scene,camera);
     });
@@ -50,12 +52,16 @@ export function suiteView(ui,{editing,night,onSelect,onDrop}){
     if(root)turnRoom(root.userData.cutWalls,Math.sin(angle),Math.cos(angle));
     redraw();
   }
+  function outline(mesh,color='#ff8029'){
+    highlight.visible=!!mesh&&editing;
+    highlight.material.color.set(color);
+    if(highlight.visible){mesh.updateWorldMatrix(true,true);bounds.setFromObject(mesh).expandByScalar(.028);}
+    redraw();
+  }
   function mark(i){
     index=i;
-    const mesh=root?.userData.items[i];
-    highlight.visible=!!mesh&&editing;
-    if(highlight.visible){mesh.updateWorldMatrix(true,true);bounds.setFromObject(mesh).expandByScalar(.028);}
-    if(zoom>1&&!drag)fit();else redraw();
+    outline(root?.userData.items[i]);
+    if(zoom>1&&!drag?.active)fit();
   }
   function light(){
     root.userData.setNight(night?1:0);
@@ -66,7 +72,7 @@ export function suiteView(ui,{editing,night,onSelect,onDrop}){
     redraw();
   }
   function show(room,i){
-    drag=null;
+    drag?.cancel();
     root?.userData.dispose();
     layout=room;root=buildSuite(room);
     scene.add(root);index=i;light();fit();mark(i);
@@ -90,40 +96,11 @@ export function suiteView(ui,{editing,night,onSelect,onDrop}){
     }
     return -1;
   }
-  canvas.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary||e.button!==0||!root)return;
-    const point=cast(e),i=pick();
-    if(!point)return;
-    canvas.setPointerCapture(e.pointerId);
-    const y=i<0?0:roomY(layout,i);
-    drag={i,x:e.clientX,y:e.clientY,point:cast(e,y),plane:y};
-  },{signal});
-  function move(e){
-    if(!drag||!canvas.hasPointerCapture(e.pointerId)||!editing||drag.i<0)return;
-    if(!drag.next&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
-    const {i}=drag,current=layout.items[i],point=cast(e,drag.plane);
-    if(!point)return;
-    const delta=point.sub(drag.point);
-    const next=snapPlacement(layout,i,current.x+delta.x,current.z+delta.z);
-    drag.next=movePlacement(layout,i,next);
-    place(drag.next,i);mark(i);
-  }
-  function place(room,i){
-    for(const [n,item] of room.items.entries())if(n===i||item.on===i)
-      root.userData.items[n].position.set(item.x,roomY(room,n),item.z);
-  }
-  canvas.addEventListener('pointermove',move,{signal});
-  canvas.addEventListener('pointerup',e=>{
-    if(!drag||!canvas.hasPointerCapture(e.pointerId))return;
-    const {i,next}=drag;drag=null;
-    if(next){
-      place(layout,i);mark(i);onDrop(next,i);
-    }else onSelect(i,cast(e));
-  },{signal});
-  canvas.addEventListener('lostpointercapture',()=>{
-    if(!drag)return;
-    if(drag.next)place(layout,drag.i);
-    drag=null;mark(index);
+  if(editing)drag=studioDrag(ui,{
+    canvas,cast,pick,getRoot:()=>root,redraw,outline,reset:()=>mark(index),onSelect,onDrop,onStore,bundleFor,feedback
+  });
+  else canvas.addEventListener('click',e=>{
+    if(root){const point=cast(e);onSelect(pick(),point);}
   },{signal});
   const observer=new ResizeObserver(fit);observer.observe(view);
   document.addEventListener('visibilitychange',redraw,{signal});

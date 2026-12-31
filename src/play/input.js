@@ -8,10 +8,18 @@ const held=new Set(['a','b','jump']);
 // steering and another holding a brake or serving can lift in either order.
 export function device(root,input,signal,view,pause){
   const fingers=new Map(),down=new Map(),circle=root.querySelector('.play-pad');
-  let stick=null,drag=null;
+  let stick=null,drag=null,switchTimer;
   const on=(el,type,fn)=>el.addEventListener(type,fn,{signal});
+  // A direction press may begin and end between simulation ticks. Keep its
+  // edge separately from the current direction, including a second contact.
+  function tap(side){
+    input.taps=Math.min(3,(input.taps||0)+1);input.tapSide=side;
+  }
   function press(id,name){
-    if(!down.has(id)&&held.has(name))input[name]=true;
+    if(!down.has(id)){
+      if(held.has(name))input[name]=true;
+      if(name!=='jump'&&name!=='fast')tap(name==='left'?-1:name==='right'?1:0);
+    }
     down.set(id,name);
     update();
   }
@@ -26,12 +34,23 @@ export function device(root,input,signal,view,pause){
     for(const b of root.querySelectorAll('[data-press]'))b.classList.toggle('pressed',names.has(b.dataset.press));
   }
   function release(){
-    down.clear();fingers.clear();stick=drag=null;Object.assign(input,blank());update();
+    clearTimeout(switchTimer);down.clear();fingers.clear();stick=drag=null;Object.assign(input,blank());update();
   }
   function move(e){
     if(stick?.id===e.pointerId){
       stick.x=(e.clientX-stick.cx)/stick.r;
       stick.z=(stick.cy-e.clientY)/stick.r;
+      // A return to neutral or a deliberate change of side arms a new
+      // stroke. The dead band filters finger jitter near the centre.
+      const strength=Math.max(Math.abs(stick.x),Math.abs(stick.z));
+      if(strength<.20)stick.side=null;
+      if(strength>.46){
+        const side=Math.abs(stick.x)>.42?Math.sign(stick.x):0;
+        if(stick.side==null || side && side===-stick.side){
+          stick.side=side;
+          tap(side);
+        }
+      }
       update();
     }
     if(drag?.id===e.pointerId){
@@ -62,8 +81,10 @@ export function device(root,input,signal,view,pause){
   on(root,'click',e=>{
     const key=e.target.closest('[data-press]')?.dataset.press;
     if(!key||e.detail!==0)return;
+    clearTimeout(switchTimer);
+    down.delete('switch');
     press('switch',key);
-    setTimeout(()=>{if(!signal.aborted){down.delete('switch');update();}},220);
+    switchTimer=setTimeout(()=>{if(!signal.aborted){down.delete('switch');update();}},220);
   });
   on(root,'keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return;

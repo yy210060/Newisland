@@ -180,6 +180,7 @@ export function createVeranda(){
     room.play(action);
     quilt.userData.update(action,temp,seconds,reduced);
     carerWalk(seconds,reduced,pose,care);
+    carer.visible=!care?.scenic?.onboard;
     carer.position.set(pose.x,pose.y,pose.z);
     carer.rotation.y=pose.angle;
     pose.seconds=seconds;

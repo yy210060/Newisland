@@ -36,7 +36,8 @@ export function cast(group,roster,profile,auto,appearance){
     const stride=(run?.89:pose==='walk'?.57:0)*strength;
     const t=time*(run?13:cycle?9:7)+i*1.85;
     const bounce=stride*Math.abs(Math.sin(t))*.052;
-    const hip=(sit?.41:pose==='crouch'?.32:.54)+bounce;
+    const low=pose==='crouch'||pose==='dig';
+    const hip=(sit?.41:low?.32:.54)+bounce;
     root.position.set(x,y,z);root.rotation.set(0,yaw,0);root.scale.setScalar(size);root.updateMatrix();
     if(!swim&&pose!=='sleep')part(0,.018,0,.29,.014,.21,0x344950);
     const prone=swim||pose==='sleep';
@@ -65,8 +66,8 @@ export function cast(group,roster,profile,auto,appearance){
       part(s*.08,head+.004,.206,.017,pose==='sleep'?.004:.025,.013,0x201b23);
       part(s*.11,head-.048,.183,.029,.014,.008,0xe28168);
       const phase=s*Math.sin(t);
-      const thigh=sit?1.42:pose==='kick'&&s===1?1.32:pose==='crouch'||pose==='jump'?.92:swim?.25*phase:stride*phase;
-      const shin=cycle?.54*phase:sit?.18:pose==='crouch'?-.92:pose==='kick'&&s===1?.82:thigh-Math.max(0,-s*Math.cos(t))*stride*.65;
+      const thigh=sit?1.42:pose==='kick'&&s===1?1.32:low||pose==='jump'?.92:swim?.25*phase:stride*phase;
+      const shin=cycle?.54*phase:sit?.18:low?-.92:pose==='kick'&&s===1?.82:thigh-Math.max(0,-s*Math.cos(t))*stride*.65;
       let u=hip,v=0;
       function segment(side,a,len,r,paint){
         const dy=-Math.cos(a)*len,dz=Math.sin(a)*len;
@@ -83,11 +84,15 @@ export function cast(group,roster,profile,auto,appearance){
       if(pose==='stretch'||pose==='cheer'||pose==='jump'){arm=2.64;bend=.36;}
       if(pose==='wave'&&s===1){arm=1.94;bend=.95+phase*.31;}
       if(['hit','serve','throw'].includes(pose)&&s===1){arm=2.06+phase*.49;bend=.38;}
+      if(pose==='dig'){arm=1.16;bend=.12;}
+      if(pose==='set'){arm=2.03;bend=.91;}
+      if(pose==='block'){arm=2.78;bend=.28;}
       if(chair&&(stride||pose==='idle')){arm=.22+stride*phase;bend=.24;}
       u=hip+.292;v=0;
-      segment(s*.182,arm,.177,.071,kit);
-      segment(s*.207,arm+bend,.16,.05,skin);
-      part(s*.207,u,v,.056,.062,.054,skin);
+      const close=pose==='dig'||pose==='set';
+      segment(s*(close?.145:.182),arm,.177,.071,kit);
+      segment(s*(close?.096:.207),arm+bend,.16,.05,skin);
+      part(s*(close?.067:.207),u,v,.056,.062,.054,skin);
       if(chair){
         part(s*.248,.237,0,.032,.234,.234,0x233243);
         part(s*.26,.237,0,.026,.174,.174,0xa7bcc3);

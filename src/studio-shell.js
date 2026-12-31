@@ -81,7 +81,7 @@ export function studioShell({title,subtitle,kind,en,saveLabel,initial,apply,onCl
     find(open?'resume':'close').focus();
   }
   function exit(){
-    if(saving)return;
+    if(saving||api.cancelGesture?.())return;
     if(!confirm.hidden)return ask(false);
     if(editing&&JSON.stringify(api.state)!==JSON.stringify(initial))ask(true);
     else close();
@@ -97,7 +97,7 @@ export function studioShell({title,subtitle,kind,en,saveLabel,initial,apply,onCl
   el.onclose=close;
   save.onclick=async()=>{
     if(!editing)return close();
-    if(saving)return;
+    if(saving||api.cancelGesture?.())return;
     saving=save.disabled=true;
     get('.studio-main').inert=true;
     try{

@@ -1,3 +1,4 @@
+import { ridgePlaces } from './ridge-catalog.js';
 import { residentsById } from './citizens.js';
 import { placesById } from './places.js';
 import { checkoutOffset, products } from './life-data.js';
@@ -17,15 +18,20 @@ export function residentObservation(person, state, now, mode, meeting) {
   const token = Math.floor(startsAt);
   if (!Number.isSafeInteger(token)) return null;
 
+  if (meeting?.excursion) {
+    const {excursion:site,token:start,stop=0}=meeting;
+    if (!['sleep','commute-home'].includes(phase) || !meeting.arrived ||
+        !Object.hasOwn(ridgePlaces,site) || !Number.isSafeInteger(start) || start<startsAt || start>now) return null;
+    if (meeting.vehicle && meeting.vehicle===mode && (mode==='forest'||mode==='cable'))
+      return {kind:'ride',mode,token:start};
+    const friend=meeting.partner?.id;
+    if (friend!==undefined && (!residentsById.has(friend) || friend===resident.id))return null;
+    return {kind:'excursion',site,token:start,stop,...(friend?{friend}:{solo:true})};
+  }
   if (phase === 'sleep') {
     // Hosts prepare ahead of the guest. Only count the shared part of the visit.
     const friend = meeting?.partner?.id;
     if (!residentsById.has(friend) || resident.id === friend) return null;
-    if (meeting.excursion) {
-      if (!meeting.arrived || !['qixing','tashan'].includes(meeting.excursion) ||
-          !Number.isSafeInteger(meeting.token) || meeting.token<startsAt || meeting.token>now) return null;
-      return {kind:'excursion',site:meeting.excursion,friend,token:meeting.token};
-    }
     if (meeting.action !== 'meal' && meeting.action !== 'read' && !meeting.playing) return null;
     if (meeting.action === 'meal') {
       const visiting = meeting.guest && meeting.location === friend;

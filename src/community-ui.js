@@ -239,6 +239,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       </button>`).join('') : '<p class="empty">這個分類目前沒有符合的資料。</p>';
   }
 
+  function excursionLabel(id) {
+    const visit=world()?.social?.(id);
+    return visit?.excursion ? visit.label : null;
+  }
+
   function renderDirectory() {
     for (const item of root.querySelectorAll('[data-community="tab"]')) {
       const active = item.dataset.value === tab;
@@ -254,8 +259,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'claimed':
         list = residents.filter(item => tab === 'claimed' ? profiles.has(item.id) : !profiles.has(item.id)).map(item => ({
           id: item.id, title: item.name,
-          caption: profiles.get(item.id)?.mine ? '由你認領' : life.get(item.id)?.phaseLabel ?? item.role,
-          keywords: [item.interest, groundById.get(item.island)?.name], action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[profiles.get(item.id)?.outfit ?? item.outfit].color
+          caption: profiles.get(item.id)?.mine ? '由你認領' : excursionLabel(item.id) ?? life.get(item.id)?.phaseLabel ?? item.role,
+          keywords: [item.interest, groundById.get(item.island)?.name, excursionLabel(item.id)].filter(Boolean), action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[profiles.get(item.id)?.outfit ?? item.outfit].color
         })); break;
       case 'islands':
         list = mainMapIslands.map(island => ({
@@ -290,7 +295,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         list = residents.map(item => {
           const current = life.get(item.id);
           const balance = Number.isFinite(current?.balance) ? `${current.balance} 島幣` : '餘額待同步';
-          return { id: item.id, title: item.name, caption: `${current?.phaseLabel ?? '居民活動'} · ${balance}`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color };
+          return { id: item.id, title: item.name, caption: `${excursionLabel(item.id) ?? current?.phaseLabel ?? '居民活動'} · ${balance}`, action: 'ledger', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color };
         }); break;
       case 'wishes':
         list = residents.filter(item => profiles.get(item.id)?.wishes).map(item => ({ id: item.id, title: item.name, caption: profiles.get(item.id).wishes, action: 'person', person: item, outfit: profiles.get(item.id)?.outfit, color: outfits[item.outfit].color })); break;
@@ -372,7 +377,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <div><dt>通勤偏好</dt><dd>${currentMotor(snapshot?.garage)?.name ?? '依行程安排'}</dd></div><div><dt>住屋</dt><dd>${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室</dd></div></dl>
       ${item.homeKey?'<p>'+local('可以走進這間住宅，點選家具或地板來探索。','Visit this home and select furniture or a spot on the floor.')+'</p>':
         `<p>${homeStyle(item).name}風格的家裡，展示櫃上放著${esc(good(snapshot?.decor?.selected?.display)?.name ?? homeItem(item))}，床邊櫃留給旅行帶回的紀念品。</p>`}
-      ${meeting ? `<p translate="no">${esc(named('同行鄰居　{name}', residentName(meeting.partner)))}</p>
+      ${meeting?.partner ? `<p translate="no">${esc(named('同行鄰居　{name}', residentName(meeting.partner)))}</p>
         ${meeting.guest && !meeting.point ? button('到用餐的家看看','resident-room',meeting.host.id) : ''}` : ''}
       ${renderCollection(snapshot?.souvenirs)}
       ${claim?.wishes ? `<p class="profile-note">造型願望　${esc(claim.wishes)}</p>` : ''}`}

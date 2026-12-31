@@ -3,6 +3,8 @@
 // 'walk-place' checks that reading a facility keeps the visitor in the street.
 // 'walk-room' additionally walks into a clinic, checks in, sits, and leaves on foot.
 // 'nearby' tests scenic actions, the selected trail and keyboard focus.
+// 'exposure' and 'exposure-desktop' count new GPU programs during day/night changes.
+// 'stadium' and 'stadium-en' visit a mountain guest, then play all five court sports.
 // 'camera' checks the 360° seam and photo downloads in the real WebGL scene.
 // 'motion' samples animated frames. 'lifecycle' tests page visibility and
 // automatic quality. ATLAS_QA_CLOSE=1 also captures street level and return.
@@ -37,7 +39,9 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTA
 const devices=process.argv.slice(2);
 try {
   for(const device of devices.length?devices:['mobile','desktop']){
-    const mobile=device!=='desktop',active=device==='motion',lifecycle=device==='lifecycle';
+    const sports=device==='stadium'||device==='stadium-en';
+    const exposure=device==='exposure'||device==='exposure-desktop';
+    const mobile=device!=='desktop'&&device!=='exposure-desktop',active=device==='motion',lifecycle=device==='lifecycle';
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1040,height:720},deviceScaleFactor:1,
       isMobile:mobile,hasTouch:mobile,reducedMotion:active?'no-preference':'reduce'});
     const issues=[],requests=[];
@@ -48,6 +52,10 @@ try {
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       const name=url.pathname;
+      if(sports&&name==='/api/life'){
+        const epoch=now-8234000;
+        return route.fulfill({json:{now,epoch,states:residents.map((r,i)=>residentPhase(r,i,epoch,now)),entries:[]}});
+      }
       if(Object.hasOwn(fixtures,name))return route.fulfill({json:fixtures[name]});
       const path=resolve(assets,name==='/'?'index.html':'.'+decodeURIComponent(name));
       if(!path.startsWith(assets+sep)||path.endsWith('_worker.js'))return route.abort();
@@ -105,6 +113,14 @@ try {
       });
       observer.observe(document,{subtree:true,attributes:true,attributeFilter:['hidden']});
     },{now,active,lifecycle,response});
+    if(exposure)await page.addInitScript(()=>{
+      const proto=WebGL2RenderingContext.prototype,link=proto.linkProgram;
+      window.gpuLinks=0;
+      proto.linkProgram=function(...args){
+        if(this.canvas.parentNode?.id==='viewport')window.gpuLinks++;
+        return link.apply(this,args);
+      };
+    });
     const profile=!response && process.env.ATLAS_QA_PROFILE==='1';
     const inspector=profile?await page.context().newCDPSession(page):null;
     if(profile){
@@ -127,7 +143,7 @@ try {
         }
       });
     }
-    await page.goto(origin+'/#map',{waitUntil:'domcontentloaded'});
+    await page.goto(origin+(device==='stadium-en'?'/?lang=en#map':'/#map'),{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
     if(response){
       await page.waitForFunction(()=>window.perf.interaction,undefined,{polling:100});
@@ -148,6 +164,75 @@ try {
       await writeFile(resolve(output,device+'-events.json'),JSON.stringify(stats,null,2));
       console.log(device,stats.first,stats.marks);
       assert.deepEqual(issues,[]);
+      await page.close();
+      continue;
+    }
+    if(sports){
+      await page.locator('#map .dock-people').click();
+      await page.locator('[data-community=tab][data-value=places]').click();
+      await page.locator('[data-community=place][data-value=hehuan]').click();
+      await page.locator('#dialog [data-community=person][data-value=resident-20]').click();
+      await page.locator('#dialog [data-community=follow]').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#explore-map').click();
+      await page.locator('#sports-map').click();
+      for(const id of ['track','volleyball','football','basketball','badminton']){
+        await page.locator('[data-game='+id+']').click();
+        await page.locator('[data-start=play]').click();
+        await page.locator('.play-live [role=meter]').waitFor();
+        if(id==='track'){
+          await page.waitForFunction(()=>/Go!|起跑！/.test(document.querySelector('.play-info')?.textContent));
+          for(const key of ['ArrowLeft','ArrowRight','ArrowLeft'])await page.keyboard.press(key);
+        }else if(id==='basketball'){
+          await page.keyboard.down('Space');
+          await page.waitForFunction(()=>document.querySelector('[role=meter]')?.getAttribute('aria-label')?.includes('65%'));
+        }else await page.locator('[data-press=a]').tap();
+        const clipped=await page.locator('.play-gamebar button,.play-keys button').evaluateAll(btns=>
+          btns.filter(b=>b.clientWidth<b.scrollWidth-1||b.clientHeight<b.scrollHeight-1).map(b=>b.textContent));
+        assert.deepEqual(clipped,[]);
+        await page.screenshot({path:resolve(output,device+'-'+id+'.png')});
+        if(id==='basketball')await page.keyboard.up('Space');
+        await page.locator('[data-list=yes]').click();
+        console.log(device,id,'OK');
+      }
+      assert.deepEqual(issues,[]);
+      await page.close();
+      continue;
+    }
+    if(exposure){
+      // Count real program links, not wall time on a software GPU. Leave
+      // room for new window, lamp and sky materials on their first draw.
+      const steps=[];
+      async function measure(label,action,limit=Infinity){
+        const before=await page.evaluate(()=>[window.gpuLinks,perf.frames.length]);
+        await action();
+        await page.waitForFunction(n=>perf.frames.length>n,before[1]);
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        const links=await page.evaluate(()=>window.gpuLinks)-before[0];
+        steps.push([label,links]);
+        assert.ok(links<=limit,label+' compiled '+links+' programs');
+      }
+      const shot=page.locator('#photo-shot'),hour=page.locator('#photo-time');
+      await page.locator('#take-photo').click();
+      if(await hour.isHidden())await page.locator('#photo-toggle').click();
+      for(const view of ['free','qixing']){
+        await measure('noon',()=>hour.selectOption('noon'));
+        if(view!=='free')await measure(view,()=>shot.selectOption(view));
+        await measure(view+'-night',()=>hour.selectOption('night'),18);
+        await page.screenshot({path:resolve(output,device+'-'+view+'.png')});
+        await measure(view+'-day',()=>hour.selectOption('noon'),4);
+        await measure(view+'-night-repeat',()=>hour.selectOption('night'),4);
+      }
+      await page.keyboard.press('Escape');
+      if(await page.locator('#showcase-map').isHidden())await page.locator('#explore-map').click();
+      await page.locator('#showcase-map').click();
+      for(let n=2;n<=9;n++)await measure('film-'+n,()=>page.locator('#showcase-next').click(),n===9?22:Infinity);
+      assert.match(await page.locator('#showcase-title').innerText(),/^9 \/ 9/);
+      await page.screenshot({path:resolve(output,device+'-film.png')});
+      await page.keyboard.press('Escape');
+      await page.locator('#showcase-controls').waitFor({state:'hidden'});
+      assert.deepEqual(issues,[]);
+      console.log(device,JSON.stringify(steps));
       await page.close();
       continue;
     }

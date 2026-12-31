@@ -16,19 +16,19 @@ export function catalog(en){
     items.push({id,section:section.id,engine,title:t(a,b),hint:t(c,d),note:section.note,actions:actions.split('|'),gear});
   }
   section=sections[0];engine='field';
-  add('football','草地足球','Football','金圈是你。朝遠端球門進攻，靠近持球對手就能搶球。','Follow the gold ring. Attack the far goal or tackle up close.',t('傳球／搶球|射門|衝刺','Pass / steal|Shoot|Dash'),'football');
-  add('track','田徑接力','Relay','聽發令後起跑，直道加速，進入接棒區記得交棒。練習可跑單圈。','Start at the signal, boost on straights and pass in the zone. Practise a single lap.',t('起跑／傳棒|加速|跳躍','Start / pass|Boost|Jump'),'track');
-  add('volleyball','雙人排球','Volleyball','移到落點，接球托給隊友，再跳起扣球。','Move under the ball, set for your teammate and jump to spike.',t('發球／托球|扣球|跳躍','Serve / set|Spike|Jump'),'volleyball');
-  add('basketball','街頭籃球','Basketball','往遠端籃框跑位，傳球突破防守，靠近籃下再投。','Attack the far basket. Pass around defenders and shoot near the hoop.',t('投籃|傳球／抄球|跳躍','Shoot|Pass / steal|Jump'),'basketball');
-  add('badminton','羽球單打','Badminton','用高遠球調開對手，找機會起跳殺球。','Use clears to open up space for a jumping smash.',t('發球／高遠|殺球|跳躍','Serve / clear|Smash|Jump'),'badminton');
+  add('football','草地足球','Football','傳球拉開空間，左右瞄準。輕點射門或蓄力至 65% 放開。衝刺會消耗體力。','Pass to open space and aim left or right. Tap to shoot or release at 65%. Dashes use stamina.',t('傳球／搶球|射門|衝刺','Pass / steal|Shoot|Dash'),'football');
+  add('track','田徑接力','Relay','發令後連點加速或交替按左右鍵，按住也能跑。鬆手回體力，最後 12 公尺傳棒。','Tap Boost or alternate ← → after the signal. Hold for steady pace. Rest to recover. Pass in the last 12 m.',t('起跑／傳棒|加速|跳躍','Start / pass|Boost|Jump'),'track');
+  add('volleyball','雙人排球','Volleyball','移向黃圈，按住接托追球。隊友舉球後瞄準扣球，防守時到網前跳起攔網。','Hold Pass to chase the ring. Aim and spike the set. Jump at the net to block.',t('發球／接托|扣球|跳躍／攔網','Serve / pass|Spike|Jump / block'),'volleyball');
+  add('basketball','街頭籃球','Basketball','12 秒內出手。輕點投籃或蓄力至 65% 放開。跳起干擾對手或搶籃板。','Shoot within 12 seconds. Tap or release at 65%. Jump to contest a shot or grab a rebound.',t('投籃|傳球／抄球|跳躍','Shoot|Pass / steal|Jump'),'basketball');
+  add('badminton','羽球單打','Badminton','斜線發長球或短球。移向黃圈，向後加高遠鍵放小球，體力夠時跳殺。','Serve long or short across court. Meet the ring. Hold ↓ with Clear for a drop. Jump and smash with enough stamina.',t('長發／高遠|短發／殺球|跳躍','Long / clear|Short / smash|Jump'),'badminton');
   section=sections[1];engine='coast';
   add('surf','衝浪挑戰','Surfing','等浪抵達再起乘，左右穿過旗門，浪大時先穩住板身。','Catch a wave, steer through the gates and balance your board.',t('起乘|穩板','Catch|Balance'),'surf');
-  add('swim','浮標游泳','Buoy swim','依序繞過浮標，划水前進，體力不足時先漂浮。','Swim around the buoys. Float to recover between strokes.',t('划水|漂浮','Stroke|Float'),'swim');
+  add('swim','浮標游泳','Buoy swim','朝浮標前進，約每秒划一次最省力，也可按住。漂浮回體力。','Stroke about once a second or hold. Float to rest.',t('划水|漂浮','Stroke|Float'),'swim');
   add('shells','海灘淨灘','Beach cleanup','只撿人造廢棄物，帶到對應的回收桶分類，留下貝殼。','Collect litter, take it to the correct bin and leave shells in place.',t('撿拾|分類','Pick up|Sort'));
   engine='fitness';
-  add('skate','街頭滑板','Skateboarding','左右轉向避開障礙，抓準時間起跳上杆。','Steer between obstacles and time a jump onto the rail.',t('加速|磨杆|跳躍','Push|Grind|Jump'),'skate');
-  add('yoga','伸展呼吸','Yoga','左右換姿勢，跟著節奏呼吸，隨時可以暫停休息。','Change poses with left or right and follow the breathing cues.',t('吸氣|吐氣','Inhale|Exhale'));
-  add('frisbee','雙人飛盤','Flying disc','左右移動接盤，朝夥伴瞄準再投出。','Move to meet the disc. Aim at your partner before throwing.',t('投擲|接盤|跳躍','Throw|Catch|Jump'),'frisbee');
+  add('skate','街頭滑板','Skateboarding','左右轉向，下拉煞車回體力，抓準時間跳上杆。','Steer, pull back to recover stamina, then jump onto the rail.',t('加速|磨杆|跳躍','Push|Grind|Jump'),'skate');
+  add('yoga','伸展呼吸','Yoga','左右換姿勢，點按吸氣或吐氣，跟著示範維持姿勢一秒。','Switch poses with left or right. Tap Inhale or Exhale and match the pose for one second.',t('吸氣|吐氣','Inhale|Exhale'));
+  add('frisbee','雙人飛盤','Flying disc','對準夥伴投出，移至落點，圓環收緊時接盤。高盤記得跳起。','Aim at your partner. Catch as the ring closes. Jump for high discs.',t('投擲|接盤|跳躍','Throw|Catch|Jump'),'frisbee');
   section=sections[2];engine='travel';
   add('wheel','海風摩天輪','Ferris wheel','登上車廂，拖曳環視海灣，切換遠景或換到對面的座位。','Drag to look around the bay. Change seats or focus on a landmark.',t('眺望|換座','Lookout|Seat'));
   engine='venue';

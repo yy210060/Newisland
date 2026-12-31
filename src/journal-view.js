@@ -1,3 +1,4 @@
+import { ridgePlaces } from './ridge-catalog.js';
 import { residentsById } from './citizens.js';
 import { placesById } from './places.js';
 import { products } from './life-data.js';
@@ -32,8 +33,8 @@ export function journalMarkup(events, residentName, formatter, t) {
     return rows.length ? '<h3>' + t(title) + '</h3><dl>' + rows.join('') + '</dl>' : '';
   };
   const entries = events.slice(0,8).map(e=>{
-    const parts = e.kind==='ride' && Object.hasOwn(modeLabels,e.mode) ? [] : [t(activities[e.kind])];
-    if (e.kind==='excursion') parts.push(t(e.site==='qixing'?'九份茶席':'阿里山觀景木台'));
+    const parts = e.kind==='ride' && Object.hasOwn(modeLabels,e.mode) ? [] : [t(e.kind==='excursion' && e.solo?'山城小旅行':activities[e.kind])];
+    if (e.kind==='excursion' && Object.hasOwn(ridgePlaces,e.site)) parts.push(t(ridgePlaces[e.site][e.stop??0]));
     if (placesById.has(e.place)) parts.push(placeName(e.place));
     if (Object.hasOwn(modeLabels,e.mode)) parts.push(rideName(e.mode));
     if (residentsById.has(e.friend)) parts.push(friendName(e.friend));

@@ -10,6 +10,17 @@ const walkStart=.54,walkEnd=4.72;
 const aisle=benchZ+.375,walkLength=Math.hypot(benchX-.70,aisle+1.25);
 const heading=Math.atan2(benchX-.70,aisle+1.25);
 
+// Both stops share a single hand/head contact clock. Return the cat's
+// small step towards the reaching palm, including the walk back to her mark.
+export function pettingStep(pat,t,left){
+  const edge=Math.min(t,left);
+  pat.offer=smooth(edge,1.32,2.34);
+  pat.lift=smooth(t,1.9,2.58)*smooth(left,1.52,2.28);
+  pat.touch=smooth(edge,2.32,2.61);
+  pat.stroke=.5-.5*Math.cos(4*Math.PI*smooth(t,2.47,5.33));
+  return .07*smooth(edge,1.67,2.28);
+}
+
 // The same curved-in-time approach is walked backwards on the way home,
 // keeping the soles planted during the turn and the sit/stand transition.
 export function sitOutside(t,end,pose){

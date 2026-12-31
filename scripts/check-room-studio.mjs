@@ -1,9 +1,9 @@
-// After npm run build:pages, run node scripts/check-room-studio.mjs [mobile|desktop].
+// After npm run build:pages, run node scripts/check-room-studio.mjs [mobile|desktop|drag-mobile|drag-desktop].
 // Only local assets and an isolated SQLite fixture are used, including for claims.
 import {database} from './qa-database.mjs';
 import worker from '../worker/worker.js';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readdir} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {residents} from '../src/citizens.js';
@@ -28,7 +28,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTA
 const devices=process.argv.slice(2);
 try {
   for(const device of devices.length?devices:['mobile','desktop']){
-    const db=database(),mobile=device!=='desktop';
+    const db=database(),mobile=!device.endsWith('desktop');
     let cookie;
     const changes=[];
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1040,height:720},deviceScaleFactor:1,
@@ -56,6 +56,110 @@ try {
       return route.fulfill({path});
     });
     page.setDefaultTimeout(90000);
+    if(device.startsWith('drag-')){
+      // Load only the actual production studio bundle and styles. Exercise
+      // touch capture without rendering the archipelago in the background.
+      const files=await readdir(resolve(assets,'assets'));
+      const bundle=files.find(name=>/^room-studio-.*\.js$/.test(name));
+      const styles=files.filter(name=>/^(atlas|studio-shell)-.*\.css$/.test(name))
+        .map(name=>'<link rel="stylesheet" href="/assets/'+name+'">').join('');
+      assert.ok(bundle&&styles);
+      await page.route(origin+'/room-test',route=>route.fulfill({contentType:'text/html',body:
+        '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">'+styles+'<main id="map" class="map"></main>'}));
+      await page.goto(origin+'/room-test');
+      await page.evaluate(async({bundle,mobile})=>{
+        const {roomStudio}=await import('/assets/'+bundle);
+        window.saved=[];
+        window.studio=roomStudio({person:{id:'resident-02'},en:!mobile,apply:state=>saved.push(state)});
+      },{bundle,mobile});
+      const room=()=>page.evaluate(()=>studio.state);
+      const shot=async name=>page.screenshot({path:resolve(output,device+'-'+name+'.png')});
+      const press=selector=>page.locator(selector).click();
+      const ctr=async (selector,x=.5,y=.5)=>{
+        const r=await page.locator(selector).boundingBox();
+        return {x:r.x+r.width*x,y:r.y+r.height*y};
+      };
+      const session=mobile?await page.context().newCDPSession(page):null;
+      async function send(type,p){
+        if(mobile)await session.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints:p?[{...p,id:1}]:[]});
+        else if(type==='Start'){await page.mouse.move(p.x,p.y);await page.mouse.down();}
+        else if(type==='Move')await page.mouse.move(p.x,p.y);
+        else await page.mouse.up();
+      }
+      async function drag(a,b,name,cancel){
+        await send('Start',a);
+        for(let i=1;i<=6;i++)await send('Move',{x:a.x+(b.x-a.x)*i/6,y:a.y+(b.y-a.y)*i/6});
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        if(name)await shot(name);
+        if(cancel)await page.keyboard.press('Escape');
+        await send('End');
+        await page.waitForTimeout(90);
+        assert.equal(await page.locator('[data-room-drag]').count(),0);
+      }
+      try{
+        await press('[data-empty]');
+        const canvas='.studio-view canvas';
+        const image='[data-add=bed1] i';
+        await page.locator(image).scrollIntoViewIfNeeded();
+        const angled=await ctr(canvas,.3,.6);
+        await drag(await ctr(image),angled,'angled');
+        assert.equal((await room()).items.length,1,'place in the initial perspective');
+        await drag(angled,await ctr('.studio-head'));
+        assert.equal((await room()).items.length,1,'release outside cancels a move');
+        await drag(angled,await ctr('.studio-panel'));
+        assert.equal((await room()).items.length,0,'pick in the initial perspective');
+        await press('[data-ui=undo]');
+        await press('[data-ui=undo]');
+        await press('[data-tab=catalog]');
+        await page.locator(image).scrollIntoViewIfNeeded();
+        await press('[data-plan]');
+        const left=await ctr(canvas,.30),right=await ctr(canvas,.7);
+        await drag(await ctr(image),left,'preview',true);
+        assert.equal((await room()).items.length,0,'cancelled drag cannot click-add');
+        await drag(await ctr(image),left);
+        assert.equal((await room()).items.length,1);
+        assert.ok((await room()).items[0].x<-1.5);
+        await shot('placed');
+        const before=await room();
+        await drag(await ctr(image),left,'overlap');
+        assert.deepEqual(await room(),before,'overlap must not alter the layout');
+        await drag(left,right);
+        assert.ok((await room()).items[0].x>1.5);
+        await drag(right,await ctr('.studio-panel'),'storing');
+        assert.equal((await room()).items.length,0);
+        await shot('stored');
+        assert.equal(await page.locator('[data-unpack]').count(),1);
+        await press('[data-ui=undo]');assert.equal((await room()).items.length,1);
+        await press('[data-ui=redo]');assert.equal((await room()).items.length,0);
+        const packed='[data-unpack="0"]';
+        await page.locator(packed).scrollIntoViewIfNeeded();
+        await drag(await ctr(packed+' i'),left);
+        assert.equal((await room()).items.length,1);
+        assert.equal(await page.locator('[data-unpack]').count(),0);
+        await press('[data-tab=edit]');
+        await press('[data-remove]');
+        await page.locator(packed).press('Enter');
+        assert.equal((await room()).items.length,1);
+        const x=(await room()).items[0].x;
+        await page.locator('[data-rotate]').press('ArrowRight');
+        assert.ok((await room()).items[0].x>x);
+        assert.deepEqual(await page.evaluate(()=>saved),[]);
+        const expected=await room();
+        await press('.studio-commit');
+        assert.deepEqual(await page.evaluate(()=>saved),[expected]);
+        assert.deepEqual(changes,[]);
+        assert.deepEqual(issues,[]);
+        console.log(device,'verified 3D and plan drag, cancel, overlap, stash, undo, redo, restore, keys and explicit save');
+      }catch(err){
+        await shot('error');
+        console.log(await room());
+        throw err;
+      }finally{
+        await session?.detach();
+        await page.close();
+      }
+      continue;
+    }
     await page.goto(origin+(mobile?'/#map':'/?lang=en#map'));
     await page.waitForSelector('[data-action="people"]:visible');
     const click=async sel=>{console.log('click',sel);await page.locator(sel).first().click();};

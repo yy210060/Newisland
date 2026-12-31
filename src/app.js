@@ -907,12 +907,19 @@ function openPlace(id, floor = null) {
     : `<button class="button primary" data-look="${id}">${mapStyle === 'ink' ? '以 3D 查看設施' : '去現場看看'}</button>`;
   if (vista) {
     const description = sceneDescriptions.find(scene => scene.id === id);
+    const guests = walking ? [] : [...residentsById.values()].filter(person=>{
+      const trip=world?.social?.(person.id);
+      return trip?.arrived && trip.excursion===id;
+    });
     showDialog(vista.name, `<p class="detail-meta">${vista.caption}</p><p>${escapeHtml(description.text)}</p>
       <div class="action-row">
         ${pin(id)}${visit}
         ${id==='shamao' || id==='tashan' ? `<button class="button secondary" data-action="scenic-ride" data-site="${id}">${id==='shamao'?'搭乘烏來纜車':'搭乘阿里山林鐵'}</button>` : ''}
         <button class="button secondary" data-action="scenic-photo" data-site="${id}">從這裡取景</button>
-      </div>`);
+      </div>
+      ${guests.length?`<div class="action-row"><strong>${english?'Visiting now':'正在觀光的居民'}</strong>
+        ${guests.map(p=>`<button type="button" class="button secondary" data-community="person" data-value="${p.id}"><bdi translate="no">${escapeHtml(community.residentName(p))}</bdi></button>`).join('')}
+      </div>`:''}`);
     return;
   }
   if (id === 'promo') {

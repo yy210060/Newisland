@@ -9,8 +9,9 @@ export function clock(){
       debt-=delta;time+=delta;
       const more=tick(delta,keys,time);
       keys.a=keys.b=keys.jump=false;keys.lookX=keys.lookY=0;
+      keys.taps=keys.tapSide=0;
       if(more===false){debt=0;break;}
     }
   };
 }
-export const blank=()=>({x:0,z:0,fast:false,a:false,b:false,jump:false,heldA:false,heldB:false,lookX:0,lookY:0});
+export const blank=()=>({x:0,z:0,taps:0,tapSide:0,fast:false,a:false,b:false,jump:false,heldA:false,heldB:false,lookX:0,lookY:0});

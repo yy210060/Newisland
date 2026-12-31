@@ -145,3 +145,32 @@ body.reduce-motion .island-studio button{transition:none}
   .studio-tools button svg{display:block}
   .studio-tools button span{display:none}
 }
+
+/* The image is the touch drag handle. Card labels and gaps remain native
+   scroll surfaces, so the whole catalogue stays usable on short screens. */
+.studio-room .studio-cards button{cursor:grab;user-select:none;-webkit-touch-callout:none}
+.studio-room .studio-cards i{position:relative;touch-action:none}
+.studio-room .studio-cards i::after{
+  content:"";position:absolute;left:5px;top:6px;width:11px;height:16px;
+  background:radial-gradient(circle,#275e58 1.35px,transparent 1.5px) 0 0/5.5px 5.33px;
+}
+.studio-room .studio-view canvas{cursor:grab}
+.studio-room .studio-panel{position:relative}
+.studio-room .studio-switch button{padding-inline:3px}
+.studio-room .studio-stash-zone{
+  display:none;position:absolute;inset:7px;border:3px dashed var(--sea);border-radius:16px;
+  background:#edf6e9ec;color:var(--sea);align-items:center;justify-content:center;
+  padding:14px;gap:12px;pointer-events:none;text-align:center;z-index:2;
+}
+.studio-room[data-room-drag=move] .studio-stash-zone{display:flex}
+.studio-room .studio-stash-zone svg{height:34px;width:34px}
+.studio-room[data-drop=store] .studio-stash-zone{background:var(--sea);color:#fff;border-style:solid}
+.studio-room[data-room-drag] .studio-view{box-shadow:inset 0 0 0 3px var(--sea)}
+.studio-room[data-room-drag] :is(button,canvas){cursor:grabbing}
+.studio-drag-tag{
+  position:absolute;left:0;top:0;z-index:3;pointer-events:none;user-select:none;
+  color:#fff;background:var(--sea);padding:6px 12px;border-radius:10px;border:1px solid #fffb;
+  font-weight:700;max-width:min(240px,84%);line-height:1.35;box-shadow:0 3px 8px #051d2440;
+}
+.studio-drag-tag.warn{background:#882a16}
+:root.high-contrast .studio-room :is(.studio-stash-zone,.studio-drag-tag){background:white!important;color:#081e32!important;border-color:#081e32!important}

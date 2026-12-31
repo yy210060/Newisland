@@ -1,5 +1,7 @@
 import {createCarerTrip} from './carer-trips.js';
-import {lapDuration,lapStart,sampleLap,sitOutside} from './cat-lap.js';
+import {lapDuration,lapStart,sampleLap,sitOutside,pettingStep} from './cat-lap.js';
+import {createCatExcursion} from './cat-excursion.js';
+import {taipeiHour} from './venue-clock.js';
 import {readyClock,soloClock,teaStop,parting,carerWindow,afterTrip,carerWalk} from './carer-walk.js';
 import {gardenCat,petHome} from './pet-home.js';
 import {gardenLoop,verandaVisit} from './cat-routine.js';
@@ -167,7 +169,7 @@ export function createPetMovement(pet, index) {
     }
   }
 
-  function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false, passers=null) {
+  function update(seconds, owner, wait, result, sheltered=false, sun=null, still=false, passers=null, now) {
     update.remaining=Infinity;
     const dt = Math.max(0, Math.min(.08, seconds - previous));
     previous = seconds;
@@ -186,6 +188,13 @@ export function createPetMovement(pet, index) {
       visit.sample(update.activity,point);
     }
     if (!dt || (garden&&still)) return result.copy(point);
+    if(care?.scenic){
+      // Always disembark together, even if weather or a companion changes.
+      if(care.scenic.sample(update.activity.elapsed+dt,point)){
+        care.scenic=care.away=update.activity=null;
+      }
+      return result.copy(point);
+    }
     if(care?.lap){
       onLap(update.activity,dt,owner);
       return result.copy(point);
@@ -234,6 +243,15 @@ export function createPetMovement(pet, index) {
         if(care.waiting){
           care.waiting=false;
           care.distance=care.motion=care.stop=0;
+          // Only use a shared break in the daytime. Leave the campus clock
+          // and their regular walking route paused at the garden gate.
+          const hour=taipeiHour(now);
+          if(care.visit===0 && !owner && !sheltered && sun?.y>.15 && hour>=6 && hour<18){
+            const trip=care.scenic=createCatExcursion();
+            care.away=trip.away;
+            update.activity=trip.action;
+            trip.sample(0,point);
+          }
         }
       }
       return result.copy(point);
@@ -317,15 +335,10 @@ export function createPetMovement(pet, index) {
         if(care.pat){
           // Wait for the turn to finish. Both rigs sample one local clock,
           // so a missed frame cannot put the palm ahead of the cat's head.
-          const pat=care.pat,edgeTime=Math.min(rest,t);
           // One small step into the hand, then back to the same mark.
           // Keep her facing the carer on the retreat, not spinning around.
-          const step=MathUtils.smoothstep(edgeTime,1.67,2.28);
-          walkPosition(loop,((travel+.07*step)%length)/length,point);
-          pat.offer=MathUtils.smoothstep(edgeTime,1.32,2.34);
-          pat.lift=MathUtils.smoothstep(t,1.9,2.58)*MathUtils.smoothstep(rest,1.52,2.28);
-          pat.touch=MathUtils.smoothstep(edgeTime,2.32,2.61);
-          pat.stroke=.5-.5*Math.cos(4*Math.PI*MathUtils.smoothstep(t,2.47,5.33));
+          const step=pettingStep(care.pat,t,rest);
+          walkPosition(loop,((travel+step)%length)/length,point);
           if(rest<=0)care.pat=null;
         }
       }

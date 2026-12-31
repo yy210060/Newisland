@@ -107,12 +107,19 @@ function surf(ctx,t,wind){
   const boards=[longboard(ctx.group,coral),longboard(ctx.group,pine)],foam=spray(ctx.group,32);
   const p={x:0,y:0,z:16.8,angle:Math.PI},friend={...p,x:5.4};
   let crest=19.35,riding=false,index=0,passed=0,balance=1,vx=0,bonus=true,retry=0;
+  let centred=0,glide=0,cue='',until=0;
   function tick(dt,input,time){
     if(!riding){
       crest-=(1.04+.25*wind)*dt;
       if(crest<p.z-.75){crest=19.35;retry++;}
       const window=Math.abs(crest-p.z)<.61;
-      if(window&&(ctx.auto||input.a||input.heldA)){riding=true;crest=p.z;}
+      if(window&&(ctx.auto||input.a||input.heldA)){
+        // Catching near the crest buys a short period of stable steering.
+        const clean=Math.abs(crest-p.z)<.22;
+        glide=clean?1.38:0;
+        if(clean){cue=t('抓到浪峰！','On the crest!');until=time+.6;}
+        riding=true;crest=p.z;
+      }
       ctx.say(window?t('現在起乘！','Catch the wave now!'):t('等白浪靠近再起乘','Wait for the white crest'));
     }
     const [x,z]=positions[index]??[0,7.88];
@@ -121,22 +128,35 @@ function surf(ctx,t,wind){
     if(riding){
       const steer=ctx.auto?clamp((x-p.x)*2.23-vx*.28,-1,1):input.x||0;
       const low=ctx.auto?balance<.55:input.heldB||input.b;
-      const gust=wind*Math.sin(time*2.25)*.46;
-      vx=damp(vx,steer*(low?1.84:2.42)+gust,6,dt);
+      glide=Math.max(0,glide-dt);
+      const gust=wind*Math.sin(time*2.25)*.46*(low?.38:1);
+      vx=damp(vx,steer*(low?1.84:2.42)+gust,low?8:6,dt);
       p.x=clamp(p.x+vx*dt,-3.88,3.41);
       p.angle=Math.PI-Math.atan(vx*.19);
-      balance=clamp(balance+dt*(low?.76:.13-.42*Math.abs(steer)-wind*.065),0,1);
+      const rush=clamp(input.z||0,-1,1);
+      const effort=(.42+.09*Math.max(0,rush))*Math.abs(steer)+wind*.065;
+      balance=clamp(balance+dt*(low?.76:.13-effort*(glide>0?.65:1)),0,1);
       if(balance<.18){vx*=.89;bonus=false;}
-      crest-=dt*(1.13+.3*wind+clamp(input.z||0,-1,1)*.19);p.z=crest;
+      crest-=dt*(1.13+.3*wind+rush*.19-(low?.15:0));p.z=crest;
       if(index<positions.length&&p.z<z){
-        if(Math.abs(x-p.x)<1.05)passed++;
+        const offset=Math.abs(x-p.x);
+        if(offset<1.05)passed++;
+        if(offset<.42){
+          centred++;glide=1.06;balance=Math.min(1,balance+.16);
+          cue=t('正中過門・回穩','Centred · steady');
+        }else cue=offset<1.05?t('通過','Clear'):t('錯過旗門','Missed gate');
+        until=time+.57;
         index++;
       }
-      ctx.say(t('過門 ','Gates ')+passed+'/3 · '+(balance<.35?t('按住穩板','Hold Balance'):t('平衡 ','Balance ')+Math.round(balance*10)*10+'%'));
+      const hint=balance<.35?t('按住穩板','Hold Balance'):
+        time<until&&(!low||balance<.96)?cue:t('平衡 ','Balance ')+Math.round(balance*10)*10+'%';
+      ctx.say(t('過門 ','Gates ')+passed+'/3 · '+hint);
       if(p.z<=7.87){
-        ctx.finish(t('衝浪過門 ','Gates cleared ')+passed+'/3',passed+(bonus&&passed===3&&!retry?1:0));
+        ctx.finish(t('衝浪過門 ','Gates cleared ')+passed+'/3'+t(' · 正中 ',' · Centred ')+centred,
+          passed+(bonus&&passed===3&&!retry?1:0));
       }
     }
+    ctx.meter?.(balance,t('平衡','Balance'));
     p.y=Math.max(.055,wave(crest,p.x)+.06)*(riding?1:smoothstep(.82-Math.abs(crest-p.z),0,.82));
     friend.z=p.z+.18;friend.x=5.3+.42*Math.sin(time*1.16);friend.y=p.y*.91;
     for(const [i,r] of [p,friend].entries()){
@@ -158,20 +178,26 @@ function swim(ctx,t,wind){
   const flags=course.map(([x,z])=>buoy(k,x,z));
   batch(poles);
   const mark=arrow(ctx.group),foam=spray(ctx.group,30);
-  const swimmer=(x,z)=>({x,z,y:0,angle:Math.PI,next:0,energy:1,last:-1,push:0});
+  const swimmer=(x,z)=>({x,z,y:0,angle:Math.PI,next:0,energy:1,last:-1,push:0,glide:false,streak:0,best:0});
   const p=swimmer(0,16.6),mate=swimmer(1.3,16.66);
   function tick(dt,input,time){
     for(const [i,r] of [p,mate].entries()){
       const target=flags[r.next%flags.length];
       const auto=ctx.auto||i===1;
       const rest=auto?r.energy<.22:input.heldB||input.b;
-      const boost=auto?time-r.last>.83:input.a||input.heldA;
+      const interval=time-r.last;
+      const boost=auto?interval>.88:input.a||input.heldA&&interval>.70;
       const axis=auto?seek(r,target):input;
-      const moving=Math.hypot(axis.x||0,axis.z||0)>.05&&!rest;
-      if(moving&&boost&&time-r.last>.59&&r.energy>.21){
-        r.last=time;r.energy-=.16;r.push=1.96;
+      const moving=Math.hypot(axis.x||0,axis.z||0)>.05&&!rest&&r.next<flags.length;
+      // Time the catch just after the previous stroke's glide. Short,
+      // rushed strokes burn energy sooner. Floating cancels residual thrust.
+      if(moving&&boost&&interval>.53&&r.energy>.19){
+        r.glide=r.last>=0&&interval>=.78&&interval<=1.16;
+        r.streak=r.glide?r.streak+1:0;
+        r.best=Math.max(r.best,r.streak);
+        r.last=time;r.energy-=r.glide?.103:.158;r.push=r.glide?2.39:1.88;
       }
-      r.push=Math.max(0,r.push-dt*3.57);
+      r.push=rest?0:Math.max(0,r.push-dt*3.57);
       r.energy=clamp(r.energy+(rest?.52:moving?.055:.2)*dt,0,1);
       const flow=wind*.25*Math.sin(time*.87+r.z*.4);
       r.x=clamp(r.x+flow*dt,-5.4,5.4);
@@ -185,12 +211,18 @@ function swim(ctx,t,wind){
       }
       r.y=ctx.reduced?0:.036*Math.sin(time*3.2+r.x)*(.53+wind);
       ctx.actor(i,r.x,r.y-.064,r.z,r.angle,'swim',moving?1:.2,.88);
-      if(gap(r,target)<.94)r.next++;
+      if(moving&&gap(r,target)<.94)r.next++;
     }
     foam([p,mate],time,ctx.reduced);
     mark.position.copy(flags[p.next%flags.length]);mark.position.y=1.02;
-    ctx.say(t('浮標 ','Buoys ')+p.next+'/'+flags.length+' · '+(p.energy<.24?t('漂浮恢復體力','Float to rest'):t('體力 ','Energy ')+Math.round(p.energy*10)*10+'%'));
-    if(p.next===flags.length)ctx.finish(t('完成浮標游泳・','Swim finished · ')+Math.round(time)+t(' 秒',' s'),p.next);
+    ctx.meter?.(p.energy,t('體力','Energy'));
+    const interval=time-p.last;
+    const cue=p.energy<.24?t('漂浮恢復體力','Float to rest'):
+      !input.heldB&&p.last>=0&&interval>.78&&interval<1.12?t('現在划水','Stroke now'):
+      p.glide&&interval<.48?t('滑行連段 ','Glide streak ')+p.streak:
+      t('體力 ','Energy ')+Math.round(p.energy*10)*10+'%';
+    ctx.say(t('浮標 ','Buoys ')+p.next+'/'+flags.length+' · '+cue);
+    if(p.next===flags.length)ctx.finish(t('完成浮標游泳・','Swim finished · ')+Math.round(time)+t(' 秒 · 最佳連段 ',' s · Best streak ')+p.best,p.next);
     return p;
   }
   return {tick};
@@ -242,12 +274,21 @@ function cleanup(ctx,t,wind){
   batch(shore);
   const mark=arrow(ctx.group);
   const p={x:0,z:3.19,y:0,angle:Math.PI};
-  let held=null,count=0,action=0,warning='',until=0;
+  let held=null,count=0,action=0,warning='',until=0,correct=0;
+  function closest(){
+    let nearest,dist=Infinity;
+    for(const it of items){
+      if(it.sorted)continue;
+      const d=gap(it.model.position,p);
+      if(d<dist){dist=d;nearest=it;}
+    }
+    return nearest;
+  }
   // A volunteer on the east verge tends a separate patch of sand. They
   // never take an item from the player's objective or alter its score.
   const other=litter(ctx.group,3.88,4.27,false);
   function tick(dt,input,time){
-    const nearest=items.filter(it=>!it.sorted).sort((a,b)=>gap(a,p)-gap(b,p))[0];
+    const nearest=closest();
     const target=held?bins[held.type].position:nearest.model.position;
     const axis=ctx.auto?seek(p,target):input;
     const close=gap(p,target)<.76;
@@ -256,12 +297,21 @@ function cleanup(ctx,t,wind){
     p.y=sand(p.z);
     action=Math.max(0,action-dt);
     if(!held&&action===0&&((ctx.auto&&close)||input.a)){
-      if(gap(p,nearest)<.93){held=nearest;action=.31;until=0;}
+      if(gap(p,nearest.model.position)<.93){held=nearest;action=.31;until=0;}
       else{warning=t('走近瓶罐，讓貝殼留在沙灘','Walk up to litter. Leave shells in place.');until=time+1.5;}
     }else if(held&&action===0&&((ctx.auto&&close)||input.b)){
       if(gap(p,bins[held.type].position)<1.1){
+        if(!held.mistake)correct++;
         held.sorted=true;held.model.visible=false;held=null;count++;action=.26;until=0;
-      }else{warning=t('請送到標示的桶子・','Use the marked bin · ')+names[held.type];until=time+1.45;}
+      }else{
+        // Only a real bin choice counts as a sorting attempt. A press
+        // while walking can be used to ask where an item belongs.
+        const wrong=gap(p,bins[1-held.type].position)<1.1;
+        if(wrong)held.mistake=true;
+        const kind=held.type?t('塑膠瓶身','Plastic bottle'):t('金屬罐身','Metal can');
+        warning=(wrong?kind+' → ':t('請送到標示的桶子・','Use the marked bin · '))+names[held.type];
+        until=time+1.45;
+      }
     }
     ctx.actor(0,p.x,p.y,p.z,p.angle,action?'crouch':held?'carry':walking?'walk':'idle',1,.82);
     if(held){
@@ -276,7 +326,7 @@ function cleanup(ctx,t,wind){
       it.model.position.x=x;
     }
     if(count===items.length){
-      ctx.finish(t('四件瓶罐已分類，貝殼留在原地','Four containers sorted. Shells left in place.'),count);
+      ctx.finish(t('貝殼留在原地 · 一次分對 ','Shells protected · First try ')+correct+'/4',count);
     }
     const phase=Math.min(9,time),u=phase/9,z=2.7+1.57*Math.sin(u*Math.PI)**2;
     const collecting=phase>4.16&&phase<4.94;
@@ -284,9 +334,13 @@ function cleanup(ctx,t,wind){
     ctx.actor(1,x,sand(z),z,u<.5?0:Math.PI,phase===9?'idle':collecting?'crouch':phase>4.94?'carry':'walk',1,.79);
     other.visible=phase<8.86;
     if(phase>4.72)other.position.set(x,sand(z)+.52,z-.24);
-    mark.position.copy(target);mark.position.y+=held?1.02:.38;
+    const next=held?bins[held.type].position:closest()?.model.position;
+    if(next){mark.position.copy(next);mark.position.y+=held?1.02:.38;}
+    else mark.visible=false;
+    ctx.meter?.(count/items.length,t('分類','Sorted'));
     if(time<until)ctx.say(warning);
-    else ctx.say(count+'/4 · '+(held?t('送往分類桶・','Sort at bin · ')+names[held.type]:t('撿拾瓶罐，留下貝殼','Pick up litter, leave shells')));
+    else ctx.say(count+'/4 · '+(held?t('送往分類桶・','Sort at bin · ')+names[held.type]:
+      count?t('一次分對 ','First try ')+correct+'/'+count:t('撿拾瓶罐，留下貝殼','Pick up litter, leave shells')));
     return p;
   }
   return {tick};

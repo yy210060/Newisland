@@ -217,6 +217,24 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
     });
   }
   let message='',output,reader,lastSpoken=0;
+  let gauge;
+  function meter(fraction,label,aim=false){
+    if(!gauge || !Number.isFinite(fraction))return;
+    const n=Math.round(Math.max(0,Math.min(1,fraction))*100);
+    if(gauge.value===n && gauge.label===label)return;
+    const {row,name,readout,fill}=gauge;
+    if(gauge.label!==label){
+      row.classList.toggle('play-aim',aim);
+      name.textContent=label;
+      row.setAttribute('aria-label',label);
+      gauge.label=label;
+    }
+    row.hidden=false;
+    row.setAttribute('aria-valuenow',n);
+    readout.textContent=n+'%';
+    fill.style.transform='scaleX('+n/100+')';
+    gauge.value=n;
+  }
   function status(text){
     message=touch?text:text.replace(/\bA(?= |[\u3400-\u9fff])/g,t('空白鍵','Space')).replace(/\bB(?= |[\u3400-\u9fff])/g,'E');
     if(output&&output.textContent!==message)output.textContent=message;
@@ -226,14 +244,14 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
     }
   }
   async function start(nextMode){
-    stop();mode=nextMode;message='';output=null;
+    stop();mode=nextMode;message='';output=null;gauge=null;
     const token=loading;
     const area=sheet(selected.title,()=>details(selected),true);
     const progress=make(area,'p','',t('準備場地中…','Preparing the venue…'));
     try{
       const engine=await prepareSession(selected,world);
       if(token!==loading||root.hidden||!progress.isConnected)return;
-      game=session({entry:selected,engine,mode,profile,world,guest,walker,en,reduced:scene.walkReduced,status,result:results,
+      game=session({entry:selected,engine,mode,profile,world,guest,walker,en,reduced:scene.walkReduced,status,meter,result:results,
         notify:ok=>{if(!ok&&token===loading)status(t('照片無法儲存','Photo unavailable'));}});
       walker.play=game;
       hud();scene.redrawStreet();
@@ -252,6 +270,11 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
     const info=make(bar,'div','play-info');
     make(info,'strong','',selected.title+(mode==='watch'?' · '+game.roster[0].name:''));
     output=make(info,'span','',message||selected.hint);reader=make(info,'span','visually-hidden');reader.setAttribute('role','status');
+    const row=make(info,'div','play-gauge');
+    row.hidden=true;
+    row.setAttribute('role','meter');
+    row.setAttribute('aria-valuemin','0');row.setAttribute('aria-valuemax','100');
+    gauge={row,name:make(row,'span',''),fill:make(make(row,'i',''),'i',''),readout:make(row,'b','')};
     lastSpoken=0;
     function view(){game.toggle();focus(root);}
     tool(bar,t('切換視角','Camera'),view,'view');
