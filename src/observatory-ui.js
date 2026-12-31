@@ -1,6 +1,7 @@
 import {globeControls} from './observatory-globe.js';
 import {exhibitFor,rememberExhibit} from './observatory-selection.js';
 import {catalog} from './observatory-catalog.js';
+import {compareRegions,recordRead} from './observatory-evidence.js';
 import {storyText} from './observatory-reading.js';
 import {escapeHtml as esc} from './ui.js';
 import {icon} from './icons.js';
@@ -12,12 +13,12 @@ const topics={
   gender:['性別與平等','Gender and equality'],labor:['勞動與經濟權利','Work and economic rights'],
   environment:['環境與氣候','Environment and climate']
 };
-export async function openGlobe(root,{english,walking,reduceMotion,enter}){
+export async function openGlobe(root,{english,walking,reduceMotion,enter,region,key}){
   const dialog=root.closest('dialog');
   const tr=(zh,en)=>english?en:zh;
   const shelf=await catalog(english);
   if(!dialog?.open||!root.isConnected)return;
-  let current=exhibitFor(shelf),globe;
+  let current=exhibitFor(shelf,region),globe;
   const {items,recommended,archives}=shelf;
   const label=s=>esc(s.name+' · '+s.title);
   const initial=items.find(s=>s.id===recommended);
@@ -46,6 +47,7 @@ export async function openGlobe(root,{english,walking,reduceMotion,enter}){
       <div class="geo-actions">
         <button type="button" class="button primary" data-visit>${icon('map',18)}${walking?tr('切換展景，繼續漫遊','Switch scene and resume'):tr('前往展覽','Visit exhibition')}</button>
         <button type="button" class="button secondary" data-read>${icon('book',18)}${tr('閱讀事件','Read story')}</button>
+        ${items.length>1?'<button type="button" class="button secondary" data-compare>'+tr('跨區對讀','Compare regions')+'</button>':''}
       </div>
       <p class="geo-lead"></p>
       <p class="geo-place"></p>
@@ -73,11 +75,14 @@ export async function openGlobe(root,{english,walking,reduceMotion,enter}){
   const setup=new AbortController();
   const map=get('.geo-map'),copy=get('.geo-copy'),reader=get('.geo-reader');
   let from;
-  function read(s,trigger){
+  function read(s,trigger,compare=false){
     from=trigger;
     reader.innerHTML=`<button type="button" class="button secondary" data-back>← ${tr('回到地球儀','Back to globe')}</button>
-      <h3 tabindex="-1">${label(s)}</h3>${storyText(s,english)}
+      <h3 tabindex="-1">${compare?tr('跨區對讀','Compare regions'):label(s)}</h3>
+      ${compare?'<div class="geo-comparison"></div>':storyText(s,english)}
       <button type="button" class="button primary" data-back>← ${tr('回到地球儀','Back to globe')}</button>`;
+    if(compare)compareRegions(get('.geo-comparison'),items,s,english);
+    else recordRead(reader,s);
     map.hidden=copy.hidden=true;
     reader.hidden=false;
     dialog.scrollTop=0;
@@ -99,10 +104,17 @@ export async function openGlobe(root,{english,walking,reduceMotion,enter}){
       dialog.close();
       enter(current);
     }
+    if(button.hasAttribute('data-compare'))read(current,button,true);
     if(button.hasAttribute('data-read'))read(current,button);
     if(button.hasAttribute('data-edition'))read(archives[Number(button.dataset.edition)],button);
     if(button.hasAttribute('data-back'))back();
   },{signal:setup.signal});
+  const target=key&&[...items,...archives].find(s=>s.key===key&&s.id===region);
+  if(target)read(target,get('[data-read]'));
+  else if(key||region&&current.id!==region){
+    copy.insertAdjacentHTML('afterbegin','<p role="status" class="profile-note">'+
+      tr('原展覽已無法取得。下方顯示目前展覽。','The requested edition is unavailable. The current exhibition appears below.')+'</p>');
+  }
   dialog.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!reader.hidden){
       e.preventDefault();

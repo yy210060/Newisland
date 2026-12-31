@@ -1,3 +1,4 @@
+import {recordStudy} from './study-notes.js';
 import {installJoinEntries} from './join-entry.js';
 import {applyRoster,presetStyle} from './studio-data.js';
 import {canDesign} from './look-design.js';
@@ -362,6 +363,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const representative = item.kind === 'representative';
     const invite = !representative && !claim && rosterState==='ready' && ![...profiles.values()].some(p=>p.mine);
     const interests = claim?.interests?.map(id => topicLabel(id) ?? id).join('、') || '尚未選擇';
+    if(representative)recordStudy({type:'figure',id:item.id});
     const notice = contentNotice(item.id, button('略過，返回名冊', 'directory', 'representatives'));
     present(nameFor(claim) ?? item.name, `
       ${notice}
@@ -867,7 +869,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   const plazaEndpoint = () => view === 'plaza-management' ? 'promo/plaza' : 'plaza';
 
-  function plaza(moderating = false) {
+  function plaza(moderating = false, topic) {
+    if(!moderating&&islandById.has(topic)&&topic!==memorialId)plazaTopic=topic;
     const chapters = isInkMap();
     const weekly = moderating ? null : weeklyTopic();
     const choices = islands.map(island => option(island.id, topicName(island, chapters))).join('');
@@ -885,7 +888,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       <form id="plaza-form" class="stack-form">
         <div class="form-grid"><label>暱稱 <input name="nickname" required maxlength="24" autocomplete="off"></label>
         <label>議題 <select name="island">${choices}</select></label></div>
-        <label>你的想法 <textarea name="message" required minlength="2" maxlength="800" rows="3" placeholder="有哪個問題想繼續問下去？"></textarea></label>
+        <div data-plaza-reading translate="no" aria-live="polite"></div>
+        <p class="profile-note" id="plaza-guidance" translate="no">${local('請區分查證過的事實和個人觀點。引用資料可註明來源與日期，避免寫出他人的姓名或聯絡方式。','Separate verified facts from your views. Name the source and date when quoting. Omit personal and contact details.')}</p>
+        <label>你的想法 <textarea aria-describedby="plaza-guidance" name="message" required minlength="2" maxlength="800" rows="3" placeholder="有哪個問題想繼續問下去？"></textarea></label>
       <label class="checkbox"><input name="consent" type="checkbox" required> 同意這則留言在想法廣場和跑馬燈公開顯示</label>
         <p class="form-status" role="status"></p><div class="action-row"><button class="button primary" name="submitPost">發布想法</button>${button('前往想法廣場', 'plaza-map')}${button('黃色小鴨船', 'transport', 'duck')}</div>
       </form>`}
@@ -897,6 +902,18 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         <button class="button secondary" type="button" data-action="plaza-manage">登入／管理留言</button>
         <p>想法廣場的留言與回覆，以及島上跑馬燈顯示的發言，均為發言者個人意見，不代表東吳大學人權學程立場。</p></div>`}`,
       moderating ? 'plaza-management' : 'plaza');
+    if(!moderating){
+      const choice=$('#plaza-form').elements.island,box=$('[data-plaza-reading]');
+      if(islandById.has(plazaTopic))choice.value=plazaTopic;
+      // Keep a direct discussion on the selected case above the weekly prompt.
+      if(topic&&topic!==weekly.topic)choice.form.after($('.plaza-weekly'));
+      void import('./plaza-reading.js').then(({discussionSource})=>{
+        if(!box.isConnected)return;
+        const refresh=()=>{box.innerHTML=discussionSource(choice.value,english);};
+        choice.addEventListener('change',refresh);
+        refresh();
+      }).catch(()=>{box.hidden=true;});
+    }
     $('#plaza-filter').value = plazaTopic;
     $('#plaza-filter').onchange = event => { plazaTopic = event.target.value; void readPlaza(); };
     void readPlaza();
@@ -1396,6 +1413,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'weekly-topic': {
         const form = $('#plaza-form'), filter = $('#plaza-filter');
         form.elements.island.value = id;
+        form.elements.island.dispatchEvent(new Event('change'));
         if (filter.value !== id) {
           filter.value = plazaTopic = id;
           void readPlaza();

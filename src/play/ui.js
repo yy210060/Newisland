@@ -1,3 +1,4 @@
+import {offerReading} from '../city-reading.js';
 import {catalog,nearbyGame} from './catalog.js';
 import {session,prepareSession} from './session.js';
 import {passport} from './passport.js';
@@ -202,6 +203,7 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
     const row=make(area,'div','play-row');
     btn(row,t('繼續','Resume'),hud,'main','go').dataset.resume='yes';
     btn(row,t('重新開始','Restart'),()=>start(mode));
+    offerReading(area,selected.id,en,'activity');
   }
   function results(text,partner,watch){
     queueMicrotask(()=>{
@@ -214,6 +216,7 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
       const row=make(area,'div','play-row');
       btn(row,watch?t('換我試試','My turn'):t('再玩一次','Replay'),()=>start('play'),'main','go');
       btn(row,t('其他活動','Activities'),()=>menu());
+      offerReading(area,selected.id,en,'activity');
     });
   }
   let message='',output,reader,lastSpoken=0;
@@ -306,7 +309,7 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
       if(game&&!game.paused&&!game.ended)pause();else close();
     }
     if(e.key==='Tab'){
-      const all=[...root.querySelectorAll('button,select,input')];
+      const all=[...root.querySelectorAll('button,select,input,summary,a[href]')].filter(el=>el.getClientRects().length);
       if(document.activeElement===root||!root.contains(document.activeElement)||document.activeElement===(e.shiftKey?all[0]:all.at(-1))){
         e.preventDefault();focus(e.shiftKey?all.at(-1):all[0]);
       }

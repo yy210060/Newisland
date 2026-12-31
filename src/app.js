@@ -1,3 +1,5 @@
+import {recordStudy} from './study-notes.js';
+import {offerReading} from './city-reading.js';
 import {sportsActions} from './play/entrances.js';
 import {venueNote} from './venue-clock.js';
 import {openIslands,coverMap} from './island-opening.js';
@@ -30,7 +32,6 @@ import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { badge } from './enamel.js';
 import enamelArt from './enamel.svg?raw';
-import { textArticle } from './text-content.js';
 import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
 import { figuresById, residentsById } from './citizens.js';
 import { memorialId, memorialSetting, memorialChapterSetting } from './memorial.js';
@@ -137,7 +138,7 @@ async function loadWorld() {
     if (mapStyle === '3d' && !$('#main').hidden) restoreWorldFocus();
     return world;
   } catch (error) {
-    const recoverFocus=$('#island-opening button')===document.activeElement;
+    const recoverFocus=$('#island-opening').contains(document.activeElement);
     opening.finish(true);
     status.textContent = t('無法載入 3D 地圖。你可以改看山水長卷或純文字版。');
     status.append(document.createElement('br'),
@@ -317,7 +318,7 @@ function updateNavigationLabels(ink) {
   const compact = document.documentElement.hasAttribute('data-en-phone');
   const tourLabel = ink ? '十一篇導覽' : '十一島導覽';
   const indexLabel = ink ? '篇章索引' : '議題索引';
-  $('[data-tour-start]').textContent = compact ? 'Start tour' : '開始' + tourLabel;
+  $('[data-tour-start]').textContent = compact ? '11 stops' : tourLabel;
   $('[data-tour-label]').textContent = compact ? 'Tour' : tourLabel;
   $('[data-action="tour"]', map).setAttribute('aria-label', '開始' + tourLabel);
   for (const label of map.querySelectorAll('[data-index-label]')) {
@@ -510,7 +511,10 @@ function closePanel(focus = true) {
 
 function focusMapOverview() {
   if (!map.classList.contains('is-full-map')) map.scrollIntoView({ block: 'nearest' });
-  $('.map-overview').focus({ preventScroll: true });
+  // A cold switch from the scroll to 3D leaves the map toolbar inert
+  // until the renderer submits its first frame. Keep a visible focus target.
+  const overview=$('.map-overview');
+  (overview.closest('[inert]')?$('#world-status'):overview).focus({preventScroll:true});
 }
 
 function goToMap() {
@@ -610,7 +614,7 @@ function focusDetail() {
   else requestAnimationFrame(focusHeading);
 }
 
-function openIsland(id, { guided = false, focus = true } = {}) {
+function openIsland(id, { guided = false, focus = true, revisit = false } = {}) {
   const island = islandById.get(id);
   if (!island) return;
   if (!$('#text-view').hidden) {
@@ -635,7 +639,7 @@ function openIsland(id, { guided = false, focus = true } = {}) {
   }
   currentHash(`#${id}`);
   renderList();
-  renderDetail();
+  renderDetail(revisit);
   if (mapStyle === 'ink') focusInk(id, true);
   else if (!modelId && world) {
     world.setMemorial(id === memorialId);
@@ -662,7 +666,7 @@ function readingFrame() {
     : { top, bottom: Math.min(map.height * .50, map.bottom - panel.top) };
 }
 
-function renderDetail() {
+function renderDetail(revisit=false) {
   const island = islandById.get(selected);
   if (!island) return;
   const chapters = mapStyle === 'ink';
@@ -694,7 +698,9 @@ function renderDetail() {
       ${memorial ? contentNotice(memorialId, introOnly && !guided ? '<button class="plain" type="button" data-action="close-detail">略過本展</button>' : '') : ''}
       ${introOnly
         ? `<p class="profile-note">${escapeHtml(chapters ? memorialChapterSetting : memorialSetting)}</p><button type="button" class="button primary" data-action="read-memorial">閱讀展覽</button>`
-        : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}<p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
+        : activeNode ? detailNode(activeNode) : `<p class="detail-lead">${escapeHtml(data.lead)}</p>${updatedNote(data.updated)}
+        <div data-study-panel></div>
+        <p class="profile-note">建築原型　${externalLink([buildingName, buildingSource], 'source-link')}<br>${escapeHtml(features)}</p>
         ${memorial ? memorialCredits(data.scope, false, chapters) : ''}
         <div class="detail-actions">
           ${island.id==='soochow' && !modelId ? '<button type="button" class="button secondary" data-action="field-trip" aria-controls="field-trip-tray">'+badge('gate')+'從校門出發</button>':''}
@@ -716,6 +722,23 @@ function renderDetail() {
     </div>
     ${guided ? `<div class="tour-actions"><button class="button secondary" data-action="tour-prev" ${tourIndex === 0 ? 'disabled' : ''}>${chapters ? '上一篇' : '上一站'}</button><button class="button primary" data-action="tour-next">${tourIndex === activeTour.length - 1 ? '結束導覽' : introOnly ? '略過本展，' + next : next} ${icon('arrow', 16)}</button></div>` : ''}
   `;
+  const panel=$('[data-study-panel]',region);
+  if(panel){
+    const materials=island.id==='soochow'
+      ?import('./program-study.js').then(m=>m.programStudy({english,chapters}))
+      :import('./rights-reading.js').then(m=>m.caseReading(island.id,{english}));
+    void materials.then(html=>{
+      if(!panel.isConnected)return;
+      panel.innerHTML=html;
+      if(revisit){
+        const entry=$('.case-entry',panel);
+        if(entry){entry.open=true;$('summary',entry).focus();}
+      }
+    }).catch(()=>{
+      panel.innerHTML=externalLink([english?'Read the text version':'閱讀純文字版',
+        '/text.html'+(english?'?lang=en':'')+'#text-'+island.id],'source-link');
+    });
+  }
   if (!activeNode && !memorial) void weeklyNews.refresh();
 }
 
@@ -860,14 +883,14 @@ export function showDialog(title, body, literalTitle = false) {
   promo.updateMotion();
 }
 
-function openObservatory(){
+function openObservatory(region,key){
   const walking=!$('#walk-tray').hidden;
   showDialog(mapStyle==='ink'?'萬國人權館':'世界人權觀測島',
     '<div id="exhibition" role="region" aria-labelledby="dialog-title"><p role="status">'+
     (english?'Loading exhibitions…':'展覽載入中…')+'</p></div>');
   const root=$('#exhibition');
   void import('./observatory-ui.js').then(({openGlobe})=>openGlobe(root,{
-    english,walking,reduceMotion,enter(story){
+    english,region,key,walking,reduceMotion,enter(story){
       if(walking){
         void world?.exhibit(story.id,false);
         $('#viewport canvas')?.focus({preventScroll:true});
@@ -948,6 +971,7 @@ function openPlace(id, floor = null) {
     ${community.shopButton(id)}
     ${place.interior ? `<button class="button secondary" data-interior="${id}">${badge('room')}${mapStyle === 'ink' ? '以 3D 觀看室內' : '觀看室內'}</button>` : ''}
 </div>`);
+  offerReading($('#dialog-body'),id,english);
 }
 
 function goToMagician() {
@@ -957,7 +981,9 @@ function goToMagician() {
   showMapContext('黑魔導士雕像', '潮港海外島');
 }
 
-function showText(id = null) {
+let textRequest=0;
+async function showText(id = null) {
+  const request=++textRequest;
   if (document.fullscreenElement === map) void document.exitFullscreen();
   else setFullMap(false, false);
   world?.setMemorial(false);
@@ -965,6 +991,14 @@ function showText(id = null) {
   $('#main').hidden = true;
   view.hidden = false;
   if (!view.childElementCount) {
+    syncMapVisibility();
+    let textArticle;
+    try { ({textArticle}=await import('./text-content.js')); }
+    catch {
+      if(!view.hidden && request===textRequest)location.assign('/text.html'+(english?'?lang=en':'')+(id?'#text-'+encodeURIComponent(id):''));
+      return;
+    }
+    if(view.hidden || request!==textRequest)return;
     view.innerHTML = `
       <div class="text-header"><div><p class="kicker"><span></span>純文字探索</p><h1 id="text-title" tabindex="-1">東吳人權島</h1></div><button class="button secondary" data-action="return-map">回到地圖</button></div>
       <div class="text-actions"><button class="button secondary" data-action="copy-text">複製全文</button><a href="/text.html${english ? '?lang=en' : ''}">靜態文字版</a></div>
@@ -1164,9 +1198,19 @@ document.addEventListener('keydown', event => {
     setFullMap(false);
   }
 });
+document.addEventListener('toggle',({target})=>{
+  if(target.open&&target.matches('.case-entry'))recordStudy({type:'case',id:target.closest('[data-case]').dataset.case});
+},true);
+document.addEventListener('observatory:read',({detail})=>recordStudy({...detail,type:'world'}));
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if(button.dataset.perspective){
+    const lab=button.closest('.lab');
+    for(const choice of lab.querySelectorAll('[data-perspective]'))updatePressed(choice,choice===button);
+    $('.lab-result',lab).textContent=button.dataset.perspective;
+    return;
+  }
   if (button.dataset.pin) {
     const id=button.dataset.pin;
     const saved=button.getAttribute('aria-pressed')==='true';
@@ -1178,7 +1222,7 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.island) {
     if (button.closest('#dialog')?.open) $('#dialog').close();
-    openIsland(button.dataset.island);
+    openIsland(button.dataset.island,{revisit:button.hasAttribute('data-revisit')});
   }
   if (button.dataset.node !== undefined) openNode(Number(button.dataset.node));
   if (button.dataset.filter) {
@@ -1219,7 +1263,7 @@ document.addEventListener('click', event => {
       import('./field-book.js').then(({openBook})=>openBook({
         // Supply lookups from the loaded map. A second static import in
         // the lazy album would split out the same catalogues on cold load.
-        dialog:showDialog,visited,saved,mine:community.claimedByMe(),
+        dialog:showDialog,visited,saved,mine:community.claimedByMe(),openObservatory,initialTopic:button.dataset.noteTopic,
         route:lessonTopics(readLocal('scu-atlas-lesson-v1',[])),
         topic:id=>t(topicName(islandById.get(id),mapStyle==='ink')),
         entryFor(id){
@@ -1276,13 +1320,13 @@ document.addEventListener('click', event => {
       break;
     case 'return-3d':
       chooseMapStyle('3d');
-      $('.map-overview').focus({ preventScroll: true });
+      focusMapOverview();
       break;
     case 'full-map': void toggleFullMap(); break;
     case 'people': community.directory(); break;
     case 'observatory': openObservatory();break;
     case 'visit-observatory': resetMap();beginWalk('observatory',$('#explore-world'));break;
-    case 'plaza': community.plaza(); break;
+    case 'plaza': community.plaza(false,button.dataset.discuss); break;
     case 'claims-manage': void promo.openManagement('claims'); break;
     case 'plaza-manage': void promo.openManagement('plaza'); break;
     case 'promo': promo.goToScreen(); break;

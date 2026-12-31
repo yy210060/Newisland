@@ -33,7 +33,7 @@
 .geo-place{background:#e8efea;padding:11px 15px;border-inline-start:3px solid #367567;font-size:calc(.9rem * var(--reading-scale))}
 .geo-archive summary,.geo-feature,.geo-archive button{width:100%;text-align:left;background:transparent;border:0;color:var(--teal);text-decoration:underline;min-height:44px;cursor:pointer;padding:6px 0;line-height:1.5;font-size:calc(.9rem * var(--reading-scale))}
 .geo-reader{grid-column:1/-1;max-width:710px;margin:auto;padding:16px 26px 28px;min-width:0}
-.geo-reader h3{margin:22px 0 4px;font-size:calc(1.08rem * var(--reading-scale))}
+.geo-reader :is(h3,h4){margin:22px 0 4px;font-size:calc(1.08rem * var(--reading-scale))}
 .geo-reader h3:first-of-type{font:800 calc(1.48rem * var(--reading-scale))/1.4 var(--serif)}
 .geo-reader p{margin:6px 0 10px}
 .geo-reader a,.geo-reader button{scroll-margin-top:110px}
@@ -60,3 +60,4 @@
   .geo-sky{padding-bottom:46px}
   .geo-readout{top:auto;bottom:15px}
 }
+.geo-reader:has(.geo-comparison){width:100%;max-width:none}

@@ -1,9 +1,10 @@
+import {notebook} from './book-study.js';
 import {t,english} from './language.js';
 import {escapeHtml as esc} from './ui.js';
 import {records,clearNotes,label as L,readAlbum,removePrint} from './field-records.js';
 import './field-book.css';
 
-const title=L('探索手冊','Field notes');
+const title=L('人權探索手冊','Human rights notebook');
 const section=(name,content)=>'<section><h3>'+name+'</h3>'+content+'</section>';
 const empty=tip=>'<p class="profile-note">'+tip+'</p>';
 const chips=html=>'<div class="field-links">'+html+'</div>';
@@ -38,13 +39,14 @@ export function openBook(options){
   const people=mine.map(person=>'<button type="button" data-community="journal" data-value="'+esc(person.id)+'">'+esc(person.name)+'</button>').join('');
   dialog(title,`<div id="field-book" translate="no">
     <p class="profile-note" data-skip-print>${L('這本手冊只存在此瀏覽器。照片保留最近 12 張預覽，原圖另存於下載位置。','Stored in this browser only. The latest 12 previews stay here. Full images are downloaded separately.')}</p>
-    ${section(photos,'<div class="field-photos" role="status" aria-busy="true"></div>')}
+    <section data-private data-study-book></section>
     ${section(L('我的路線','My route'),(trail?'<p>'+trail+'</p>':'')+'<button type="button" data-action="lesson" data-skip-print class="button secondary">'+L('編排課堂路線','Plan a route')+'</button>')}
     ${section(L('去過的地方','Places visited'),stops.length?chips(stops.map(row).join('')):empty(L('選擇「去現場看看」或進入室內即可留下紀錄。','Visit a place or step inside to record a stop.')))}
     ${section(L('建築與人物書籤','Buildings and people'),pins.length?chips(pins.map(row).join('')):empty(L('在設施或人物介紹按「收進手冊」。','Choose Bookmark in a place or profile.')))}
     ${section(L('讀過的議題','Topics opened'),visited.size?chips([...visited].map(island).join('')):empty(L('從議題索引開始閱讀。','Open a topic in the index to start.')))}
     ${saved.size?section(L('收藏的議題','Saved topics'),chips([...saved].map(island).join(''))):''}
     ${section(L('開啟過的新聞原文','News links opened'),reading.length?reading.map(item=>'<p><a rel="noopener noreferrer" target="_blank" href="'+esc(item.url)+'">'+esc(item.title)+'</a><br>'+esc(item.publisher)+' · '+esc(item.published)+'</p>').join(''):empty(L('在新聞選讀開啟原文後，連結會保留在這裡。','Open an original article from Weekly news to keep its link.')))}
+    ${section(photos,'<div class="field-photos" role="status" aria-busy="true"></div>')}
     <div data-private>${section(L('認領居民的生活手記','My residents’ journals'),people?chips(people):empty(L('認領居民後可從這裡查看生活紀錄。','Claim a resident to view their journal here.')))}</div>
     <div class="action-row" data-skip-print>
       <button class="button primary" type="button" data-book-print disabled>${L('下載紀念冊','Download keepsake')}</button>
@@ -53,6 +55,7 @@ export function openBook(options){
     <p data-skip-print class="profile-note">${L('匯出為可離線閱讀的 HTML，含照片與路線，不含居民生活手記。','An offline HTML file with photos and routes. Private resident journals are excluded.')}</p>
   </div>`,true);
   const book=document.getElementById('field-book');
+  notebook(book,options);
   const exportButton=book.querySelector('[data-book-print]');
   const gallery=book.querySelector('.field-photos');
   function none(){gallery.textContent=L('拍下第一張風景，照片會出現在這裡。','Take a photo to start your album.');}

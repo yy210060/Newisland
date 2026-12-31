@@ -1,0 +1,10 @@
+.geo-comparison .geo-choice,.geo-comparison .geo-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em}
+.geo-comparison .geo-choice{grid-template-columns:repeat(auto-fit,minmax(min(9em,100%),1fr))}
+.geo-choice label{display:grid;gap:.25em;min-width:0}
+.geo-choice select{min-height:44px;min-width:0;width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid currentColor;border-radius:8px;scroll-margin-top:115px}
+.geo-columns h4{margin:0;font-size:1.06em}
+.geo-columns section{border-top:2px solid currentColor;padding-top:.8em}
+.geo-columns ul{padding-inline-start:1.25em}
+.geo-proof{padding:.55em .85em;border-left:3px solid currentColor;background:#e8efea;color:#103c3d}
+:root.high-contrast :is(.geo-proof,.geo-choice select){background:white;color:#061c35}
+@media(max-width:740px){.geo-comparison .geo-columns{grid-template-columns:1fr}}

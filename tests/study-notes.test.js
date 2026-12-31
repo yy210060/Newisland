@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {recordStudy,study,setHistory,saveNote} from '../src/study-notes.js';
+const storage=new Map();
+globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+test('only after opt-in, no stored names, URLs, scores or resident activity',()=>{
+  const entry={type:'world',id:'hk',key:'hk',title:'sensitive',url:'https://example.org'};
+  recordStudy(entry);
+  assert.equal(storage.size,0);
+  setHistory(true);
+  recordStudy(entry);
+  recordStudy({type:'figure',id:'resident-1'});
+  recordStudy({type:'case',id:'justice'});
+  recordStudy({type:'case',id:'__proto__'});
+  recordStudy(entry);
+  assert.deepEqual(study().recent,[{type:'world',id:'hk',key:'hk'},{type:'case',id:'justice'}]);
+  for(let i=0;i<50;i++)recordStudy({...entry,key:'edition-'+i});
+  assert.equal(study().recent.length,30);
+  assert.ok(saveNote('justice','本機筆記'));
+  setHistory(false);
+  assert.deepEqual(study(),{recent:[],enabled:false,notes:{justice:'本機筆記'}});
+  assert.equal(saveNote('justice','x'.repeat(801)),false);
+  assert.equal(saveNote('unknown','test'),false);
+  assert.equal(saveNote('justice',''),true);
+  assert.deepEqual(study().notes,{});
+});
+test('malformed or disabled storage never prevents reading',()=>{
+  storage.set('scu-atlas-study-v1','{"enabled":true,"recent":[null,1,{}],"notes":{"world":42}}');
+  assert.deepEqual(study().recent,[]);
+  globalThis.localStorage=null;
+  assert.equal(saveNote('housing','a'),false);
+  assert.equal(setHistory(true),false);
+});

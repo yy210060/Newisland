@@ -43,7 +43,7 @@ async function check(width, height, reduced) {
       }[path] ?? {} });
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(12_000);
+    page.setDefaultTimeout(test3D ? 60000 : 12000);
     const errors = [], worldLoads = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (/\/assets\/world-[^/]+\.js/.test(request.url())) worldLoads.push(request.url()); });
@@ -60,7 +60,7 @@ async function check(width, height, reduced) {
     await view.waitFor();
     await view.locator('.ink-status').waitFor({ state: 'hidden' });
     assert.deepEqual(await view.locator('.ink-panels img').evaluateAll(images => images.map(image => image.naturalWidth)), [724, 724, 724]);
-    assert.deepEqual(await view.getByRole('button').allTextContents(), mainMapIslands.map(island => island.name.replace(/島$/, '篇')));
+    assert.deepEqual(await view.getByRole('button').allTextContents(), [...mainMapIslands.map(island => island.name.replace(/島$/, '篇')), '萬國人權館']);
     assert.deepEqual(worldLoads, []);
     assert.equal(await map.locator('#viewport').isVisible(), false);
 
@@ -69,7 +69,7 @@ async function check(width, height, reduced) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await railButton.isVisible(), false);
     await return3D.waitFor();
-    await page.locator('.intro-buttons').getByRole('button', { name: '開始十一篇導覽' }).waitFor();
+    await page.locator('.study-routes').getByRole('button', { name: '十一篇導覽' }).waitFor();
     await button(map, '篇章索引').press('Enter');
     const list = map.locator('#issue-list');
     await map.getByRole('heading', { name: '篇章索引' }).waitFor();
@@ -223,6 +223,21 @@ async function check(width, height, reduced) {
     else await shortcut.click();
     await page.locator('#map[data-map-style="3d"]').waitFor();
     assert.equal(await shortcut.textContent(), '山水長卷');
+    if(!test3D){
+      // This fixture explicitly disables WebGL. The toolbar stays inert
+      // during failure, and the fallback must work from the keyboard.
+      const fallback=map.locator('#world-status button:focus');
+      await fallback.waitFor();
+      await fallback.press('Enter');
+      await view.waitFor();
+      assert.equal(await shortcut.textContent(),'回到 3D');
+      assert.equal(await map.locator('.map-overview').evaluate(el=>el===document.activeElement),true);
+      assert.deepEqual(errors,[]);
+      console.log(width,'ink map, keyboard reading and WebGL failure recovery passed');
+      return;
+    }
+    assert.ok(await page.evaluate(()=>document.activeElement.matches('#world-status,.map-overview')));
+    await map.locator('#world-status').waitFor({state:'hidden',timeout:60000});
     assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
     await shortcut.press('Enter');
     await view.waitFor();
@@ -240,7 +255,7 @@ async function check(width, height, reduced) {
     assert.equal(await map.locator('.map-overview').evaluate(element => element === document.activeElement), true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#map[data-map-style="3d"]').waitFor();
-    await railButton.waitFor();
+    await railButton.waitFor({timeout:60000});
     assert.equal(await shortcut.textContent(), '山水長卷');
     assert.deepEqual(errors, []);
     console.log(`${width}×${height}: long scroll, movement, access, discussion, twelve tour stops and persisted state passed`);

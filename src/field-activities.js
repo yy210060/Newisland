@@ -1,3 +1,4 @@
+import {offerReading} from './city-reading.js';
 import {fishAtlas} from './fish-atlas.js';
 import {fieldLesson,roomLesson} from './field-lessons.js';
 import './field-activities.css';
@@ -89,6 +90,7 @@ export function fieldActivities(parent,english=false,interior=false,practice){
       };
       group.append(button);
     });
+    offerReading(body,id,english,'lesson');
     display();
   }
   function book({fish,fromShore=false}={}){

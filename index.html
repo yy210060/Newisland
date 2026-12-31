@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/src/enamel.css">
   <link rel="stylesheet" href="/src/signage.css">
   <link rel="stylesheet" href="/src/english-phone.css">
+  <link rel="stylesheet" href="/src/rights.css">
   <title>東吳人權島｜台灣人權探索圖冊</title>
 </head>
 <body>
@@ -51,15 +52,21 @@
   </header>
 
   <main id="main" class="layout">
-    <section class="intro" aria-labelledby="page-title">
+    <section class="intro rights-intro" aria-labelledby="page-title">
       <div>
         <p class="kicker"><span></span>台灣人權探索圖冊</p>
         <h1 id="page-title" tabindex="-1">從一座島，<em>看見人權。</em></h1>
       </div>
       <div class="intro-actions">
         <p>從東吳人權學程出發，循著台灣群島的地景，<br class="desktop-only">探索十一個和日常生活相連的人權議題。</p>
+        <div class="study-routes" role="group" aria-label="人權探索">
+          <button class="button primary" type="button" data-island="soochow"><span data-icon="enamel-gate"></span>從東吳出發</button>
+          <button class="button secondary" type="button" data-action="tour"><span data-icon="enamel-train"></span><span data-tour-start>十一島導覽</span></button>
+          <button class="button secondary" type="button" data-action="observatory" aria-haspopup="dialog"><span data-icon="enamel-globe"></span>世界人權</button>
+          <button class="button secondary" type="button" data-action="plaza" aria-haspopup="dialog"><span data-icon="enamel-duck"></span>公共討論</button>
+        </div>
         <div class="intro-buttons">
-          <button class="button primary" type="button" data-action="tour"><span data-icon="enamel-train"></span><span data-tour-start>開始十一島導覽</span><span class="ticket-stub" data-icon="arrow" aria-hidden="true"></span></button>
+          <button class="button secondary" type="button" data-action="field-book" aria-haspopup="dialog"><span data-icon="book"></span>人權手冊</button>
           <button class="button secondary" type="button" data-action="switch-map-style" aria-controls="map"><span data-icon="enamel-scroll"></span><span data-map-style-label>山水長卷</span></button>
         </div>
       </div>
@@ -248,7 +255,7 @@
 <use href="#it-wave" x="294" y="195"/><use href="#it-wave" x="165" y="198"/><use href="#it-wave" x="209" y="196"/><use href="#it-wave" x="89" y="183"/><use href="#it-wave" x="381" y="173"/>
 
 </svg>
-          <div id="world-status" class="world-status" role="status">正在繪製群島…</div>
+          <div id="world-status" tabindex="-1" class="world-status" role="status">正在繪製群島…</div>
           <progress aria-label="地圖載入進度" max="7" value="0"></progress>
           <div class="opening-links"><button type="button">暫停列車動畫</button><a href="/text.html">開啟純文字探索</a></div>
         </div>

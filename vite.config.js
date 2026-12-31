@@ -71,10 +71,24 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 650,
-    rollupOptions: { input: {
-      atlas: local('./index.html'),
-      text: local('./text.html'),
-      attribution: local('./art/character-attribution.html')
-    } }
+    rollupOptions: {
+      input: {
+        atlas: local('./index.html'),
+        text: local('./text.html'),
+        attribution: local('./art/character-attribution.html')
+      },
+      // Group already eager dependencies shared with lazy views. Keep the
+      // actual readings and the 3D renderer out of the text page's startup.
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (id.includes('vite/preload-helper')) return 'reading-core';
+          const name = id.match(/\/src\/([^/]+)\.js$/)?.[1];
+          if (['ui','reading-preferences','text-selection','memorial','news-format','observatory-rules'].includes(name)) return 'reading-core';
+          if (['citizens','city-reading','city-observations','editorial','scenic-views','bridge-references',
+               'study-notes','facility-questions','history','topic-timeline','building-references','rail-data'].includes(name)) return 'map-catalogue';
+        }
+      }
+    }
   }
 });

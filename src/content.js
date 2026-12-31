@@ -2,7 +2,10 @@ import { memorialContent, memorialId } from './memorial.js';
 
 const officialProgram = ['東吳大學人權學程', 'https://lass.artsoc.scu.edu.tw/subabout/2/10'];
 const programHistory = ['東吳大學人權學程沿革', 'https://web-ch.scu.edu.tw/human/web_page/15193'];
-const programCourses = ['115 學年度跨領域學程科目學分表', 'https://lass.artsoc.scu.edu.tw/subdownloadfile/39/4'];
+const programCourses = ['跨領域學程介紹（人權學程）', 'https://web-ch.scu.edu.tw/index.php/psy/web_page/14109'];
+export const programCore = ['人權理論與實踐', '人權思想史概論', '國際人權法', '當代人權議題'];
+export const graduateRules = ['碩士班修讀辦法', 'https://lass.artsoc.scu.edu.tw/subabout2/2/7'];
+const degreeRules = ['大學部跨領域學程修讀辦法', 'https://lass.artsoc.scu.edu.tw/subabout2/2/6'];
 const programPractice = ['人權學程實習資料', 'https://web-ch.scu.edu.tw/human/file/14981'];
 const programVisit = ['憲法法庭參訪紀錄', 'https://lass.artsoc.scu.edu.tw/subarticle_detail/2/33'];
 const iccpr = ['《公民與政治權利國際公約》', 'https://www.ohchr.org/en/instruments-mechanisms/instruments/international-covenant-civil-and-political-rights'];
@@ -14,13 +17,13 @@ const undrip = ['《聯合國原住民族權利宣言》', 'https://docs.un.org/
 const fieldNotes = {
   soochow: {
     lead: '從東吳大學的跨領域課程、研究與參訪出發，沿著議題島把課堂上的問題帶到日常生活。',
-    updated: '2026-11-26',
+    updated: '2026-12-31',
     keywords: '學程 修課 招生 碩士 研究 課程 田野',
     nodes: [
       ['學程介紹', '沿革與修讀方式', '張佛泉人權研究中心於 2001 年正式成立，東吳大學於 2004 年成立人權學程。大學部跨領域學分學程與人權碩士學位學程有各自的修讀辦法。', programHistory, null,
-        { sources: [['大學部跨領域學程修讀辦法', 'https://lass.artsoc.scu.edu.tw/subabout2/2/6'], ['碩士班修讀辦法', 'https://lass.artsoc.scu.edu.tw/subabout2/2/7']] }],
-      ['課程路徑', '115 學年度課程', '大學部跨領域人權學程必修四選二，每門課 2 學分。實際開課與選課方式以校方公告為準。', programCourses, null,
-        { items: ['人權理論與實踐', '人權思想史概論', '國際人權法', '當代人權議題'] }],
+        { sources: [degreeRules, graduateRules] }],
+      ['課程路徑', '大學部核心課程', '大學部跨領域人權學程共 22 學分。以下四門必修課任選兩門，共 4 學分，另修 18 學分選修。校方課程地圖目前連至 114 學年度科目表，當期開課及適用規定請查校方公告。', programCourses, null,
+        { items: programCore, sources: [degreeRules, ['大學部課程地圖', 'https://lass.artsoc.scu.edu.tw/subabout2/2/1']] }],
       ['教育與研究', '研究與實作', '修讀實習可從校方公布的實習單位了解實務工作。學程也曾安排憲法法庭參訪，讓同學就司法獨立、違憲審查與人權公約的適用當面提問。', programPractice, null, { sources: [programVisit] }],
       ['走進議題島', '從課堂走進島嶼', '讀完國際人權法的公平審判概念，可以到司法正義島對照程序與救濟。從當代人權議題出發，也可以在障礙平權島檢查校園路線與活動安排。', null, null,
         { topics: ['justice', 'disability'] }]

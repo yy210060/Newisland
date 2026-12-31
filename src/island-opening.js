@@ -44,7 +44,8 @@ export function openIslands(){
     performance.mark('islands:drawn');
     map.classList.add('opening-done');
     meter.value=steps.length;
-    if(panel.contains(document.activeElement))map.querySelector('canvas')?.focus({preventScroll:true});
+    if(document.activeElement===status)map.querySelector('.map-overview')?.focus({preventScroll:true});
+    else if(panel.contains(document.activeElement))map.querySelector('canvas')?.focus({preventScroll:true});
     status.hidden=true;
     panel.hidden=true;
   }

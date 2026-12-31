@@ -61,6 +61,7 @@ const getFixture = (url, admin) => {
       high:30, low:20, windDirection:242, modelTime:'2026-12-27T12:00', fetchedAt:now};
     case '/api/life': return {now, epoch:now, accountedThrough:now,
       states:who ? states.filter(item=>item.id===who) : states, entries:[]};
+    case '/api/animals/directory': return {adoptionIds:[]};
     case '/api/animals': return {records:[]};
     case '/api/promo/claims':
     case '/api/residents': return {records:claims};
@@ -150,7 +151,7 @@ try {
       reducedMotion:'reduce', serviceWorkers:'block', acceptDownloads:false});
     const page = await context.newPage();
     page.setDefaultTimeout(4500);
-    let admin = false, step = 'start';
+    let admin = false, step = 'start', hasResident=true;
     const errors = new Set(), chinese = new Map(), overflow = new Map(), statesChecked = [], toggles = [];
     const error = msg => errors.add(step+' / '+msg);
     page.on('pageerror',e=>error(e.name+': '+e.message.slice(0,180)));
@@ -159,7 +160,7 @@ try {
       if (url.origin!==base) return route.abort('blockedbyclient');
       if (req.method()!=='GET') { error('Unexpected write blocked'); return route.abort('blockedbyclient'); }
       if (url.pathname.startsWith('/api/')) {
-        const json = getFixture(url,admin);
+        const json = url.pathname==='/api/residents'&&!hasResident ? {records:[]} : getFixture(url,admin);
         if (!json) error('No fixture for '+url.pathname);
         return route.fulfill({status:json ? 200 : 404,json:json ?? {} });
       }
@@ -456,7 +457,15 @@ try {
       await tab('islands');
       await tab('unclaimed');
       await modal('resident','#directory-list '+comm('person'));
+      if(await loc(comm('claim-resident')).count())error('A visitor who owns a resident was offered a second claim');
+      // Exercise a fresh visitor as well as the owner fixture without writing anything.
+      hasResident=false;
+      await goto('/','#viewport[data-mock-world]');
+      await tab('unclaimed');
+      await modal('new-visitor','#directory-list '+comm('person'));
       await modal('claim',comm('claim-resident'),'#claim-form');
+      hasResident=true;
+      await goto('/','#viewport[data-mock-world]');
       await tab('claimed');
       await modal('claimed-resident','#directory-list '+comm('person'));
       await modal('home-goods',comm('home-goods'));

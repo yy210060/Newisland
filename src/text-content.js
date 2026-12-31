@@ -1,3 +1,6 @@
+import {nearbyReading} from './city-reading.js';
+import {caseReading} from './rights-reading.js';
+import {programStudy} from './program-study.js';
 import {fieldTrip} from './field-trip.js';
 import {cityObservations} from './city-observations.js';
 import { sceneParagraphs } from './scene-descriptions.js';
@@ -28,6 +31,7 @@ export function textArticle(english=false,exhibits='') {
     ${island.id === memorialId ? contentNotice(memorialId, '<a class="source-link" href="#text-expression">略過本展，前往言論自由島</a>', true) : ''}
     <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
     ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
+    ${island.id==='soochow'?programStudy({english,selectable:true}):caseReading(island.id,{english,selectable:true})}
     ${cityObservations[island.id] ? `<h3 ${textBlock}>${esc(cityObservations[island.id].title)}</h3><p ${textBlock}>${esc(cityObservations[island.id].text)}</p>` : ''}
     ${island.id === memorialId ? '' : weeklyIssueArticle(island.id, { selectable:true })}
     ${newsArticle(island.id, false)}
@@ -49,11 +53,13 @@ export function textArticle(english=false,exhibits='') {
       <ul>${villageHomes.map(home => `<li><p ${textBlock}>${esc(home.name)}</p>${facilityLearning(home.id, true)}</li>`).join('')}</ul>
       ${externalLink(['竹富島傳統聚落的文化資產資料', villageSource], 'source-link')}
       ${places.filter(place => place.model !== 'village-home').map(place => {
+        const topic=nearbyReading(place.id);
+        const link=topic?`<a class="source-link" href="#text-${topic}-source"><span>${english?'Read the source':'原始文件導讀'}</span> · <span>${esc(islandById.get(topic).name)}</span></a>`:'';
         const reference = facilityReferences[place.id];
         const source = reference ? `<p ${textBlock}>${externalLink(reference, 'source-link')} ${esc(reference[2])}</p>`
           : place.source ? externalLink(['場景原型', place.source], 'source-link') : '';
         const harbor = place.id === 'naha-airport' ? `<h3 ${textBlock}>為什麼潮港海外島取材自沖繩？</h3><p ${textBlock}>${esc(harborOverview)}</p>` : '';
-        return `${harbor}<h3 ${textBlock}>${esc(place.name)}</h3><p ${textBlock}>${esc(place.intro)}</p>${facilityLearning(place.id, true)}${source}`;
+        return `${harbor}<h3 ${textBlock}>${esc(place.name)}</h3><p ${textBlock}>${esc(place.intro)}</p>${facilityLearning(place.id, true)}${link}${source}`;
       }).join('')}
       <h3 ${textBlock}>宣傳看板</h3>${facilityLearning('promo', true)}
     </section>

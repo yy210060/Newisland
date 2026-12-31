@@ -42,7 +42,8 @@ export const facilityCases = {
     title: '觀光列車的無障礙設計',
     context: '2025 年 5 月 · 臺灣',
     summary: '監察院調查指出，阿里山林鐵的福森號、栩悅號及臺鐵的鳴日號等觀光列車，在調查時未設置無障礙設施，規劃過程也未與身心障礙者團體代表研商。監察院因此糾正相關機關，指出無障礙與使用者參與應在規劃階段一併納入。',
-    sources: [['監察院 · 觀光列車無障礙設施糾正案', 'https://www.cy.gov.tw/News_Content.aspx?n=125&s=34050']],
+    sources: [['監察院 · 觀光列車無障礙設施糾正案', 'https://www.cy.gov.tw/CyBsBoxContent.aspx?n=134&s=49168'],
+      ['中央社 · 觀光列車糾正案', 'https://www.cna.com.tw/news/aipl/202505190159.aspx']],
     topics: ['disability']
   },
   'naha-airport': {
@@ -62,9 +63,9 @@ export const facilityCases = {
   ferry: {
     title: '澎湖輪從設計階段納入無障礙',
     context: '2023 年 9 月 · 高雄至馬公',
-    summary: '澎湖輪由高雄首航馬公。台灣航業在規劃時委託無障礙團體協助設計，船上配置電梯與無障礙房間。房間裡的開關高度考量輪椅使用者的伸手範圍，床鋪和衛浴也設有求助按鈕。',
+    summary: '澎湖輪由高雄首航馬公。台灣航業在規劃時委託無障礙團體協助設計，船上配置無障礙房間。房間裡的開關高度考量輪椅使用者的伸手範圍，床鋪和衛浴也設有求助按鈕。',
     sources: [
-      ['澎湖輪 · 首航與船舶設計', 'https://tnc-kao.com.tw/about/office'],
+      ['公視新聞網 · 澎湖輪首航', 'https://news.pts.org.tw/article/655334'],
       ['台灣航業 · 2023 永續報告書', 'https://www.taiwanline.com.tw/DATA/ESG/2023%E5%8F%B0%E8%88%AAESG%E5%A0%B1%E5%91%8A%E6%9B%B8.pdf']
     ],
     topics: ['disability']

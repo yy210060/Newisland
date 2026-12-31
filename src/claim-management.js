@@ -53,7 +53,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
         <button type="button" class="button secondary" data-promo="logout" data-value="claims">登出</button>
       </div>
       <div class="profile-note">
-        <strong translate="no">${esc(claims.get(gardenCat)?.nickname||catalog.find(a=>a.id===gardenCat).name)} · ${gardenCat}</strong>
+        <strong translate="no">${esc(claims.get(gardenCat)?.nickname||t(catalog.find(a=>a.id===gardenCat).name))} · ${gardenCat}</strong>
         <p>${!policy?.version?label('目前無法取得設定。','Setting unavailable.'):policy.open?label('開放領養','Open for adoption'):label('暫停領養','Adoptions closed')}
         · ${label('不影響既有認領或同住關係。','Existing profiles and companions are preserved.')}</p>
         <button type="button" class="button secondary" data-adoption ${policy?.version?'':'disabled'}>

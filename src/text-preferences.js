@@ -8,6 +8,12 @@ import { addTextSelection } from './text-selection.js';
 import { installPortraitAudio } from './figure-photos.js';
 
 recordArticles(weeklyIssue);
+if(english){
+  const [{programStudy},{caseReading}]=await Promise.all([import('./program-study.js'),import('./rights-reading.js')]);
+  for(const el of document.querySelectorAll('.case-reading'))el.outerHTML=caseReading(el.dataset.case,{english,selectable:true});
+  const paths=document.querySelector('.program-study');
+  if(paths)paths.outerHTML=programStudy({english,selectable:true});
+}
 
 if(english)for(const note of document.querySelectorAll('[data-walk-note]')){
   note.textContent=walkNote(note.dataset.walkNote,true);
