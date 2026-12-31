@@ -1,3 +1,4 @@
+import {shiftEntry} from './shift-entry.js';
 import {recordStudy} from './study-notes.js';
 import {installJoinEntries} from './join-entry.js';
 import {applyRoster,presetStyle} from './studio-data.js';
@@ -64,6 +65,7 @@ const settlementLate = (snapshot, now) => Number.isFinite(snapshot.accountedThro
 export function communityApp({ dialog, world, openPlace, openIsland, goToMap, showMapContext, resetMap, applyWeather, toast,
   with3D, isInkMap, focusPlaza }) {
   let profiles = new Map(), pets = new Map(), life = new Map(), weather = null;
+  const synced='資料已同步，其他訪客也能看見認領與留言。';
   let tab = 'representatives', query = '', view = '', connectivity = '正在連接共享名冊…';
   let plazaTopic = 'all', plazaNext = null, plazaRequest = 0, economyRequest = 0;
   const threadRequests = new WeakMap();
@@ -169,7 +171,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     }
     if (outcomes.every(outcome => outcome.status === 'fulfilled') && lastLife && Date.now() + lifeSkew - lastLife.now < 2 * lifeRefreshMs) {
       connectivity = settlementLate(lastLife, Date.now() + lifeSkew)
-        ? '居民行程已同步，帳本結算延後。' : '資料已同步，其他訪客也能看見認領與留言。';
+        ? '居民行程已同步，帳本結算延後。' : synced;
     } else {
       connectivity = lastLife ? '暫時無法同步部分共享資料，居民狀態顯示上次載入的版本。' : '部分共享資料暫時無法更新。可稍後重試。';
     }
@@ -251,7 +253,9 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       item.classList.toggle('selected', active);
       item.setAttribute('aria-pressed', String(active));
     }
-    $('#directory-status').textContent = connectivity;
+    $('#directory-status').textContent = tab==='economy'&&connectivity===synced
+      ? local('選一位居民，查看帳本或試算一班薪水。','Choose a resident to view their ledger or try a shift budget.')
+      : connectivity;
     let list;
     switch (tab) {
       case 'representatives':
@@ -850,11 +854,17 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     const item = residentsById.get(id);
     if (!item) return;
     const version = ++economyRequest;
-    present(named('{name}的島幣帳本', residentName(item)), `<p id="ledger-content" class="form-status" role="status">正在讀取島上日常…</p><div class="action-row">${button('跟著走', 'follow', id, 'primary')}${button('查看房間', 'resident-room', id)}${button('查看其他居民', 'directory', 'economy')}</div>`, 'ledger', true);
+    present(named('{name}的島幣帳本', residentName(item)), `<p id="ledger-content" class="form-status" role="status">正在讀取島上日常…</p>
+      ${shiftEntry(english,item.job.wage)}
+      <div class="action-row">${button('跟著走', 'follow', id, 'primary')}${button('查看房間', 'resident-room', id)}${button('查看其他居民', 'directory', 'economy')}</div>`, 'ledger', true);
     try {
       const data = await api(`life?resident=${encodeURIComponent(id)}`);
       if (view !== 'ledger' || version !== economyRequest || !root.open) return;
-      const state = data.states[0];
+      const state = data.states?.find(row=>row.id===id);
+      if(!state){
+        $('#ledger-content').textContent=local('帳本暫時無法同步，仍可使用生活試算。','Ledger unavailable. You can still try the budget.');
+        return;
+      }
       const entries = data.entries.length ? `<ol class="ledger">${data.entries.map(entry => `<li><span><strong>${esc(entry.kind === 'souvenir' ? entry.label.replace('沖繩紀念品', '潮港紀念品') : entry.label)}</strong><small>${formatter.format(entry.occurred)}</small></span><strong>${entry.amount > 0 ? '+' : ''}${entry.amount || '—'}</strong></li>`).join('')}</ol>` : '<p class="empty">起始餘額已建立，帳本會在居民完成活動後更新。</p>';
       life.set(item.id, state);
       world()?.setCollection(item.id, state.souvenirs ?? []);
@@ -862,8 +872,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       const newArea = document.createElement('div');
       newArea.innerHTML = `${settlementLate(data, data.now) ? `<p class="profile-note">帳本已結算至 ${formatter.format(data.accountedThrough)}，之後的交易會陸續補上。</p>` : ''}
         <dl class="facts ledger-totals"><div><dt>餘額</dt><dd>${state.balance} 島幣</dd></div><div><dt>收入</dt><dd>${state.income}</dd></div><div><dt>支出</dt><dd>${state.expenses}</dd></div><div><dt>活動</dt><dd>${state.activities} 次</dd></div></dl>
-        <p>${esc(state.phaseLabel)} · ${esc(placesById.get(state.destination)?.name ?? '')}</p><details><summary>島上日常與住宅</summary><p>職業：${esc(state.job)}。住所：${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室。休閒偏好：${esc(state.hobby)}。</p></details>${renderCollection(state.souvenirs)}${entries}`;
+        <p>${esc(state.phaseLabel)} · ${esc(placesById.get(state.destination)?.name ?? '')}</p><details><summary>島上日常與住宅</summary><p>職業：${esc(state.job)}。住所：${esc(placesById.get(item.home)?.name)} ${item.floor + 1} 樓 ${item.room} 室。休閒偏好：${esc(state.hobby)}。</p></details>`;
+      const entry=area.nextElementSibling;
       area.replaceWith(newArea);
+      // Keep the budget controls stable even when a slow ledger response arrives.
+      entry.insertAdjacentHTML('afterend',renderCollection(state.souvenirs)+entries);
     } catch (error) { if (view === 'ledger' && version === economyRequest) $('#ledger-content').textContent = error.message; }
   }
 

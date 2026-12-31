@@ -1,4 +1,5 @@
-import {nearbyReading} from './city-reading.js';
+import {budgetText,policies} from './shift-context.js';
+import {nearbyReading,readingAnchor,relatedCaseTitle} from './city-reading.js';
 import {caseReading} from './rights-reading.js';
 import {programStudy} from './program-study.js';
 import {fieldTrip} from './field-trip.js';
@@ -32,6 +33,7 @@ export function textArticle(english=false,exhibits='') {
     <p ${textBlock}>${esc(content[island.id].lead)}</p>${updatedNote(content[island.id].updated, true)}<p ${textBlock}>${externalLink(landmarks[island.id], 'source-link')} ${esc(landmarks[island.id][2])}</p>
     ${island.id === memorialId ? memorialCredits(content[island.id].scope, true) + '<p><a class="source-link" href="#text-figure-27">檔案閱覽館：閱讀雷震的生平</a></p>' : ''}
     ${island.id==='soochow'?programStudy({english,selectable:true}):caseReading(island.id,{english,selectable:true})}
+    ${island.id==='labor'?budgetText(english):''}
     ${cityObservations[island.id] ? `<h3 ${textBlock}>${esc(cityObservations[island.id].title)}</h3><p ${textBlock}>${esc(cityObservations[island.id].text)}</p>` : ''}
     ${island.id === memorialId ? '' : weeklyIssueArticle(island.id, { selectable:true })}
     ${newsArticle(island.id, false)}
@@ -53,13 +55,15 @@ export function textArticle(english=false,exhibits='') {
       <ul>${villageHomes.map(home => `<li><p ${textBlock}>${esc(home.name)}</p>${facilityLearning(home.id, true)}</li>`).join('')}</ul>
       ${externalLink(['竹富島傳統聚落的文化資產資料', villageSource], 'source-link')}
       ${places.filter(place => place.model !== 'village-home').map(place => {
-        const topic=nearbyReading(place.id);
-        const link=topic?`<a class="source-link" href="#text-${topic}-source"><span>${english?'Read the source':'原始文件導讀'}</span> · <span>${esc(islandById.get(topic).name)}</span></a>`:'';
+        const topic=nearbyReading(place.id),target=readingAnchor(place.id);
+        const policy=target.startsWith('text-policy-')&&policies[target.slice('text-policy-'.length)];
+        const title=policy?policy.labels[Number(english)]:relatedCaseTitle(place.id,english)||islandById.get(topic)?.name;
+        const link=target?`<a class="source-link" href="#${target}"><span>${english?'Read the source':'原始文件導讀'}</span> · <span>${esc(title)}</span></a>`:'';
         const reference = facilityReferences[place.id];
         const source = reference ? `<p ${textBlock}>${externalLink(reference, 'source-link')} ${esc(reference[2])}</p>`
           : place.source ? externalLink(['場景原型', place.source], 'source-link') : '';
         const harbor = place.id === 'naha-airport' ? `<h3 ${textBlock}>為什麼潮港海外島取材自沖繩？</h3><p ${textBlock}>${esc(harborOverview)}</p>` : '';
-        return `${harbor}<h3 ${textBlock}>${esc(place.name)}</h3><p ${textBlock}>${esc(place.intro)}</p>${facilityLearning(place.id, true)}${link}${source}`;
+        return `${harbor}<h3 ${textBlock}${place.id==='naha-airport'?' id="text-transport-naha-airport"':''}>${esc(place.name)}</h3><p ${textBlock}>${esc(place.intro)}</p>${facilityLearning(place.id, true)}${link}${source}`;
       }).join('')}
       <h3 ${textBlock}>宣傳看板</h3>${facilityLearning('promo', true)}
     </section>
@@ -71,7 +75,7 @@ export function textArticle(english=false,exhibits='') {
       <ul>${stations.map(station => `<li><p ${textBlock}>${esc(station.name)}</p>${facilityLearning('station-' + station.island, true)}</li>`).join('')}</ul>
       ${Object.entries(transportLabels).filter(([id]) => id !== 'rail' && id !== 'wheel').map(([id, label]) => {
         const note = facilityLearning(id, true);
-        return note ? `<h3 ${textBlock}>${esc(label)}</h3>${note}` : '';
+        return note ? `<h3 ${textBlock} id="text-transport-${id}">${esc(label)}</h3>${note}` : '';
       }).join('')}
     </section>
     <section id="text-trip" tabindex="-1"><h2 ${textBlock}>從校門出發</h2>

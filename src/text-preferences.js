@@ -9,7 +9,9 @@ import { installPortraitAudio } from './figure-photos.js';
 
 recordArticles(weeklyIssue);
 if(english){
-  const [{programStudy},{caseReading}]=await Promise.all([import('./program-study.js'),import('./rights-reading.js')]);
+  const [{programStudy},{caseReading},{budgetText}]=await Promise.all([import('./program-study.js'),import('./rights-reading.js'),import('./shift-context.js')]);
+  const example=document.querySelector('[data-budget-text]');
+  if(example)example.outerHTML=budgetText(true);
   for(const el of document.querySelectorAll('.case-reading'))el.outerHTML=caseReading(el.dataset.case,{english,selectable:true});
   const paths=document.querySelector('.program-study');
   if(paths)paths.outerHTML=programStudy({english,selectable:true});

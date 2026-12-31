@@ -1,8 +1,10 @@
 // Run against a Pages build. All API traffic stays in this browser fixture.
 import {chromium} from 'playwright';
+import {createRequire} from 'node:module';
 import {resolve,sep} from 'node:path';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {residents} from '../src/citizens.js';
 import {tour} from '../src/content.js';
 import {regions} from '../src/observatory-rules.js';
 import news from '../content/weekly-news.json' with {type:'json'};
@@ -28,6 +30,12 @@ try{
       if(host!==origin)return route.abort();
       if(route.request().method()!=='GET'){writes.push(pathname);return route.abort();}
       if(pathname.startsWith('/api/')){
+        const id=new URL(route.request().url()).searchParams.get('resident');
+        if(id&&pathname==='/api/life'){
+          const person=residents.find(item=>item.id===id);
+          return route.fulfill({json:{now:Date.now(),states:[{id,balance:120,income:0,expenses:0,activities:0,
+            phaseLabel:'在家休息',job:person.job.name,hobby:person.interest,destination:person.home,souvenirs:[]}],entries:[]}});
+        }
         const json={
           'observatory':{recommended:'hk',items:regions.map(id=>({id,key:id})),archives:[]},
           'weather':{temp:24,cloud:28,isDay:true,code:2,rain:0,wind:7,windDirection:242,fetchedAt:Date.now()},'weekly-news':news,'plaza':{entries:[]},'life':{epoch:1000,now:Date.now(),states:[],entries:[]},
@@ -45,7 +53,7 @@ try{
     await loc('.join-home').waitFor();
     await page.evaluate(()=>document.fonts.ready);
     await shot('home');
-    assert.deepEqual(files.filter(path=>/\/(rights-reading|rights-cases|program-study|field-book|text-content|observatory-ui)-.*\.js$/.test(path)),[]);
+    assert.deepEqual(files.filter(path=>/\/(shift-ui|shift-context|rights-reading|rights-cases|program-study|field-book|text-content|observatory-ui)-.*\.js$/.test(path)),[]);
     const bounds=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth,...Array.from(document.querySelectorAll('.rights-intro button')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.innerText)]);
     assert.ok(bounds[0]<=bounds[1]+1&&bounds.length===2,JSON.stringify(bounds));
     assert.equal(await loc('.study-routes button').count(),4);
@@ -160,6 +168,59 @@ try{
       assert.equal(await group.inputValue(),await loc('#plaza-filter').inputValue());
       await page.keyboard.press('Escape');
     }
+    if(stage>=9){
+      await page.evaluate(()=>document.querySelector('#issue-list [data-island=labor]').click());
+      await loc('#issue-detail .shift-choice summary').press('Enter');
+      await loc('#issue-detail [data-result=before]').waitFor();
+      await click('#issue-detail [data-action=close-detail]');
+      await click('#map .dock-people');
+      for(const [place,domain] of [['tower','mol.gov.tw'],['airport','news.pts.org.tw']]){
+        await click('[data-community=tab][data-value=places]');
+        await click('[data-community=place][data-value='+place+']');
+        await click('#dialog .nearby-reading>summary');
+        await loc('#dialog .nearby-reading a[href*="'+domain+'"]').first().waitFor();
+        if(en)assert.doesNotMatch(await loc('#dialog .nearby-reading').innerText(),/\p{Script=Han}/u);
+        await page.keyboard.press('Escape');
+        await click('#map .dock-people');
+      }
+      await click('[data-community=tab][data-value=economy]');
+      await click('#directory-list [data-community=ledger]');
+      const ledger=loc('.ledger-totals'),draft=loc('#dialog .shift-choice');
+      const initial=await ledger.innerText();
+      await draft.locator('summary').first().press('Enter');
+      const field=name=>draft.locator('[name='+name+']');
+      const after=draft.locator('[data-result=after]');
+      assert.equal(await field('wage').inputValue(),String(residents[0].job.wage));
+      assert.equal(await after.getAttribute('data-possible'),'true');
+      await shot('shift');
+      await after.scrollIntoViewIfNeeded();
+      await shot('balance');
+      await field('extra').check();
+      assert.equal(await after.getAttribute('data-possible'),'false');
+      await field('policy').selectOption('pass');
+      await field('home').selectOption('near');
+      await field('travel').selectOption('walk');
+      await field('wage').selectOption('38');
+      await field('repair').check();
+      await field('plan').selectOption('park');
+      await draft.locator('.shift-foot summary').press('Enter');
+      assert.match(await draft.locator('[data-policy] a').getAttribute('href'),/ntpc.gov.tw/);
+      if(en)assert.doesNotMatch(await draft.innerText(),/\p{Script=Han}/u);
+      if(width===390||width===360){
+        await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
+        const findings=await draft.evaluate(async el=>(await axe.run(el,{
+          runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}
+        })).violations.map(v=>[v.id,v.nodes.map(node=>node.target)]));
+        assert.deepEqual(findings,[]);
+      }
+      await draft.locator('[type=reset]').click();
+      assert.equal(await field('extra').isChecked(),false);
+      assert.equal(await field('home').inputValue(),'far');
+      await draft.locator('[data-result=after][data-possible=true]').waitFor();
+      assert.equal(await after.getAttribute('data-possible'),'true');
+      assert.equal(await ledger.innerText(),initial);
+      await page.keyboard.press('Escape');
+    }
     if(stage>=8){
       await page.evaluate(()=>localStorage.setItem('scu-atlas-access-v1',JSON.stringify({size:'max',contrast:true})));
       const start=files.length;
@@ -167,6 +228,15 @@ try{
       await loc('#selectable-text').waitFor({state:'attached'});
       assert.equal(await loc('.case-reading').count(),11);
       assert.equal(await loc('.program-path').count(),5);
+      if(stage>=9){
+        assert.equal(await loc('[data-budget-text] a').count(),4);
+        const references=loc('a[href^="#text-transport-"],a[href^="#text-policy-"]');
+        const names=await references.allTextContents();
+        assert.equal(names.length,5);
+        assert.equal(new Set(names).size,5);
+        if(en)assert.doesNotMatch(names.join(''),/\p{Script=Han}/u);
+        if(en)assert.doesNotMatch(await loc('[data-budget-text]').innerText(),/\p{Script=Han}/u);
+      }
       const link=loc('a[href^="#text-"][href$="-source"]').first();
       if(en)assert.doesNotMatch(await link.innerText(),/\p{Script=Han}/u);
       await link.click();
@@ -187,6 +257,14 @@ try{
       await page.goto(origin+'/'+url);
       await loc('.join-home').waitFor();
       await shot('contrast');
+      if(stage>=9){
+        await page.evaluate(()=>document.querySelector('#issue-list [data-island=labor]').click());
+        await loc('#issue-detail .shift-choice>summary').press('Enter');
+        await loc('#issue-detail .shift-form').waitFor();
+        await loc('#issue-detail .shift-form select').first().focus();
+        await shot('shift-large');
+        assert.ok(await loc('#issue-detail .shift-form').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      }
       const over=await page.evaluate(()=>Array.from(document.querySelectorAll('.rights-intro button')).filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.innerText));
       assert.deepEqual(over,[]);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

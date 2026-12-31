@@ -86,3 +86,5 @@ html:not(.high-contrast) #main .rights-intro .intro-buttons .button:hover{backgr
 :root.high-contrast :is(.case-reading,.program-study,.nearby-reading,[data-plaza-reading]) :is(a,summary,p,strong,button){
   color:var(--ink);background:var(--surface);border-color:var(--ink)
 }
+.shift-choice{margin:.6em 0;border:1px solid var(--teal);border-radius:10px;background:var(--surface);color:var(--ink)}
+.shift-choice>summary{padding:.65em .7em;font-weight:700;line-height:1.5;min-height:44px;color:var(--teal-deep);cursor:pointer}

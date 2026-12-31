@@ -32,6 +32,20 @@ export function updatedNote(date, selectable = false) {
 export const villageOverview = '紅瓦村島是取材自竹富島的虛構聚落。白砂巷道旁可見紅瓦屋頂、低矮的石牆和庭院植栽。村內十間民宅各有兩間臥室。';
 export const villageSource = 'https://kunishitei.bunka.go.jp/bsys/maindetails/103/41';
 
+export function villageHomeSummary(home, reference, english = false) {
+  const rooms = esc(home.rooms);
+  const label = english ? `Village home · ${rooms} private suites, one per resident`
+    : `${esc(home.type)} · ${rooms} 間獨立套房，每人一間`;
+  const source = externalLink([english ? 'Taketomi Island, Okinawa' : reference[0], reference[1]], 'source-link');
+  const story = english
+    ? `Red Tile Village is a fictional settlement inspired by ${source}. Look for Ryukyuan red tiles, low coral stone walls and white-sand lanes.`
+    : `紅瓦村是取材自${source}的虛構聚落。沿途可以看到${esc(reference[2])}。`;
+  return `<p class="detail-meta" translate="no">${label}</p>
+    <details class="scene-reading" translate="no"><summary>${english ? 'What inspired the village?' : '紅瓦村的建築原型'}</summary>
+      <p>${story}</p>
+    </details>`;
+}
+
 export const harborOverview = '潮港海外島取材自沖繩那霸。從琉球王國的歷史到跨海移居的故事，這些港口街區讓人看見人的移動如何改變語言、工作與社區生活。島上的設施與人物活動是教學情境。';
 
 export function facilityLearning(id, selectable = false, chapters = false) {

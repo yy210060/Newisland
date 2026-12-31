@@ -1,3 +1,4 @@
+import {mountShift,shiftEntry} from './shift-entry.js';
 import {recordStudy} from './study-notes.js';
 import {offerReading} from './city-reading.js';
 import {sportsActions} from './play/entrances.js';
@@ -32,7 +33,7 @@ import { facilityReferences, landmarks } from './building-references.js';
 import { icon, installIcons } from './icons.js';
 import { badge } from './enamel.js';
 import enamelArt from './enamel.svg?raw';
-import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageOverview } from './editorial.js';
+import { contentNotice, facilityLearning, harborOverview, memorialCredits, nodeNotes, updatedNote, villageHomeSummary } from './editorial.js';
 import { figuresById, residentsById } from './citizens.js';
 import { memorialId, memorialSetting, memorialChapterSetting } from './memorial.js';
 import { addTextSelection, readableText } from './text-selection.js';
@@ -729,7 +730,7 @@ function renderDetail(revisit=false) {
       :import('./rights-reading.js').then(m=>m.caseReading(island.id,{english}));
     void materials.then(html=>{
       if(!panel.isConnected)return;
-      panel.innerHTML=html;
+      panel.innerHTML=html+(island.id==='labor'?shiftEntry(english):'');
       if(revisit){
         const entry=$('.case-entry',panel);
         if(entry){entry.open=true;$('summary',entry).focus();}
@@ -952,15 +953,16 @@ function openPlace(id, floor = null) {
     return;
   }
   const ref = facilityReferences[id] ?? (place.source ? [place.name, place.source, place.intro] : null);
-  const overview = id === 'naha-airport' ? harborOverview : place.model === 'village-home' ? villageOverview : '';
+  const overview = id === 'naha-airport' ? harborOverview : '';
+  const villageHome = place.model === 'village-home';
   const note=venueNote(id,world?.venueTime ?? Date.now(),english);
-  showDialog(place.name, `<p class="detail-meta">${place.type}</p><p>${place.intro}</p>
+  showDialog(place.name, `${villageHome ? villageHomeSummary(place, ref, english) : `<p class="detail-meta">${place.type}</p><p>${place.intro}</p>`}
     ${walking?'':sportsActions(id,english)}
     ${note?`<p class="profile-note">${escapeHtml(note)}</p>`:''}
     ${overview ? `<p class="profile-note">${escapeHtml(overview)}</p>` : ''}${facilityLearning(id, false, mapStyle === 'ink')}
     ${community.servicePanel(id)}${id === 'airport' || id === 'naha-airport' ? community.travelPanel() : ''}
     ${id === 'souvenir-shop' ? `<dl class="facts">${Object.values(souvenirs).map(item => `<div><dt>${escapeHtml(item.name)}</dt><dd>${item.price} 島幣</dd></div>`).join('')}</dl>` : ''}
-    ${ref ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
+    ${ref && !villageHome ? `<p class="profile-note">場景原型　${externalLink(ref, 'source-link')}<br>${escapeHtml(ref[2])}</p>` : ''}
     <div class="action-row">${pin(id)}${visit}
     ${id === 'lookout' ? '<button class="button secondary" data-action="scenic-photo" data-site="lookout">從這裡取景</button>' : ''}
     ${id === 'yanbaru' ? '<button class="button secondary" data-action="yanbaru-photo">從觀景台眺望</button>' : ''}
@@ -1199,6 +1201,7 @@ document.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('toggle',({target})=>{
+  if(target.open&&target.matches('.shift-choice'))void mountShift(target,english);
   if(target.open&&target.matches('.case-entry'))recordStudy({type:'case',id:target.closest('[data-case]').dataset.case});
 },true);
 document.addEventListener('observatory:read',({detail})=>recordStudy({...detail,type:'world'}));

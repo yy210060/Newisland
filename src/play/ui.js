@@ -203,7 +203,6 @@ export function bindPlay({tray,walker,scene,en,button,leave,fish}){
     const row=make(area,'div','play-row');
     btn(row,t('繼續','Resume'),hud,'main','go').dataset.resume='yes';
     btn(row,t('重新開始','Restart'),()=>start(mode));
-    offerReading(area,selected.id,en,'activity');
   }
   function results(text,partner,watch){
     queueMicrotask(()=>{
