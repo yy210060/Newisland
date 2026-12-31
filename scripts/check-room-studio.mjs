@@ -67,7 +67,68 @@ try {
       assert.deepEqual(overflow,[],name);
       await page.screenshot({path:resolve(output,device+'-'+name+'.jpg'),type:'jpeg',quality:90});
     }
+    const zoomLevel=()=>page.locator('#zoom-level').evaluate(el=>parseInt(el.textContent,10));
+    const checkZoom=async(before,increase)=>{
+      await page.waitForFunction(({before,increase})=>{
+        const now=parseInt(document.querySelector('#zoom-level').textContent,10);
+        return increase?now>before:now<before;
+      },{before,increase},{timeout:30000});
+    };
+    async function checkMap(){
+      await page.waitForSelector('.island-studio',{state:'detached'});
+      assert.equal(await page.locator('dialog[open]').count(),0,'exit leaves no modal intercepting the map');
+      const initial=await zoomLevel();
+      await click('[data-action=zoom-in]');await checkZoom(initial,true);
+      const zoomed=await zoomLevel();
+      await click('[data-action=zoom-out]');await checkZoom(zoomed,false);
+    }
+    async function gesture(){
+      const canvas=page.locator('#viewport canvas');
+      await canvas.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      const point=await canvas.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        for(const row of [.58,.71,.47,.64])for(const col of [.32,.63,.45,.54,.73]){
+          const x=Math.round(rect.left+rect.width*col),y=Math.round(rect.top+rect.height*row);
+          if([-16,0,16].every(dx=>document.elementFromPoint(x+dx,y)===el))return {x,y};
+        }
+      });
+      assert.ok(point);
+      const before=await zoomLevel();
+      if(mobile){
+        const touch=await page.context().newCDPSession(page);
+        const pinch=(type,w)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:w?
+          [-w,w].map((dx,id)=>({x:point.x+dx,y:point.y,id})):[]});
+        await pinch('touchStart',16);await pinch('touchMove',20);await pinch('touchMove',24);
+        await pinch('touchEnd');await touch.detach();
+      }else{
+        await page.mouse.move(point.x,point.y);await page.mouse.wheel(0,-220);
+      }
+      await checkZoom(before,true);
+    }
+    async function checkExit(){
+      await page.waitForSelector('#map.opening-done');
+      const entry='[data-join-entry=map]';
+      await click(entry);await c('join-try');
+      await page.waitForSelector('.studio-view canvas');
+      assert.equal(await page.locator('dialog[open]').count(),1);
+      await click('[data-key=height][aria-pressed=false]');
+      await click('[data-ui=close]');await click('[data-ui=resume]');
+      await click('[data-ui=close]');await click('[data-ui=discard]');
+      await checkMap();await gesture();await shot('after-discard');
+      await click(entry);await c('join-try');await page.waitForSelector('.island-studio[open]');
+      await page.keyboard.press('Escape');await checkMap();
+      await click(entry);await c('join-try');await click('.studio-commit');
+      await page.waitForSelector('#dialog[open] #claim-form');
+      await page.fill('#claim-form [name=nickname]','Draft only');
+      await c('draft-style');await click('[data-ui=close]');await checkMap();
+      await click(entry);await c('join-claim');
+      assert.equal(await page.inputValue('#claim-form [name=nickname]'),'Draft only');
+      await click('[data-action=close-dialog]');
+      assert.deepEqual(changes,[]);
+      console.log(device,'verified discard, Escape, form return and map zoom');
+    }
     try{
+      await checkExit();
       await click('[data-action="people"]:visible');
       await click('[data-community="tab"][data-value="unclaimed"]');
       await click('[data-community="person"][data-value="resident-02"]');
@@ -84,6 +145,10 @@ try {
       await click('#claim-form [name=save]');
       await page.waitForSelector('[data-community=home-studio]');
       assert.ok(!requests.some(s=>s.includes('furniture-cards')||s.includes('/room-studio-')));
+      await c('style-studio');await click('[data-key=height][aria-pressed=false]');
+      await page.keyboard.press('Escape');await click('[data-ui=discard]');await checkMap();
+      assert.deepEqual(changes,[['POST','/api/residents',201]]);
+      await click('[data-join-entry=map]');await c('person');
       await c('home-studio');await page.waitForSelector('.studio-view canvas');await shot('editor');
       assert.ok(!requests.some(s=>s.includes('furniture-cards')));
       await click('[data-empty]');
@@ -124,7 +189,7 @@ try {
       await page.waitForSelector('#floor-picker');await page.waitForTimeout(4200);await shot('cut');
       await page.selectOption('#floor-picker','resident-01');await page.waitForTimeout(1500);await shot('other');
       assert.deepEqual(changes,[['POST','/api/residents',201],['PUT','/api/studio',200]]);
-      assert.equal(await page.locator('[data-island-studio]').count(),0);
+      assert.equal(await page.locator('.island-studio').count(),0);
       console.log(device,'checked creation, save, visit, lesson and floor switch');
       assert.deepEqual(issues,[]);
     }catch(e){console.log((await page.locator('body').innerText()).slice(-350));await shot('error');throw e;}

@@ -44,8 +44,24 @@ async function check(mobile) {
   const button = name => page.getByRole('button', { name, exact: true });
   const row = id => page.locator(`[data-claim="${id}"]`);
   const textFits = async () => assert.ok(await page.locator('#dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  async function petProfile(open) {
+    await page.locator('[data-action="people"]:visible').first().click();
+    await page.locator('[data-community="tab"][data-value="animals"]').click();
+    const cat = page.locator('[data-community="animal"][data-value="pet-7"]');
+    await cat.waitFor();
+    assert.equal(await page.locator('[data-community="animal"]').count(), 12);
+    if (!open) assert.doesNotMatch(await cat.innerText(), /等待認領|暫停領養/);
+    await cat.click();
+    assert.ok(await page.locator('[data-community="follow"][data-value="pet-7"]').isEnabled());
+    const claim = page.locator('[data-community="claim-animal"][data-value="pet-7"]');
+    if (open) await claim.waitFor();
+    else assert.equal(await claim.count(), 0);
+    await textFits();
+    await page.locator('#dialog [data-action="close-dialog"]').click();
+  }
   try {
     await page.goto(base.href);
+    await petProfile(false);
     await button('管理認領名單').click();
     await page.getByLabel('帳號').fill('admin');
     await page.getByLabel('密碼').fill(password);
@@ -58,6 +74,9 @@ async function check(mobile) {
     await button('開放領養').click();
     await button('暫停領養').waitFor();
     assert.equal(await row('pet-7').isDisabled(),false);
+    await page.locator('#dialog [data-action="close-dialog"]').click();
+    await petProfile(true);
+    await button('管理認領名單').click();
     await button('暫停領養').click();
     await button('開放領養').waitFor();
     assert.equal(await row('pet-7').isDisabled(),true);

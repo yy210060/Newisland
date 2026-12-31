@@ -1409,7 +1409,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   }
   function renderFrame(time) {
     // The modal has its own demand-rendered canvas. Avoid drawing two worlds.
-    if(document.documentElement.dataset.islandStudio){lastFrame=time;return;}
+    if(document.getElementById('island-studio')?.open){lastFrame=time;return;}
     const deadline = frameDeadline(time, nextFrame, budget.interval);
     if (deadline === null) return;
     nextFrame = deadline;

@@ -4,6 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import worker from '../worker/worker.js';
 import {database} from '../scripts/qa-database.mjs';
 import {gardenCat as id} from '../src/pet-home.js';
+import {animals as catalog} from '../src/citizens.js';
 
 const manage='/api/promo/claims',policy=manage+'/adoption',animals='/api/animals';
 async function fixture(){
@@ -28,13 +29,18 @@ async function fixture(){
   const admin=(method,data)=>api(manage,method,data,session);
   const toggle=(open,version='initial')=>api(policy,'PUT',{open,version},session);
   const rows=()=>db.sql.prepare('SELECT * FROM claims ORDER BY item').all();
-  const listed=async()=>(await (await api(animals+'/directory')).json()).ids.includes(id);
-  return {env,api,admin,toggle,rows,listed};
+  const checkDirectory=async(open)=>{
+    const {ids,adoptionIds}=await (await api(animals+'/directory')).json();
+    const all=catalog.map(item=>item.id);
+    assert.deepEqual(ids,all);
+    assert.deepEqual(adoptionIds,all.filter(item=>open||item!==id));
+  };
+  return {env,api,admin,toggle,rows,checkDirectory};
 }
 
-test('hidden by default and after storage failure, including manual registration and reassignment',async()=>{
-  const {api,admin,env,listed,rows}=await fixture();
-  assert.equal(await listed(),false);
+test('the full pet directory stays visible when adoption is closed or policy storage fails',async()=>{
+  const {api,admin,env,checkDirectory,rows}=await fixture();
+  await checkDirectory(false);
   assert.equal((await api(policy,'PUT',{open:true,version:'initial'})).status,401);
   const other={id:'pet-1',nickname:'Other'};
   assert.equal((await api(animals,'POST',other)).status,201);
@@ -43,7 +49,7 @@ test('hidden by default and after storage failure, including manual registration
   assert.deepEqual(garden,{open:false,version:'initial'});
   for(const storage of [env.PROMO_MEDIA,undefined,{get(){throw Error('offline');}}]){
     env.PROMO_MEDIA=storage;
-    assert.equal(await listed(),false);
+    await checkDirectory(false);
     assert.equal((await api(animals,'POST',{id,nickname:'Test'})).status,409);
     assert.equal((await admin('POST',{id,nickname:'Test'})).status,409);
     assert.equal((await admin('PUT',{...records[0],target:id})).status,409);
@@ -51,24 +57,27 @@ test('hidden by default and after storage failure, including manual registration
   }
 });
 test('only an explicit, fresh admin change opens adoption, closing preserves ownership, note and companion',async()=>{
-  const {api,admin,toggle,listed,rows}=await fixture();
+  const {api,admin,toggle,checkDirectory,rows}=await fixture();
   const draft={id,nickname:'Example',note:'No edits'};
   const first=await api('/api/residents','POST',{id:'resident-02',nickname:'Resident'});
   const owner=first.headers.get('set-cookie').split(';')[0];
   const resident=rows();
   assert.equal((await toggle('true')).status,400);
   const on=await (await toggle(true)).json();
-  assert.equal(await listed(),true);
+  await checkDirectory(true);
   assert.equal((await toggle(false)).status,409);
   assert.deepEqual(rows(),resident);
   assert.equal((await api(animals,'POST',draft,owner)).status,201);
   const before=rows();
   assert.equal((await toggle(false,on.version)).status,200);
-  assert.equal(await listed(),false);
+  await checkDirectory(false);
   assert.deepEqual(rows(),before);
+  assert.deepEqual((await (await api(animals)).json()).records,
+    [{...draft,companion:'resident-02',mine:false}]);
   assert.deepEqual((await (await api(animals,'GET',undefined,owner)).json()).records,
     [{...draft,companion:'resident-02',mine:true}]);
   assert.equal((await api(animals,'DELETE',{id},owner)).status,200);
+  await checkDirectory(false);
   assert.equal((await api(animals,'POST',draft)).status,409);
   assert.deepEqual(rows(),resident);
   const {garden}=await (await admin()).json();

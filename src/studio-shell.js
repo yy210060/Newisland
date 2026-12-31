@@ -20,6 +20,7 @@ export const tool=(id,label,symbol)=>`<button type="button" class="studio-icon" 
 export function studioShell({title,subtitle,kind,en,saveLabel,initial,apply,onClose}){
   const t=(a,b)=>en?b:a;
   const el=document.createElement('dialog');
+  el.id='island-studio';
   el.className='island-studio studio-'+kind;
   el.setAttribute('translate','no');
   el.setAttribute('aria-labelledby','studio-heading');
@@ -88,7 +89,6 @@ export function studioShell({title,subtitle,kind,en,saveLabel,initial,apply,onCl
   function close(){
     if(done)return;
     done=true;actions.abort();
-    delete document.documentElement.dataset.islandStudio;
     el.close();el.remove();onClose?.();
   }
   find('close').onclick=exit;
@@ -118,6 +118,6 @@ export function studioShell({title,subtitle,kind,en,saveLabel,initial,apply,onCl
   // Remain inside the active fullscreen root. In street view, clicking
   // outside the map would otherwise tear down the current walk.
   (document.fullscreenElement??document.querySelector('#map')??document.body).append(el);
-  sync();el.showModal();document.documentElement.dataset.islandStudio=kind;find('close').focus();
+  sync();el.showModal();find('close').focus();
   return api;
 }

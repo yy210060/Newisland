@@ -183,13 +183,15 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     dialog(name, body, literalTitle);
   }
 
-  let gardenListed=false, availabilityRequest=0;
+  let gardenAdoptionOpen=false, availabilityRequest=0;
+  const permitsAdoption=id=>id!==gardenCat||gardenAdoptionOpen;
   function checkAvailability(id){
     const request=++availabilityRequest;
-    gardenListed=false;
-    void api('animals/directory').then(({ids})=>{
-      if(request!==availabilityRequest||!root.open||!ids?.includes(gardenCat))return;
-      gardenListed=true;
+    gardenAdoptionOpen=false;
+    if(pets.has(gardenCat))return;
+    void api('animals/directory').then(({adoptionIds})=>{
+      if(request!==availabilityRequest||!root.open||!adoptionIds?.includes(gardenCat))return;
+      gardenAdoptionOpen=true;
       if(id===gardenCat&&view==='animal'&&root.querySelector('[data-community="follow"]')?.dataset.value===id)
         animal(id,true);
       if(view==='people'&&tab==='animals'&&$('#directory-list'))renderDirectory();
@@ -276,12 +278,12 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
           }))
         ); break;
       case 'animals':
-        list = animals.filter(a=>a.id!==gardenCat||gardenListed||pets.get(a.id)?.mine).map(item => {
+        list = animals.map(item => {
           const claim = pets.get(item.id);
           const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
           const species = item.kind === 'dog' ? '狗' : '貓';
-          const status = claim?.mine ? '由你認領' : claim ? '已認領' : '等待認領';
-          const caption = companion ? named(`${species} · ${status} · 與{name}同住`, companion) : t(`${species} · ${status}`);
+          const status = claim?.mine ? '由你認領' : claim ? '已認領' : permitsAdoption(item.id) ? '等待認領' : '';
+          const caption = companion ? named(`${species} · ${status} · 與{name}同住`, companion) : t(status ? `${species} · ${status}` : species);
           return { id: item.id, title: item.name, caption, action: 'animal', color: item.color, symbol: species };
         }); break;
       case 'economy':
@@ -406,15 +408,15 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     if (!item) return;
     const claim = pets.get(id);
     if(id===gardenCat&&!claim&&!checked)checkAvailability(id);
-    const listed=id!==gardenCat||gardenListed;
+    const canAdopt=!claim&&permitsAdoption(id);
     const companion = nameFor(profiles.get(claim?.companion)) ?? t(residentsById.get(claim?.companion)?.name);
     present(nameFor(claim) ?? item.name, `
       <p class="detail-meta">${item.kind === 'dog' ? '島上小狗' : '島上小貓'} · ${esc(topicLabel(petHome(item)))}</p>
       <p${claim?.note ? ' translate="no"' : ''}>${esc(claim?.note || '會在島上散步，也會在地景旁休息。')}</p>
-      ${companion||listed?`<p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>`:''}
+      ${companion||permitsAdoption(id)?`<p translate="no">${companion ? esc(named('與{name}一起生活。居民搭乘交通工具時，毛孩會在陸地等候。', companion)) : t('同一個瀏覽器認領居民和毛孩後，牠就會陪著居民生活。')}</p>`:''}
       <div class="action-row">
         ${button('去看看', 'follow', id, 'primary')}
-        ${(!claim&&listed) || claim?.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
+        ${canAdopt || claim?.mine ? button(claim ? '編輯毛孩資料' : '認領這隻毛孩', 'claim-animal', id) : ''}
         ${button('返回名冊', 'directory', 'animals')}
       </div>`, 'animal', Boolean(nameFor(claim)));
   }
@@ -432,11 +434,16 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
 
   const local=(zh,en)=>english?en:zh;
   const drafts=new WeakMap();
-  let openingStudio=false;
+  // Keep at most one unfinished form in this tab while trying on clothes.
+  // Its existing fields stay private and are never submitted by the editor.
+  let openingStudio=false,suspendedClaim=null;
   async function launch(id,part,form){
     if(openingStudio||document.querySelector('.island-studio[open]'))return;
     const target=residentsById.get(id),mine=profiles.get(id)?.mine;
-    if(!target||(!mine&&!form&&part!=='visit'))return;
+    const tryOn=part==='try-on';
+    if(!target||(!mine&&!form&&!tryOn&&part!=='visit'))return;
+    if(tryOn&&profiles.has(id))return;
+    const source=root.open?$('#dialog-body').firstElementChild:null;
     openingStudio=true;
     const trigger=document.activeElement;
     trigger?.setAttribute('aria-busy','true');
@@ -456,13 +463,26 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         if(picker?.value===id)picker.dispatchEvent(new Event('change'));
         toast(local('設計已儲存','Design saved'));
       };
-      if(part==='style'){
+      if(part==='style'||tryOn){
         const {styleStudio}=await import('./style-studio.js');
-        if(form&&(!form.isConnected||!root.open))return;
-        const initial=form?drafts.get(form):data.style;
-        styleStudio({person:target,en:english,initial,draft:!!form,apply:form?(style,image)=>{
-          drafts.set(form,style);
-          const selector=form.elements.outfit;
+        // The visitor may have closed or replaced the source dialog during
+        // the dynamic import. Never reopen it over a different activity.
+        if(source&&(!root.open||!source.isConnected))return;
+        if(form&&!form.isConnected)return;
+        const draft=!!form||tryOn;
+        if(draft&&profiles.has(id))return;
+        const initial=form?drafts.get(form):tryOn?presetStyle(target):data.style;
+        // Show only one modal. Leaving the studio via X, Escape or discard
+        // returns control to the original camera without an extra close.
+        if(form)suspendedClaim=form;
+        if(root.open)root.close();
+        styleStudio({person:target,en:english,initial,draft,apply:draft?(style,image)=>{
+          if(profiles.has(id)||[...profiles.values()].some(p=>p.mine))
+            throw Error(local('認領名單已變動，請重新選擇。','The roster changed. Please choose again.'));
+          const claim=claimForm('resident',id,tryOn||!!form?.dataset.join,true);
+          if(!claim)throw Error(failed);
+          drafts.set(claim,style);
+          const selector=claim.elements.outfit;
           selector.closest('label').hidden=true;
           selector.value=Object.hasOwn(outfits,style.daily.shirt)?style.daily.shirt:target.outfit;
           const preview=$('#outfit-art');
@@ -501,11 +521,11 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
   }
 
 
-  function claimForm(kind, id, fromJoin=false) {
+  function claimForm(kind, id, fromJoin=false,applyingLook=false) {
     const pet = kind === 'animal';
     const item = (pet ? animalsById : residentsById).get(id);
     const previous = (pet ? pets : profiles).get(id);
-    if (!item || (previous && !previous.mine) || (id===gardenCat&&!previous&&!gardenListed)) return;
+    if (!item || (previous && !previous.mine) || (pet&&!previous&&!permitsAdoption(id))) return;
     const draft=!pet&&!previous?presetStyle(item):null;
     const initialOutfit = previous?.outfit ?? (outfits[draft?.daily.shirt]?draft.daily.shirt:item.outfit);
     present(previous ? '編輯認領資料' : (pet ? '認領毛孩' : '認領居民'), `
@@ -521,12 +541,27 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
           ${previous ? button('解除認領', 'confirm-release', id) : ''}${button('返回', fromJoin?'join-open':pet ? 'animal' : 'person', id)}</div>
       </form>`, 'claim');
     if (!pet){
-      const form=$('#claim-form');
+      let form=$('#claim-form');
+      if(draft&&suspendedClaim?.dataset.id===id){
+        // Bring back the previous fields and its original, unapplied look.
+        // Keep the return link consistent with this visit's entry point.
+        suspendedClaim.querySelector('.action-row').replaceWith(form.querySelector('.action-row'));
+        form.replaceWith(suspendedClaim);
+        form=suspendedClaim;
+        suspendedClaim=null;
+        if(fromJoin)form.dataset.join='true';
+        else delete form.dataset.join;
+        if(!applyingLook&&!form.elements.outfit.closest('label').hidden)
+          world()?.previewOutfit(id,form.elements.outfit.value);
+        return form;
+      }
+      suspendedClaim=null;
       if(fromJoin)form.dataset.join='true';
       if(draft)drafts.set(form,draft);
       if(previous?.style||draft&&!outfits[draft.daily.shirt])form.elements.outfit.closest('label').hidden=true;
       form.elements.outfit.value=initialOutfit;
-      updateOutfitPreview(item, initialOutfit);
+      if(!applyingLook)updateOutfitPreview(item, initialOutfit);
+      return form;
     }
   }
 
@@ -1242,7 +1277,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
     else void submitReply(event.target);
   });
 
-  root.addEventListener('close', () => world()?.previewOutfit(null));
+  root.addEventListener('close', () => { if(!root.open)world()?.previewOutfit(null); });
 
   root.addEventListener('change', event => {
     if (event.target.matches('#claim-form select[name="outfit"]')) {
@@ -1288,8 +1323,8 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
         break;
       case 'join-claim': case 'join-try': {
         if(rosterState!=='ready'||profiles.has(id)){void openJoining();break;}
-        claimForm('resident',id,true);
-        if(item.dataset.community==='join-try'&&view==='claim')void launch(id,'style',$('#claim-form'));
+        if(item.dataset.community==='join-try')void launch(id,'try-on');
+        else claimForm('resident',id,true);
         break;
       }
       case 'join-play':
@@ -1377,7 +1412,7 @@ export function communityApp({ dialog, world, openPlace, openIsland, goToMap, sh
       case 'refresh-weather': void refreshWeather(); break;
     }
   });
-  root.addEventListener('close', () => { view = ''; });
+  root.addEventListener('close', () => { if(!root.open)view = ''; });
   const railTimer = setInterval(() => { updateRail(); updateServices(); }, 1500);
   root.addEventListener('atlas-dispose', () => { clearTimeout(westTimer); clearInterval(railTimer); clearInterval(timer); clearInterval(weatherTimer); }, { once: true });
 

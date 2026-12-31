@@ -341,10 +341,11 @@ export default {
       }
       if (url.pathname === '/api/residents') return await claims(request, env.DB, 'resident');
       if (url.pathname === '/api/animals/directory' && request.method==='GET') {
-        // Only a directory visit requires a policy read. The regular sync of
-        // companion records stays identical for existing residents and pets.
+        // Everyone can visit every pet. Adoption eligibility is separate from
+        // the public roster and still requires a vacancy in the claims table.
         const {open}=await gardenPolicy(env.PROMO_MEDIA);
-        return json({ids:animals.map(item=>item.id).filter(id=>id!==gardenCat||open)});
+        const ids=animals.map(item=>item.id);
+        return json({ids,adoptionIds:ids.filter(id=>id!==gardenCat||open)});
       }
       if (url.pathname === '/api/animals') return await claims(request, env.DB, 'animal',env.PROMO_MEDIA);
       const plazaPath = moderationPath ? '/api' + url.pathname.slice('/api/promo'.length) : url.pathname;

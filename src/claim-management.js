@@ -75,7 +75,7 @@ export function claimManagement({ api, show, claimFields, refreshShared }) {
     const toggle=$('[data-adoption]',area);
     toggle.onclick=async()=>{
       const open=!policy.open;
-      if(open&&!window.confirm(label('將她列回公開名冊，若未被認領就可領養。確定開放？','List her publicly and allow adoption when unclaimed?')))return;
+      if(open&&!window.confirm(label('開放後，若她尚未被認領，訪客就可以領養她。確定開放？','Allow visitors to adopt her when unclaimed?')))return;
       toggle.disabled=true;
       try{
         await api(endpoint+'/adoption','PUT',{open,version:policy.version});
