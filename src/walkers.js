@@ -905,13 +905,13 @@ export function createWalkers(transit, invalidate, signals) {
     group, update, targets, ready: peopleArt.ready, positions: [...peopleAt.values()],
     gardenPet,
     preparePets(target){petArt.prepare(target,petsAt);},
-    showDetails(target, close, followed, view, compact=false) {
+    showDetails(target, close, followed, view, compact=false,overview=false) {
       const light=compact && !close && !cutaway;
       const changed=compactMap!==light || light && tracking!==followed;
       compactMap=light;
       tracking=followed;
       if (light) mapCenter.copy(target);
-      const peopleChanged = peopleArt.show(peopleAt, view, followed) || changed;
+      const peopleChanged = peopleArt.show(peopleAt, view, followed,overview&&!cutaway,outfitPreview?.id) || changed;
       return petArt.show(target, close || !!cutaway?.occupant, petsAt, followed,
         id => cutaway?.occupant ? companions.get(id) === cutaway.occupant.id : true) || peopleChanged;
     },

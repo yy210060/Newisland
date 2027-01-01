@@ -110,4 +110,19 @@ test('the same opaque geometry, transforms, paints and shadow flags are sent in 
       assert.ok(displaced.every(m=>active.has(m)!==enabled));
     }
   }
+
+  // The second tier can combine district drawings, but must never capture
+  // the original building nodes hidden by staticBatches' own visibility hook.
+  const tris=list=>list.reduce((sum,m)=>sum+(m.count??1)*
+    (m.geometry.index??m.geometry.attributes.position).count/3,0);
+  const full=draws(landmarks,entire),desktop=draws(landmarks,frames[0]);
+  phone(false,1,false,true,true);
+  landmarks.updateMatrixWorld(true);
+  const lowCalls=draws(landmarks,entire);
+  assert.equal(tris(lowCalls),tris(full));
+  assert.ok(draws(landmarks,frames[0]).length<desktop.length-200);
+  assert.ok(displaced.every(m=>!lowCalls.includes(m)));
+  assert.deepEqual(ids(),picks);
+  phone(false,1,true,true,true);
+  assert.deepEqual(draws(landmarks,entire).map(m=>m.id),full.map(m=>m.id));
 });

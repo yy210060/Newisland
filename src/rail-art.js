@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadCloseModel } from './close-models.js';
 import { railPoint } from './rail-geometry.js';
+import { railLevels } from './rail-detail.js';
 
 const wrap = turn => THREE.MathUtils.euclideanModulo(turn, 1);
 export const coastalRailArt = { name: 'coastal-modular-track', gauge: .632, railTop: .036 };
@@ -21,7 +22,21 @@ function readPart(template, name) {
   return { geometry, material: mesh.material };
 }
 
-export function makeModularTrack(template, curve, { name, gauge, railTop }) {
+// Register the fallback synchronously, so a camera created before the GLB
+// finishes loading can select the right level on its first rendered frame.
+const trackSlots = new WeakMap();
+export function railDetail(...roots) {
+  const slots = new Set();
+  for (const root of roots) root.traverse(node => {
+    const slot = trackSlots.get(node);
+    if (slot) slots.add(slot);
+  });
+  return (scale, force = false) => {
+    for (const slot of slots) slot.select?.(scale,force);
+  };
+}
+
+export function makeModularTrack(template, curve, { name, gauge, railTop }, slot = {}) {
   template.updateMatrixWorld(true);
   const strip = readPart(template, 'rail-bars');
   const tie = readPart(template, 'rail-tie');
@@ -86,7 +101,6 @@ export function makeModularTrack(template, curve, { name, gauge, railTop }) {
   rails.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   rails.setIndex(new THREE.BufferAttribute(indices, 1));
   rails.computeBoundingSphere();
-  geometry.dispose();
   const bars = new THREE.Mesh(rails, strip.material);
   bars.name = 'running-rails';
 
@@ -104,14 +118,19 @@ export function makeModularTrack(template, curve, { name, gauge, railTop }) {
   sleepers.computeBoundingSphere();
   bars.receiveShadow = sleepers.receiveShadow = true;
   group.add(bars, sleepers);
+  slot.select = railLevels(geometry,bars,sleepers,tileCount,name === forestRailArt.name);
+  trackSlots.set(group,slot);
+  geometry.dispose();
   return group;
 }
 
 export function loadModularTrack(parent, fallback, curve, design, invalidate) {
   if (typeof document === 'undefined') return Promise.resolve(null);
+  const slot = {};
+  trackSlots.set(fallback,slot);
   return loadCloseModel('atlas-rail-modules').then(template => {
     if (!template) return null;
-    const track = makeModularTrack(template, curve, design);
+    const track = makeModularTrack(template, curve, design, slot);
     if (track) {
       parent.add(track);
       fallback.visible = false;

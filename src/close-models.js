@@ -1,3 +1,4 @@
+import {rememberPrimitives,watchProp} from './model-levels.js';
 const models = new Map();
 let loader;
 function artUrl(name) {
@@ -35,7 +36,8 @@ export function primeMapArt(){
 export function loadCloseModel(name) {
   if (!models.has(name)) {
     const url=artUrl(name);
-    models.set(name, modelLoader().then(client=>client.loadAsync(url)).then(({ scene, animations }) => {
+    models.set(name, modelLoader().then(client=>client.loadAsync(url)).then(({ scene, animations, parser }) => {
+      rememberPrimitives(name,scene,parser);
       scene.animations = animations;
       return scene;
     }).catch(() => null));
@@ -52,6 +54,7 @@ export function mountSceneModel(name, parent, fallback, invalidate, prepare) {
     model.name = name;
     if (prepare?.(model) === false) return null;
     parent.add(model);
+    watchProp(name,model,invalidate);
     return model;
   }).catch(() => null).then(model => {
     if (fallback) fallback.visible = !model;

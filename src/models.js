@@ -1,3 +1,4 @@
+import {topView} from './map-undersides.js';
 import {attachRails} from './rail-footprints.js';
 import { campusApproach, campusBed } from './campus-approach.js';
 import { waishuanghsiGate } from './waishuanghsi-gate.js';
@@ -84,7 +85,12 @@ export function districtDetail(landmarks){
   const batches=[];
   landmarks.traverse(batch=>{
     if(!batch.isInstancedMesh)return;
-    const distant=distantProfiles.get(batch.geometry);
+    let distant=distantProfiles.get(batch.geometry);
+    const shape=distant??batch.geometry;
+    if(shape===geometry.box||shape===geometry.column||shape===distantProfiles.get(geometry.cylinder)){
+      const exposed=topView(batch,shape);
+      if(exposed!==shape)distant=exposed;
+    }
     if(distant)batches.push({batch,full:batch.geometry,distant});
   });
   let detail=true;

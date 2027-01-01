@@ -9,7 +9,12 @@ const cellSize = 176;
 const cell = value => Math.floor(value / cellSize + .5);
 function skipPicking() {}
 
-export function overviewBlocks(landmarks) {
+export function usesNativeFrustum(mesh) {
+  return !Object.hasOwn(mesh,'intersectsFrustum') &&
+    mesh.intersectsFrustum === InstancedMesh.prototype.intersectsFrustum;
+}
+
+export function overviewBlocks(landmarks, districtVisibility) {
   const cells = new Map(), sources = new WeakSet();
   const blocks = new Group();
   blocks.name = 'overview-blocks';
@@ -20,6 +25,10 @@ export function overviewBlocks(landmarks) {
     if (!mesh.isInstancedMesh || mesh.userData.districtBatch !== .025 ||
         !mesh.instanceColor || !mesh.count || mesh.userData.sliding ||
         !mesh.frustumCulled || !mesh.boundingSphere || mesh.material.transparent) return;
+    // An existing visibility hook can carry cutaway or animation state that
+    // cannot be represented by one shared draw. Only our own culler is safe.
+    if (!usesNativeFrustum(mesh) &&
+        (!districtVisibility || mesh.intersectsFrustum !== districtVisibility)) return;
     const m = mesh.matrixWorld.elements;
     // Island and terrace placements are translations. Never approximate a
     // rotated, tilted, non-uniformly scaled or animated parent.

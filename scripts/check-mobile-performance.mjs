@@ -10,6 +10,8 @@
 // automatic quality. ATLAS_QA_CLOSE=1 also captures street level and return.
 // ATLAS_QA_FIRST=1 stops at the first submitted frame for cold-load comparisons.
 // ATLAS_QA_RESPONSE=1 clicks zoom after the first draw and records when the level changes.
+// ATLAS_QA_MESH=1 measures actual map submissions after warm-up at standard quality.
+// Set ATLAS_QA_FRAMES for the number of measured intervals and ATLAS_QA_WARM for pre-roll.
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
 import assert from 'node:assert/strict';
@@ -36,19 +38,20 @@ const fixtures={
 };
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE??'/usr/bin/chromium',
   args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']});
+const measureMeshes=process.env.ATLAS_QA_MESH==='1';
 const devices=process.argv.slice(2);
 try {
   for(const device of devices.length?devices:['mobile','desktop']){
     const sports=device==='stadium'||device==='stadium-en';
     const exposure=device==='exposure'||device==='exposure-desktop';
-    const mobile=device!=='desktop'&&device!=='exposure-desktop',active=device==='motion',lifecycle=device==='lifecycle';
+    const mobile=device!=='desktop'&&device!=='exposure-desktop',active=measureMeshes||device==='motion',lifecycle=device==='lifecycle';
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1040,height:720},deviceScaleFactor:1,
       isMobile:mobile,hasTouch:mobile,reducedMotion:active?'no-preference':'reduce'});
     const issues=[],requests=[];
     page.setDefaultTimeout(180000);
     page.on('pageerror',e=>issues.push(e.message));
     page.on('console',line=>{if(line.type()==='error'&&/shader|webgl|three/i.test(line.text()))issues.push(line.text());});
-    await page.route('**/*',route=>{
+    await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       const name=url.pathname;
@@ -60,6 +63,24 @@ try {
       const path=resolve(assets,name==='/'?'index.html':'.'+decodeURIComponent(name));
       if(!path.startsWith(assets+sep)||path.endsWith('_worker.js'))return route.abort();
       requests.push(name);
+      if(measureMeshes&&process.env.ATLAS_QA_SAIL==='1'&&/\/world-[\w-]+\.js$/.test(name)){
+        // Creating new Three objects consumes random numbers for UUIDs.
+        // Pin the offshore fixture independently so both revisions show
+        // the same vessel on the same lane without changing game assets.
+        const js=await readFile(path,'utf8');
+        const seed=/Math\.floor\(Math\.random\(\)\*4294967296\)(?=[^;]{0,100}cruise:new [^;]{0,60}cargo:new )/;
+        assert.ok(seed.test(js),'Unable to identify offshore seed');
+        return route.fulfill({contentType:'application/javascript',body:js.replace(seed,'($&,0)')});
+      }
+      if(measureMeshes&&name.includes('/three.module-')&&name.endsWith('.js')){
+        // Inspect the final render list outside the timed interval. Never add
+        // a production hook, force extra frames, or use RAF callbacks as FPS.
+        const js=await readFile(path,'utf8');
+        const marker=/this\.render=function\((\w+),(\w+)\)\{(?=[^{}]{0,120}\.isCamera)/;
+        assert.ok(marker.test(js),'Unable to identify Three renderer');
+        return route.fulfill({contentType:'application/javascript',body:js.replace(marker,
+          '$&if(this.domElement.parentElement?.id==="viewport")globalThis.mapView={r:this,s:$1,c:$2};')});
+      }
       return route.fulfill({path});
     });
     const response=process.env.ATLAS_QA_RESPONSE==='1';
@@ -145,6 +166,17 @@ try {
     }
     await page.goto(origin+(device==='stadium-en'?'/?lang=en#map':'/#map'),{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
+    if(measureMeshes&&process.env.ATLAS_QA_FIRST!=='1'){
+      const {sampleMap,checkRestoration}=await import('./profile-map.mjs');
+      const report=await sampleMap(page);
+      await writeFile(resolve(output,device+'.json'),JSON.stringify({...report,requests,issues},null,2));
+      console.log(device,report.stats);
+      await page.screenshot({path:resolve(output,device+'.png')});
+      if(process.env.ATLAS_QA_RESTORE==='1')await checkRestoration(page);
+      assert.deepEqual(issues,[]);
+      await page.close();
+      continue;
+    }
     if(response){
       await page.waitForFunction(()=>window.perf.interaction,undefined,{polling:100});
       const report=await page.evaluate(()=>({...window.perf,

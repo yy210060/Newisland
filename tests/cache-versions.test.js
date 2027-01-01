@@ -6,8 +6,8 @@ import config from '../vite.config.js';
 
 test('only versioned artwork gets long-lived headers, never live APIs or documents',async()=>{
   const headers=await readFile(new URL('../public/_headers',import.meta.url),'utf8');
-  assert.deepEqual(headers.split('\n').filter(line=>line.startsWith('/')),['/assets/*','/art/*.glb','/terrain/*.webp']);
-  for(const [folder,ext,key] of [['art','glb','ART'],['terrain','webp','TILE']]){
+  assert.deepEqual(headers.split('\n').filter(line=>line.startsWith('/')),['/assets/*','/art/lod/*.bin','/art/*.glb','/terrain/*.webp']);
+  for(const [folder,ext,key] of [['art/lod','bin','LOD'],['art','glb','ART'],['terrain','webp','TILE']]){
     const files=new URL('../public/'+folder+'/',import.meta.url);
     const names=(await readdir(files)).filter(file=>file.endsWith('.'+ext));
     const versions=JSON.parse(config.define['__ATLAS_'+key+'_VERSIONS__']);

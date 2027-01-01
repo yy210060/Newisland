@@ -71,6 +71,46 @@ test('map batching and close-up geometry never draw over each other or hide a so
   }
 });
 
+test('desktop can opt into static cells without mobile terrain or overriding another visibility policy',()=>{
+  const {root,sources}=districtMap();
+  const protectedSource=sources[2],custom=()=>true;
+  protectedSource.intersectsFrustum=custom;
+  const terrain=new Group(),surface=sources[0].clone();
+  surface.geometry=surface.geometry.clone();
+  surface.geometry.userData.tidalStart=0;
+  const full=surface.geometry;
+  terrain.add(surface);
+  const pending=[];
+  const select=mobileDistricts(root,new Map([['terrain',terrain]]),()=>{},job=>pending.push(job));
+  const frustum=new Frustum();
+  const camera=new OrthographicCamera(-300,300,300,-300,.01,900);
+  camera.position.z=300;
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for(const [phone,scale,forced,whole,desktop,packed] of [
+    [false,1,false,true,true,true],[false,1.3,false,true,true,false],
+    [false,1,true,true,true,false],[false,1,false,false,true,false],
+    [true,3,false,true,false,false],[false,1,false,true,true,true],
+    [false,1,false,true,false,false]
+  ]){
+    select(phone,scale,forced,whole,desktop);
+    assert.equal(surface.geometry,full);
+    assert.equal(pending.length,0);
+    assert.equal(protectedSource.intersectsFrustum,custom);
+    const cells=root.getObjectByName('overview-blocks');
+    assert.equal(cells.visible,packed);
+    // The cell with the custom source now has only one eligible member.
+    assert.equal(cells.children.length,1);
+    const visible=[];
+    root.traverseVisible(mesh=>{
+      if(mesh.isInstancedMesh&&mesh.intersectsFrustum(frustum))visible.push(mesh);
+    });
+    assert.equal(visible.reduce((n,m)=>n+m.count,0),8);
+    assert.equal(visible.length,packed?3:4);
+    if(!phone)assert.ok(!Object.hasOwn(sources[3],'intersectsFrustum'));
+  }
+});
+
 test('visible paving is ready before drawing, shortcuts beat idle work and the cache closes once',()=>{
   const jobs=[],drawn=[];
   const queue=pavingQueue(()=>drawn.push('complete'),task=>jobs.push(task));

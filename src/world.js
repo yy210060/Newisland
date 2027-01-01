@@ -1,3 +1,6 @@
+import {railDetail} from './rail-art.js';
+import {watchProp} from './model-levels.js';
+import {propDetail} from './prop-detail.js';
 import {raceDay} from './ekiden-clock.js';
 import {observatory} from './observatory-site.js';
 import {pavingQueue} from './paving-queue.js';
@@ -425,6 +428,8 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
   const showBatches=staticBatches(landmarks,bridges.group,transit);
   const revealResident = clearSight(landmarks);
   const showDetail = districtDetail(landmarks);
+  const showPropDetail=propDetail(scene);
+  const showRailDetail=railDetail(transit.infrastructure,landmarks);
   const updateDoors = entranceSensors(landmarks);
   const syncCivicLift = civicLiftControls(landmarks);
   const rooms=roomContinuity(landmarks);
@@ -451,6 +456,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if (part.isMesh) part.castShadow = part.receiveShadow = true;
     });
     airportSeat.add(seated);
+    watchProp('airport-friren',seated,invalidate);
     shadowDirty = true;
     invalidate();
   });
@@ -1345,7 +1351,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     plazaBoard.ready, beachReady, alishan?.userData.railReady])
     .then(() => { shadowDirty = true; primeLife = true; invalidate(); });
   let sceneVisible = true;
-  let nearArt = false;
+  let nearArt = false, overviewPeople=false;
   const peopleView = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
   function advanceTransit(railSeconds,tripSeconds){
     transit.bay.setEpoch(residentClock?.epoch);
@@ -1521,7 +1527,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
       if(handset.matches)exhibits.request(peopleView);
       else prepareOverseas();
     }
-    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView, handset.matches && !photo && !model && !interior && quality!=='ultra')) primeLife = true;
+    const allowMapDetail=!photo&&!model&&!interior&&!walker&&quality!=='ultra'&&quality!=='fine';
+    overviewPeople=allowMapDetail&&detailScale<(overviewPeople?1.58:1.34);
+    if (walkers.showDetails(frameFocus, nearArt, followed, peopleView, handset.matches&&allowMapDetail,overviewPeople)) primeLife = true;
     if (!extras && !memorial && (camera.zoom>1.12 || model || interior || shot)) loadCast(time);
     const localRoles = !model && !interior && detailScale >= (extras?.group.visible ? 1.55 : 1.72);
     const cutaway=interior?.userData.staffFloor>0?null:interior?.userData.cutaway;
@@ -1686,7 +1694,9 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     }
     const preserveDetail=Boolean(interior||model||photo||quality==='ultra');
     showDetail(detailScale,preserveDetail);
-    mobileDetail(handset.matches,detailScale,preserveDetail,wholeCity);
+    showPropDetail(detailScale,!allowMapDetail||!!followed);
+    showRailDetail(detailScale,!allowMapDetail);
+    mobileDetail(handset.matches,detailScale,preserveDetail,wholeCity,!walker && !memorial);
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
     if(gallery.visible)exhibition?.update(activitySeconds,nightActive?1:0,still||paused);

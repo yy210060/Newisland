@@ -60,6 +60,7 @@ function mapHints(){
 
 export default defineConfig({
   define: {
+    __ATLAS_LOD_VERSIONS__: JSON.stringify(versions('art/lod','.bin')),
     __ATLAS_ART_VERSIONS__: JSON.stringify(versions('art','.glb')),
     __ATLAS_TILE_VERSIONS__: JSON.stringify(versions('terrain','.webp'))
   },

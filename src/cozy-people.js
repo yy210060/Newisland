@@ -1,3 +1,5 @@
+import {loadLevels} from './model-levels.js';
+import {tagGarment,outfitView,repaintOutfit} from './wardrobe-overview.js';
 import {deskReach, supperReach} from './resident-manner.js';
 import { holdResident } from './pose-budget.js';
 import {addAccessories,disposeAccessories,fittedHair} from './look-accessories.js';
@@ -71,6 +73,7 @@ export function buildCozyPerson(template, person, look, appearance) {
       }
       const geometry=design&&id.startsWith('hair_')?fittedHair(part.geometry,design.hat):part.geometry;
       const mesh = new SkinnedMesh(geometry, material);
+      tagGarment(mesh,source);
       if(mesh.morphTargetDictionary?.blink===0)eyelids.push(mesh);
       // Use the moving silhouette, skipping tiny facial and clothing details.
       mesh.castShadow = role === 'skin' || role === 'hair' || role === 'primary';
@@ -125,12 +128,14 @@ export function buildCozyPerson(template, person, look, appearance) {
 
 export function disposeCozyPerson(rig) {
   rig.model.removeFromParent();
+  rig.overview?.draw.geometry.dispose();
   disposeAccessories(rig);
   for (const skeleton of rig.skeletons) skeleton.dispose();
   for (const material of rig.materials) material.dispose();
 }
 
 export function makeCozyPeople(group, people, appearances, invalidate) {
+  let levels;
   const templates = new Map();
   const requested = new Map();
   const rigs = new Map();
@@ -149,6 +154,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
     if (!requested.has(name)) {
       requested.set(name, loadCloseModel(name).then(result => {
         templates.set(name, result);
+        if(result&&name===modelName)loadLevels(name)?.then(data=>{levels=data;invalidate?.();});
         invalidate?.();
       }));
     }
@@ -198,7 +204,7 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
 
   return {
     ready,
-    show(positions, view, followed) {
+    show(positions, view, followed, overview=false, preview) {
       if (typeof document === 'undefined') return false;
       const next = new Set();
       let changed = false;
@@ -208,6 +214,8 @@ export function makeCozyPeople(group, people, appearances, invalidate) {
         bounds.center.copy(positions.get(person.id));
         if (view && person.id !== followed && !view.intersectsSphere(bounds)) continue;
         changed = select(index, next) || changed;
+        const rig=rigs.get(index);
+        if(rig&&!rig.pose)outfitView(rig,levels,overview&&person.id!==followed&&person.id!==preview);
       }
       for (const index of selected) {
         if (!next.has(index) && rigs.has(index)) rigs.get(index).model.visible = false;
@@ -314,7 +322,7 @@ export function poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, u
   const blink=gesture?.blink ?? (gait.inBed?1:0);
   for(const eye of rig.eyelids){
     eye.morphTargetInfluences[0]=blink;
-    eye.visible=blink<.84 || eye.material.userData.palette!=='fix_white';
+    eye.visible=!rig.overview?.draw.visible&&(blink<.84 || eye.material.userData.palette!=='fix_white');
   }
   // Inhale from the ribs only. Keep the floor, chair and wrist targets fixed.
   const breath=gesture?.breath ?? 0;
@@ -328,7 +336,10 @@ export function poseCozyPerson(rig, point, gait, bodySize, outfit, mode, feet, u
   model.position.y += mode === 'rest' ? (lying ? .35 : .19) : -rig.ground * scale;
   model.scale.setScalar(scale);
   rig.color.set(outfit);
-  for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)) shirt.color.copy(rig.color);
+  for (const shirt of rig.shirts) if (!shirt.color.equals(rig.color)){
+    shirt.color.copy(rig.color);
+    repaintOutfit(rig);
+  }
   const walk = mode === 'walk' || mode === 'umbrella';
   const motion = bodyStep(gait.phase, walk ? gait.motion : 0, gait.grade);
   const { hipTurn, shoulderTurn, roll, shift } = motion;

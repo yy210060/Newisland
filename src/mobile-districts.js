@@ -1,5 +1,5 @@
 import { Box3, Matrix4, Sphere } from 'three';
-import { overviewBlocks } from './overview-blocks.js';
+import { overviewBlocks, usesNativeFrustum } from './overview-blocks.js';
 import { mobileGroundView } from './mobile-ground.js';
 
 const sphere=new Sphere(),matrix=new Matrix4(),extent=new Box3();
@@ -48,16 +48,18 @@ const idle=callback=>globalThis.requestIdleCallback
   ? globalThis.requestIdleCallback(callback,{timeout:500}) : setTimeout(callback,16);
 
 export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
-  let active=false,far=false,queued=false,remaining=0;
+  let active='original',far=false,queued=false,remaining=0,collected=false;
   let city;
-  function handsetVisibility(frustum) {
+  function districtVisibility(frustum) {
     if (city?.blocks.visible && city.sources.has(this)) return false;
     return intersects.call(this,frustum);
   }
   const districts=[],surfaces=[];
   function collect(){
+    collected=true;
     landmarks.traverse(mesh=>{
-      if(mesh.isInstancedMesh&&mesh.userData.districtBatch&&mesh.boundingSphere)districts.push(mesh);
+      if(mesh.isInstancedMesh&&mesh.userData.districtBatch&&mesh.boundingSphere&&
+         usesNativeFrustum(mesh))districts.push(mesh);
     });
     for(const group of grounds.values()){
       const mesh=group.children[0];
@@ -84,21 +86,25 @@ export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
       invalidate();
     }
   }
-  return (handset,scale,force=false,wholeCity=false)=>{
+  return (handset,scale,force=false,wholeCity=false,desktopBatches=false)=>{
     // Called after districtDetail has selected the distant shapes. Do not
     // keep using this copy when a cutaway switches off the district batches.
-    const overviewCity=wholeCity && handset && !force && scale < 1.30;
-    if (overviewCity && !city) city=overviewBlocks(landmarks);
+    const overviewCity=wholeCity && (handset||desktopBatches) && !force && scale < 1.30;
+    if (overviewCity && !city) city=overviewBlocks(landmarks,districtVisibility);
     if (city) city.blocks.visible=overviewCity;
     const enabled=handset&&!force;
     const overview=enabled&&scale<(far?1.52:1.30);
-    if(enabled===active&&overview===far)return;
-    if(enabled&&!surfaces.length)collect();
-    if(active!==enabled){
-      active=enabled;
+    // Desktop opts into the exact same static draws only. Keep its original
+    // terrain and native frustum handling for all non-packed geometry.
+    const mode=enabled?'handset':overviewCity?'packed':'original';
+    if(mode===active&&overview===far)return;
+    if(!collected)collect();
+    if(active!==mode){
+      active=mode;
       for(const mesh of districts){
-        if(active)mesh.intersectsFrustum=handsetVisibility;
-        else delete mesh.intersectsFrustum;
+        const needed=enabled||(overviewCity&&city.sources.has(mesh));
+        if(needed&&usesNativeFrustum(mesh))mesh.intersectsFrustum=districtVisibility;
+        if(!needed&&mesh.intersectsFrustum===districtVisibility)delete mesh.intersectsFrustum;
       }
     }
     far=overview;
