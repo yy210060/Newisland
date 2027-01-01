@@ -116,3 +116,32 @@ test('render copies take over terrace stairs only while the map is open',async()
   assert.equal(terrace.intersectsFrustum(f),true);
   assert.equal(terrace.parent,root);
 });
+
+test('a pan clips a grove at world planting sites with a full margin for gusts',()=>{
+  const group=new Group(),mesh=block(),jobs=[];
+  mesh.userData.grove=true;
+  mesh.geometry.deleteAttribute('facadeLayer');
+  // Tree 3 can still blow into frame. Only the far left and right are safe to skip.
+  const offsets=new InstancedBufferAttribute(new Float32Array([-20,0,0, 0,0,0, 0,0,0, 2.9,0,0, 20,0,0]),3);
+  mesh.geometry.setAttribute('groveOffset',offsets);
+  mesh.boundingSphere.radius=60;
+  group.add(mesh);
+  const camera=new OrthographicCamera(-5,5,10,-10,.1,150);
+  const show=overviewVisibility(group,()=>{},fn=>jobs.push(fn));
+  const aim=x=>{
+    camera.position.set(x,30,20);
+    camera.lookAt(x,0,0);
+    show(camera);
+    assert.equal(mesh.count,5);
+    while(jobs.length)jobs.shift()();
+  };
+  aim(0);
+  assert.equal(mesh.count,3);
+  assert.equal(mesh.instanceMatrix.array[12],1);
+  assert.ok(Math.abs(offsets.getX(2)-2.9)<1e-5);
+  aim(24);
+  assert.equal(mesh.count,1);
+  assert.equal(offsets.getX(0),20);
+  show(null);
+  assert.equal(offsets.getX(0),-20);
+});

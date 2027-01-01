@@ -67,6 +67,11 @@ const oceanFragment = `
   #endif
   uniform sampler2D dockLights, waveField;
   uniform bool fineRipples;
+  #ifndef COAST
+    uniform bool distantWater;
+  #else
+    const bool distantWater = false;
+  #endif
   uniform float moonlight;
   uniform float time, dark, cloudCover, windForce, warmth, mist, rain;
   uniform vec2 hazeDepth, sunBearing;
@@ -142,49 +147,65 @@ const oceanFragment = `
     color = mix(color,skyReflection,min(.84, .04 + fresnel*.81));
     color += skyReflection * .22 * smoothstep(.15,.44,roughness) * clarity;
     color += lightTint * (gloss*.125 + sheen*.018) * (1.-cloudCover*.80) * mix(1.,.38,dark);
-    // Orthographic rays are parallel. Shape the glitter path in world space,
-    // narrowing the bright flecks toward the direction of the setting sun.
-    float along = dot(p, sunBearing);
-    float side = dot(p, vec2(sunBearing.y, -sunBearing.x));
-    // A wide view resolves the swell but not individual streaks. Filter
-    // their warped phase too, or a camera turn leaves horizontal dashes.
-    float glitterPhase = along * 2.6 + 18. * waves.z - time * 1.32;
-    float detail = (1. - smoothstep(.09, .48, footprint)) * (1. - smoothstep(.58, 2.3, fwidth(glitterPhase)));
-    vec3 glitterWave = mix(swell, waves, detail);
-    float lane = (side + 7.*(eddy-.5) + 43. * glitterWave.z + 9. * glitterWave.x) / (24. + .12 * abs(along));
-    float path = exp(-lane * lane) * smoothstep(-110., 58., along);
-    // At grazing angles favour the reflected solar direction. Orthographic
-    // views keep a narrow path of short-lived glints in world coordinates.
-    float spark = smoothstep(.325,.564,.61*(capillary-.5)+.87*(spray-.5)+.25*(crest-.5)+.19*(chop-.5));
-    float glint = (.035+.57*max(path,sheen)) * spark * surfaceDetail * surfaceDetail;
-    color += lightTint * glint * sunlight * clarity;
-    float facets = smoothstep(.018, .085, glitterWave.z + dot(glitterWave.xy, sunBearing) * .63);
-    float streak = .5 + .5 * sin(glitterPhase);
-    float broken = mix(.35, .12+1.36*shatter, surfaceDetail);
-    float sparkle = mix(.055 + facets * .075, facets * streak * streak * broken, detail);
-    color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
-    // Share the filtered swell path with the moon, without leaving bright
-    // dashes in the overview. Moon and sun use the same sky bearing.
-    color += vec3(.40,.68,1.) * moonlight * (path * (.024 + sparkle * (.031 + .084 * closeWater)) + .24*glint);
-    if (dark > .50) {
-      // Reverse-project two samples toward the waterfront from this water
-      // pixel. Pitch shortens the reflection; swell splits the highlights.
-      vec2 reach = eye.xz * clamp(1. / max(.32,eye.y),1.,2.65);
-      vec2 scatter = glitterWave.xy * (5. + 3. * windForce) + reach * (glitterWave.z * 10.);
-      vec2 uv = (p + scatter + vec2(144.,240.)) / vec2(288.,384.);
-      vec2 shift = reach / vec2(288.,384.);
-      float lamps = texture2D(dockLights,uv-shift*1.18).r
-                 + .72 * texture2D(dockLights,uv-shift*2.88).r;
-      float band = dot(p, eye.xz) * 36. + 76. * waves.z - time * 2.4;
-      float crossWave = sin(dot(p,vec2(7.5,9.2)) + time*1.37 + 29. * waves.z);
-      float line = smoothstep(.03,1.20,sin(band + crossWave) + .59*sin(.613*band - 2.*crossWave));
-      float filterLine = 1. - smoothstep(.035,.095,footprint);
-      float shimmer = mix(.35,.12 + .79 * shatter * shatter,detail)
-                    * mix(1.,.49 + 1.57 * line,filterLine);
-      float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.14 - .052*rain);
-      color += vec3(1.,.51,.18) * amber * (.42 + .58*closeWater);
+    // In daylight all contributions here are zero after filtering. The
+    // branch is uniform across the draw, including derivatives and samples.
+    if (!distantWater || warmth > 0. || moonlight > 0. || dark > .50) {
+      // Orthographic rays are parallel. Shape the glitter path in world space,
+      // narrowing the bright flecks toward the direction of the setting sun.
+      float along = dot(p, sunBearing);
+      float side = dot(p, vec2(sunBearing.y, -sunBearing.x));
+      // A wide view resolves the swell but not individual streaks. Filter
+      // their warped phase too, or a camera turn leaves horizontal dashes.
+      float glitterPhase = 0., detail = 0.;
+      if (!distantWater) {
+        glitterPhase = along * 2.6 + 18. * waves.z - time * 1.32;
+        detail = (1. - smoothstep(.09, .48, footprint)) * (1. - smoothstep(.58, 2.3, fwidth(glitterPhase)));
+      }
+      vec3 glitterWave = mix(swell, waves, detail);
+      float lane = (side + 7.*(eddy-.5) + 43. * glitterWave.z + 9. * glitterWave.x) / (24. + .12 * abs(along));
+      float path = exp(-lane * lane) * smoothstep(-110., 58., along);
+      // At grazing angles favour the reflected solar direction. Orthographic
+      // views keep a narrow path of short-lived glints in world coordinates.
+      float glint = 0.;
+      if (!distantWater) {
+        float spark = smoothstep(.325,.564,.61*(capillary-.5)+.87*(spray-.5)+.25*(crest-.5)+.19*(chop-.5));
+        glint = (.035+.57*max(path,sheen)) * spark * surfaceDetail * surfaceDetail;
+        color += lightTint * glint * sunlight * clarity;
+      }
+      float facets = smoothstep(.018, .085, glitterWave.z + dot(glitterWave.xy, sunBearing) * .63);
+      float sparkle = .055 + facets * .075;
+      if (!distantWater) {
+        float streak = .5 + .5 * sin(glitterPhase);
+        float broken = mix(.35, .12+1.36*shatter, surfaceDetail);
+        sparkle = mix(sparkle, facets * streak * streak * broken, detail);
+      }
+      color += vec3(1., .48, .14) * warmth * path * (.118 + sparkle * (.14 + .32 * closeWater));
+      // Share the filtered swell path with the moon, without leaving bright
+      // dashes in the overview. Moon and sun use the same sky bearing.
+      color += vec3(.40,.68,1.) * moonlight * (path * (.024 + sparkle * (.031 + .084 * closeWater)) + .24*glint);
+      if (dark > .50) {
+        // Reverse-project two samples toward the waterfront from this water
+        // pixel. Pitch shortens the reflection; swell splits the highlights.
+        vec2 reach = eye.xz * clamp(1. / max(.32,eye.y),1.,2.65);
+        vec2 scatter = glitterWave.xy * (5. + 3. * windForce) + reach * (glitterWave.z * 10.);
+        vec2 uv = (p + scatter + vec2(144.,240.)) / vec2(288.,384.);
+        vec2 shift = reach / vec2(288.,384.);
+        float lamps = texture2D(dockLights,uv-shift*1.18).r
+                   + .72 * texture2D(dockLights,uv-shift*2.88).r;
+        float shimmer = .35;
+        if (!distantWater) {
+          float band = dot(p, eye.xz) * 36. + 76. * waves.z - time * 2.4;
+          float crossWave = sin(dot(p,vec2(7.5,9.2)) + time*1.37 + 29. * waves.z);
+          float line = smoothstep(.03,1.20,sin(band + crossWave) + .59*sin(.613*band - 2.*crossWave));
+          float filterLine = 1. - smoothstep(.035,.095,footprint);
+          shimmer = mix(.35,.12 + .79 * shatter * shatter,detail)
+                        * mix(1.,.49 + 1.57 * line,filterLine);
+        }
+        float amber = lamps * shimmer * smoothstep(.50,.82,dark) * (.14 - .052*rain);
+        color += vec3(1.,.51,.18) * amber * (.42 + .58*closeWater);
+      }
+      color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     }
-    color += lightTint * (1. - cloudCover) * (.0035 - .0025 * dark) * sparkle * closeWater;
     #ifdef COAST
       ${swash}
       color = mix(color,spindrift,breaker*shatter*(1.-.944*dark));
@@ -256,7 +277,7 @@ export function createOcean() {
   const oceanToWorld = new THREE.Matrix4();
   const seeBottom = { value: true };
   const oceanMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, oceanToWorld: { value: oceanToWorld }, waterLevel: { value: seaLevel } },
+    uniforms: { ...uniforms, distantWater: {value:false}, oceanToWorld: { value: oceanToWorld }, waterLevel: { value: seaLevel } },
     vertexShader: oceanVertex, fragmentShader: oceanFragment
   });
   const coastMaterial = new THREE.ShaderMaterial({
@@ -267,16 +288,24 @@ export function createOcean() {
     vertexShader: coastVertex, fragmentShader: oceanFragment,
     defines: { COAST: 1 }, transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide
   });
-  let surface;
+  let surface, covered = false;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), oceanMaterial);
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => {
     // In a parallel projection every pixel shares the same footprint. Skip
     // both fine texture lookups when even the shortest axis is undersampled.
+    const distant = oceanMaterial.uniforms.distantWater;
+    distant.value = false;
     if (camera?.isOrthographicCamera) {
-      const height = renderer.getRenderTarget?.()?.height ?? renderer.domElement.height;
+      const {height,width} = renderer.getRenderTarget?.() ?? renderer.domElement;
       const pixel = (camera.top-camera.bottom) / (camera.zoom*height);
-      uniforms.fineRipples.value = pixel < .33 * Math.SQRT1_2;
+      const shortest = width ? Math.min(pixel,(camera.right-camera.left)/(camera.zoom*width)) : pixel;
+      uniforms.fineRipples.value = shortest < .33 * Math.SQRT1_2;
+      // Projecting a pixel onto a plane along parallel sight lines can
+      // only enlarge its world footprint. All detail terms vanish by .48.
+      // Keep a rounding margin and exclude endpoints clamped at 1450.
+      distant.value = covered && camera.far-camera.near < 1449 &&
+        shortest * Math.SQRT2 >= .50 && width > 0 && height > 0;
     } else uniforms.fineRipples.value = true;
     if (uniforms.dark.value > .5 && !uniforms.dockLights.value)
       uniforms.dockLights.value = waterLights(scene);
@@ -314,7 +343,7 @@ export function createOcean() {
       uniforms.lightDirection.value.copy(direction);
       uniforms.lightTint.value.copy(air.direct);
     },
-    frame(seconds, camera, close = true, fog, mobile = false) {
+    frame(seconds, camera, close = true, fog, mobile = false, overview = mobile) {
       if (fog) uniforms.hazeDepth.value.set(fog.near, fog.far);
       uniforms.time.value = seconds;
       uniforms.highWaves.value = close;
@@ -324,14 +353,18 @@ export function createOcean() {
       // Test both clipping planes at all four corners. Use the original
       // ray-depth path for any crossing, including street and ride cameras.
       const m = oceanToWorld.elements, margin = Math.abs(m[1]) + Math.abs(m[5]) + .01;
-      const clear = mobile && camera.isOrthographicCamera &&
+      covered = (mobile || overview) && camera.isOrthographicCamera &&
         m[13]-m[9]-margin > seaLevel && m[13]+m[9]+margin < seaLevel;
+      // The desktop MSAA coastline uses per-fragment depth. Switching it
+      // to per-sample interpolated depth changes the shoreline coverage.
+      const clear = covered && mobile;
       if (clear && !surface) surface = new THREE.ShaderMaterial({
         uniforms: oceanMaterial.uniforms, vertexShader: oceanVertex, fragmentShader: oceanFragment,
         defines: { MAP_SURFACE: 1 }
       });
       mesh.material = clear ? surface : oceanMaterial;
       mesh.renderOrder = clear ? 4 : -9;
+      return Boolean(covered && mesh.visible);
     }
   };
 }
@@ -384,7 +417,7 @@ export function createSky(invalidate) {
     mountSceneModel('atlas-moon', moon, moonFallback, invalidate, asSkyBody)
   ]);
   return {
-    group, horizon, direction, ready,
+    group, dome: sky, horizon, direction, ready,
     update(state, weather, air = atmosphere(state, weather)) {
       const overcast = THREE.MathUtils.clamp((weather?.cloud ?? 25) / 100, 0, 1);
       horizon.copy(air.horizon);

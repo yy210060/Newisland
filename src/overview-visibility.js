@@ -10,7 +10,8 @@ export function compactBlocks(hidden){
   for(const [mesh,mask] of hidden){
     const first=mask.indexOf(1);
     if(first===-1)continue;
-    const streams=[mesh.instanceMatrix,mesh.instanceColor,mesh.geometry.getAttribute('facadeLayer')].filter(Boolean);
+    const streams=[mesh.instanceMatrix,mesh.instanceColor,
+      ...Object.values(mesh.geometry.attributes).filter(a=>a.isInstancedBufferAttribute)].filter(Boolean);
     const count=mesh.count;
     const snapshots=streams.map(a=>a.array.slice(first*a.itemSize));
     let dest=first;
@@ -47,12 +48,22 @@ function* clipEdges(hidden,projection){
     const sphere=mesh.boundingSphere;
     if(!sphere||!volume.intersectsSphere(sphere)||
        volume.planes.every(p=>p.distanceToPoint(sphere.center)>=sphere.radius))continue;
+    const offset=mesh.geometry.getAttribute('groveOffset');
     local.setFromBufferAttribute(mesh.geometry.attributes.position);
+    // Summer broadens leafy crowns by 4.9%. Pad the fully grown plant
+    // before its transform, then keep the wind margin in world units.
+    if(offset)local.expandByScalar(.04);
     for(let i=0;i<mesh.count;i++){
       if(i%128===0)yield;
       if(mask[i])continue;
       mesh.getMatrixAt(i,matrix);
+      if(offset){
+        matrix.elements[12]+=offset.getX(i);
+        matrix.elements[13]+=offset.getY(i);
+        matrix.elements[14]+=offset.getZ(i);
+      }
       extent.copy(local).applyMatrix4(matrix.premultiply(mesh.matrixWorld));
+      if(offset)extent.expandByScalar(.55);
       if(!volume.intersectsBox(extent))mask[i]=1;
     }
   }
@@ -63,13 +74,18 @@ function* clipEdges(hidden,projection){
 // Never wait on a GPU query or apply a partially prepared visibility set.
 export function overviewVisibility(blocks,invalidate,enqueue){
   const back=new Vector3(),position=new Vector3(),projection=new Matrix4();
-  const batches=blocks.children.filter(m=>m.isInstancedMesh);
+  // The silhouette changes with every gust. Only clip complete plant
+  // bounds at the viewport edge, never test them as rigid faces or walls.
+  const rigid=blocks.children.filter(m=>!m.userData.grove);
+  const groves=blocks.children.filter(m=>m.userData.grove);
+  const batches=rigid.filter(m=>m.isInstancedMesh);
   let state,queued=false,orient;
   function* scan(direction,near,view){
     // The normals and bounds are independent of the view. Build them once
     // from the complete copies, before the first instance permutation.
-    if(!orient)orient=yield* prepareOrientation(blocks.children);
+    if(!orient)orient=yield* prepareOrientation(rigid);
     const hidden=yield* occludedInstances(batches,direction,near-1);
+    for(const grove of groves)hidden.set(grove,new Uint8Array(grove.count));
     yield* clipEdges(hidden,view);
     return hidden;
   }

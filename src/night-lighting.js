@@ -193,13 +193,21 @@ export function windowSchedule(root, residents = [], clock = {value:0}) {
     const unchanged = lastMinute === minute && lastExposure === exposureMinute;
     lastMinute = minute;
     lastExposure = exposureMinute;
+    // Occupancy can change between two samples of the same minute. Share a
+    // single reading across facades and porch lamps only for this update.
+    const occupancy = new Map();
     for (const group of groups) {
       const { batch, lights, awake, fades } = group;
       // Only home windows need the half-second life update.
       if (unchanged && !awake) continue;
       let changed = false;
       for (const pane of lights) {
-        const action = pane.resident && atHome?.(pane.resident.id);
+        let action;
+        if (pane.resident && atHome) {
+          const {id} = pane.resident;
+          if (!occupancy.has(id)) occupancy.set(id, atHome(id));
+          action = occupancy.get(id);
+        }
         const level = pane.resident && atHome ? (action && action !== 'sleep' ? 1 : .018)
           : windowLevel(group, pane, minute, hour);
         if (pane.previous === level) continue;

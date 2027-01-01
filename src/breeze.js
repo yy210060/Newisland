@@ -93,6 +93,9 @@ export function createBreeze() {
     mvPosition.xz += vec2(-breezeVector.y,breezeVector.x) * sway * (.32*ripple-.11*crosswind*gust);
     mvPosition.y -= length(breezeVector)*sway*((.081+.34*along)*gust+.103*ripple);
   `);
+  // Only tree and shrub batches share the grove vertex layout. The fabric
+  // material has different anchors, even when it has the same wind uniforms.
+  material.userData.groveFoliage=true;
   const fabric = bend(materialFor('linen').clone(), 'wind-fabric', `
     float flutter = sin(dot(site, vec2(.73,.41)) + breezeTime*4.6 + dot(position, vec3(3.,4.,2.)));
     float loose = clamp(.5-position.y,0.,1.);

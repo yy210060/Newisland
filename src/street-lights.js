@@ -1,3 +1,4 @@
+import {lampView} from './lamp-view.js';
 import {taipeiHour} from './venue-clock.js';
 import {signProjector,signFitting,signLevel} from './sign-light.js';
 import { lampSearch } from './lamp-search.js';
@@ -106,6 +107,8 @@ export function makeStreetLights(posts, railLights, landmarks, infrastructure, {
   const pools = markNightLight(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
     map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
   }), anchors.length));
+  // Flat additive decals need a single double-sided pass.
+  pools.material.forceSinglePass=true;
   const wet = {value:0};
   pools.material.onBeforeCompile = shader => {
     shader.uniforms.film = wet;
@@ -182,9 +185,10 @@ export function makeStreetLights(posts, railLights, landmarks, infrastructure, {
   if (landmarks) group.add(spot,spot.target);
   const {signs,project}=signProjector([landmarks,infrastructure].filter(Boolean),spot);
   const lightTint=new THREE.Color();
-  let minute,dusk;
+  let minute,dusk,focusKey;
   return {
     group,
+    view:lampView([stems,caps,tops,markers]),
     signs(target,dark,now,close,inside){
       signs(target,dark,now,close,inside);
       const tick=Math.floor(now/60000);
@@ -207,6 +211,10 @@ export function makeStreetLights(posts, railLights, landmarks, infrastructure, {
     },
     wetness(amount) { wet.value = amount; },
     focus(target, night, close, mobile=false) {
+      // Only a nearby night lens depends on the target and sign schedule.
+      const fixedKey=(night?4:0)+(close?2:0)+(mobile?1:0);
+      if(focusKey===fixedKey)return;
+      focusKey=night && close ? undefined : fixedKey;
       tops.material.emissive.set(night ? 0xffc974 : 0x000000);
       const nearest = night && close ? nearestLamps(target) : empty;
       for (const [i, light] of lights.entries()) {

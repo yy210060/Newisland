@@ -55,6 +55,9 @@ export function flightClearance(roots){
   for(const root of roots){
     root.updateWorldMatrix(true,true);
     root.traverse(mesh=>{
+      // Rendering copies can carry local planting offsets or clipped lamp
+      // lists. Only the complete, original collision shapes belong here.
+      if(mesh.parent?.name==='overview-blocks'||mesh.name==='street-lamp-view')return;
       if(!mesh.isMesh||mesh.isSkinnedMesh||mesh.material?.visible===false)return;
       if(!mesh.geometry.attributes.position)return;
       const source=mesh.isInstancedMesh?mesh:mesh.geometry;

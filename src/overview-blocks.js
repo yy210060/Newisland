@@ -1,5 +1,6 @@
 import { Group, Mesh, InstancedMesh, InstancedBufferAttribute, Sphere } from 'three';
 
+import {packGroves} from './grove-blocks.js';
 import {facadeGeometry,facadeLayer,facadeMaterial} from './facade-atlas.js';
 
 // An orthographic overview has no local shadows. Pack the stationary, opaque
@@ -17,7 +18,7 @@ export function usesNativeFrustum(mesh) {
 }
 
 export function overviewBlocks(landmarks, districtVisibility, mapped=false) {
-  const cells = new Map(), sources = new WeakSet();
+  const cells = new Map(), sources = new WeakSet(), groves=[];
   const blocks = new Group();
   blocks.name = 'overview-blocks';
   landmarks.updateWorldMatrix(true, true);
@@ -38,9 +39,10 @@ export function overviewBlocks(landmarks, districtVisibility, mapped=false) {
       };
       return;
     }
-    // Only the rigid parts marked by the city kit are safe. Window lights,
-    // moving doors, cloth, foliage and imported artwork stay independent.
-    if (!mesh.isInstancedMesh || mesh.userData.districtBatch !== .025 ||
+    // Only the two opt-in city kit layouts are supported. Fabric, signs,
+    // moving doors, window lighting and imported artwork stay independent.
+    const grove=mapped && mesh.userData.districtBatch===.55 && mesh.material?.userData?.groveFoliage;
+    if (!mesh.isInstancedMesh || (!grove && mesh.userData.districtBatch !== .025) ||
         !mesh.instanceColor || !mesh.count || mesh.userData.sliding ||
         !mesh.frustumCulled || !mesh.boundingSphere || mesh.material.transparent) return;
     // An existing visibility hook can carry cutaway or animation state that
@@ -51,6 +53,10 @@ export function overviewBlocks(landmarks, districtVisibility, mapped=false) {
     // Island and terrace placements are translations. Never approximate a
     // rotated, tilted, non-uniformly scaled or animated parent.
     if (m[0]!==1 || m[5]!==1 || m[10]!==1 || m[1] || m[2] || m[4] || m[6] || m[8] || m[9]) return;
+    if(grove){
+      groves.push(mesh);
+      return;
+    }
     const key = [cell(m[12]),cell(m[14]),mesh.geometry.id,facadeLayer(mesh.material)>=0?'facade':mesh.material.id,
       mapped?0:+mesh.castShadow,+mesh.receiveShadow,mesh.renderOrder].join('/');
     if (!cells.has(key)) cells.set(key, []);
@@ -92,6 +98,7 @@ export function overviewBlocks(landmarks, districtVisibility, mapped=false) {
     }
     blocks.add(packed);
   }
+  if(groves.length)packGroves(groves,blocks,sources);
   landmarks.add(blocks);
   blocks.updateWorldMatrix(true,true);
   return {blocks,sources};

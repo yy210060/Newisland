@@ -33,7 +33,9 @@ function reflectionSky(night, origin) {
   const key = (origin?.id ?? 'seascape') + (night ? '-night' : '-day');
   if (skies.has(key)) return skies.get(key);
   const width = 192, height = 96;
-  const pixels = new Uint8Array(width * height * 4);
+  // Each district has exactly the same sky and water. Copy that exposure
+  // once, then replace only pixels covered by the nearest hill or facade.
+  const pixels = origin ? reflectionSky(night).image.data.slice() : new Uint8Array(width * height * 4);
   const horizon = night ? new THREE.Color('#263e52') : new THREE.Color('#c9e0e3');
   const zenith = night ? new THREE.Color('#102338') : new THREE.Color('#7298bd');
   const sea = night ? new THREE.Color('#152934') : new THREE.Color('#64868c');
@@ -42,36 +44,48 @@ function reflectionSky(night, origin) {
   const warmLight = new THREE.Color(night ? '#a1b6d1' : '#fff0c9');
   const shallows = new THREE.Color(night ? '#29475a' : '#82b8b5');
   const skyline = silhouettes(origin);
-  const rgb = new THREE.Color();
-  const wall = new THREE.Color();
+  for (const face of skyline) {
+    face.tint = (face.color ? new THREE.Color(face.color) : grove.clone()).multiplyScalar(night ? .36 : .86);
+  }
+  // The wrap test is independent of elevation. Preserve front-to-back
+  // ordering in each column, including at the equirectangular seam.
+  const columns = Array.from({ length: width }, (_, i) => {
+    const u = i / width;
+    const sun = Math.max(0, Math.cos((u - .72) * Math.PI * 2));
+    const faces = skyline.filter(face => {
+      const d = u - face.u;
+      return Math.abs(d - Math.round(d)) < face.span;
+    });
+    return { faces, haze: sun ** 22, azimuth: sun ** 8, sway: u * Math.PI * 6,
+      banks: .036 + Math.sin(u * 22) * .023 + Math.sin(u * 57) * .029 };
+  });
+  const rgb = new THREE.Color(), row = new THREE.Color();
   for (let j = 0; j < height; j++) {
     const elevation = (j / (height - 1) - .5) * Math.PI;
+    const skylineRow = elevation < .28 && elevation > -.41;
+    if (origin && !skylineRow) continue;
+    const haze = Math.exp(-Math.pow((elevation - .61) * 7.9, 2));
+    const fade = Math.min(1, (-elevation - .16) * 3) * Math.cos(elevation);
+    row.copy(horizon).lerp(elevation > 0 ? zenith : sea, Math.min(1, Math.abs(elevation) * .98));
     for (let i = 0; i < width; i++) {
-      const u = i / width;
-      rgb.copy(horizon).lerp(elevation > 0 ? zenith : sea, Math.min(1, Math.abs(elevation) * .98));
-      // A down-looking camera sees the lower hemisphere in vertical windows.
-      // Carry the lit sky across the water rather than leaving a flat colour.
-      if (elevation < -.16) {
-        const sway = Math.sin(u * Math.PI * 6 + elevation * 2);
-        const band = Math.cos(elevation * 11 + sway) * .5 + .5;
-        const azimuth = Math.max(0, Math.cos((u - .72) * Math.PI * 2)) ** 8;
-        const fade = Math.min(1, (-elevation - .16) * 3) * Math.cos(elevation);
-        rgb.lerp(shallows, (.26 + band * .49) * fade);
-        rgb.lerp(warmLight, azimuth * (.18 + .49 * band) * fade);
-      }
-      if (elevation < .28 && elevation > -.41) {
-        const banks = (.036 + Math.sin(u * 22) * .023 + Math.sin(u * 57) * .029);
-        if (elevation < banks && elevation > -.16) rgb.copy(grove);
-        const face = skyline.find(({ u: center, span, lower, upper }) =>
-          Math.abs(u - center - Math.round(u - center)) < span && elevation >= lower && elevation <= upper);
-        if (face) {
-          rgb.copy(face.color ? wall.set(face.color) : grove).multiplyScalar(night ? .36 : .86);
-          if (face.color && night && i % 4 < 2 && j % 4 === 1) rgb.lerp(windows, .68);
+      const column = columns[i];
+      if (origin) {
+        const face = column.faces.find(f => elevation >= f.lower && elevation <= f.upper);
+        if (!face) continue;
+        rgb.copy(face.tint);
+        if (face.color && night && i % 4 < 2 && j % 4 === 1) rgb.lerp(windows, .68);
+      } else {
+        rgb.copy(row);
+        // Vertical windows also show the illuminated lower hemisphere.
+        if (elevation < -.16) {
+          const sway = Math.sin(column.sway + elevation * 2);
+          const band = Math.cos(elevation * 11 + sway) * .5 + .5;
+          rgb.lerp(shallows, (.26 + band * .49) * fade);
+          rgb.lerp(warmLight, column.azimuth * (.18 + .49 * band) * fade);
         }
+        if (skylineRow && elevation < column.banks && elevation > -.16) rgb.copy(grove);
       }
-      const haze = Math.max(0, Math.cos((u - .72) * Math.PI * 2)) ** 22 *
-        Math.exp(-Math.pow((elevation - .61) * 7.9, 2));
-      rgb.lerp(warmLight, haze * (night ? .70 : .91));
+      rgb.lerp(warmLight, column.haze * haze * (night ? .70 : .91));
       const idx = (j * width + i) * 4;
       pixels[idx] = rgb.r * 255;
       pixels[idx + 1] = rgb.g * 255;

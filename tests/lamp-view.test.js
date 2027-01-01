@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {CylinderGeometry,Frustum,InstancedMesh,Matrix4,MeshBasicMaterial,OrthographicCamera,PerspectiveCamera} from 'three';
+import {lampView} from '../src/lamp-view.js';
+import {makeLandmarks} from '../src/models.js';
+import {makeStreetLights} from '../src/street-lights.js';
+import {mapTarget,mapOffset} from '../src/map-view.js';
+
+test('a moving street view keeps edge lamps, leaves collision data intact and resets for photos',()=>{
+  const source=new InstancedMesh(new CylinderGeometry(.1,.1,1,8),new MeshBasicMaterial(),4);
+  const matrix=new Matrix4();
+  [-12,0,4.12,12].forEach((x,i)=>source.setMatrixAt(i,matrix.makeTranslation(x,0,0)));
+  const initial=source.instanceMatrix.array.slice(), select=lampView([source]);
+  const camera=new OrthographicCamera(-4,4,4,-4,.01,100);
+  const view=source.children[0];
+  const aim=(x,wide)=>{
+    camera.position.set(x,10,10);
+    camera.lookAt(x,0,0);
+    camera.updateMatrixWorld();
+    select(camera,wide);
+    assert.equal(source.count,4);
+    assert.deepEqual(source.instanceMatrix.array,initial);
+  };
+  aim(0,true);
+  assert.equal(view.count,2);
+  assert.equal(view.geometry.index.count/3,24);
+  assert.equal(source.intersectsFrustum(new Frustum()),false);
+  const stamp=view.instanceMatrix.version;
+  aim(.1,false);
+  assert.equal(view.geometry,source.geometry);
+  assert.equal(view.instanceMatrix.version,stamp);
+  aim(12,false);
+  assert.equal(view.count,1);
+  assert.equal(view.instanceMatrix.array[12],12);
+  aim(-12,true);
+  assert.equal(view.instanceMatrix.array[12],-12);
+  const eye=new PerspectiveCamera(60,1,.05,50);
+  eye.position.set(0,.9,2);
+  eye.updateMatrixWorld();
+  select(eye,true);
+  assert.equal(view.geometry,source.geometry);
+  assert.equal(view.count,1);
+  select(null);
+  assert.equal(view.visible,false);
+  assert.ok(source.intersectsFrustum(new Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse))));
+});
+
+test('the actual campus lens submits only visible lamps and keeps the haloes independent',()=>{
+  const posts=[];
+  makeLandmarks(()=>{},posts);
+  const street=makeStreetLights(posts,[]),views=[];
+  street.group.traverse(o=>{if(o.name==='street-lamp-view')views.push(o);});
+  assert.equal(views.length,4);
+  const lens=new OrthographicCamera(-24*986/568,24*986/568,24,-24,.1,950);
+  lens.position.copy(mapTarget).add(mapOffset);
+  lens.lookAt(mapTarget);
+  lens.updateMatrixWorld();
+  street.view(lens);
+  const tris=m=>m.count*m.geometry.index.count/3;
+  const full=views.reduce((sum,m)=>sum+tris(m.parent),0);
+  const clipped=views.reduce((sum,m)=>sum+tris(m),0);
+  console.log('Campus fixture triangles',full,clipped);
+  assert.ok(clipped>0&&clipped<full/2);
+  assert.ok(views.every(m=>!m.parent.castShadow && m.material===m.parent.material));
+  assert.equal(street.group.getObjectByName('aerial-lantern-glow').children.length,0);
+});

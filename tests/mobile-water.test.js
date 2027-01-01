@@ -59,3 +59,50 @@ test('clouds hidden at street level resume at the same world coordinates',()=>{
   b.precipitation(100,new Vector3(),1,false);
   assert.deepEqual(visible(b),visible(a));
 });
+
+test('only a fully covered, unclamped, coarse view skips filtered highlights and the sky dome',()=>{
+  const sea=createOcean(), eye=new OrthographicCamera(-160,160,160,-160,.1,950);
+  const render=(width,height,enabled=true)=>{
+    eye.lookAt(0,0,0);
+    eye.updateProjectionMatrix();
+    eye.updateMatrixWorld();
+    const covered=sea.frame(5,eye,false,null,enabled);
+    sea.mesh.onBeforeRender({domElement:{width:600,height:600},getRenderTarget:()=>({width,height})},null,eye);
+    return [covered,sea.mesh.material.uniforms.distantWater.value];
+  };
+  eye.position.set(0,300,160);
+  assert.deepEqual(render(600,600),[true,true]);
+  assert.deepEqual(render(1600,600),[true,false]);
+  assert.deepEqual(render(600,1600),[true,false]);
+  eye.zoom=3;
+  assert.deepEqual(render(600,600),[true,false]);
+  eye.zoom=1;
+  eye.far=1500;
+  assert.deepEqual(render(600,600),[true,false]);
+  eye.far=950;
+  assert.deepEqual(render(600,600,false),[false,false]);
+  sea.mesh.visible=false;
+  assert.equal(render(600,600)[0],false);
+  sea.mesh.visible=true;
+  eye.position.set(0,10,160);
+  assert.deepEqual(render(600,600),[false,false]);
+  assert.equal(sea.coastMaterial.uniforms.distantWater,undefined);
+});
+
+test('a desktop overview skips filtered light while keeping its original shoreline depth',()=>{
+  const sea=createOcean(), original=sea.mesh.material;
+  const camera=new OrthographicCamera(-160,160,160,-160,.1,950);
+  camera.position.set(0,300,160);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  const render=overview=>{
+    const covered=sea.frame(12,camera,false,null,false,overview);
+    sea.mesh.onBeforeRender({domElement:{width:600,height:600}},null,camera);
+    assert.equal(sea.mesh.material,original);
+    assert.equal(sea.mesh.renderOrder,-9);
+    assert.equal(original.uniforms.distantWater.value,overview);
+    assert.equal(covered,overview);
+  };
+  render(true);
+  render(false);
+});

@@ -15,6 +15,7 @@
 // ATLAS_QA_NIGHT=1 uses 21:12 Taipei time for a second light check.
 // ATLAS_QA_BLOCKS=1 waits for the idle visibility pass on the optimized build.
 // ATLAS_QA_LENSES=1 checks that the packed render copy yields to photo and walk modes.
+// ATLAS_QA_NATURE=1 times the map then compares overview water and sky with the original paths.
 // ATLAS_QA_FACADES=1 compares the packed and source districts after measurement.
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
@@ -43,7 +44,8 @@ const fixtures={
 };
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE??'/usr/bin/chromium',
   args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']});
-const measureMeshes=process.env.ATLAS_QA_MESH==='1';
+const measureNature=process.env.ATLAS_QA_NATURE==='1';
+const measureMeshes=measureNature||process.env.ATLAS_QA_MESH==='1';
 const devices=process.argv.slice(2);
 try {
   for(const device of devices.length?devices:['mobile','desktop']){
@@ -188,6 +190,17 @@ try {
         console.log('facades',result);
         await writeFile(resolve(output,device+'-facades.json'),JSON.stringify(result,null,2));
         assert.equal(result.error,0);
+        assert.ok(result.mean<.003 && result.over8<result.width*result.height*.0001);
+      }
+      if(measureNature){
+        const {compareNature}=await import('./profile-nature.mjs');
+        const result=await compareNature(page,mobile);
+        console.log('nature',result);
+        await writeFile(resolve(output,device+'-nature.json'),JSON.stringify(result,null,2));
+        assert.equal(result.error,0);
+        const state=result.optimized;
+        assert.ok(state.orthographic&&state.seaVisible&&state.mapSurface===mobile&&state.distantWater&&!state.domeVisible,
+          'Expected active overview water and hidden sky dome on '+device);
         assert.ok(result.mean<.003 && result.over8<result.width*result.height*.0001);
       }
       if(process.env.ATLAS_QA_RESTORE==='1')await checkRestoration(page);

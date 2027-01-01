@@ -1758,11 +1758,18 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     scene.fog.far = scene.fog.near + air.fogRange;
     ocean.selectCoast(photo || memorial || interior || model || followed ? null : pointedCoast ?? selectedCoast,
       pointedCoast || (animation && !isReduced) ? .83 : .38);
-    ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye, close && !interior, scene.fog, handset.matches);
+    // The opaque sea covers every ray only in a checked overhead view.
+    // Keep celestial models independent and restore the dome before even
+    // one corner of the view can see the horizon.
+    const seaFillsView = ocean.frame(isReduced || memorial ? 0 : activitySeconds, eye,
+      close && !interior, scene.fog, handset.matches, packedCity && !close);
+    sky.dome.visible = !seaFillsView || Boolean(photo);
     if(shot?.highland){
       if(!panorama){panorama=cloudSea();scene.add(panorama.mesh);}
       panorama.show(eye.position,air,sky.direction);
     } else if(panorama) panorama.mesh.visible=false;
+    streetLights.view(photo || shot || interior || model || !streetLights.group.visible ? null : eye,
+      packedCity && !close && !shadow);
     if(onFirstFrame)prelink(scene);
     const light=walker?.play&&!walker.play.usesStreetAvatar?null:walker?.lighting;
     try {

@@ -12,7 +12,11 @@ function upright(m,i=0){
 // always back-facing, through the full 360° of camera rotation. Exclude
 // these triangles before vertex shading instead of after vertex shading.
 export function topView(batch,source){
-  if(batch.userData.districtBatch!==.025||batch.material.side!==FrontSide||
+  return batch.userData.districtBatch===.025 ? uprightView(batch,source) : source;
+}
+
+export function uprightView(batch,source){
+  if(batch.material.side!==FrontSide||
     batch.material.transparent||!upright(batch.matrixWorld.elements))return source;
   const transforms=batch.instanceMatrix.array;
   for(let i=0;i<batch.count;i++)if(!upright(transforms,16*i))return source;
