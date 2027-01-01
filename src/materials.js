@@ -71,6 +71,8 @@ const surfaces = {
   }}
 };
 
+export const facadeFinishes=['brick','stone','concrete','timber'].map(name=>({name,repeat:surfaces[name].repeat}));
+
 function surfaceTexture(pixels, side, color = false) {
   const map = new THREE.DataTexture(pixels, side, side);
   if (color) map.colorSpace = THREE.LinearSRGBColorSpace;

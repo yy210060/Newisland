@@ -12,6 +12,10 @@
 // ATLAS_QA_RESPONSE=1 clicks zoom after the first draw and records when the level changes.
 // ATLAS_QA_MESH=1 measures actual map submissions after warm-up at standard quality.
 // Set ATLAS_QA_FRAMES for the number of measured intervals and ATLAS_QA_WARM for pre-roll.
+// ATLAS_QA_NIGHT=1 uses 21:12 Taipei time for a second light check.
+// ATLAS_QA_BLOCKS=1 waits for the idle visibility pass on the optimized build.
+// ATLAS_QA_LENSES=1 checks that the packed render copy yields to photo and walk modes.
+// ATLAS_QA_FACADES=1 compares the packed and source districts after measurement.
 // Local fixtures only. A desktop browser using SwiftShader measures submitted
 // geometry, requests, heap and visual parity. Its FPS is not a handset's FPS.
 import assert from 'node:assert/strict';
@@ -27,10 +31,11 @@ const assets=resolve(process.env.ATLAS_QA_DIST??'artifacts/cloudflare-pages');
 const output=resolve(process.env.ATLAS_QA_ARTIFACTS??'artifacts/qa/perf');
 await mkdir(output,{recursive:true});
 const origin='http://atlas.test';
-const now=Date.parse('2026-12-28T06:12:00Z');
+const night=process.env.ATLAS_QA_NIGHT==='1';
+const now=Date.parse(night?'2026-12-28T13:12:00Z':'2026-12-28T06:12:00Z');
 const fixtures={
   '/api/observatory':{recommended:'hk',items:['hk','kr','ua','ps','ir','mm','jp','tw'].map(id=>({id,key:id})),archives:[]},
-  '/api/weekly-news':news,'/api/weather':{cloud:28,isDay:true,temp:24,code:2,rain:0,wind:7,windDirection:242,
+  '/api/weekly-news':news,'/api/weather':{cloud:28,isDay:!night,temp:24,code:2,rain:0,wind:7,windDirection:242,
     sunrise:'2026-12-28T06:18',sunset:'2026-12-28T17:08',fetchedAt:now},
   '/api/life':{now,epoch:now-2000,states:residents.map((item,i)=>residentPhase(item,i,now-2000,now)),entries:[]},
   '/api/promo':{items:[],canSignIn:false,canManage:false},'/api/animals':{records:[]},
@@ -168,11 +173,28 @@ try {
     await page.waitForFunction(()=>window.perf.first,undefined,{polling:150});
     if(measureMeshes&&process.env.ATLAS_QA_FIRST!=='1'){
       const {sampleMap,checkRestoration}=await import('./profile-map.mjs');
+      if(process.env.ATLAS_QA_BLOCKS==='1'){
+        await page.waitForFunction(()=>window.mapView?.s.getObjectByName('overview-blocks')
+          ?.children.some(o=>o.isInstancedMesh&&o.count<o.instanceMatrix.count),undefined,{polling:150});
+        console.log('visibility ready at frame',await page.evaluate(()=>window.perf.frames.length));
+      }
       const report=await sampleMap(page);
       await writeFile(resolve(output,device+'.json'),JSON.stringify({...report,requests,issues},null,2));
       console.log(device,report.stats);
       await page.screenshot({path:resolve(output,device+'.png')});
+      if(process.env.ATLAS_QA_FACADES==='1'){
+        const {compareFacades}=await import('./profile-facades.mjs');
+        const result=await compareFacades(page);
+        console.log('facades',result);
+        await writeFile(resolve(output,device+'-facades.json'),JSON.stringify(result,null,2));
+        assert.equal(result.error,0);
+        assert.ok(result.mean<.003 && result.over8<result.width*result.height*.0001);
+      }
       if(process.env.ATLAS_QA_RESTORE==='1')await checkRestoration(page);
+      if(process.env.ATLAS_QA_LENSES==='1'){
+        const {checkFacadeModes}=await import('./profile-facades.mjs');
+        await checkFacadeModes(page);
+      }
       assert.deepEqual(issues,[]);
       await page.close();
       continue;

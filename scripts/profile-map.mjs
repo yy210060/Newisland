@@ -34,9 +34,16 @@ export async function sampleMap(page){
       groups.set(part,record);
       items.push({path:path.join('/'),geo:g.type,mat:m.name||m.type,triangles:tris,count});
     }
+    const blocks=s.getObjectByName('overview-blocks');
+    const city=groups.get(items.find(o=>o.path.includes('/overview-blocks/'))?.path.split('/overview-blocks/')[0]);
+    const overview=blocks && {
+      districtTriangles:city?.triangles,districtCalls:city?.calls,
+      hidden:blocks.children.reduce((n,o)=>n+(o.isInstancedMesh?o.instanceMatrix.count-o.count:0),0),
+      atlasInstances:blocks.children.reduce((n,o)=>n+(o.geometry.attributes.facadeLayer?o.count:0),0)
+    };
     const order=(a,b)=>b.triangles-a.triangles;
     const sizes=performance.getEntriesByType('resource').map(e=>({name:e.name.split('/').at(-1),bytes:e.decodedBodySize,end:Math.round(e.responseEnd)}));
-    return {stats,sequence,groups:[...groups.values()].sort(order),items:items.sort(order).slice(0,100),sizes};
+    return {stats,sequence,overview,groups:[...groups.values()].sort(order),items:items.sort(order).slice(0,100),sizes};
   },{start,frames});
 }
 

@@ -1,4 +1,6 @@
-import { Group, InstancedMesh, InstancedBufferAttribute, Sphere } from 'three';
+import { Group, Mesh, InstancedMesh, InstancedBufferAttribute, Sphere } from 'three';
+
+import {facadeGeometry,facadeLayer,facadeMaterial} from './facade-atlas.js';
 
 // An orthographic overview has no local shadows. Pack the stationary, opaque
 // district pieces in geographic cells so offscreen cells need no GPU upload.
@@ -14,12 +16,28 @@ export function usesNativeFrustum(mesh) {
     mesh.intersectsFrustum === InstancedMesh.prototype.intersectsFrustum;
 }
 
-export function overviewBlocks(landmarks, districtVisibility) {
+export function overviewBlocks(landmarks, districtVisibility, mapped=false) {
   const cells = new Map(), sources = new WeakSet();
   const blocks = new Group();
   blocks.name = 'overview-blocks';
   landmarks.updateWorldMatrix(true, true);
   landmarks.traverseVisible(mesh => {
+    // The six terraced entrances are static but also hold the walk rails.
+    // Give them independent render copies, keeping the originals for hits.
+    if(mapped && mesh.userData.staticTerrace && mesh.isMesh && !mesh.isInstancedMesh &&
+       mesh.intersectsFrustum===Mesh.prototype.intersectsFrustum && mesh.frustumCulled){
+      const copy=new Mesh(mesh.geometry,mesh.material);
+      copy.matrixAutoUpdate=false;
+      copy.matrix.copy(mesh.matrixWorld);
+      copy.receiveShadow=mesh.receiveShadow;
+      copy.renderOrder=mesh.renderOrder;
+      copy.raycast=skipPicking;
+      blocks.add(copy);
+      mesh.intersectsFrustum=function(frustum){
+        return !blocks.visible&&frustum.intersectsObject(this);
+      };
+      return;
+    }
     // Only the rigid parts marked by the city kit are safe. Window lights,
     // moving doors, cloth, foliage and imported artwork stay independent.
     if (!mesh.isInstancedMesh || mesh.userData.districtBatch !== .025 ||
@@ -33,18 +51,25 @@ export function overviewBlocks(landmarks, districtVisibility) {
     // Island and terrace placements are translations. Never approximate a
     // rotated, tilted, non-uniformly scaled or animated parent.
     if (m[0]!==1 || m[5]!==1 || m[10]!==1 || m[1] || m[2] || m[4] || m[6] || m[8] || m[9]) return;
-    const key = [cell(m[12]),cell(m[14]),mesh.geometry.id,mesh.material.id,
-      +mesh.castShadow,+mesh.receiveShadow,mesh.renderOrder].join('/');
+    const key = [cell(m[12]),cell(m[14]),mesh.geometry.id,facadeLayer(mesh.material)>=0?'facade':mesh.material.id,
+      mapped?0:+mesh.castShadow,+mesh.receiveShadow,mesh.renderOrder].join('/');
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(mesh);
   });
   const bounds = new Sphere();
   for (const entries of cells.values()) {
-    if (entries.length < 2) continue;
+    // Keep unwieldy single batches eligible for per-instance clipping.
+    // Tiny standalone objects already have a tight local frustum test.
+    if(entries.length===1){
+      const m=entries[0];
+      if(!mapped||m.count*(m.geometry.index??m.geometry.attributes.position).count<900)continue;
+    }
     const first = entries[0], count = entries.reduce((n,m) => n+m.count,0);
-    const packed = new InstancedMesh(first.geometry, first.material, count);
+    const layers=facadeLayer(first.material)>=0?new Uint8Array(count):null;
+    const packed = layers ? new InstancedMesh(facadeGeometry(first.geometry,layers),facadeMaterial(),count)
+      : new InstancedMesh(first.geometry,first.material,count);
     packed.instanceColor = new InstancedBufferAttribute(new Float32Array(count*3),3);
-    packed.castShadow = first.castShadow;
+    packed.castShadow = !mapped && first.castShadow;
     packed.receiveShadow = first.receiveShadow;
     packed.renderOrder = first.renderOrder;
     packed.boundingSphere = new Sphere();
@@ -52,6 +77,7 @@ export function overviewBlocks(landmarks, districtVisibility) {
     const transforms = packed.instanceMatrix.array;
     let offset = 0;
     for (const mesh of entries) {
+      if(layers)layers.fill(facadeLayer(mesh.material),offset,offset+mesh.count);
       const m = mesh.matrixWorld.elements;
       transforms.set(mesh.instanceMatrix.array.subarray(0,mesh.count*16), offset*16);
       packed.instanceColor.array.set(mesh.instanceColor.array.subarray(0,mesh.count*3),offset*3);
@@ -67,5 +93,6 @@ export function overviewBlocks(landmarks, districtVisibility) {
     blocks.add(packed);
   }
   landmarks.add(blocks);
+  blocks.updateWorldMatrix(true,true);
   return {blocks,sources};
 }

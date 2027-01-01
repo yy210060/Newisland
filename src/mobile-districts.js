@@ -1,5 +1,6 @@
 import { Box3, Matrix4, Sphere } from 'three';
 import { overviewBlocks, usesNativeFrustum } from './overview-blocks.js';
+import { overviewVisibility } from './overview-visibility.js';
 import { mobileGroundView } from './mobile-ground.js';
 
 const sphere=new Sphere(),matrix=new Matrix4(),extent=new Box3();
@@ -49,7 +50,7 @@ const idle=callback=>globalThis.requestIdleCallback
 
 export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
   let active='original',far=false,queued=false,remaining=0,collected=false;
-  let city;
+  let city,visibility;
   function districtVisibility(frustum) {
     if (city?.blocks.visible && city.sources.has(this)) return false;
     return intersects.call(this,frustum);
@@ -86,12 +87,18 @@ export function mobileDistricts(landmarks,grounds,invalidate,enqueue=idle){
       invalidate();
     }
   }
-  return (handset,scale,force=false,wholeCity=false,desktopBatches=false)=>{
+  return (handset,scale,force=false,wholeCity=false,desktopBatches=false,camera=null)=>{
     // Called after districtDetail has selected the distant shapes. Do not
     // keep using this copy when a cutaway switches off the district batches.
     const overviewCity=wholeCity && (handset||desktopBatches) && !force && scale < 1.30;
-    if (overviewCity && !city) city=overviewBlocks(landmarks,districtVisibility);
-    if (city) city.blocks.visible=overviewCity;
+    if (overviewCity && !city) {
+      city=overviewBlocks(landmarks,districtVisibility,!!camera);
+      visibility=overviewVisibility(city.blocks,invalidate,enqueue);
+    }
+    if (city) {
+      city.blocks.visible=overviewCity;
+      visibility(overviewCity?camera:null);
+    }
     const enabled=handset&&!force;
     const overview=enabled&&scale<(far?1.52:1.30);
     // Desktop opts into the exact same static draws only. Keep its original

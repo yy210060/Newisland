@@ -62,6 +62,7 @@ function assembly() {
     geometry.computeVertexNormals();
     const mesh=new THREE.Mesh(geometry,finish);
     mesh.name='階地花園・樓梯與折返坡道';
+    mesh.userData.staticTerrace=true;
     mesh.receiveShadow=mesh.castShadow=true;
     return attachRails(mesh,rails);
   }

@@ -1696,7 +1696,10 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     showDetail(detailScale,preserveDetail);
     showPropDetail(detailScale,!allowMapDetail||!!followed);
     showRailDetail(detailScale,!allowMapDetail);
-    mobileDetail(handset.matches,detailScale,preserveDetail,wholeCity,!walker && !memorial);
+    // Following a resident opens a hole in walls. Never let those walls
+    // hide another object when the opening, cutaway or photo lens is active.
+    const packedCity=wholeCity && !walker && !followed && !shot && !photo;
+
     const close = detailScale >= 2.55;
     const still = isReduced || memorial || Boolean(interior || model);
     if(gallery.visible)exhibition?.update(activitySeconds,nightActive?1:0,still||paused);
@@ -1716,6 +1719,7 @@ export async function createWorld(root, islands, { onBuildStage, terrain:terrain
     streetLights.signs(walker?.feet ?? frameFocus, air.dark, exposureTime,
       close && !model && !interior && !memorial, Boolean(walker?.insideRoom));
     if (!shot) frameCamera();
+    mobileDetail(handset.matches,detailScale,preserveDetail,packedCity,true,camera);
     paving.beforeDraw(eye);
     for (const item of streetEdges) {
       const { island } = item;
